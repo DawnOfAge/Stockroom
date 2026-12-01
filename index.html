@@ -17,7 +17,7 @@
 :root {
   --bg: #eef1f3; --surface: #ffffff; --sunk: #e3e8ec; --fg: #17212b; --muted: #5b6875; --line: #d3dae0;
   --accent: #f7941e; --accent-fg: #17212b; --accent-soft: #fde7cc; --accent-ink: #9a5200;
-  --low: #8a6a00; --low-soft: #f8edc4; --out: #b3261e; --out-soft: #f9dedc; --ok: #2b7a3d; --ok-soft: #dcf0df;
+  --low: #8a6a00; --low-soft: #f8edc4; --out: #d40000; --out-fill: #d40000; --out-soft: #ffd9d9; --ok: #2b7a3d; --ok-soft: #dcf0df;
   --shadow: 0 1px 2px rgba(23,33,43,.06), 0 4px 16px rgba(23,33,43,.06);
   --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
@@ -30,7 +30,7 @@
   :root {
     --bg: #11171c; --surface: #1a2229; --sunk: #232d35; --fg: #e6ecf0; --muted: #96a3ae; --line: #2d3943;
     --accent: #f7941e; --accent-fg: #17212b; --accent-soft: #3d2a14; --accent-ink: #f7a84a;
-    --low: #e3c25a; --low-soft: #3a3214; --out: #f28b82; --out-soft: #3d1f1d; --ok: #7fd18f; --ok-soft: #1c3322;
+    --low: #e3c25a; --low-soft: #3a3214; --out: #ff453a; --out-fill: #e5221a; --out-soft: #4a1210; --ok: #7fd18f; --ok-soft: #1c3322;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
     color-scheme: dark;
   }
@@ -91,7 +91,7 @@ main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px); 
 .sku { font-family: var(--f-mono); }
 .tag { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; font-weight: 600; background: var(--sunk); color: var(--muted); }
 .tag.low { background: var(--low-soft); color: var(--low); }
-.tag.out { background: var(--out-soft); color: var(--out); }
+.tag.out { background: var(--out-fill); color: #fff; }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .tag.acc { background: var(--accent-soft); color: var(--accent-ink); }
 .stepper { display: flex; align-items: center; background: var(--sunk); border-radius: 12px; }
@@ -127,7 +127,7 @@ nav.tabs .inner { display: flex; max-width: 720px; margin: 0 auto; height: var(-
 nav.tabs button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .72rem; color: var(--muted); position: relative; }
 nav.tabs button svg { width: 24px; height: 24px; }
 nav.tabs button[aria-current="page"] { color: var(--accent-ink); font-weight: 600; }
-.badge { position: absolute; top: 6px; left: calc(50% + 6px); background: var(--out); color: #fff; font-size: .68rem; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: flex; align-items: center; justify-content: center; }
+.badge { position: absolute; top: 6px; left: calc(50% + 6px); background: var(--out-fill); color: #fff; font-size: .68rem; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: flex; align-items: center; justify-content: center; }
 
 .fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 18px; padding: 16px 22px; font-weight: 600; font-size: 1.05rem; box-shadow: 0 6px 20px rgba(247,148,30,.35); display: flex; align-items: center; gap: 8px; }
 .fab span { font-size: 1.3rem; line-height: 1; }
@@ -159,7 +159,7 @@ label.check input { width: 22px; height: 22px; padding: 0; }
 .secondary { background: var(--sunk); border: 0; border-radius: 12px; padding: 14px 16px; font-weight: 500; }
 .linkish { background: none; border: 0; color: var(--accent-ink); font-weight: 600; padding: 8px 0; }
 .danger { background: none; border: 0; color: var(--out); padding: 13px 4px; font-weight: 500; }
-.danger.confirm { background: var(--out); color: #fff; border-radius: 10px; padding: 13px 14px; }
+.danger.confirm { background: var(--out-fill); color: #fff; border-radius: 10px; padding: 13px 14px; }
 .error { color: var(--out); font-size: .88rem; margin-top: 10px; }
 .actions > .error { flex: 1 1 100%; margin-top: 0; }
 .toolbar select.full { max-width: none; flex: 1; }
@@ -242,7 +242,7 @@ label.check.small input { width: 18px; height: 18px; }
 .svc-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
 .svc-chip { border: 0; font-size: .78rem; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
 .svc-chip.tag:not(.out):not(.low):not(.ok) { background: var(--sunk); color: var(--muted); }
-.reorder-banner.svc { border-color: var(--out); background: var(--out-soft); }
+.reorder-banner.svc { border: 2px solid var(--out); background: var(--out-soft); }
 .odo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .odo .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .odo .v { font-family: var(--f-mono); font-weight: 700; font-size: 1.25rem; }
@@ -317,8 +317,8 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 /* Tool register */
 .tagline { margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
 .tool-row.is-damaged { box-shadow: inset 4px 0 0 var(--out); }
-.chip.warn[aria-pressed="false"] { border-color: var(--out); color: var(--out); }
-.damage-box { background: var(--out-soft); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.chip.warn[aria-pressed="false"] { border: 2px solid var(--out); color: var(--out); font-weight: 600; }
+.damage-box { border: 2px solid var(--out); background: var(--out-soft); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
 .damage-box b { color: var(--out); } .damage-box p { margin: 4px 0; overflow-wrap: anywhere; } .damage-box .t2 { font-size: .8rem; color: var(--muted); }
 .seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .seg-3 .chip { text-align: center; padding: 10px 4px; font-weight: 600; }

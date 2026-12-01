@@ -1,15 +1,22 @@
 {
-  "version": 20,
+  "version": 21,
   "date": "2026-12-01",
   "notes": [
-    "How to use Stockroom: a step-by-step guide for your role, under My account (searchable)",
-    "Safety button (shield, top of every screen): Safety Data Sheets coming soon, plus your PPE record",
-    "Admins: tool purchase cost, current value and date bought, with a Tool value summary",
-    "Retire or mark missing now asks why (worn out, broken, sold, lost, stolen) and records the value lost",
-    "Missing tools can be marked Found",
-    "Admins: User activity shows each person's sign-ins with date, time and location, plus everything they've done, with search and filters"
+    "All reds are now a strong, bright red",
+    "Out, Missing, Damaged, Overdue and Out for repair tags are solid red with white text, as are the count badges",
+    "Red warning banners and damage reports have a stronger red border"
   ],
   "releases": [
+    {
+      "version": 21,
+      "date": "2026-12-01",
+      "title": "Strong red",
+      "notes": [
+        "All reds are now a strong, bright red",
+        "Out, Missing, Damaged, Overdue and Out for repair tags are solid red with white text, as are the count badges",
+        "Red warning banners and damage reports have a stronger red border"
+      ]
+    },
     {
       "version": 20,
       "date": "2026-12-01",
