@@ -74,6 +74,13 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // PPE issued to a person, signed for. Staff record it; people can see their own.
+    match /ppeIssues/{id} {
+      allow read: if isStaff() || (active() && resource.data.personUid == request.auth.uid);
+      allow create: if isStaff() && request.resource.data.createdByUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // Supplier orders and deliveries: stockroom staff and admins.
     match /orders/{id} {
       allow read, create, update: if isStaff();
@@ -94,7 +101,11 @@ service cloud.firestore {
     }
     match /trucks/{t} {
       allow read: if isStaff() || (active() && resource.data.assignedUid == request.auth.uid);
-      allow write: if isStaff();
+      allow create, delete: if isStaff();
+      // The truck's driver may update the odometer reading, nothing else.
+      allow update: if isStaff()
+        || (active() && resource.data.assignedUid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['odometer', 'odometerAt', 'odometerBy']));
 
       match /lines/{l} {
         allow read: if isStaff() || assignedTo(t);

@@ -238,6 +238,23 @@ label.check.small input { width: 18px; height: 18px; }
 .amt.ret { color: var(--ok); }
 .copybox { width: 100%; font-family: var(--f-mono); font-size: .85rem; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
 
+/* Maintenance & PPE */
+.svc-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+.svc-chip { border: 0; font-size: .78rem; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.svc-chip.tag:not(.out):not(.low):not(.ok) { background: var(--sunk); color: var(--muted); }
+.reorder-banner.svc { border-color: var(--out); background: var(--out-soft); }
+.odo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.odo .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.odo .v { font-family: var(--f-mono); font-weight: 700; font-size: 1.25rem; }
+.odo .t2 { font-size: .8rem; color: var(--muted); }
+.odo-edit { display: flex; gap: 8px; }
+.odo-edit input { width: 130px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); font-size: 16px; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; margin: 0 0 12px; }
+label.row.check { cursor: pointer; }
+label.row.check input { width: 22px; height: 22px; flex: none; accent-color: var(--accent-ink); }
+label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--f-mono); }
+.sig-thumb { height: 40px; width: 90px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; flex: none; }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
@@ -396,6 +413,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
       <label>Reorder at<input id="f-min" type="number" inputmode="decimal" min="0" step="any"><span class="hint">Flags low stock at or below this</span></label>
       <label>Cost per unit (CAD $)<input id="f-cost" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
+      <label class="check full"><input type="checkbox" id="f-ppe"> PPE: track who receives it</label>
     </div>
     <datalist id="catList"></datalist><datalist id="locList"></datalist><datalist id="supList"></datalist>
     <div class="error" id="itemFormError" hidden></div>
