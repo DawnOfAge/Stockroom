@@ -329,6 +329,29 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .convert-banner { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px dashed var(--accent-ink); background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; color: var(--fg); }
 .convert-banner .t2 { font-size: .8rem; color: var(--muted); }
 
+/* Help, safety, value, user activity */
+.icon-btn.safety { width: 44px; padding: 0; justify-content: center; color: var(--ok); }
+.help-list { display: grid; gap: 8px; margin-top: 12px; }
+.help-topic { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
+.help-topic summary { cursor: pointer; font-weight: 600; padding: 12px 0; list-style-position: inside; }
+.help-topic[open] summary { border-bottom: 1px solid var(--line); }
+.help-topic ol { margin: 10px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
+.note.privacy { font-size: .78rem; }
+.sds-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.sds-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.sds-card p { margin: 8px 0 0; } .sds-card .t2 { color: var(--muted); font-size: .86rem; }
+.value-card { width: 100%; display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; margin-top: 12px; box-shadow: var(--shadow); color: var(--fg); }
+.value-card .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.value-card .v { font-family: var(--f-mono); font-weight: 700; font-size: 1.3rem; }
+.value-card .v.neg { color: var(--out); }
+.value-card .t2 { font-size: .76rem; color: var(--muted); }
+.vc-loss { border-left: 1px solid var(--line); padding-left: 12px; }
+.reason-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reason-grid .chip { padding: 10px; font-weight: 600; text-align: center; }
+.session-row .place a { color: var(--accent-ink); }
+.session-row .t2 { font-size: .8rem; }
+.sheet > input[type="search"], .sheet > input:not([type]), .sheet .toolbar input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; margin: 4px 0 10px; }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
@@ -445,6 +468,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
       <div class="title-row">
         <h1 id="viewTitle">Stockroom</h1>
         <div class="title-btns">
+          <button class="icon-btn safety" id="safetyBtn" type="button" aria-label="Safety: SDS and PPE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M9 12l2 2 4-4"/></svg></button>
           <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>Scan</button>
           <button class="icon-btn avatar" id="meBtn" type="button" aria-label="My account"></button>
         </div>

@@ -126,6 +126,13 @@ service cloud.firestore {
     }
 
     // Supplier orders and deliveries: stockroom staff and admins.
+    // Sign-in records with time, device and location. Each person writes their own; only admins read them.
+    match /sessions/{id} {
+      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
     match /orders/{id} {
       allow read, create, update: if isStaff();
       allow delete: if false;

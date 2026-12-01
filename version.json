@@ -1,16 +1,28 @@
 {
-  "version": 19,
+  "version": 20,
   "date": "2026-12-01",
   "notes": [
-    "Tool register: every tool has a home: the shop, a truck, or a person",
-    "Admin and stock staff can move or assign any tool, with every move logged",
-    "Crews can report a tool damaged (with a photo) from their truck's Tools page",
-    "Damaged tools are flagged for staff: mark fixed, send to repair, or retire",
-    "Tools tab filters: Mine, Shop, Signed out, On trucks, With people, Damaged, Repair, Retired",
-    "Existing truck tools with an ID or serial can be moved into the register in one tap, keeping their service schedule",
-    "Downloadable tool list showing where every tool is"
+    "How to use Stockroom: a step-by-step guide for your role, under My account (searchable)",
+    "Safety button (shield, top of every screen): Safety Data Sheets coming soon, plus your PPE record",
+    "Admins: tool purchase cost, current value and date bought, with a Tool value summary",
+    "Retire or mark missing now asks why (worn out, broken, sold, lost, stolen) and records the value lost",
+    "Missing tools can be marked Found",
+    "Admins: User activity shows each person's sign-ins with date, time and location, plus everything they've done, with search and filters"
   ],
   "releases": [
+    {
+      "version": 20,
+      "date": "2026-12-01",
+      "title": "How-to guide, tool value, user activity",
+      "notes": [
+        "How to use Stockroom: a step-by-step guide for your role, under My account (searchable)",
+        "Safety button (shield, top of every screen): Safety Data Sheets coming soon, plus your PPE record",
+        "Admins: tool purchase cost, current value and date bought, with a Tool value summary",
+        "Retire or mark missing now asks why (worn out, broken, sold, lost, stolen) and records the value lost",
+        "Missing tools can be marked Found",
+        "Admins: User activity shows each person's sign-ins with date, time and location, plus everything they've done, with search and filters"
+      ]
+    },
     {
       "version": 19,
       "date": "2026-12-01",

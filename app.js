@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 19; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 20; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -68,7 +68,7 @@ const S = {
   logFilter: "all", logQ: "", adminTab: "reports", reportMonth: null, report: null,
   cart: (() => { try { return JSON.parse(prefs.get("cart", "{}")) || {}; } catch (e) { return {}; } })(),
   checkoutForm: { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "", truckId: "" },
-  orders: [], returns: [], ppe: [], reports: [], tools: [], toolLoans: [], toolsLoaded: false, toolFilter: "all", toolQ: "", reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
+  orders: [], returns: [], ppe: [], reports: [], sessions: [], uaQ: "", tools: [], toolLoans: [], toolsLoaded: false, toolFilter: "all", toolQ: "", reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [],
@@ -138,7 +138,8 @@ function gateSignIn() {
     h("label", { class: "check" }, h("input", { id: "g-remember", type: "checkbox", checked: prefs.get("remember", "1") === "1" }), "Remember me on this phone"),
     err,
     h("button", { class: "primary", type: "submit", id: "g-submit" }, "Sign in"),
-    h("p", { class: "note", text: "Forgot your password? Ask your admin to reset your account." }));
+    h("p", { class: "note", text: "Forgot your password? Ask your admin to reset your account." }),
+    h("p", { class: "note privacy", text: "For security, Stockroom records when you sign in and use the app, on which device, and your location at that time (if your phone allows it)." }));
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true;
     const u = $("g-user").value.trim(), p = $("g-pass").value, remember = $("g-remember").checked;
@@ -146,6 +147,7 @@ function gateSignIn() {
     $("g-submit").disabled = true;
     try {
       await fb.setPersistence(auth, remember ? fb.browserLocalPersistence : fb.browserSessionPersistence);
+      try { sessionStorage.setItem("stockroom.justSignedIn", "1"); } catch (e) {}
       await fb.signInWithEmailAndPassword(auth, toEmail(u), p);
       prefs.set("remember", remember ? "1" : "0");
       if (remember) prefs.set("username", u); else prefs.del("username");
@@ -169,6 +171,7 @@ function gateFirstAdmin() {
     $("a-submit").disabled = true;
     try {
       await fb.setPersistence(auth, fb.browserLocalPersistence);
+      try { sessionStorage.setItem("stockroom.justSignedIn", "1"); } catch (e) {}
       const cred = await fb.createUserWithEmailAndPassword(auth, toEmail(username), pass);
       const b = fb.writeBatch(db);
       b.set(ref("users", cred.user.uid), { name, username, role: "admin", crewId: "", active: true, createdAt: Date.now() });
@@ -188,7 +191,7 @@ function onAuth(user) {
   stopData();
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   S.user = user; S.me = null;
-  if (!user) { gateSignedOut(); return; }
+  if (!user) { sessionLogged = false; gateSignedOut(); return; }
   showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Signing in…" })]);
   let gotProfile = false;
   const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach Stockroom", "Check your connection. The app will continue when it connects.", true); }, 12000);
@@ -211,7 +214,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -246,6 +249,7 @@ function startData() {
     listen(fb.query(col("returns"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.returns = docs(s); render(); });
     listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); if (S.view === "admin") render(); });
     if (isAdmin()) listen(fb.query(col("reports"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.reports = docs(s); render(); });
+    if (isAdmin()) listen(fb.query(col("sessions"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.sessions = docs(s); if (S.view === "admin" && S.adminTab === "activity") render(); });
   } else {
     listen(fb.query(col("checkouts"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.checkouts = docs(s).sort((a, b) => b.at - a.at); render(); });
   }
@@ -258,6 +262,7 @@ function showApp() {
   render();
   offerOldImport();
   setTimeout(showWhatsNewOnce, 1500);
+  setTimeout(logAppOpen, 800);
 }
 
 /* ================================================================
@@ -540,6 +545,7 @@ function openItemForm(it, preset) {
 function closeItemForm() { $("itemSheet").hidden = true; S.editing = null; }
 $("itemCancelBtn").onclick = closeItemForm;
 $("addBtn").onclick = () => openItemForm(null);
+$("safetyBtn").onclick = () => openSafety();
 $("itemSheet").addEventListener("click", (e) => { if (e.target === $("itemSheet")) closeItemForm(); });
 
 $("itemForm").addEventListener("submit", (e) => {
@@ -874,7 +880,7 @@ function drawLog() {
 function renderAdmin(view) {
   $("viewTitle").textContent = isAdmin() ? "Admin" : "Manage";
   view.replaceChildren();
-  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"], ["bugs", newReports() ? `Bug reports (${newReports()})` : "Bug reports"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
+  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"], ["activity", "User activity"], ["bugs", newReports() ? `Bug reports (${newReports()})` : "Bug reports"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
   if (!tabs.some(([k]) => k === S.adminTab)) S.adminTab = tabs[0][0];
   if (tabs.length > 1) {
     const seg = h("div", { class: "seg no-print" });
@@ -882,7 +888,7 @@ function renderAdmin(view) {
     view.append(seg);
   }
   const box = el("div"); view.append(box);
-  ({ reports: adminReports, bugs: adminBugReports, orders: adminOrders, ppe: adminPPE, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
+  ({ reports: adminReports, activity: adminUserActivity, bugs: adminBugReports, orders: adminOrders, ppe: adminPPE, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
 }
 
 // ---------- reports ----------
@@ -2412,7 +2418,8 @@ function setReportStatus(r, status, adminNote, quiet) {
    (available to sign out), a truck, or a person. Staff move tools;
    crews report damage. Older tools without assign are in the shop.
    ================================================================ */
-const TOOL_STATUS = { available: ["ok", "Available"], out: ["low", "Signed out"], assigned: ["acc", "Assigned"], repair: ["out", "Out for repair"], retired: ["", "Retired"] };
+const TOOL_STATUS = { available: ["ok", "Available"], out: ["low", "Signed out"], assigned: ["acc", "Assigned"], repair: ["out", "Out for repair"], retired: ["", "Retired"], missing: ["out", "Missing"] };
+const isGone = (t) => t.status === "retired" || t.status === "missing";
 const REASONS = ["Job site use", "Replacing a broken tool", "Extra hands on site", "Testing / repair job"];
 const isOverdue = (t) => t.status === "out" && t.loan && t.loan.dueAt && Date.now() > t.loan.dueAt;
 const daysSince = (ms) => Math.max(0, Math.floor((Date.now() - ms) / DAY));
@@ -2420,6 +2427,7 @@ const sinceText = (ms) => { const d = daysSince(ms); return d === 0 ? "today" : 
 const homeOf = (t) => (t.assign && t.assign.type) || "shop";
 function locationText(t) {
   if (t.status === "retired") return "Retired";
+  if (t.status === "missing") return "Missing";
   const a = t.assign || {};
   if (a.type === "truck") { const tr = S.trucks.find((x) => x.id === a.truckId); return `${tr ? tr.name : a.truckName || "Truck"}${tr && tr.assignedName ? " · " + tr.assignedName : ""}`; }
   if (a.type === "person") return a.name || "Person";
@@ -2435,13 +2443,13 @@ function canReportDamage(t) {
 }
 const isMine = (t) => (t.status === "out" && t.loan && t.loan.uid === S.user.uid) || ((t.assign || {}).type === "person" && t.assign.uid === S.user.uid)
   || ((t.assign || {}).type === "truck" && S.trucks.some((x) => x.id === t.assign.truckId && x.assignedUid === S.user.uid));
-const damagedCount = () => S.tools.filter((t) => t.damaged && t.status !== "retired").length;
+const damagedCount = () => S.tools.filter((t) => t.damaged && !isGone(t)).length;
 
 function renderTools(view, extra) {
   $("viewTitle").textContent = "Tools";
   const q = h("input", { type: "search", placeholder: "Search name, ID, serial, truck or person", value: S.toolQ || "", "aria-label": "Search tools" });
   q.addEventListener("input", (e) => { S.toolQ = e.target.value; drawToolList(); });
-  const live = S.tools.filter((t) => t.status !== "retired");
+  const live = S.tools.filter((t) => !isGone(t));
   const n = (f) => live.filter(f).length;
   const filters = [["all", "All", live.length]];
   if (!isStaff()) filters.push(["mine", "Mine", n(isMine)]);
@@ -2450,12 +2458,14 @@ function renderTools(view, extra) {
   if (n((t) => t.damaged)) filters.push(["damaged", "Damaged", n((t) => t.damaged)]);
   if (n((t) => isOverdue(t))) filters.push(["overdue", "Overdue", n(isOverdue)]);
   if (n((t) => t.status === "repair")) filters.push(["repair", "Repair", n((t) => t.status === "repair")]);
+  if (isStaff() && S.tools.some((t) => t.status === "missing")) filters.push(["missing", "Missing", S.tools.filter((t) => t.status === "missing").length]);
   if (isStaff() && S.tools.some((t) => t.status === "retired")) filters.push(["retired", "Retired", S.tools.filter((t) => t.status === "retired").length]);
   if (!filters.some(([k]) => k === (S.toolFilter || "all"))) S.toolFilter = "all";
   const chips = el("div", "chips");
   filters.forEach(([k, l, c]) => chips.append(h("button", { class: "chip" + (k === "damaged" ? " warn" : ""), type: "button", "aria-pressed": String((S.toolFilter || "all") === k), onclick: () => { S.toolFilter = k; render(); } }, l, el("span", "n", String(c)))));
   extra.append(h("div", { class: "toolbar" }, q), chips);
   view.replaceChildren();
+  if (isAdmin()) view.append(toolValueCard());
   if (isStaff()) {
     const dmg = damagedCount();
     if (dmg) view.append(h("button", { class: "reorder-banner svc", type: "button", onclick: () => { S.toolFilter = "damaged"; render(); } },
@@ -2472,8 +2482,8 @@ function drawToolList() {
   const box = $("toolList"); if (!box) return; box.replaceChildren();
   const f = S.toolFilter || "all", s = (S.toolQ || "").trim().toLowerCase();
   const list = S.tools.filter((t) => {
-    if (t.status === "retired") return f === "retired";
-    if (f === "retired") return false;
+    if (isGone(t)) return f === t.status;
+    if (f === "retired" || f === "missing") return false;
     if (f === "mine" && !isMine(t)) return false;
     if (f === "available" && !(homeOf(t) === "shop" && t.status === "available")) return false;
     if (f === "out" && t.status !== "out") return false;
@@ -2496,12 +2506,12 @@ function drawToolList() {
 }
 function toolRow(t, onclick, onTruckPage) {
   const meta = [t.toolId ? "ID " + t.toolId : "", t.serial ? "SN " + t.serial : ""].filter(Boolean).join(" · ");
-  const tags = (t.damaged && t.status !== "retired") ? [el("span", "tag out", "Damaged")] : [];
+  const tags = (t.damaged && !isGone(t)) ? [el("span", "tag out", "Damaged")] : [];
   let right;
   if (t.status === "out" && t.loan) {
     right = h("div", { class: "loan-info" }, el("span", "tag " + (isOverdue(t) ? "out" : "low"), isOverdue(t) ? "Overdue" : "Signed out"),
       el("div", "who", t.loan.name || ""), el("div", "t2", `${t.loan.po || t.loan.jobName || ""}${t.loan.po || t.loan.jobName ? " · " : ""}${sinceText(t.loan.at)}`));
-  } else if (t.status === "repair" || t.status === "retired") right = el("span", "tag " + TOOL_STATUS[t.status][0], TOOL_STATUS[t.status][1]);
+  } else if (t.status === "repair" || isGone(t)) right = el("span", "tag " + TOOL_STATUS[t.status][0], TOOL_STATUS[t.status][1]);
   else if (onTruckPage) right = el("span", "tag ok", "On truck");
   else if (homeOf(t) === "shop") right = el("span", "tag ok", "Available");
   else right = h("div", { class: "loan-info" }, el("span", "tag acc", homeOf(t) === "truck" ? "On truck" : "Assigned"), el("div", "who", locationText(t)));
@@ -2524,26 +2534,28 @@ function openTool(id) {
     if (t.loan.dueAt) add("Return by", fmtDate(t.loan.dueAt) + (isOverdue(t) ? " · overdue" : ""));
   }
   if (t.status === "repair" && t.repairNote) add("Repair note", t.repairNote);
+  if (isGone(t) && t.loss) { add(t.status === "missing" ? "Missing since" : "Retired", `${fmtDate(t.loss.at)} · ${(LOSS_REASONS.find((x) => x[0] === t.loss.reason) || [, t.loss.reason])[1]}${t.loss.from ? " · was " + t.loss.from : ""}`); add("Loss note", t.loss.note); if (isAdmin()) add("Value lost", money(num(t.loss.value))); }
+  if (isAdmin()) { add("Purchase cost", t.cost != null && t.cost !== "" ? money(num(t.cost)) : ""); add("Current value", t.value != null && t.value !== "" ? money(num(t.value)) : ""); add("Bought", t.boughtAt ? fmtDate(t.boughtAt) : ""); }
   add("Notes", t.notes);
   const nodes = [h("h2", { text: t.name }), kv];
-  if (t.damaged && t.status !== "retired") {
+  if (t.damaged && !isGone(t)) {
     nodes.push(h("div", { class: "damage-box" }, h("b", { text: "Reported damaged" }), h("p", { text: t.damaged.note }), el("div", "t2", `${t.damaged.name || ""} · ${fmtDateTime(t.damaged.at)}`),
       t.damaged.photo ? h("img", { class: "rp-full", src: t.damaged.photo, alt: "Damage photo" }) : null));
   }
   const acts = el("div", "btn-row");
   if (t.status === "available" && homeOf(t) === "shop") acts.append(h("button", { class: "primary", type: "button", onclick: () => openSignOut(t) }, "Sign out"));
   if (t.status === "out" && t.loan && (isStaff() || t.loan.uid === S.user.uid)) acts.append(h("button", { class: "primary", type: "button", onclick: () => openToolReturn(t) }, "Return tool"));
-  if (!t.damaged && t.status !== "retired" && canReportDamage(t)) acts.append(h("button", { class: "secondary", type: "button", onclick: () => openDamage(t) }, "Report damage"));
+  if (!t.damaged && !isGone(t) && canReportDamage(t)) acts.append(h("button", { class: "secondary", type: "button", onclick: () => openDamage(t) }, "Report damage"));
   if (acts.childNodes.length) nodes.push(acts);
   if (isStaff()) {
     const staff = el("div", "btn-row");
-    if (t.damaged && t.status !== "retired") {
+    if (t.damaged && !isGone(t)) {
       staff.append(h("button", { class: "secondary", type: "button", onclick: () => resolveDamage(t, "ok") }, "Fixed / OK"),
         h("button", { class: "secondary", type: "button", onclick: () => resolveDamage(t, "repair") }, "Send to repair"));
     }
     if (t.status === "repair") staff.append(h("button", { class: "primary", type: "button", onclick: () => setToolAvailable(t) }, "Back from repair"));
-    if (t.status !== "out") staff.append(h("button", { class: "secondary", type: "button", onclick: () => openAssign(t) }, t.status === "retired" ? "Bring back into use" : "Move / assign"));
-    if (t.status !== "retired" && t.status !== "out") staff.append(h("button", { class: "danger", type: "button", onclick: (e) => { const b = e.currentTarget; if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Tap again to retire"; return; } retireTool(t); } }, "Retire"));
+    if (t.status !== "out") staff.append(h("button", { class: isGone(t) ? "primary" : "secondary", type: "button", onclick: () => openAssign(t) }, t.status === "missing" ? "Found it" : t.status === "retired" ? "Bring back into use" : "Move / assign"));
+    if (!isGone(t) && t.status !== "out") staff.append(h("button", { class: "danger", type: "button", onclick: () => openRetire(t) }, "Retire / mark missing"));
     staff.append(h("button", { class: "secondary", type: "button", onclick: () => openToolForm(t) }, "Edit"));
     nodes.push(el("div", "section-title", "Manage"), staff);
     const hist = toolHistory(t).slice(0, 12);
@@ -2582,7 +2594,7 @@ function openAssign(t, preset) {
     else if (type === "person") { const u = userById(personSel.value); if (!u) { err.textContent = "Choose a person."; err.hidden = false; return; } assign = { type, uid: u.id, name: u.name }; }
     else assign = { type: "shop" };
     assign.at = Date.now(); assign.by = S.me.name;
-    const status = t.status === "repair" ? "repair" : type === "shop" ? "available" : "assigned";
+    const status = t.status === "repair" ? "repair" : type === "shop" ? "available" : "assigned"; // also brings retired / missing tools back
     const b = fb.writeBatch(db);
     b.update(fb.doc(db, "tools", t.id), Object.assign({ assign, status, updatedAt: Date.now() }, type === "truck" ? { kind: kind.value } : {}));
     const where = type === "truck" ? assign.truckName : type === "person" ? assign.name : "Shop";
@@ -2591,7 +2603,7 @@ function openAssign(t, preset) {
     Object.assign(t, { assign, status }); if (type === "truck") t.kind = kind.value;
     closeSheet(); render(); toast(`${t.name} → ${where}`);
   };
-  openSheet([h("h2", { text: `Where is ${t.name}?` }),
+  openSheet([h("h2", { text: t.status === "missing" ? `Found ${t.name}: where is it now?` : `Where is ${t.name}?` }),
     t.status === "out" ? h("p", { class: "error", text: "This tool is signed out. Return it first." }) : null,
     h("div", { class: "field-label", text: "Home" }), opts,
     h("div", { class: "fields", style: "margin-top:12px" }, truckBox, personBox, h("label", { class: "full" }, "Note", note)),
@@ -2629,12 +2641,6 @@ function resolveDamage(t, how) {
   addLog(b, toolLog("tool_edit", t, { note: how === "repair" ? "Sent to repair: " + (t.damaged ? t.damaged.note : "") : "Damage cleared (fixed / OK)" }));
   commit(b, "Couldn't save."); Object.assign(t, upd); closeSheet(); render(); toast(how === "repair" ? `${t.name} sent to repair` : `${t.name} marked OK`);
 }
-function retireTool(t) {
-  const b = fb.writeBatch(db);
-  b.update(fb.doc(db, "tools", t.id), { status: "retired", damaged: null, assign: { type: "none", at: Date.now(), by: S.me.name }, retiredAt: Date.now(), updatedAt: Date.now() });
-  addLog(b, toolLog("tool_edit", t, { note: "Retired" + (t.damaged ? ": " + t.damaged.note : "") }));
-  commit(b, "Couldn't retire."); t.status = "retired"; closeSheet(); render(); toast(`${t.name} retired`);
-}
 function setToolAvailable(t) {
   const status = homeOf(t) === "shop" || homeOf(t) === "none" ? "available" : "assigned";
   const b = fb.writeBatch(db);
@@ -2643,14 +2649,16 @@ function setToolAvailable(t) {
   commit(b, "Couldn't save."); t.status = status; closeSheet(); render(); toast(`${t.name} is back in use`);
 }
 function downloadToolRegister() {
-  const rows = [["Tool", "Tool ID", "Serial", "Category", "Home", "Status", "Signed out to", "Damaged", "Notes"]];
+  const adm = isAdmin();
+  const rows = [["Tool", "Tool ID", "Serial", "Category", "Home", "Status", "Signed out to", "Damaged"].concat(adm ? ["Purchase cost (CAD)", "Current value (CAD)", "Bought", "Lost / retired", "Value lost (CAD)"] : [], ["Notes"])];
   S.tools.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).forEach((t) => rows.push([t.name, t.toolId, t.serial, t.category,
-    homeOf(t) === "shop" ? "Shop" : locationText(t), (TOOL_STATUS[t.status] || [])[1] || t.status, t.status === "out" && t.loan ? t.loan.name : "", t.damaged ? t.damaged.note : "", t.notes]));
+    homeOf(t) === "shop" ? "Shop" : locationText(t), (TOOL_STATUS[t.status] || [])[1] || t.status, t.status === "out" && t.loan ? t.loan.name : "", t.damaged ? t.damaged.note : ""]
+    .concat(adm ? [t.cost ?? "", t.value ?? "", t.boughtAt ? new Date(t.boughtAt).toISOString().slice(0, 10) : "", isGone(t) && t.loss ? `${(LOSS_REASONS.find((x) => x[0] === t.loss.reason) || [, t.loss.reason])[1]} ${new Date(t.loss.at).toISOString().slice(0, 10)}` : "", isGone(t) && t.loss ? t.loss.value : ""] : [], [t.notes])));
   shareFile(`tool-list-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
 }
 
 // ---------- tracked tools on a truck's Tools / Hand tools pages ----------
-const truckRegTools = (t, k) => S.tools.filter((x) => homeOf(x) === "truck" && x.assign.truckId === t.id && x.status !== "retired" && (!k || (x.kind || "tools") === k));
+const truckRegTools = (t, k) => S.tools.filter((x) => homeOf(x) === "truck" && x.assign.truckId === t.id && !isGone(x) && (!k || (x.kind || "tools") === k));
 // For the service screen: a truck's tool lines plus its tracked tools.
 function truckToolEntries(t) {
   return S.truckLines.filter((l) => linePage(l) !== "consumable")
@@ -2793,6 +2801,9 @@ function openToolForm(t, preset) {
   const catList = h("datalist", { id: "toolCats" }, ...cats.map((c) => h("option", { value: c })));
   const kind = h("select", {}, h("option", { value: "tools", selected: !t || (t.kind || "tools") === "tools" && !(preset && preset.kind === "hand") }, "Tools page"), h("option", { value: "hand", selected: (t && t.kind === "hand") || (!t && preset && preset.kind === "hand") }, "Hand tools page"));
   const notes = h("textarea", { maxlength: "500" }); notes.value = t ? t.notes || "" : "";
+  const costIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.cost != null ? t.cost : "", placeholder: "$" });
+  const valueIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.value != null ? t.value : "", placeholder: "Same as cost if blank" });
+  const bought = h("input", { type: "date", value: t && t.boughtAt ? dateInputValue(t.boughtAt) : "" });
   let home = null;
   if (!t) {
     const trucks = S.trucks.filter((x) => x.active !== false); const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
@@ -2808,6 +2819,7 @@ function openToolForm(t, preset) {
     if (!nm) { err.textContent = "Give the tool a name."; err.hidden = false; return; }
     if (code && S.tools.some((x) => x.id !== (t && t.id) && (x.toolId || "").toLowerCase() === code.toLowerCase())) { err.textContent = `Tool ID ${code} is already used.`; err.hidden = false; return; }
     const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), kind: kind.value, updatedAt: Date.now() };
+    if (isAdmin()) { data.cost = optNum(costIn.value); data.value = optNum(valueIn.value); data.boughtAt = bought.value ? parseDateInput(bought.value) : null; }
     const b = fb.writeBatch(db);
     if (t) {
       b.update(fb.doc(db, "tools", t.id), data);
@@ -2830,8 +2842,11 @@ function openToolForm(t, preset) {
     h("div", { class: "fields" }, h("label", { class: "full" }, "Tool name", name), h("label", {}, "Tool ID", tid),
       h("label", {}, "Serial number", serial, h("button", { class: "linkish", type: "button", onclick: () => openScanner((c) => { serial.value = c; }) }, "Scan serial")),
       h("label", {}, "Category", cat, catList), h("label", {}, "On a truck, show under", kind),
-      home ? h("label", { class: "full" }, "Where does it live?", home) : null, h("label", { class: "full" }, "Notes", notes)),
-    t ? h("p", { class: "note", text: "To move it, use Move / assign. To retire it, use Retire." }) : null,
+      home ? h("label", { class: "full" }, "Where does it live?", home) : null,
+      isAdmin() ? h("label", {}, "Purchase cost (CAD $)", costIn) : null, isAdmin() ? h("label", {}, "Current value (CAD $)", valueIn) : null,
+      isAdmin() ? h("label", { class: "full" }, "Bought on", bought) : null,
+      h("label", { class: "full" }, "Notes", notes)),
+    t ? h("p", { class: "note", text: "To move it, use Move / assign. To retire it or mark it missing, use Retire / mark missing." }) : null,
     err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, t ? "Cancel" : "Done"), save)]);
   setTimeout(() => name.focus(), 60);
 }
@@ -2840,6 +2855,345 @@ function downloadToolLoans() {
   S.toolLoans.slice().sort((a, b) => a.at - b.at).forEach((l) => rows.push([new Date(l.at).toLocaleString("en-CA"), l.toolName, l.toolCode, l.serial, l.name, l.crewName, [l.po, l.jobName].filter(Boolean).join(" · "), l.reason,
     l.dueAt ? new Date(l.dueAt).toISOString().slice(0, 10) : "", l.returnedAt ? new Date(l.returnedAt).toLocaleString("en-CA") : "Still out", l.condition || "", l.returnNote || "", l.createdByName]));
   shareFile(`tool-sign-outs-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
+}
+
+/* ================================================================
+   How-to guide. Topics are shown by role: "all", "staff" (staff and
+   admin), "admin". Each step is a short plain sentence.
+   ================================================================ */
+const HELP = [
+  { id: "start", title: "Getting started", who: "all", steps: [
+    "Install: open the Stockroom link in Safari, tap Share, then Add to Home Screen. Open it from the new icon.",
+    "Sign in with the username and password your admin gave you. Tick Remember me so you stay signed in.",
+    "Change your password: tap your initials (top right) › Change password.",
+    "The bottom bar has your sections. What you see depends on your role (Admin, Stockroom staff, or Foreman).",
+    "Stockroom works without signal. Changes save on the phone and sync when you're back online.",
+  ] },
+  { id: "checkout", title: "Taking materials (checkout)", who: "all", steps: [
+    "Go to Items. Tap Take on an item (or open it), pick how many, then Add to checkout. Repeat for everything you need.",
+    "Go to Checkout. Check the list, choose the crew and the job / PO, and the truck it's going on.",
+    "Sign in the box, then tap Sign & check out. Stock goes down and the materials go onto your truck.",
+    "Your signed checkouts are under History.",
+  ] },
+  { id: "scan", title: "Scanning barcodes", who: "all", steps: [
+    "Tap Scan at the top and point the camera at a barcode.",
+    "If the item is in Stockroom it opens. Staff scanning a new barcode get the product looked up online to fill in the name.",
+    "The first time, allow camera access when your phone asks.",
+  ] },
+  { id: "trucks", title: "Your truck", who: "all", steps: [
+    "Trucks shows the truck assigned to you, on three pages: Tools, Hand tools and Consumables. Swipe or tap the tabs.",
+    "Short means the truck has less than it should; Missing means a tool isn't there.",
+    "On Consumables, tap − to record material you used.",
+    "Tap the 🔧 Service button to see service due and update the truck's odometer (km).",
+  ] },
+  { id: "tools", title: "Tools: sign out, return, report damage", who: "all", steps: [
+    "Tools lists every tool and where it is: the shop, a truck, or a person. Signed-out tools show who has them and for which job.",
+    "To sign out a shop tool: tap it, choose the job number, give a reason, optionally a return-by date, then Sign out.",
+    "To return it: tap it › Return tool › Good or Needs repair.",
+    "If a tool on your truck or in your kit is broken: tap it › Report damage, say what's wrong and add a photo. The stockroom will deal with it.",
+    "Use the Mine filter to see everything you're responsible for.",
+  ] },
+  { id: "safety", title: "Safety: PPE and SDS", who: "all", steps: [
+    "Tap the shield button at the top for Safety.",
+    "My PPE record shows the protective equipment you've been given and when.",
+    "Safety Data Sheets (SDS) for our products are coming soon in the same place.",
+  ] },
+  { id: "report", title: "Reporting a problem", who: "all", steps: [
+    "Something not working? Tap your initials › Report a problem. Say what happened and attach a screenshot if you can.",
+    "My reports shows whether it's New, Seen or Fixed.",
+  ] },
+  { id: "updates", title: "Updates and patch notes", who: "all", steps: [
+    "When a new version is out, an orange Update available bar appears. Tap it and follow the update screen, then Restart Stockroom.",
+    "Or tap your initials › Check for updates. Patch notes lists what changed in every version.",
+  ] },
+  { id: "items", title: "Items and stock counts", who: "staff", steps: [
+    "Add item: tap + Add item. Scan or type the barcode, add a photo, supplier, location (bin), unit, cost and reorder level.",
+    "Quick count: tap − or + on an item. Every change is logged with your name.",
+    "Reorder at: when stock reaches this number the item is flagged Reorder.",
+    "Mark PPE items with the PPE tick in the item editor.",
+  ] },
+  { id: "returns", title: "Returns to the stockroom", who: "staff", steps: [
+    "Checkout › Return. Choose where it's coming from: a truck, or a job / the shop.",
+    "Set how many of each item came back, who returned it and the crew, then Record return.",
+    "Stock goes back up, the truck's count goes down, and reports are net of returns.",
+  ] },
+  { id: "orders", title: "Ordering and receiving", who: "staff", steps: [
+    "Admin (or Manage) › Orders shows everything at or below its reorder level, grouped by supplier.",
+    "Adjust amounts, untick what you don't need, then Create order. Share order sends the list by email or text.",
+    "When it arrives: open the order › Receive delivery. Enter what arrived and the price paid. Partial deliveries are fine.",
+  ] },
+  { id: "trucks-staff", title: "Setting up trucks", who: "staff", steps: [
+    "Trucks › Add truck: name, plate, and who it's assigned to. Copy loadout copies another truck's list.",
+    "On each page set Should have amounts so shortages show. Restock puts what's short into a checkout for that truck.",
+    "🔧 Service: add oil changes, inspections and renewals by km and/or days, and record them when done.",
+  ] },
+  { id: "tools-staff", title: "Managing tools", who: "staff", steps: [
+    "Tools › Add tool: name, tool ID, serial, and where it lives (shop, a truck, or a person).",
+    "Tap a tool › Move / assign to move it between the shop, trucks and people. Every move is logged.",
+    "On a truck's Tools page: + Assign a tracked tool, or Track tools individually to move older truck tools into the register.",
+    "Damaged tools are flagged in red. Open one › Fixed / OK, Send to repair, or Retire.",
+    "Retire / mark missing records why (worn out, broken, sold, lost, stolen).",
+  ] },
+  { id: "ppe", title: "Issuing PPE", who: "staff", steps: [
+    "Admin (or Manage) › PPE › Choose PPE items once.",
+    "Issue PPE: pick the person (or someone without an app account), set quantities, and have them sign.",
+    "Tap a person to see what they've had and when. Download record gives a spreadsheet.",
+  ] },
+  { id: "activity", title: "History and Activity", who: "staff", steps: [
+    "History lists signed checkouts and returns. Tap one to see the items and signature.",
+    "Activity lists every change with who did it. Use the filters and search to narrow it down.",
+  ] },
+  { id: "admin-people", title: "People, crews and jobs", who: "admin", steps: [
+    "Admin › People › Add person: name, username, starting password, role and crew.",
+    "To lock someone out, open them and untick Can sign in. Their history is kept.",
+    "Forgotten password: turn off their account and add them again with a new username.",
+    "Crews and Jobs / POs are what people choose at checkout.",
+  ] },
+  { id: "admin-reports", title: "Reports and tool value", who: "admin", steps: [
+    "Admin › Reports: pick a month for usage by crew, job, person and item, net of returns. Download spreadsheet or Save as PDF.",
+    "Tools › Tool value: what your tools are worth, where that value is, and what's been lost (missing or stolen) or retired.",
+    "Enter a tool's purchase cost and current value when adding or editing it.",
+  ] },
+  { id: "admin-activity", title: "User activity", who: "admin", steps: [
+    "Admin › User activity lists everyone with when and where they last used the app.",
+    "Tap a person to see their sign-ins (with date, time and location) and everything they've done. Search and filter by action or date.",
+    "Admin › Bug reports shows problems people have reported.",
+  ] },
+];
+function helpTopicsForMe() { return HELP.filter((t) => t.who === "all" || (t.who === "staff" && isStaff()) || (t.who === "admin" && isAdmin())); }
+function openHelp(focusId) {
+  const topics = helpTopicsForMe();
+  const q = h("input", { type: "search", placeholder: "Search the guide", "aria-label": "Search the guide" });
+  const box = el("div", "help-list");
+  const draw = () => {
+    box.replaceChildren();
+    const s = q.value.trim().toLowerCase();
+    const list = topics.filter((t) => !s || (t.title + " " + t.steps.join(" ")).toLowerCase().includes(s));
+    if (!list.length) box.append(h("p", { class: "note", text: "Nothing matches. Try another word, or Report a problem to ask." }));
+    list.forEach((t) => box.append(h("details", { class: "help-topic", open: !!s || t.id === focusId },
+      h("summary", { text: t.title }), h("ol", {}, ...t.steps.map((st) => h("li", { text: st }))))));
+  };
+  q.addEventListener("input", draw); draw();
+  openSheet([h("h2", { text: "How to use Stockroom" }),
+    h("p", { class: "note", text: `Showing the guide for ${ROLE_LABEL[S.me.role] || "your role"}.` }), q, box,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Ask / report a problem"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+
+/* ================================================================
+   Safety hub (shield button). Safety Data Sheets are coming soon;
+   this is where they'll live, one tap from any screen.
+   ================================================================ */
+function openSafety() {
+  openSheet([h("h2", { text: "Safety" }),
+    h("div", { class: "sds-card" },
+      h("div", { class: "sds-head" }, h("b", { text: "Safety Data Sheets (SDS)" }), el("span", "tag acc", "Coming soon")),
+      h("p", { text: "Soon you'll be able to open the SDS for every product we stock, right here: search by product, see hazards and first aid, and open the full sheet, even without signal." }),
+      h("p", { class: "t2", text: "Until then, the SDS binder in the stockroom has them. Ask the stockroom if you can't find one." })),
+    h("div", { class: "btn-row" },
+      h("button", { class: "secondary", type: "button", onclick: openMyPPE }, "My PPE record"),
+      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); openReportProblem("Safety"); } }, "Report a safety problem")),
+    h("button", { class: "linkish", type: "button", onclick: () => openHelp("safety") }, "How safety works in the app ›"),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
+}
+
+/* ================================================================
+   Sign-in records (admin only): sign-ins, app opens and sign-outs with
+   date, time, device and location. Location comes from the phone (it
+   asks permission) and is turned into a street address with
+   OpenStreetMap; only the coordinates are sent for that lookup.
+   ================================================================ */
+const SESSION_TEXT = { signin: "Signed in", app_open: "Opened the app", signout: "Signed out" };
+function getLocation(ms) {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    const t = setTimeout(() => resolve(null), ms);
+    navigator.geolocation.getCurrentPosition(
+      (p) => { clearTimeout(t); resolve({ lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5, acc: Math.round(p.coords.accuracy || 0) }); },
+      (e) => { clearTimeout(t); resolve({ denied: e && e.code === 1 }); },
+      { enableHighAccuracy: false, timeout: ms - 500, maximumAge: 5 * 60e3 });
+  });
+}
+async function reverseGeocode(lat, lng) {
+  try {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${lat}&lon=${lng}`, { signal: ctrl.signal, headers: { "Accept-Language": "en-CA" } });
+    clearTimeout(t); if (!res.ok) return "";
+    const d = await res.json(); const a = d.address || {};
+    const street = [a.house_number, a.road].filter(Boolean).join(" ");
+    const city = a.city || a.town || a.village || a.municipality || a.county || "";
+    const prov = { Ontario: "ON", Quebec: "QC", "Québec": "QC" }[a.state] || a.state || "";
+    return [street, city, prov].filter(Boolean).join(", ") || String(d.display_name || "").slice(0, 160);
+  } catch (e) { return ""; }
+}
+const shortDevice = () => { const u = navigator.userAgent; return /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; };
+async function recordSession(type, opts) {
+  if (!S.user || !S.me) return;
+  const doc = { uid: S.user.uid, userName: S.me.name, role: S.me.role, type, at: Date.now(), serverAt: fb.serverTimestamp(), device: shortDevice(), appVersion: APP_VERSION, online: navigator.onLine !== false };
+  if (!(opts && opts.noLocation)) {
+    const loc = await getLocation(9000);
+    if (loc && loc.lat != null) { Object.assign(doc, loc); if (navigator.onLine !== false) doc.address = await reverseGeocode(loc.lat, loc.lng); }
+    else doc.locationNote = loc && loc.denied ? "Location not shared" : "Location unavailable";
+  } else doc.locationNote = "Not checked at sign-out";
+  const p = fb.setDoc(fb.doc(col("sessions")), doc).catch(() => {});
+  if (opts && opts.wait) await Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
+}
+let sessionLogged = false;
+function logAppOpen() {
+  if (sessionLogged) return; sessionLogged = true;
+  let just = false; try { just = sessionStorage.getItem("stockroom.justSignedIn") === "1"; sessionStorage.removeItem("stockroom.justSignedIn"); } catch (e) {}
+  if (just) { recordSession("signin"); prefs.set("lastOpen", String(Date.now())); return; }
+  if (Date.now() - num(prefs.get("lastOpen", 0)) < 30 * 60e3) return; // don't record every few minutes
+  prefs.set("lastOpen", String(Date.now()));
+  recordSession("app_open");
+}
+const mapLink = (s) => (s.lat != null ? `https://www.google.com/maps?q=${s.lat},${s.lng}` : null);
+const placeText = (s) => s.address || (s.lat != null ? `${s.lat}, ${s.lng}` : s.locationNote || "Location not recorded");
+
+// ---------- Admin › User activity ----------
+const ACT_FILTERS = [["all", "All"], ["signin", "Sign-ins"], ["checkout", "Checkouts"], ["return", "Returns"], ["stock", "Stock"], ["tools", "Tools"], ["trucks", "Trucks"], ["ppe", "PPE"], ["orders", "Orders"]];
+function actCategory(e) {
+  if (e._session) return "signin";
+  const t = e.type || "";
+  if (t === "checkout") return "checkout"; if (t === "return") return "return"; if (t === "ppe") return "ppe";
+  if (t.startsWith("tool_")) return "tools"; if (t.startsWith("truck_")) return "trucks";
+  if (t === "order" || t === "order_cancel" || t === "receive") return "orders";
+  return "stock";
+}
+function adminUserActivity(box) {
+  const q = h("input", { type: "search", placeholder: "Find a person", value: S.uaQ || "", "aria-label": "Find a person" });
+  q.addEventListener("input", (e) => { S.uaQ = e.target.value; draw(); });
+  const list = el("div", "rows");
+  box.append(h("p", { class: "note", text: "Sign-ins and app opens are recorded with date, time, device and location. Tap a person for everything they've done." }), h("div", { class: "toolbar" }, q), list);
+  function draw() {
+    list.replaceChildren();
+    const s = (S.uaQ || "").trim().toLowerCase();
+    const lastBy = new Map(); for (const x of S.sessions) if (!lastBy.has(x.uid)) lastBy.set(x.uid, x);
+    const weekAgo = Date.now() - 7 * DAY;
+    const people = S.users.filter((u) => !s || (u.name + " " + u.username).toLowerCase().includes(s))
+      .sort((a, b) => ((lastBy.get(b.id) || {}).at || 0) - ((lastBy.get(a.id) || {}).at || 0) || (a.name || "").localeCompare(b.name || ""));
+    if (!people.length) { list.append(h("p", { class: "note", text: "No one matches.", style: "padding:12px 14px" })); return; }
+    for (const u of people) {
+      const last = lastBy.get(u.id);
+      const n = S.sessions.filter((x) => x.uid === u.id && x.type !== "signout" && x.at >= weekAgo).length;
+      list.append(h("button", { class: "row", type: "button", onclick: () => openUserActivity(u.id) },
+        h("div", { class: "grow" }, el("div", "t1", u.name + (u.active ? "" : " · off")), el("div", "t2", last ? `${SESSION_TEXT[last.type] || last.type} ${fmtDateTime(last.at)} · ${placeText(last)}` : "No sign-ins recorded yet")),
+        h("div", { class: "amt" }, String(n), el("small", null, "last 7 days"))));
+    }
+  }
+  draw();
+}
+async function openUserActivity(uid) {
+  const u = userById(uid) || { name: "Someone", role: "" };
+  openSheet([h("h2", { text: u.name }), h("p", { class: "status", text: "Loading activity…" })]);
+  let events = [];
+  try {
+    const [ss, ls] = await Promise.all([
+      fb.getDocs(fb.query(col("sessions"), fb.where("uid", "==", uid))),
+      fb.getDocs(fb.query(col("log"), fb.where("uid", "==", uid))),
+    ]);
+    events = ss.docs.map((d) => Object.assign({ id: d.id, _session: true }, d.data())).concat(ls.docs.map((d) => Object.assign({ id: d.id }, d.data())));
+  } catch (e) { openSheet([h("h2", { text: u.name }), h("p", { class: "error", text: "Couldn't load activity. " + errText(e) })]); return; }
+  events.sort((a, b) => b.at - a.at);
+  const st = { f: "all", range: "30", q: "" };
+  const crew = S.crews.find((c) => c.id === u.crewId);
+  const chips = el("div", "chips wrap"), ranges = el("div", "chips"), list = el("div", "rows"), count = el("p", "note");
+  const q = h("input", { type: "search", placeholder: "Search this person's activity (item, job, truck, address…)", "aria-label": "Search activity" });
+  q.addEventListener("input", () => { st.q = q.value; draw(); });
+  const textOf = (e) => e._session ? `${SESSION_TEXT[e.type] || e.type} ${placeText(e)} ${e.device || ""}` :
+    [LOG_TEXT[e.type] || e.type, e.itemName, e.toolName, e.toolCode, e.truckName, e.crewName, e.jobName, e.po, e.personName, e.takenBy, e.returnedBy, e.supplier, e.orderNumber, e.checkoutNumber, e.note, e.task].filter(Boolean).join(" ");
+  function draw() {
+    const since = st.range === "all" ? 0 : Date.now() - num(st.range) * DAY;
+    const s = st.q.trim().toLowerCase();
+    chips.replaceChildren(...ACT_FILTERS.map(([k, l]) => { const n = events.filter((e) => e.at >= since && (k === "all" || actCategory(e) === k)).length;
+      return h("button", { class: "chip", type: "button", "aria-pressed": String(st.f === k), onclick: () => { st.f = k; draw(); } }, l, el("span", "n", String(n))); }));
+    ranges.replaceChildren(...[["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["all", "All time"]].map(([k, l]) =>
+      h("button", { class: "chip", type: "button", "aria-pressed": String(st.range === k), onclick: () => { st.range = k; draw(); } }, l)));
+    const shown = events.filter((e) => e.at >= since && (st.f === "all" || actCategory(e) === st.f) && (!s || textOf(e).toLowerCase().includes(s)));
+    count.textContent = `${shown.length} event${shown.length === 1 ? "" : "s"}`;
+    list.replaceChildren(...shown.slice(0, 300).map((e) => {
+      if (!e._session) return logRow(e);
+      const link = mapLink(e);
+      return h("div", { class: "row session-row" }, h("div", { class: "grow" },
+        el("div", "t1", `${SESSION_TEXT[e.type] || e.type} · ${e.device || ""}`),
+        el("div", "t2", `${new Date(e.at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}`),
+        h("div", { class: "t2 place" }, "📍 ", link ? h("a", { href: link, target: "_blank", rel: "noopener" }, placeText(e)) : placeText(e), e.acc ? ` (±${e.acc} m)` : "")),
+        el("span", "tag " + (e.type === "signin" ? "acc" : e.type === "signout" ? "" : "ok"), e.type === "signin" ? "Sign-in" : e.type === "signout" ? "Sign-out" : "Open"));
+    }));
+    if (!shown.length) list.append(h("p", { class: "note", text: "Nothing in this range.", style: "padding:12px 14px" }));
+  }
+  const dl = () => {
+    const rows = [["Date", "Time", "Action", "Details", "Location", "Latitude", "Longitude", "Device"]];
+    events.forEach((e) => { const d = new Date(e.at); rows.push([d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-CA"), e._session ? SESSION_TEXT[e.type] : LOG_TEXT[e.type] || e.type, e._session ? "" : textOf(e), e._session ? placeText(e) : "", e.lat ?? "", e.lng ?? "", e.device || ""]); });
+    shareFile(`activity-${(u.username || u.name || "user").replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
+  };
+  openSheet([h("h2", { text: u.name }), h("p", { class: "note", text: `${ROLE_LABEL[u.role] || u.role || ""}${crew ? " · " + crew.name : ""}${u.username ? " · @" + u.username : ""}` }),
+    q, ranges, chips, count, list,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: dl }, "Download"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+  draw();
+}
+
+/* ================================================================
+   Tool value (admin): purchase cost, current value, and what's been
+   lost (missing / stolen) or retired.
+   ================================================================ */
+const toolWorth = (t) => (t.value != null && t.value !== "" ? num(t.value) : num(t.cost));
+const LOSS_REASONS = [["worn", "Worn out", "retired"], ["broken", "Broken beyond repair", "retired"], ["sold", "Sold / given away", "retired"], ["lost", "Lost", "missing"], ["stolen", "Stolen", "missing"]];
+function toolValueCard() {
+  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing");
+  const total = live.reduce((s, t) => s + toolWorth(t), 0), cost = live.reduce((s, t) => s + num(t.cost), 0);
+  const yr = new Date().getFullYear(), start = new Date(yr, 0, 1).getTime();
+  const lostYr = S.tools.filter((t) => t.status === "missing" && t.loss && t.loss.at >= start);
+  const retYr = S.tools.filter((t) => t.status === "retired" && t.loss && t.loss.at >= start);
+  const sum = (l) => l.reduce((s, t) => s + num(t.loss && t.loss.value), 0);
+  const unpriced = live.filter((t) => !toolWorth(t)).length;
+  return h("button", { class: "value-card", type: "button", onclick: openToolValue },
+    h("div", { class: "vc-main" }, el("div", "k", "Tool value"), el("div", "v", money(total, 0)), el("div", "t2", `${live.length} tools in use${cost && cost !== total ? " · paid " + money(cost, 0) : ""}${unpriced ? ` · ${unpriced} without a value` : ""}`)),
+    h("div", { class: "vc-loss" }, el("div", "k", `Lost in ${yr}`), el("div", "v neg", money(sum(lostYr), 0)), el("div", "t2", `${lostYr.length} missing/stolen · ${money(sum(retYr), 0)} retired`)));
+}
+function openToolValue() {
+  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing");
+  const groups = new Map();
+  for (const t of live) { const k = homeOf(t) === "shop" ? "Shop" : locationText(t); const g = groups.get(k) || { n: 0, v: 0 }; g.n++; g.v += toolWorth(t); groups.set(k, g); }
+  const total = live.reduce((s, t) => s + toolWorth(t), 0);
+  const tbl = (head, rows, foot) => h("div", { class: "tablewrap" }, h("table", {}, h("thead", {}, h("tr", {}, ...head.map(([x, n]) => h("th", { class: n ? "n" : null, text: x })))),
+    h("tbody", {}, ...rows.map((r) => h("tr", {}, ...r.map(([x, n]) => h("td", { class: n ? "n" : null, text: x })))), foot ? h("tr", { class: "total" }, ...foot.map(([x, n]) => h("td", { class: n ? "n" : null, text: x }))) : null)));
+  const where = [...groups.entries()].sort((a, b) => b[1].v - a[1].v).map(([k, g]) => [[k], [String(g.n), 1], [money(g.v, 0), 1]]);
+  const losses = S.tools.filter((t) => (t.status === "retired" || t.status === "missing") && t.loss).sort((a, b) => b.loss.at - a.loss.at);
+  const years = [...new Set(losses.map((t) => new Date(t.loss.at).getFullYear()))];
+  const byYear = years.map((y) => { const l = losses.filter((t) => new Date(t.loss.at).getFullYear() === y); const m = l.filter((t) => t.status === "missing"), r = l.filter((t) => t.status === "retired");
+    return [[String(y)], [`${m.length} · ${money(m.reduce((s, t) => s + num(t.loss.value), 0), 0)}`, 1], [`${r.length} · ${money(r.reduce((s, t) => s + num(t.loss.value), 0), 0)}`, 1]]; });
+  const reasonLabel = (k) => (LOSS_REASONS.find((x) => x[0] === k) || [, k])[1];
+  const lossRows = losses.slice(0, 50).map((t) => [[`${t.name}${t.toolId ? " (" + t.toolId + ")" : ""}`], [reasonLabel(t.loss.reason)], [fmtDate(t.loss.at)], [money(num(t.loss.value), 0), 1]]);
+  openSheet([h("h2", { text: "Tool value" }),
+    h("div", { class: "tiles" }, h("div", { class: "tile" }, el("div", "k", "Value in use"), el("div", "v", money(total, 0))), h("div", { class: "tile" }, el("div", "k", "Tools in use"), el("div", "v", String(live.length)))),
+    el("div", "section-title", "Where the value is"), where.length ? tbl([["Home", 0], ["Tools", 1], ["Value", 1]], where, [["Total"], [String(live.length), 1], [money(total, 0), 1]]) : h("p", { class: "note", text: "No tools yet." }),
+    el("div", "section-title", "Losses by year"), byYear.length ? tbl([["Year", 0], ["Missing / stolen", 1], ["Retired", 1]], byYear) : h("p", { class: "note", text: "No tools have been retired or gone missing." }),
+    lossRows.length ? el("div", "section-title", "Recent losses") : null, lossRows.length ? tbl([["Tool", 0], ["Why", 0], ["When", 0], ["Value", 1]], lossRows) : null,
+    h("p", { class: "note", text: "Value is the current value if set, otherwise the purchase cost. Add or change them in each tool's Edit screen." }),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
+}
+function openRetire(t) {
+  let reason = "";
+  const err = h("div", { class: "error", hidden: true });
+  const opts = h("div", { class: "reason-grid" }, ...LOSS_REASONS.map(([k, l, st]) => h("button", { class: "chip" + (st === "missing" ? " warn" : ""), type: "button", "data-k": k, onclick: () => { reason = k; opts.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.k === k))); } }, l)));
+  const val = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: toolWorth(t) || "", placeholder: "$" });
+  const note = h("input", { maxlength: "300", placeholder: "Optional, e.g. left at 12 Elm St job, police report #" });
+  const save = h("button", { class: "danger confirm", type: "button" }, "Save");
+  save.onclick = () => {
+    if (!reason) { err.textContent = "Choose why."; err.hidden = false; return; }
+    const st = LOSS_REASONS.find((x) => x[0] === reason)[2];
+    const loss = { reason, note: note.value.trim(), value: isAdmin() ? Math.max(0, num(val.value)) : toolWorth(t), at: Date.now(), by: S.me.name, from: homeOf(t) === "shop" ? "Shop" : locationText(t) };
+    const b = fb.writeBatch(db);
+    b.update(fb.doc(db, "tools", t.id), { status: st, loss, damaged: null, assign: { type: "none", at: Date.now(), by: S.me.name }, updatedAt: Date.now() });
+    addLog(b, toolLog("tool_edit", t, { note: `${st === "missing" ? "Missing" : "Retired"}: ${LOSS_REASONS.find((x) => x[0] === reason)[1]}${loss.note ? " · " + loss.note : ""}` }));
+    commit(b, "Couldn't save."); Object.assign(t, { status: st, loss }); closeSheet(); render();
+    toast(`${t.name} ${st === "missing" ? "marked missing" : "retired"}`);
+  };
+  openSheet([h("h2", { text: `Retire or mark missing` }), h("div", { class: "tool-card" }, el("div", "t1", t.name), el("div", "t2 mono", [t.toolId ? "ID " + t.toolId : "", t.serial ? "SN " + t.serial : "", "Now: " + (homeOf(t) === "shop" ? "Shop" : locationText(t))].filter(Boolean).join(" · "))),
+    h("div", { class: "field-label", text: "Why?" }), opts,
+    h("div", { class: "fields", style: "margin-top:12px" }, isAdmin() ? h("label", {}, "Value lost (CAD $)", val) : null, h("label", { class: isAdmin() ? "" : "full" }, "Note", note)),
+    h("p", { class: "note", text: "Lost or stolen tools are listed as Missing. If one turns up, open it and choose Found it." }),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
 }
 
 /* ================================================================
@@ -2868,8 +3222,9 @@ $("meBtn").onclick = () => {
     err, h("div", { class: "actions" }, change),
     el("div", "section-title", "Safety"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
-    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out")),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); await recordSession("signout", { noLocation: true, wait: true }); fb.signOut(auth); } }, "Sign out")),
     el("div", "section-title", "Help"),
+    h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use Stockroom"),
     h("div", { class: "btn-row" },
       h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Report a problem"),
       h("button", { class: "secondary", type: "button", onclick: openMyReports }, "My reports")),
