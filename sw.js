@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump VERSION when any file changes.
-const VERSION = "stockroom-v6";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png"];
+const VERSION = "stockroom-v7";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
