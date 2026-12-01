@@ -81,6 +81,15 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Problem reports: anyone signed in reports as themselves; admins review them.
+    match /reports/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'new';
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminNote', 'statusAt', 'statusBy']);
+      allow delete: if isAdmin();
+    }
+
     // Supplier orders and deliveries: stockroom staff and admins.
     match /orders/{id} {
       allow read, create, update: if isStaff();

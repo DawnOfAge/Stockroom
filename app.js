@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 16; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 17; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -68,7 +68,7 @@ const S = {
   logFilter: "all", logQ: "", adminTab: "reports", reportMonth: null, report: null,
   cart: (() => { try { return JSON.parse(prefs.get("cart", "{}")) || {}; } catch (e) { return {}; } })(),
   checkoutForm: { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "", truckId: "" },
-  orders: [], returns: [], ppe: [], cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
+  orders: [], returns: [], ppe: [], reports: [], reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [],
@@ -211,7 +211,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -242,6 +242,7 @@ function startData() {
     listen(fb.query(col("orders"), fb.orderBy("createdAt", "desc"), fb.limit(150)), (s) => { S.orders = docs(s); render(); });
     listen(fb.query(col("returns"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.returns = docs(s); render(); });
     listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); if (S.view === "admin") render(); });
+    if (isAdmin()) listen(fb.query(col("reports"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.reports = docs(s); render(); });
   } else {
     listen(fb.query(col("checkouts"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.checkouts = docs(s).sort((a, b) => b.at - a.at); render(); });
   }
@@ -281,6 +282,7 @@ function renderTabs() {
     b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[v]}</svg>`;
     b.append(el("span", null, label));
     if (v === "cart" && cartCount()) b.append(el("span", "badge", String(cartCount())));
+    if (v === "admin" && isAdmin() && newReports()) b.append(el("span", "badge", String(newReports())));
     tabs.append(b);
   }
 }
@@ -863,7 +865,7 @@ function drawLog() {
 function renderAdmin(view) {
   $("viewTitle").textContent = isAdmin() ? "Admin" : "Manage";
   view.replaceChildren();
-  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
+  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"], ["bugs", newReports() ? `Bug reports (${newReports()})` : "Bug reports"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
   if (!tabs.some(([k]) => k === S.adminTab)) S.adminTab = tabs[0][0];
   if (tabs.length > 1) {
     const seg = h("div", { class: "seg no-print" });
@@ -871,7 +873,7 @@ function renderAdmin(view) {
     view.append(seg);
   }
   const box = el("div"); view.append(box);
-  ({ reports: adminReports, orders: adminOrders, ppe: adminPPE, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
+  ({ reports: adminReports, bugs: adminBugReports, orders: adminOrders, ppe: adminPPE, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
 }
 
 // ---------- reports ----------
@@ -2267,6 +2269,114 @@ function downloadPPE() {
 }
 
 /* ================================================================
+   Problem reports: anyone signed in can report a problem with an
+   optional screenshot; the app adds the screen, version, device and
+   recent errors. Admins review them under Admin › Bug reports.
+   ================================================================ */
+const recentErrors = [];
+window.addEventListener("error", (e) => { recentErrors.push(`${new Date().toISOString().slice(11, 19)} ${String(e.message || e.error || "error").slice(0, 200)}`); if (recentErrors.length > 5) recentErrors.shift(); });
+window.addEventListener("unhandledrejection", (e) => { recentErrors.push(`${new Date().toISOString().slice(11, 19)} ${String((e.reason && (e.reason.code || e.reason.message)) || e.reason).slice(0, 200)}`); if (recentErrors.length > 5) recentErrors.shift(); });
+const REPORT_STATUS = { new: ["acc", "New"], seen: ["low", "Seen"], fixed: ["ok", "Fixed"] };
+function currentScreen() {
+  const v = S.view;
+  const bits = [VIEW_LABEL[v] || v];
+  if (v === "admin") bits.push(S.adminTab);
+  if (v === "cart" && S.cartMode === "return") bits.push("return");
+  if (v === "trucks" && S.truckId) { const t = S.trucks.find((x) => x.id === S.truckId); if (t) bits.push(t.name); }
+  return bits.filter(Boolean).join(" › ");
+}
+function deviceInfo() {
+  const standalone = window.matchMedia && matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  return `${navigator.userAgent} | screen ${screen.width}×${screen.height} @${window.devicePixelRatio || 1}x | window ${innerWidth}×${innerHeight} | ${standalone ? "home-screen app" : "browser"} | ${navigator.onLine === false ? "offline" : "online"}`;
+}
+function openReportProblem(fromScreen) {
+  const screenName = fromScreen || currentScreen();
+  const msg = h("textarea", { id: "rp-msg", maxlength: "2000", rows: "5", placeholder: "What were you doing, and what went wrong? e.g. \"Tapped Sign & check out and nothing happened.\"" });
+  let photo = null;
+  const preview = h("img", { class: "rp-preview", alt: "Attached screenshot", hidden: true });
+  const pick = h("button", { class: "secondary", type: "button" }, "Attach screenshot or photo");
+  const rm = h("button", { class: "linkish", type: "button", hidden: true }, "Remove");
+  pick.onclick = () => pickFile("image/*", async (f) => {
+    try { photo = await shrinkImage(f, 1100); preview.src = photo; preview.hidden = false; rm.hidden = false; pick.textContent = "Change picture"; }
+    catch (e) { toast("Couldn't read that picture. Try another one."); }
+  });
+  rm.onclick = () => { photo = null; preview.hidden = true; rm.hidden = true; pick.textContent = "Attach screenshot or photo"; };
+  const err = h("div", { class: "error", hidden: true });
+  const send = h("button", { class: "primary", type: "button" }, "Send report");
+  send.onclick = () => {
+    const text = msg.value.trim();
+    if (text.length < 5) { err.textContent = "Describe the problem in a few words."; err.hidden = false; return; }
+    const r = fb.doc(col("reports"));
+    const doc = { at: Date.now(), serverAt: fb.serverTimestamp(), uid: S.user.uid, userName: S.me.name, role: S.me.role, message: text, screen: screenName,
+      appVersion: APP_VERSION, device: deviceInfo(), errors: recentErrors.slice(), photo: photo && photo.length < 700000 ? photo : null, status: "new" };
+    fb.setDoc(r, doc).catch((e) => toast("The report didn't send. " + errText(e), 4000));
+    closeSheet();
+    toast(navigator.onLine === false ? "Report saved. It will send when you're back online." : "Thanks. Your report was sent.", 3000);
+  };
+  openSheet([h("h2", { text: "Report a problem" }),
+    h("p", { class: "note", text: `We'll include the screen you were on (${screenName}), your app version (${APP_VERSION}) and your device, to help track it down.` }),
+    h("label", {}, "What happened?", msg),
+    h("div", { class: "rp-photo" }, preview, h("div", { class: "photo-btns" }, pick, rm)),
+    h("p", { class: "note", text: "Tip: take a screenshot first (side button + volume up), then attach it here." }),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), send)]);
+  setTimeout(() => msg.focus(), 60);
+}
+async function openMyReports() {
+  openSheet([h("h2", { text: "My reports" }), h("p", { class: "status", text: "Loading…" })]);
+  try {
+    const snap = await fb.getDocs(fb.query(col("reports"), fb.where("uid", "==", S.user.uid)));
+    const list = snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.at - a.at);
+    const rows = el("div", "rows");
+    list.forEach((r) => rows.append(h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", r.message.length > 120 ? r.message.slice(0, 120) + "…" : r.message),
+      el("div", "t2", `${fmtDateTime(r.at)}${r.adminNote ? " · Admin: " + r.adminNote : ""}`)), el("span", "tag " + REPORT_STATUS[r.status || "new"][0], REPORT_STATUS[r.status || "new"][1]))));
+    openSheet([h("h2", { text: "My reports" }), list.length ? rows : h("p", { class: "note", text: "You haven't reported any problems." }),
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"), h("button", { class: "primary", type: "button", onclick: () => openReportProblem() }, "Report a problem"))]);
+  } catch (e) { openSheet([h("h2", { text: "My reports" }), h("p", { class: "error", text: errText(e) })]); }
+}
+const newReports = () => S.reports.filter((r) => (r.status || "new") === "new").length;
+function adminBugReports(box) {
+  const filt = S.reportFilter || "open";
+  const seg = h("div", { class: "chips" }, ...[["open", "Open"], ["new", `New (${newReports()})`], ["fixed", "Fixed"], ["all", "All"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(filt === k), onclick: () => { S.reportFilter = k; render(); } }, l)));
+  box.append(h("div", { style: "margin-top:12px" }, seg));
+  const list = S.reports.filter((r) => { const st = r.status || "new"; return filt === "all" || (filt === "open" ? st !== "fixed" : st === filt); });
+  if (!list.length) { box.append(h("div", { class: "empty" }, h("p", { text: S.reports.length ? "Nothing here." : "No problems reported yet. Anyone can report one from My account › Report a problem." }))); return; }
+  const rows = el("div", "rows"); rows.style.marginTop = "12px";
+  list.forEach((r) => {
+    const [cls, label] = REPORT_STATUS[r.status || "new"];
+    rows.append(h("button", { class: "row" + ((r.status || "new") === "new" ? " unread" : ""), type: "button", onclick: () => openBugReport(r.id) },
+      r.photo ? h("img", { class: "rp-thumb", src: r.photo, alt: "" }) : null,
+      h("div", { class: "grow" }, el("div", "t1", r.message.length > 90 ? r.message.slice(0, 90) + "…" : r.message),
+        el("div", "t2", `${r.userName || "Someone"} (${ROLE_LABEL[r.role] || r.role || ""}) · ${fmtDateTime(r.at)} · ${r.screen || ""}`)),
+      el("span", "tag " + cls, label)));
+  });
+  box.append(rows);
+}
+function openBugReport(id) {
+  const r = S.reports.find((x) => x.id === id); if (!r) return;
+  if ((r.status || "new") === "new") setReportStatus(r, "seen", r.adminNote || "", true);
+  const note = h("input", { value: r.adminNote || "", maxlength: "300", placeholder: "Optional note the person will see, e.g. Fixed in version 17" });
+  const kv = h("dl", { class: "kv" });
+  const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: String(v) })); };
+  add("From", `${r.userName || "Someone"} · ${ROLE_LABEL[r.role] || r.role || ""}`); add("When", new Date(r.at).toLocaleString()); add("Screen", r.screen); add("App version", r.appVersion);
+  const status = r.status || "new";
+  openSheet([h("h2", { text: "Problem report" }), h("p", { class: "rp-message", text: r.message }), kv,
+    r.photo ? h("a", { href: r.photo, target: "_blank", rel: "noopener" }, h("img", { class: "rp-full", src: r.photo, alt: "Screenshot from " + (r.userName || "the user") })) : null,
+    h("details", { class: "rp-tech" }, h("summary", { text: "Technical details" }), h("p", { text: r.device || "" }), r.errors && r.errors.length ? h("pre", { text: r.errors.join("\n") }) : h("p", { text: "No app errors recorded." })),
+    h("label", {}, "Note to the person", note),
+    h("div", { class: "actions" },
+      h("button", { class: "danger", type: "button", onclick: (e) => { const b = e.currentTarget; if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Tap again to delete"; return; } fb.deleteDoc(fb.doc(db, "reports", r.id)).catch((x) => toast(errText(x))); closeSheet(); toast("Deleted"); } }, "Delete"),
+      status === "fixed" ? h("button", { class: "secondary", type: "button", onclick: () => { setReportStatus(r, "seen", note.value.trim()); closeSheet(); toast("Reopened"); } }, "Reopen")
+        : h("button", { class: "secondary", type: "button", onclick: () => { setReportStatus(r, "seen", note.value.trim()); closeSheet(); toast("Saved"); } }, "Save note"),
+      status === "fixed" ? null : h("button", { class: "primary", type: "button", onclick: () => { setReportStatus(r, "fixed", note.value.trim()); closeSheet(); toast("Marked fixed"); } }, "Mark fixed"))]);
+}
+function setReportStatus(r, status, adminNote, quiet) {
+  r.status = status; r.adminNote = adminNote;
+  fb.updateDoc(fb.doc(db, "reports", r.id), { status, adminNote, statusAt: Date.now(), statusBy: S.me.name }).catch((e) => { if (!quiet) toast(errText(e)); });
+  if (!quiet) render();
+}
+
+/* ================================================================
    Account
    ================================================================ */
 $("meBtn").onclick = () => {
@@ -2293,6 +2403,10 @@ $("meBtn").onclick = () => {
     el("div", "section-title", "Safety"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out")),
+    el("div", "section-title", "Help"),
+    h("div", { class: "btn-row" },
+      h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Report a problem"),
+      h("button", { class: "secondary", type: "button", onclick: openMyReports }, "My reports")),
     el("div", "section-title", "App version"),
     h("div", { class: "version-row" }, h("div", {}, el("div", "t1", `Version ${APP_VERSION}`), el("div", "t2", `Released ${APP_DATE}`)),
       h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates")),

@@ -289,6 +289,18 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .release ul { margin: 8px 0 0; padding-left: 20px; }
 .release li { margin: 3px 0; }
 
+/* Problem reports */
+.rp-photo { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.rp-preview { width: 90px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+.rp-thumb { width: 44px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); flex: none; }
+.rp-full { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px; border: 1px solid var(--line); background: var(--sunk); margin: 12px 0; display: block; }
+.rp-message { white-space: pre-wrap; font-size: 1.02rem; background: var(--bg); border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; overflow-wrap: anywhere; }
+.rp-tech { margin: 12px 0; font-size: .82rem; color: var(--muted); }
+.rp-tech summary { cursor: pointer; font-weight: 600; }
+.rp-tech p, .rp-tech pre { overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--f-mono); font-size: .75rem; }
+.row.unread .t1 { font-weight: 700; }
+.row.unread { background: var(--accent-soft); }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }

@@ -1,12 +1,24 @@
 {
-  "version": 16,
+  "version": 17,
   "date": "2026-12-01",
   "notes": [
-    "Patch notes: see every past update under My account › Patch notes",
-    "After an update, a \"What's new\" summary shows once",
-    "Fixed: stray \"null\" text that showed in some pop-ups (like order details)"
+    "Report a problem: My account › Report a problem, with an optional screenshot",
+    "The report includes the screen you were on, app version and device automatically",
+    "My reports: see whether your report is New, Seen or Fixed",
+    "Admins: new Bug reports section showing each message and who sent it, with a count on the Admin tab"
   ],
   "releases": [
+    {
+      "version": 17,
+      "date": "2026-12-01",
+      "title": "Report a problem",
+      "notes": [
+        "Report a problem: My account › Report a problem, with an optional screenshot",
+        "The report includes the screen you were on, app version and device automatically",
+        "My reports: see whether your report is New, Seen or Fixed",
+        "Admins: new Bug reports section showing each message and who sent it, with a count on the Admin tab"
+      ]
+    },
     {
       "version": 16,
       "date": "2026-12-01",
