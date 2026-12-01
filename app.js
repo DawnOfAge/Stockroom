@@ -29,7 +29,8 @@ function h(tag, attrs, ...kids) {
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const round = (n) => Math.round(n * 1000) / 1000;
 const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
-const money = (n, frac = 2) => num(n).toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: frac, maximumFractionDigits: frac });
+// All prices are Canadian dollars, shown the Canadian way ($1,234.56) whatever the phone's region.
+const money = (n, frac = 2) => num(n).toLocaleString("en-CA", { style: "currency", currency: "CAD", minimumFractionDigits: frac, maximumFractionDigits: frac });
 const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 const fmtDateTime = (ms) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join("");
@@ -966,14 +967,14 @@ function drawReport(out, R) {
 const csvEsc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const toCsv = (rows) => rows.map((r) => r.map(csvEsc).join(",")).join("\n");
 function downloadReportCsv(R) {
-  const rows = [["Stockroom report", monthLabel(R.key)], [], ["SUMMARY BY CREW"], ["Crew", "Checkouts", "Units", "Value"]];
+  const rows = [["Stockroom report", monthLabel(R.key)], [], ["SUMMARY BY CREW"], ["Crew", "Checkouts", "Units", "Value (CAD)"]];
   R.byCrew.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
-  rows.push([], ["SUMMARY BY JOB / PO"], ["Job / PO", "Checkouts", "Units", "Value"]);
+  rows.push([], ["SUMMARY BY JOB / PO"], ["Job / PO", "Checkouts", "Units", "Value (CAD)"]);
   R.byJob.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
-  rows.push([], ["SUMMARY BY PERSON"], ["Taken by", "Checkouts", "Units", "Value"]);
+  rows.push([], ["SUMMARY BY PERSON"], ["Taken by", "Checkouts", "Units", "Value (CAD)"]);
   R.byPerson.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
   rows.push([], ["TOTAL (net of returns)", R.checkouts.length, round(R.units), R.total.toFixed(2)], [], ["ALL CHECKOUT AND RETURN LINES"],
-    ["Type", "Date", "Checkout / return #", "PO", "Job", "Crew", "Taken / returned by", "Recorded by", "Item", "SKU", "Qty", "Unit", "Unit cost", "Line total"]);
+    ["Type", "Date", "Checkout / return #", "PO", "Job", "Crew", "Taken / returned by", "Recorded by", "Item", "SKU", "Qty", "Unit", "Unit cost (CAD)", "Line total (CAD)"]);
   R.lines.sort((a, b) => a.date.localeCompare(b.date)).forEach((l) => rows.push([l.type || "Checkout", l.date, l.number, l.po, l.job, l.crew, l.takenBy, l.recordedBy, l.item, l.sku, l.qty, l.unit, l.unitCost == null ? "" : l.unitCost.toFixed(2), l.lineTotal.toFixed(2)]));
   shareFile(`stockroom-report-${R.key}.csv`, toCsv(rows), "text/csv");
 }
@@ -1163,7 +1164,7 @@ async function offerOldImport() {
 }
 function exportItemsCsv() {
   const cols = ["name", "barcode", "sku", "supplier", "category", "location", "qty", "unit", "min", "cost", "notes"];
-  const rows = [["Name", "Barcode", "SKU", "Supplier", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"]]
+  const rows = [["Name", "Barcode", "SKU", "Supplier", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit (CAD)", "Notes"]]
     .concat(S.items.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((i) => cols.map((c) => i[c])));
   shareFile(`stockroom-items-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
 }
