@@ -83,16 +83,26 @@ service cloud.firestore {
 
     // Shop tools. Staff manage them. Anyone can sign an available tool out to themselves
     // and return a tool signed out to them; only the status and who has it change.
+    function toolHome(d) { return d.get('assign', {'type': 'shop'}); }
     match /tools/{id} {
       allow read: if active();
       allow create, delete: if isStaff();
       allow update: if isStaff()
+        // sign out an available shop tool to yourself, or return one signed out to you
         || (active()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loan', 'updatedAt'])
-            && ((resource.data.status == 'available' && request.resource.data.status == 'out'
-                 && request.resource.data.loan.uid == request.auth.uid)
+            && ((resource.data.status == 'available' && toolHome(resource.data).get('type', 'shop') == 'shop'
+                 && request.resource.data.status == 'out' && request.resource.data.loan.uid == request.auth.uid)
                 || (resource.data.status == 'out' && resource.data.loan.uid == request.auth.uid
-                    && request.resource.data.status in ['available', 'repair'] && request.resource.data.loan == null)));
+                    && request.resource.data.status in ['available', 'repair'] && request.resource.data.loan == null)))
+        // report damage on a tool you hold: assigned to you, on your truck, or signed out to you
+        || (active()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['damaged', 'updatedAt'])
+            && request.resource.data.damaged.uid == request.auth.uid
+            && (toolHome(resource.data).get('uid', '') == request.auth.uid
+                || (toolHome(resource.data).get('type', '') == 'truck'
+                    && get(/databases/$(database)/documents/trucks/$(toolHome(resource.data).truckId)).data.assignedUid == request.auth.uid)
+                || (resource.data.status == 'out' && resource.data.loan.uid == request.auth.uid)));
     }
 
     // Record of each tool sign-out.

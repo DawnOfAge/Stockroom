@@ -314,6 +314,21 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .seg-2 .chip { text-align: center; padding: 10px; font-weight: 600; }
 @media (max-width: 420px) { nav.tabs button { font-size: .66rem; } nav.tabs button svg { width: 22px; height: 22px; } }
 
+/* Tool register */
+.tagline { margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+.tool-row.is-damaged { box-shadow: inset 4px 0 0 var(--out); }
+.chip.warn[aria-pressed="false"] { border-color: var(--out); color: var(--out); }
+.damage-box { background: var(--out-soft); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.damage-box b { color: var(--out); } .damage-box p { margin: 4px 0; overflow-wrap: anywhere; } .damage-box .t2 { font-size: .8rem; color: var(--muted); }
+.seg-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.seg-3 .chip { text-align: center; padding: 10px 4px; font-weight: 600; }
+.add-two { display: flex; flex-direction: column; align-items: stretch; margin-bottom: 10px; }
+.add-two .add-line { margin-bottom: 2px; }
+.add-two .linkish { align-self: center; font-size: .88rem; }
+.reg-rows { margin-bottom: 10px; }
+.convert-banner { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border: 1px dashed var(--accent-ink); background: var(--accent-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; color: var(--fg); }
+.convert-banner .t2 { font-size: .8rem; color: var(--muted); }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }

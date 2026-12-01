@@ -1,14 +1,30 @@
 {
-  "version": 18,
+  "version": 19,
   "date": "2026-12-01",
   "notes": [
-    "New Tools tab: sign out a shop tool by picking it from the list, with the job number and a reason",
-    "The list shows each tool's name, tool ID and serial, and whether it's available or signed out, and to which foreman",
-    "Optional return-by date; late tools are flagged Overdue",
-    "Return a tool as Good or Needs repair (flags it Out for repair)",
-    "Staff: add, edit and retire tools, see each tool's sign-out history, and download the sign-out record"
+    "Tool register: every tool has a home: the shop, a truck, or a person",
+    "Admin and stock staff can move or assign any tool, with every move logged",
+    "Crews can report a tool damaged (with a photo) from their truck's Tools page",
+    "Damaged tools are flagged for staff: mark fixed, send to repair, or retire",
+    "Tools tab filters: Mine, Shop, Signed out, On trucks, With people, Damaged, Repair, Retired",
+    "Existing truck tools with an ID or serial can be moved into the register in one tap, keeping their service schedule",
+    "Downloadable tool list showing where every tool is"
   ],
   "releases": [
+    {
+      "version": 19,
+      "date": "2026-12-01",
+      "title": "Tool register",
+      "notes": [
+        "Tool register: every tool has a home: the shop, a truck, or a person",
+        "Admin and stock staff can move or assign any tool, with every move logged",
+        "Crews can report a tool damaged (with a photo) from their truck's Tools page",
+        "Damaged tools are flagged for staff: mark fixed, send to repair, or retire",
+        "Tools tab filters: Mine, Shop, Signed out, On trucks, With people, Damaged, Repair, Retired",
+        "Existing truck tools with an ID or serial can be moved into the register in one tap, keeping their service schedule",
+        "Downloadable tool list showing where every tool is"
+      ]
+    },
     {
       "version": 18,
       "date": "2026-12-01",
