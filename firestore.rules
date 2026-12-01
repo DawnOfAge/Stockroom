@@ -81,6 +81,31 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Shop tools. Staff manage them. Anyone can sign an available tool out to themselves
+    // and return a tool signed out to them; only the status and who has it change.
+    match /tools/{id} {
+      allow read: if active();
+      allow create, delete: if isStaff();
+      allow update: if isStaff()
+        || (active()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'loan', 'updatedAt'])
+            && ((resource.data.status == 'available' && request.resource.data.status == 'out'
+                 && request.resource.data.loan.uid == request.auth.uid)
+                || (resource.data.status == 'out' && resource.data.loan.uid == request.auth.uid
+                    && request.resource.data.status in ['available', 'repair'] && request.resource.data.loan == null)));
+    }
+
+    // Record of each tool sign-out.
+    match /toolLoans/{id} {
+      allow read: if isStaff() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid
+        && (isStaff() || request.resource.data.uid == request.auth.uid);
+      allow update: if isStaff()
+        || (active() && resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'returnedAt', 'returnedByUid', 'returnedByName', 'condition', 'returnNote']));
+      allow delete: if false;
+    }
+
     // Problem reports: anyone signed in reports as themselves; admins review them.
     match /reports/{id} {
       allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);

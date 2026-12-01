@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 17; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 18; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -68,7 +68,7 @@ const S = {
   logFilter: "all", logQ: "", adminTab: "reports", reportMonth: null, report: null,
   cart: (() => { try { return JSON.parse(prefs.get("cart", "{}")) || {}; } catch (e) { return {}; } })(),
   checkoutForm: { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "", truckId: "" },
-  orders: [], returns: [], ppe: [], reports: [], reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
+  orders: [], returns: [], ppe: [], reports: [], tools: [], toolLoans: [], toolsLoaded: false, toolFilter: "all", toolQ: "", reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [],
@@ -211,7 +211,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -233,6 +233,9 @@ function startData() {
   listen(col("users"), (s) => { S.users = docs(s); render(); });
   listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
   listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
+  listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
+  listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
+    (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
   const truckSort = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true });
   listen(isStaff() ? col("trucks") : fb.query(col("trucks"), fb.where("assignedUid", "==", S.user.uid)),
     (s) => { S.trucks = docs(s).sort(truckSort); render(); });
@@ -267,12 +270,13 @@ const ICONS = {
   log: '<path d="M4 6h16M4 12h16M4 18h10"/>',
   admin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   trucks: '<path d="M2 6h12v10H2zM14 9h4.5L22 12.5V16h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>',
+  tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["items", "cart", "history", "trucks", "log", "admin"];
-  return ["items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : []);
+  if (isStaff()) return ["items", "cart", "history", "trucks", "tools", "log", "admin"];
+  return ["items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools"]);
 }
-const VIEW_LABEL = { items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", log: "Activity", admin: isAdminLabel() };
+const VIEW_LABEL = { items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 function renderTabs() {
   const tabs = $("tabs"); tabs.replaceChildren();
@@ -300,6 +304,7 @@ function render() {
     renderTabs();
     if (S.view === "items") renderItemList();
     else if (S.view === "log") drawLog();
+    else if (S.view === "tools") drawToolList();
     return;
   }
   lastView = S.view;
@@ -309,7 +314,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
+  ({ items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -817,12 +822,14 @@ function openCheckoutDetail(c) {
 const LOG_TEXT = { stock_in: "Added stock", stock_out: "Removed stock", count: "Corrected count", create: "Created item", edit: "Edited item", delete: "Deleted item", checkout: "Checked out", import: "Imported item",
   truck_use: "Used from truck", truck_add: "Added to truck", truck_line: "Truck loadout", truck_move: "Moved tool", truck_remove: "Removed from truck",
   order: "Ordered", order_cancel: "Cancelled order", receive: "Received", return: "Returned",
-  truck_service: "Service done", truck_odometer: "Odometer", ppe: "PPE issued" };
+  truck_service: "Service done", truck_odometer: "Odometer", ppe: "PPE issued",
+  tool_out: "Tool signed out", tool_in: "Tool returned", tool_edit: "Tool" };
 function logRow(l) {
   let detail = l.itemName || "";
   if (l.type === "checkout") detail += ` · ${l.takenBy || ""}${l.crewName ? " · " + l.crewName : ""}${l.po ? " · " + l.po : l.jobName ? " · " + l.jobName : ""}${l.truckName ? " · to " + l.truckName : ""}`;
   if (l.type === "receive") detail += ` · ${l.supplier || ""}${l.orderNumber ? " · " + l.orderNumber : ""}`;
   if (l.type === "order" || l.type === "order_cancel") detail = `${l.orderNumber || ""} · ${l.supplier || ""}${l.lineCount ? " · " + l.lineCount + " items" : ""}`;
+  if (String(l.type).startsWith("tool_")) detail = `${l.toolName || ""}${l.toolCode ? " (" + l.toolCode + ")" : ""}${l.personName ? (l.type === "tool_out" ? " · to " : " · from ") + l.personName : ""}${l.po || l.jobName ? " · " + (l.po || l.jobName) : ""}${l.note ? " · " + l.note : ""}`;
   if (l.type === "ppe") detail += ` · to ${l.personName || ""}${l.crewName ? " · " + l.crewName : ""}`;
   if (l.type === "return") detail += ` · ${l.returnedBy || ""}${l.crewName ? " · " + l.crewName : ""}${l.truckName ? " · from " + l.truckName : ""}`;
   if (l.truckName && l.type.startsWith("truck_")) detail += " · " + l.truckName + (l.note ? " · " + l.note : "");
@@ -838,7 +845,7 @@ function renderLog(view, extra) {
   const search = h("input", { type: "search", placeholder: "Search person, item, PO", value: S.logQ, "aria-label": "Search activity" });
   search.addEventListener("input", (e) => { S.logQ = e.target.value; drawLog(); });
   const chips = el("div", "chips");
-  [["all", "All"], ["checkout", "Checkouts"], ["stock", "Orders, returns & counts"], ["trucks", "Trucks"], ["items", "Item changes"]].forEach(([k, l]) =>
+  [["all", "All"], ["checkout", "Checkouts"], ["stock", "Orders, returns & counts"], ["trucks", "Trucks"], ["tools", "Tools"], ["items", "Item changes"]].forEach(([k, l]) =>
     chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String(S.logFilter === k), onclick: () => { S.logFilter = k; render(); } }, l)));
   extra.append(h("div", { class: "toolbar" }, search), chips);
   view.replaceChildren(h("div", { id: "logList", style: "margin-top:12px" }));
@@ -851,8 +858,9 @@ function drawLog() {
     if (S.logFilter === "checkout" && l.type !== "checkout") return false;
     if (S.logFilter === "stock" && !["stock_in", "stock_out", "count", "receive", "return", "order", "order_cancel", "ppe"].includes(l.type)) return false;
     if (S.logFilter === "items" && !["create", "edit", "delete", "import"].includes(l.type)) return false;
+    if (S.logFilter === "tools" && !String(l.type).startsWith("tool_")) return false;
     if (S.logFilter === "trucks" && !String(l.type).startsWith("truck_") && !l.truckName) return false;
-    return !q || [l.userName, l.itemName, l.takenBy, l.crewName, l.jobName, l.po, l.checkoutNumber, l.truckName, l.orderNumber, l.supplier, l.returnedBy, l.personName, l.task].some((f) => (f || "").toLowerCase().includes(q));
+    return !q || [l.userName, l.itemName, l.takenBy, l.crewName, l.jobName, l.po, l.checkoutNumber, l.truckName, l.orderNumber, l.supplier, l.returnedBy, l.personName, l.task, l.toolName, l.toolCode].some((f) => (f || "").toLowerCase().includes(q));
   });
   if (!list.length) { box.append(h("div", { class: "empty" }, h("p", { text: S.log.length ? "Nothing matches." : "No activity yet. Every stock change and checkout is recorded here with who did it." }))); return; }
   const rows = el("div", "rows"); list.slice(0, 300).forEach((l) => rows.append(logRow(l))); box.append(rows);
@@ -2374,6 +2382,234 @@ function setReportStatus(r, status, adminNote, quiet) {
   r.status = status; r.adminNote = adminNote;
   fb.updateDoc(fb.doc(db, "reports", r.id), { status, adminNote, statusAt: Date.now(), statusBy: S.me.name }).catch((e) => { if (!quiet) toast(errText(e)); });
   if (!quiet) render();
+}
+
+/* ================================================================
+   Tool sign-out: shop tools (name, tool ID, serial) that crews sign
+   out for a job with a reason, and return. tools/{id} holds the
+   current state (and who has it); toolLoans/{id} is the record of
+   each sign-out.
+   ================================================================ */
+const TOOL_STATUS = { available: ["ok", "Available"], out: ["low", "Signed out"], repair: ["out", "Out for repair"], retired: ["", "Retired"] };
+const REASONS = ["Job site use", "Replacing a broken tool", "Extra hands on site", "Testing / repair job"];
+const isOverdue = (t) => t.status === "out" && t.loan && t.loan.dueAt && Date.now() > t.loan.dueAt;
+const daysSince = (ms) => Math.max(0, Math.floor((Date.now() - ms) / DAY));
+const sinceText = (ms) => { const d = daysSince(ms); return d === 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
+
+function renderTools(view, extra) {
+  $("viewTitle").textContent = "Tools";
+  const q = h("input", { type: "search", placeholder: "Search tool name, ID or serial", value: S.toolQ || "", "aria-label": "Search tools" });
+  q.addEventListener("input", (e) => { S.toolQ = e.target.value; drawToolList(); });
+  const tools = S.tools.filter((t) => t.status !== "retired" || isStaff());
+  const n = (f) => tools.filter(f).length;
+  const filters = [["all", "All", tools.length], ["available", "Available", n((t) => t.status === "available")], ["out", "Signed out", n((t) => t.status === "out")]];
+  if (!isStaff()) filters.push(["mine", "Mine", n((t) => t.status === "out" && t.loan && t.loan.uid === S.user.uid)]);
+  if (n((t) => isOverdue(t))) filters.push(["overdue", "Overdue", n((t) => isOverdue(t))]);
+  if (n((t) => t.status === "repair")) filters.push(["repair", "Repair", n((t) => t.status === "repair")]);
+  if (isStaff() && n((t) => t.status === "retired")) filters.push(["retired", "Retired", n((t) => t.status === "retired")]);
+  const chips = el("div", "chips");
+  filters.forEach(([k, l, c]) => chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String((S.toolFilter || "all") === k), onclick: () => { S.toolFilter = k; render(); } }, l, el("span", "n", String(c)))));
+  extra.append(h("div", { class: "toolbar" }, q), chips);
+  view.replaceChildren();
+  if (isStaff()) view.append(h("div", { class: "btn-row" },
+    h("button", { class: "primary", type: "button", onclick: () => openToolForm(null) }, "Add tool"),
+    h("button", { class: "secondary", type: "button", onclick: downloadToolLoans }, "Sign-out record")));
+  view.append(h("div", { id: "toolList", class: "rows tool-list", style: "margin-top:12px" }));
+  drawToolList();
+}
+function drawToolList() {
+  const box = $("toolList"); if (!box) return; box.replaceChildren();
+  const f = S.toolFilter || "all", s = (S.toolQ || "").trim().toLowerCase();
+  const list = S.tools.filter((t) => {
+    if (t.status === "retired" && f !== "retired") return false;
+    if (f === "available" && t.status !== "available") return false;
+    if (f === "out" && t.status !== "out") return false;
+    if (f === "mine" && !(t.status === "out" && t.loan && t.loan.uid === S.user.uid)) return false;
+    if (f === "overdue" && !isOverdue(t)) return false;
+    if (f === "repair" && t.status !== "repair") return false;
+    return !s || [t.name, t.toolId, t.serial, t.category, t.loan && t.loan.name, t.loan && t.loan.po, t.loan && t.loan.jobName].some((x) => (x || "").toLowerCase().includes(s));
+  }).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }) || (a.toolId || "").localeCompare(b.toolId || "", undefined, { numeric: true }));
+  if (!S.toolsLoaded) { box.append(h("p", { class: "status", text: "Loading tools…", style: "padding:12px 14px" })); return; }
+  if (!list.length) {
+    box.classList.remove("rows");
+    box.append(h("div", { class: "empty" }, h("h2", { text: S.tools.length ? "No tools match" : "No tools yet" }),
+      h("p", { text: S.tools.length ? "Try another search or filter." : isStaff() ? "Add your shop tools (name, tool ID, serial) so crews can sign them out." : "Your stockroom staff haven't added any tools yet." })));
+    return;
+  }
+  box.classList.add("rows");
+  for (const t of list) {
+    const [cls, label] = TOOL_STATUS[t.status] || ["", t.status];
+    const meta = [t.toolId ? "ID " + t.toolId : "", t.serial ? "SN " + t.serial : "", t.category].filter(Boolean).join(" · ");
+    let right;
+    if (t.status === "out" && t.loan) {
+      right = h("div", { class: "loan-info" }, el("span", "tag " + (isOverdue(t) ? "out" : "low"), isOverdue(t) ? "Overdue" : "Signed out"),
+        el("div", "who", t.loan.name || ""), el("div", "t2", `${t.loan.po || t.loan.jobName || ""}${t.loan.po || t.loan.jobName ? " · " : ""}${sinceText(t.loan.at)}`));
+    } else right = el("span", "tag " + cls, label);
+    box.append(h("button", { class: "row tool-row" + (t.status === "out" ? " is-out" : ""), type: "button", onclick: () => openTool(t.id) },
+      h("div", { class: "grow" }, el("div", "t1", t.name || "Unnamed tool"), meta ? el("div", "t2 mono", meta) : null), right));
+  }
+}
+
+function openTool(id) {
+  const t = S.tools.find((x) => x.id === id); if (!t) return;
+  if (t.status === "available") return openSignOut(t);
+  const kv = h("dl", { class: "kv" });
+  const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: String(v) })); };
+  add("Tool ID", t.toolId); add("Serial", t.serial); add("Category", t.category); add("Status", (TOOL_STATUS[t.status] || [])[1]);
+  if (t.status === "out" && t.loan) {
+    add("Signed out to", t.loan.name + (t.loan.crewName ? " · " + t.loan.crewName : ""));
+    add("Job", [t.loan.po, t.loan.jobName].filter(Boolean).join(" · ")); add("Reason", t.loan.reason);
+    add("Since", `${new Date(t.loan.at).toLocaleString()} (${sinceText(t.loan.at)})`);
+    if (t.loan.dueAt) add("Return by", fmtDate(t.loan.dueAt) + (isOverdue(t) ? " · overdue" : ""));
+    if (t.loan.byName && t.loan.byName !== t.loan.name) add("Recorded by", t.loan.byName);
+  }
+  if (t.status === "repair" && t.repairNote) add("Repair note", t.repairNote);
+  add("Notes", t.notes);
+  const canReturn = t.status === "out" && t.loan && (isStaff() || t.loan.uid === S.user.uid);
+  const nodes = [h("h2", { text: t.name }), kv];
+  if (canReturn) nodes.push(h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: () => openToolReturn(t) }, "Return tool")));
+  if (isStaff()) {
+    if (t.status === "repair") nodes.push(h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: () => setToolAvailable(t) }, "Back from repair: make available")));
+    nodes.push(h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: () => openToolForm(t) }, "Edit tool")));
+    const hist = S.toolLoans.filter((l) => l.toolDocId === t.id).slice(0, 10);
+    if (hist.length) { nodes.push(el("div", "section-title", "Sign-out history")); const rows = el("div", "rows"); hist.forEach((l) => rows.append(loanRow(l))); nodes.push(rows); }
+  }
+  nodes.push(h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: closeSheet }, "Done")));
+  openSheet(nodes);
+}
+function loanRow(l) {
+  return h("div", { class: "row" }, h("div", { class: "grow" },
+    el("div", "t1", `${l.name} · ${[l.po, l.jobName].filter(Boolean).join(" · ") || "No job"}`),
+    el("div", "t2", `${fmtDateTime(l.at)} → ${l.returnedAt ? fmtDateTime(l.returnedAt) + (l.condition === "repair" ? " · needs repair" : "") : "still out"} · ${l.reason || ""}`)),
+    el("span", "tag " + (l.status === "out" ? "low" : l.condition === "repair" ? "out" : "ok"), l.status === "out" ? "Out" : l.condition === "repair" ? "Repair" : "Returned"));
+}
+
+function openSignOut(t) {
+  const f = { uid: isStaff() ? "" : S.user.uid, jobId: "", jobOther: "", reason: "", due: "" };
+  const err = h("div", { class: "error", hidden: true });
+  const nodes = [h("h2", { text: "Sign out tool" }),
+    h("div", { class: "tool-card" }, el("div", "t1", t.name), el("div", "t2 mono", [t.toolId ? "ID " + t.toolId : "", t.serial ? "SN " + t.serial : ""].filter(Boolean).join(" · ")))];
+  const fields = el("div", "fields");
+  if (isStaff()) {
+    const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const who = h("select", {}, h("option", { value: "" }, "Choose a person…"), ...people.map((u) => h("option", { value: u.id }, `${u.name} (${ROLE_LABEL[u.role] || u.role})`)));
+    who.addEventListener("change", () => (f.uid = who.value));
+    fields.append(h("label", { class: "full" }, "Signed out to", who));
+  } else fields.append(h("label", { class: "full" }, "Signed out to", h("input", { value: S.me.name, disabled: true })));
+  const jobs = S.jobs.filter((j) => j.active !== false);
+  const job = h("select", {}, h("option", { value: "" }, "Choose a job / PO…"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other" }, "Other (type the job number)"));
+  const other = h("input", { placeholder: "Job number / PO", hidden: true, maxlength: "60" });
+  job.addEventListener("change", () => { f.jobId = job.value; other.hidden = job.value !== "__other"; if (!other.hidden) other.focus(); });
+  other.addEventListener("input", () => (f.jobOther = other.value));
+  fields.append(h("label", { class: "full" }, "Job number", job, other));
+  const reason = h("input", { placeholder: "Why is it needed?", maxlength: "200" });
+  reason.addEventListener("input", () => (f.reason = reason.value));
+  const reasons = h("div", { class: "chips wrap" }, ...REASONS.map((r) => h("button", { class: "chip", type: "button", onclick: () => { reason.value = r; f.reason = r; } }, r)));
+  fields.append(h("label", { class: "full" }, "Reason", reason), h("div", { class: "full" }, reasons));
+  const due = h("input", { type: "date", min: dateInputValue(Date.now()) });
+  due.addEventListener("change", () => (f.due = due.value));
+  fields.append(h("label", { class: "full" }, "Return by (optional)", due, h("span", { class: "hint", text: "It's flagged Overdue after this date." })));
+  nodes.push(fields);
+  const go = h("button", { class: "primary", type: "button" }, "Sign out");
+  go.onclick = () => {
+    const p = [];
+    if (!f.uid) p.push("choose who is taking it");
+    if (!f.jobId || (f.jobId === "__other" && !f.jobOther.trim())) p.push("choose the job number");
+    if (!f.reason.trim()) p.push("enter a reason");
+    if (p.length) { err.textContent = "Before signing out, " + p.join(", ") + "."; err.hidden = false; return; }
+    const cur = S.tools.find((x) => x.id === t.id);
+    if (!cur || cur.status !== "available") { err.textContent = `This tool was just signed out${cur && cur.loan ? " to " + cur.loan.name : ""}.`; err.hidden = false; return; }
+    const u = f.uid === S.user.uid ? S.me : userById(f.uid);
+    const crew = S.crews.find((c) => c.id === (u && u.crewId));
+    const j = f.jobId === "__other" ? null : S.jobs.find((x) => x.id === f.jobId);
+    const r = fb.doc(col("toolLoans")); const now = Date.now();
+    const loan = { loanId: r.id, uid: f.uid, name: u ? u.name : "", crewName: crew ? crew.name : "", jobId: j ? j.id : "", jobName: j ? j.name : "", po: j ? j.po || "" : f.jobOther.trim(),
+      reason: f.reason.trim(), at: now, dueAt: f.due ? parseDateInput(f.due) + 11 * 3600e3 : null, byName: S.me.name };
+    const b = fb.writeBatch(db);
+    b.update(fb.doc(db, "tools", t.id), { status: "out", loan, updatedAt: now });
+    b.set(r, Object.assign({ toolDocId: t.id, toolName: t.name, toolCode: t.toolId || "", serial: t.serial || "", status: "out", createdByUid: S.user.uid, createdByName: S.me.name, serverAt: fb.serverTimestamp() }, loan));
+    addLog(b, logEntry("tool_out", null, null, { toolName: t.name, toolCode: t.toolId || "", personName: loan.name, po: loan.po, jobName: loan.jobName, note: loan.reason }));
+    commit(b, "The sign-out didn't save.");
+    Object.assign(cur, { status: "out", loan });
+    closeSheet(); render(); toast(`${t.name}${t.toolId ? " (" + t.toolId + ")" : ""} signed out to ${loan.name}`, 3000);
+  };
+  nodes.push(err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go));
+  if (isStaff()) nodes.push(h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); openToolForm(t); } }, "Edit tool"));
+  openSheet(nodes);
+}
+function openToolReturn(t) {
+  let condition = "good";
+  const err = h("div", { class: "error", hidden: true });
+  const opts = h("div", { class: "seg-2" }, ...[["good", "Good"], ["repair", "Needs repair"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(k === condition), "data-k": k, onclick: (e) => { condition = k; opts.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.k === k))); } }, l)));
+  const note = h("input", { placeholder: "Optional, e.g. chuck sticking, missing case", maxlength: "200" });
+  const save = h("button", { class: "primary", type: "button" }, "Return tool");
+  save.onclick = () => {
+    if (condition === "repair" && !note.value.trim()) { err.textContent = "Say what's wrong so it can be fixed."; err.hidden = false; return; }
+    const now = Date.now(); const loan = t.loan || {};
+    const b = fb.writeBatch(db);
+    b.update(fb.doc(db, "tools", t.id), { status: condition === "repair" ? "repair" : "available", loan: null, updatedAt: now });
+    if (condition === "repair" && isStaff()) b.update(fb.doc(db, "tools", t.id), { repairNote: note.value.trim() });
+    if (loan.loanId) b.update(fb.doc(db, "toolLoans", loan.loanId), { status: "returned", returnedAt: now, returnedByUid: S.user.uid, returnedByName: S.me.name, condition, returnNote: note.value.trim() });
+    addLog(b, logEntry("tool_in", null, null, { toolName: t.name, toolCode: t.toolId || "", personName: loan.name || "", po: loan.po || "", note: condition === "repair" ? "Needs repair: " + note.value.trim() : note.value.trim() }));
+    commit(b, "The return didn't save.");
+    Object.assign(t, { status: condition === "repair" ? "repair" : "available", loan: null });
+    closeSheet(); render(); toast(condition === "repair" ? `${t.name} returned and flagged for repair` : `${t.name} returned`, 3000);
+  };
+  openSheet([h("h2", { text: "Return " + t.name }),
+    h("p", { class: "note", text: `Signed out to ${t.loan ? t.loan.name : ""} ${t.loan ? sinceText(t.loan.at) + " ago" : ""}${t.loan && (t.loan.po || t.loan.jobName) ? " for " + (t.loan.po || t.loan.jobName) : ""}.` }),
+    h("div", { class: "field-label", text: "Condition" }), opts,
+    h("div", { class: "fields", style: "margin-top:12px" }, h("label", { class: "full" }, "Note", note)),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
+function setToolAvailable(t) {
+  const b = fb.writeBatch(db);
+  b.update(fb.doc(db, "tools", t.id), { status: "available", repairNote: "", updatedAt: Date.now() });
+  addLog(b, logEntry("tool_edit", null, null, { toolName: t.name, toolCode: t.toolId || "", note: "Back from repair" }));
+  commit(b, "Couldn't save."); t.status = "available"; closeSheet(); render(); toast(`${t.name} is available`);
+}
+function openToolForm(t) {
+  const err = h("div", { class: "error", hidden: true });
+  const name = h("input", { value: t ? t.name : "", maxlength: "100", placeholder: "e.g. Hilti TE 30 hammer drill" });
+  const tid = h("input", { value: t ? t.toolId || "" : "", maxlength: "40", autocapitalize: "characters", placeholder: "e.g. T-014" });
+  const serial = h("input", { value: t ? t.serial || "" : "", maxlength: "60", autocapitalize: "characters" });
+  const cats = [...new Set(S.tools.map((x) => x.category).filter(Boolean))].sort();
+  const cat = h("input", { value: t ? t.category || "" : "", maxlength: "40", list: "toolCats", placeholder: "e.g. Power tools" });
+  const catList = h("datalist", { id: "toolCats" }, ...cats.map((c) => h("option", { value: c })));
+  const notes = h("textarea", { maxlength: "500" }); notes.value = t ? t.notes || "" : "";
+  const status = t ? h("select", {}, ...Object.entries(TOOL_STATUS).filter(([k]) => k !== "out" || t.status === "out").map(([k, [, l]]) => h("option", { value: k, selected: t.status === k }, l))) : null;
+  const save = h("button", { class: "primary", type: "button" }, t ? "Save" : "Add tool");
+  save.onclick = () => {
+    err.hidden = true;
+    const nm = name.value.trim(), code = tid.value.trim();
+    if (!nm) { err.textContent = "Give the tool a name."; err.hidden = false; return; }
+    if (code && S.tools.some((x) => x.id !== (t && t.id) && (x.toolId || "").toLowerCase() === code.toLowerCase())) { err.textContent = `Tool ID ${code} is already used.`; err.hidden = false; return; }
+    const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), updatedAt: Date.now() };
+    const b = fb.writeBatch(db);
+    if (t) {
+      if (status && status.value !== t.status && t.status !== "out") data.status = status.value;
+      b.update(fb.doc(db, "tools", t.id), data);
+      addLog(b, logEntry("tool_edit", null, null, { toolName: nm, toolCode: code, note: data.status ? "Status: " + TOOL_STATUS[data.status][1] : "Edited" }));
+    } else {
+      b.set(fb.doc(col("tools")), Object.assign({ status: "available", loan: null, createdAt: Date.now() }, data));
+      addLog(b, logEntry("tool_edit", null, null, { toolName: nm, toolCode: code, note: "Added" }));
+    }
+    commit(b, "Couldn't save the tool.");
+    closeSheet(); toast(t ? "Saved" : `Added ${nm}`);
+    if (!t) setTimeout(() => openToolForm(null), 350); // quick entry of the next tool
+  };
+  openSheet([h("h2", { text: t ? "Edit tool" : "Add tool" }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Tool name", name), h("label", {}, "Tool ID", tid),
+      h("label", {}, "Serial number", serial, h("button", { class: "linkish", type: "button", onclick: () => openScanner((c) => { serial.value = c; }) }, "Scan serial")),
+      h("label", { class: "full" }, "Category", cat, catList), status ? h("label", { class: "full" }, "Status", status) : null, h("label", { class: "full" }, "Notes", notes)),
+    t && t.status === "out" ? h("p", { class: "note", text: "This tool is signed out. Return it before changing its status." }) : null,
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, t ? "Cancel" : "Done"), save)]);
+  setTimeout(() => name.focus(), 60);
+}
+function downloadToolLoans() {
+  const rows = [["Signed out", "Tool", "Tool ID", "Serial", "Signed out to", "Crew", "Job / PO", "Reason", "Return by", "Returned", "Condition", "Return note", "Recorded by"]];
+  S.toolLoans.slice().sort((a, b) => a.at - b.at).forEach((l) => rows.push([new Date(l.at).toLocaleString("en-CA"), l.toolName, l.toolCode, l.serial, l.name, l.crewName, [l.po, l.jobName].filter(Boolean).join(" · "), l.reason,
+    l.dueAt ? new Date(l.dueAt).toISOString().slice(0, 10) : "", l.returnedAt ? new Date(l.returnedAt).toLocaleString("en-CA") : "Still out", l.condition || "", l.returnNote || "", l.createdByName]));
+  shareFile(`tool-sign-outs-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
 }
 
 /* ================================================================

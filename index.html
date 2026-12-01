@@ -301,6 +301,19 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .row.unread .t1 { font-weight: 700; }
 .row.unread { background: var(--accent-soft); }
 
+/* Tool sign-out */
+.tool-row .t2.mono, .tool-card .mono { font-family: var(--f-mono); font-size: .8rem; }
+.tool-row.is-out { background: color-mix(in srgb, var(--low-soft) 45%, var(--surface)); }
+.loan-info { text-align: right; flex: none; max-width: 48%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.loan-info .who { font-weight: 600; font-size: .9rem; overflow-wrap: anywhere; }
+.loan-info .t2 { font-size: .78rem; color: var(--muted); }
+.tool-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.tool-card .t1 { font-weight: 700; font-size: 1.05rem; }
+.tool-card .t2 { color: var(--muted); }
+.seg-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg-2 .chip { text-align: center; padding: 10px; font-weight: 600; }
+@media (max-width: 420px) { nav.tabs button { font-size: .66rem; } nav.tabs button svg { width: 22px; height: 22px; } }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
