@@ -74,6 +74,19 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Supplier orders and deliveries: stockroom staff and admins.
+    match /orders/{id} {
+      allow read, create, update: if isStaff();
+      allow delete: if false;
+    }
+
+    // Returns to the stockroom are recorded by staff and kept as permanent records.
+    match /returns/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && request.resource.data.createdByUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     // Trucks: staff set them up. The person a truck is assigned to can see it, record
     // consumables used, and receive materials from their checkouts. Nothing else.
     function assignedTo(t) {

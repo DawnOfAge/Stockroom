@@ -211,6 +211,33 @@ label.check.small input { width: 18px; height: 18px; }
 .truck-badge svg { width: 22px; height: 22px; }
 .chev { color: var(--muted); font-size: 1.4rem; }
 
+/* Orders & returns */
+.mode-switch { margin: 12px 0 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mode-switch .chip { font-weight: 600; text-align: center; }
+.reorder-banner { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--low); background: var(--low-soft); color: var(--fg); border-radius: 12px; text-align: left; }
+.reorder-banner > span:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.reorder-banner .t2 { font-size: .84rem; color: var(--muted); }
+.order-group { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 12px 14px; margin-bottom: 12px; }
+.order-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.order-head h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.order-head .amt { font-family: var(--f-mono); color: var(--muted); }
+.order-line { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.order-line.skipped .grow, .order-line.skipped .stepper { opacity: .45; }
+.order-line .t1 { font-weight: 600; overflow-wrap: anywhere; }
+.order-line .t2 { font-size: .8rem; color: var(--muted); }
+.order-check input { width: 22px; height: 22px; accent-color: var(--accent-ink); }
+.receive-list { display: grid; gap: 10px; }
+.receive-line { display: grid; grid-template-columns: 1fr 84px 84px; gap: 8px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.receive-line .t1 { font-weight: 600; overflow-wrap: anywhere; }
+.receive-line .t2 { font-size: .8rem; color: var(--muted); }
+.receive-line .grow { min-width: 0; align-self: center; }
+@media (max-width: 380px) { .receive-line { grid-template-columns: 1fr 1fr; } .receive-line .grow { grid-column: 1 / -1; } }
+.picks { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 10px; }
+.pick { text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 10px 12px; font-weight: 500; display: flex; justify-content: space-between; gap: 10px; }
+.pick .t2 { color: var(--muted); font-size: .82rem; font-family: var(--f-mono); }
+.amt.ret { color: var(--ok); }
+.copybox { width: 100%; font-family: var(--f-mono); font-size: .85rem; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
