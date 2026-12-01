@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 21; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 22; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -284,6 +284,8 @@ function allowedViews() {
 const VIEW_LABEL = { items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 function renderTabs() {
+  const foot = $("sideFoot");
+  if (foot) foot.replaceChildren(h("b", { text: S.me.name }), el("span", null, ROLE_LABEL[S.me.role] || ""), h("div", { style: "margin-top:6px" }, "Press ", h("kbd", { text: "/" }), " to search, ", h("kbd", { text: "Esc" }), " to close"));
   const tabs = $("tabs"); tabs.replaceChildren();
   for (const v of allowedViews()) {
     const label = v === "admin" ? (isAdmin() ? "Admin" : "Manage") : v === "cart" && S.cartMode === "return" && isStaff() ? "Return" : VIEW_LABEL[v];
@@ -2869,6 +2871,14 @@ const HELP = [
     "The bottom bar has your sections. What you see depends on your role (Admin, Stockroom staff, or Foreman).",
     "Stockroom works without signal. Changes save on the phone and sync when you're back online.",
   ] },
+  { id: "computer", title: "Using Stockroom on a computer (Windows or Mac)", who: "all", steps: [
+    "Windows: open the Stockroom link in Microsoft Edge or Google Chrome. Click the install icon at the right end of the address bar (a screen with a down arrow), or the ⋯ menu › Apps › Install Stockroom.",
+    "Mac: in Safari, choose File › Add to Dock. In Chrome or Edge, use the install icon in the address bar.",
+    "Or tap your initials › Install Stockroom on this device, if your browser offers it.",
+    "Stockroom then opens in its own window with the ProCore icon in your Start menu, taskbar or Dock, and updates itself like the phone app.",
+    "On a computer the sections are in the sidebar on the left. Press / to jump to search and Esc to close a window.",
+    "Scanning uses the computer's webcam if it has one. Sign-in, data and reports are the same as on your phone.",
+  ] },
   { id: "checkout", title: "Taking materials (checkout)", who: "all", steps: [
     "Go to Items. Tap Take on an item (or open it), pick how many, then Add to checkout. Repeat for everything you need.",
     "Go to Checkout. Check the list, choose the crew and the job / PO, and the truck it's going on.",
@@ -3224,6 +3234,7 @@ $("meBtn").onclick = () => {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); await recordSession("signout", { noLocation: true, wait: true }); fb.signOut(auth); } }, "Sign out")),
     el("div", "section-title", "Help"),
+    installButton(),
     h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use Stockroom"),
     h("div", { class: "btn-row" },
       h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Report a problem"),
@@ -3363,6 +3374,35 @@ $("formScanBtn").onclick = () => openScanner(async (code) => {
   toast("Filled in from product lookup");
   if (!formPhoto) fetchPhoto(r.imageUrl).then((p) => { if (p && !formPhoto && !$("itemSheet").hidden) showPhoto(p); });
 });
+
+/* ================================================================
+   Desktop: keyboard shortcuts and installing as an app
+   ================================================================ */
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement || {}).tagName || "";
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
+  if (e.key === "Escape") {
+    if (!$("scanner").hidden) { $("scanClose").click(); return; }
+    if (!$("itemSheet").hidden) { closeItemForm(); return; }
+    if (!$("sheet").hidden) { closeSheet(); return; }
+    if (typing) document.activeElement.blur();
+    return;
+  }
+  if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && $("sheet").hidden && !$("app").hidden) {
+    const q = document.querySelector("#headerExtra input[type=search]");
+    if (q) { e.preventDefault(); q.focus(); q.select(); }
+  }
+});
+// Chrome and Edge (Windows, Mac, Android) offer "install"; we keep the offer for an Install button.
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+window.addEventListener("appinstalled", () => { installPrompt = null; toast("Stockroom installed. Open it from your Start menu, taskbar or Dock."); });
+const runningAsApp = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+function installButton() {
+  if (runningAsApp()) return null;
+  if (installPrompt) return h("button", { class: "primary", type: "button", style: "width:100%", onclick: async () => { const p = installPrompt; installPrompt = null; p.prompt(); try { await p.userChoice; } catch (e) {} closeSheet(); } }, "Install Stockroom on this device");
+  return h("button", { class: "secondary", type: "button", style: "width:100%", onclick: () => openHelp("computer") }, "How to install Stockroom on this device");
+}
 
 /* ================================================================
    Start

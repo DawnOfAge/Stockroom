@@ -1,12 +1,24 @@
 {
-  "version": 21,
+  "version": 22,
   "date": "2026-12-01",
   "notes": [
-    "All reds are now a strong, bright red",
-    "Out, Missing, Damaged, Overdue and Out for repair tags are solid red with white text, as are the count badges",
-    "Red warning banners and damage reports have a stronger red border"
+    "Desktop version for Windows and Mac: install Stockroom from Edge, Chrome or Safari (Add to Dock) and it runs in its own window with the ProCore icon",
+    "Computer layout: sidebar navigation on the left, wider workspace, items in 3–4 columns, hover highlights",
+    "Keyboard shortcuts: / to search, Esc to close a window",
+    "Install Stockroom on this device button under My account, and a how-to for computers"
   ],
   "releases": [
+    {
+      "version": 22,
+      "date": "2026-12-01",
+      "title": "Desktop version",
+      "notes": [
+        "Desktop version for Windows and Mac: install Stockroom from Edge, Chrome or Safari (Add to Dock) and it runs in its own window with the ProCore icon",
+        "Computer layout: sidebar navigation on the left, wider workspace, items in 3–4 columns, hover highlights",
+        "Keyboard shortcuts: / to search, Esc to close a window",
+        "Install Stockroom on this device button under My account, and a how-to for computers"
+      ]
+    },
     {
       "version": 21,
       "date": "2026-12-01",

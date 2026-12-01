@@ -438,6 +438,48 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   .page-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; font-size: 1.05rem; }
 }
 
+/* Desktop (Windows / Mac, and large tablets in landscape): sidebar navigation and a wider workspace. */
+.side-brand, .side-foot { display: none; }
+@media (min-width: 1100px) {
+  :root { --side-w: 232px; }
+  #app { padding-left: var(--side-w); }
+  nav.tabs { top: 0; right: auto; bottom: 0; width: var(--side-w); border-top: 0; border-right: 1px solid var(--line); padding: calc(env(safe-area-inset-top) + 18px) 12px 16px; display: flex; flex-direction: column; gap: 18px; overflow-y: auto; }
+  .side-brand { display: flex; flex-direction: column; gap: 6px; padding: 0 8px; }
+  .side-brand img { width: 170px; height: auto; display: block; }
+  .side-brand span { font-family: var(--f-display); font-weight: 700; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; }
+  nav.tabs .inner { flex-direction: column; height: auto; max-width: none; margin: 0; gap: 2px; }
+  nav.tabs button { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; font-size: .98rem; padding: 11px 12px; border-radius: 10px; color: var(--fg); position: relative; }
+  nav.tabs button svg { width: 22px; height: 22px; color: var(--muted); }
+  nav.tabs button[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); }
+  nav.tabs button[aria-current="page"] svg { color: var(--accent-ink); }
+  nav.tabs .badge { position: static; margin-left: auto; }
+  .side-foot { display: block; margin-top: auto; padding: 10px 8px 0; border-top: 1px solid var(--line); font-size: .8rem; color: var(--muted); }
+  .side-foot b { display: block; color: var(--fg); font-size: .9rem; }
+  .side-foot kbd { font-family: var(--f-mono); font-size: .72rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--bg); }
+  .wrap { max-width: 1320px; }
+  main { padding-bottom: 56px; }
+  .fab { bottom: 28px; right: max(28px, calc((100vw - var(--side-w) - 1320px) / 2 + 28px)); }
+  .toast { bottom: 32px; left: calc(50% + var(--side-w) / 2); }
+  .update-bar { left: calc(50% + var(--side-w) / 2); }
+  #itemList.list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sheet { max-width: 720px; }
+}
+@media (min-width: 1500px) {
+  #itemList.list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .wrap { max-width: 1480px; }
+  .fab { right: max(28px, calc((100vw - var(--side-w) - 1480px) / 2 + 28px)); }
+}
+/* Mouse and trackpad: show what can be clicked. */
+@media (hover: hover) and (pointer: fine) {
+  nav.tabs button:hover:not([aria-current="page"]) { background: var(--sunk); }
+  button.row:hover, .card:hover, .tool-row:hover { background: color-mix(in srgb, var(--accent-soft) 45%, var(--surface)); }
+  .chip:hover { border-color: var(--muted); }
+  .primary:hover, .fab:hover, .add-btn:hover { filter: brightness(1.06); }
+  .secondary:hover, .icon-btn:hover { filter: brightness(.96); }
+  .stepper button:hover { background: var(--line); }
+}
+
 @media print {
   header.top, nav.tabs, .fab, .no-print, .toast { display: none !important; }
   body { background: #fff; color: #000; }
@@ -479,7 +521,11 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   </header>
   <main class="wrap" id="view"></main>
   <button class="fab" id="addBtn" type="button" hidden><span>+</span> Add item</button>
-  <nav class="tabs" aria-label="Sections"><div class="inner" id="tabs"></div></nav>
+  <nav class="tabs" aria-label="Sections">
+    <div class="side-brand"><picture><source srcset="brand/procore-logo-white.png" media="(prefers-color-scheme: dark)"><img src="brand/procore-logo-dark.png" alt="ProCore" width="480" height="119"></picture><span>Stockroom</span></div>
+    <div class="inner" id="tabs"></div>
+    <div class="side-foot" id="sideFoot"></div>
+  </nav>
 </div>
 
 <!-- Item editor -->
