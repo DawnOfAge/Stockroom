@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 15; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 16; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -253,6 +253,7 @@ function showApp() {
   if (!allowedViews().includes(S.view)) S.view = "items";
   render();
   offerOldImport();
+  setTimeout(showWhatsNewOnce, 1500);
 }
 
 /* ================================================================
@@ -439,7 +440,7 @@ function renderItemList() {
 }
 
 // ---------- item detail ----------
-function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
+function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes.flat().filter((n) => n != null && n !== false)); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
 function closeSheet() { $("sheet").hidden = true; }
 $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
 
@@ -2294,7 +2295,8 @@ $("meBtn").onclick = () => {
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out")),
     el("div", "section-title", "App version"),
     h("div", { class: "version-row" }, h("div", {}, el("div", "t1", `Version ${APP_VERSION}`), el("div", "t2", `Released ${APP_DATE}`)),
-      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates"))]);
+      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates")),
+    h("button", { class: "linkish", type: "button", onclick: openPatchNotes }, "Patch notes: see what changed in each update ›")]);
 };
 
 /* ================================================================
@@ -2444,7 +2446,47 @@ if ("serviceWorker" in navigator && !EMU) {
 async function latestVersion() {
   const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
   if (!res.ok) throw new Error("status " + res.status);
-  return res.json();
+  const v = await res.json();
+  try { localStorage.setItem("stockroom.versionInfo", JSON.stringify(v)); } catch (e) {}
+  return v;
+}
+function cachedVersionInfo() { try { return JSON.parse(localStorage.getItem("stockroom.versionInfo") || "null"); } catch (e) { return null; } }
+const fmtRelDate = (d) => { const [y, m, dd] = String(d || "").split("-").map(Number); return y ? new Date(y, m - 1, dd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""; };
+function releaseCard(r, current) {
+  return h("article", { class: "release" + (current ? " current" : "") },
+    h("div", { class: "rel-head" }, h("div", {}, h("b", { text: `Version ${r.version}` }), r.title ? el("span", "rel-title", " · " + r.title) : null),
+      current ? el("span", "tag ok", "You're on this") : el("span", "t2", fmtRelDate(r.date))),
+    current ? el("div", "t2", fmtRelDate(r.date)) : null,
+    h("ul", {}, ...(r.notes || []).map((n) => h("li", { text: String(n) }))));
+}
+// Patch notes: every release, newest first. Works offline from the last downloaded list.
+async function openPatchNotes() {
+  const draw = (info, offline) => {
+    const rels = (info && Array.isArray(info.releases) ? info.releases : []).slice().sort((a, b) => num(b.version) - num(a.version));
+    const newer = info && num(info.version) > APP_VERSION;
+    openSheet([h("h2", { text: "Patch notes" }),
+      newer ? h("button", { class: "reorder-banner", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, h("span", {}, h("b", { text: `Version ${info.version} is available` }), el("span", "t2", "Tap to update")), el("span", "chev", "›")) : null,
+      offline ? h("p", { class: "note", text: "You're offline. Showing the last list downloaded." }) : null,
+      rels.length ? h("div", { class: "releases" }, ...rels.map((r) => releaseCard(r, num(r.version) === APP_VERSION))) : h("p", { class: "note", text: "Patch notes will appear here once the app can reach the update server." }),
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
+  };
+  const cached = cachedVersionInfo();
+  if (cached) draw(cached, false); else openSheet([h("h2", { text: "Patch notes" }), h("p", { class: "status", text: "Loading…" })]);
+  if (navigator.onLine === false) { draw(cached, true); return; }
+  try { const v = await latestVersion(); if (!$("sheet").hidden) draw(v, false); } catch (e) { if (!cached) draw(null, true); }
+}
+// After an update, show that version's notes once.
+async function showWhatsNewOnce() {
+  let seen = 0; try { seen = num(localStorage.getItem("stockroom.seenVersion")); } catch (e) {}
+  try { localStorage.setItem("stockroom.seenVersion", String(APP_VERSION)); } catch (e) {}
+  if (!seen || seen >= APP_VERSION) return; // first install, or nothing new
+  let info = cachedVersionInfo();
+  try { if (navigator.onLine !== false) info = await latestVersion(); } catch (e) {}
+  const rels = (info && info.releases || []).filter((r) => num(r.version) > seen && num(r.version) <= APP_VERSION).sort((a, b) => num(b.version) - num(a.version));
+  if (!rels.length || !$("sheet").hidden) return;
+  openSheet([h("h2", { text: `What's new in version ${APP_VERSION}` }),
+    h("div", { class: "releases" }, ...rels.map((r) => releaseCard(r, num(r.version) === APP_VERSION))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); openPatchNotes(); } }, "All patch notes"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Got it"))]);
 }
 // Quietly look for a newer version when the app opens or comes back on screen.
 async function quietCheck() {

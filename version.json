@@ -1,8 +1,139 @@
 {
-  "version": 15,
+  "version": 16,
   "date": "2026-12-01",
   "notes": [
-    "Check for updates from My account, with an update screen",
-    "An 'Update available' bar appears when a new version is published"
+    "Patch notes: see every past update under My account › Patch notes",
+    "After an update, a \"What's new\" summary shows once",
+    "Fixed: stray \"null\" text that showed in some pop-ups (like order details)"
+  ],
+  "releases": [
+    {
+      "version": 16,
+      "date": "2026-12-01",
+      "title": "Patch notes",
+      "notes": [
+        "Patch notes: see every past update under My account › Patch notes",
+        "After an update, a \"What's new\" summary shows once",
+        "Fixed: stray \"null\" text that showed in some pop-ups (like order details)"
+      ]
+    },
+    {
+      "version": 15,
+      "date": "2026-12-01",
+      "title": "Check for updates",
+      "notes": [
+        "My account shows your app version with a Check for updates button",
+        "Update screen: checking, downloading, installing, ready, then restart",
+        "An \"Update available\" bar appears when a new version is published",
+        "The app no longer restarts on its own in the middle of your work"
+      ]
+    },
+    {
+      "version": 14,
+      "date": "2026-12-01",
+      "title": "Reliable updates",
+      "notes": [
+        "Phones now pick up new versions instead of running an old saved copy"
+      ]
+    },
+    {
+      "version": 13,
+      "date": "2026-12-01",
+      "title": "Maintenance reminders and PPE",
+      "notes": [
+        "Truck service tasks by km and/or days (oil change, inspections, renewals) with one-tap templates",
+        "Odometer readings; the truck's driver can update them",
+        "Tool service tasks that follow the tool between trucks",
+        "Overdue and Due soon flags on trucks and tools, plus a staff reminder banner",
+        "PPE: choose PPE items, issue them to anyone (with or without an app account), signed for",
+        "Per-person PPE record with last-given dates, spreadsheet export, and My PPE for each user"
+      ]
+    },
+    {
+      "version": 12,
+      "date": "2026-12-01",
+      "title": "iPad layout",
+      "notes": [
+        "Uses the full iPad screen: items in 2 or 3 columns, checkout side by side",
+        "Trucks show Tools, Hand tools and Consumables together in landscape",
+        "Report tables side by side; pop-ups open as centered panels",
+        "Fixed: checkout no longer picks an unassigned truck before you choose a person"
+      ]
+    },
+    {
+      "version": 11,
+      "date": "2026-12-01",
+      "title": "Canadian dollars",
+      "notes": [
+        "All prices and reports in CAD; spreadsheet columns labelled (CAD)"
+      ]
+    },
+    {
+      "version": 10,
+      "date": "2026-12-01",
+      "title": "Supplier orders and returns",
+      "notes": [
+        "Reorder list grouped by supplier with suggested amounts",
+        "Create and share orders; receive deliveries in full or in part",
+        "Price paid on delivery updates the item's cost",
+        "Returns from a truck or a job put stock back; reports are now net of returns"
+      ]
+    },
+    {
+      "version": 9,
+      "date": "2026-12-01",
+      "title": "Truck inventory",
+      "notes": [
+        "Trucks assigned to people, with Tools (ID and serial), Hand tools and Consumables pages",
+        "\"Should have\" amounts with Short and Missing flags",
+        "Checkouts load materials onto the taker's truck",
+        "Restock, copy a loadout to another truck, and move tools between trucks"
+      ]
+    },
+    {
+      "version": 7,
+      "date": "2026-12-01",
+      "title": "ProCore look",
+      "notes": [
+        "ProCore logo on the sign-in page and as the app icon",
+        "ProCore orange colours"
+      ]
+    },
+    {
+      "version": 5,
+      "date": "2026-12-01",
+      "title": "Team version",
+      "notes": [
+        "Sign in with username and password, with Remember me",
+        "Roles: Admin, Stockroom staff, Foreman",
+        "Signed checkouts by crew and job / PO",
+        "Activity log of who did what",
+        "Monthly reports by crew, job, person and item, with spreadsheet and PDF"
+      ]
+    },
+    {
+      "version": 3,
+      "date": "2026-12-01",
+      "title": "Product lookup",
+      "notes": [
+        "Scanning a new barcode looks up the product name, brand and photo"
+      ]
+    },
+    {
+      "version": 2,
+      "date": "2026-12-01",
+      "title": "Photos and scanning",
+      "notes": [
+        "Item photos, barcode scanning, supplier field and bigger buttons"
+      ]
+    },
+    {
+      "version": 1,
+      "date": "2026-12-01",
+      "title": "First version",
+      "notes": [
+        "Offline inventory on iPhone with counts, reorder levels, search and backups"
+      ]
+    }
   ]
 }
