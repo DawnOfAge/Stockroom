@@ -10,6 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
+const APP_VERSION = "14 (Dec 1, 2026)"; // shown under My account; bump with sw.js VERSION
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
 // ---------- small helpers ----------
@@ -2289,7 +2290,8 @@ $("meBtn").onclick = () => {
     err, h("div", { class: "actions" }, change),
     el("div", "section-title", "Safety"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
-    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out"))]);
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out")),
+    h("p", { class: "note", style: "text-align:center" }, `Stockroom version ${APP_VERSION}`)]);
 };
 
 /* ================================================================
@@ -2425,7 +2427,22 @@ $("formScanBtn").onclick = () => openScanner(async (code) => {
 /* ================================================================
    Start
    ================================================================ */
-if ("serviceWorker" in navigator && !EMU) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+// Keep installed copies up to date: check for a new version on open and whenever the app comes back
+// to the foreground, and reload once when a new version takes over.
+if ("serviceWorker" in navigator && !EMU) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloading) return;
+    reloading = true; location.reload();
+  });
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    }).catch(() => {});
+  });
+}
 if (!firebaseConfig) gateNotConfigured();
 else {
   try { initFirebase(); fb.onAuthStateChanged(auth, onAuth); }
