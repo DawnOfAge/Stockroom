@@ -1,0 +1,1275 @@
+import * as fb from "./vendor/firebase.js";
+import { firebaseConfig } from "./config.js";
+
+/* ================================================================
+   Stockroom: shared inventory with sign-in, activity log,
+   signed checkouts and monthly reports. Data lives in Firebase
+   (Auth + Firestore with offline cache).
+   ================================================================ */
+
+const $ = (id) => document.getElementById(id);
+const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
+const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
+const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
+
+// ---------- small helpers ----------
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+function h(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "text") n.textContent = v;
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const round = (n) => Math.round(n * 1000) / 1000;
+const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
+const money = (n, frac = 2) => num(n).toLocaleString(undefined, { style: "currency", currency: "USD", minimumFractionDigits: frac, maximumFractionDigits: frac });
+const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const fmtDateTime = (ms) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0].toUpperCase()).join("");
+const toEmail = (u) => (u.includes("@") ? u.trim() : `${u.trim().toLowerCase()}@${USER_DOMAIN}`);
+const cleanUsername = (u) => u.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
+const prefs = {
+  get(k, d) { try { const v = localStorage.getItem("stockroom." + k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("stockroom." + k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem("stockroom." + k); } catch (e) {} },
+};
+let toastTimer;
+function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), ms); }
+function level(it) { const q = num(it.qty); if (q <= 0) return "out"; if (it.min != null && it.min !== "" && q <= num(it.min)) return "low"; return "ok"; }
+function errText(e) {
+  const c = (e && e.code) || "";
+  if (c.includes("permission-denied")) return "You don't have permission to do that.";
+  if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") || c.includes("invalid-email")) return "That username or password isn't right.";
+  if (c.includes("too-many-requests")) return "Too many tries. Wait a few minutes and try again.";
+  if (c.includes("network") || c.includes("unavailable")) return "No connection. Check your signal and try again.";
+  if (c.includes("email-already-in-use")) return "That username is already taken.";
+  if (c.includes("weak-password")) return "Use a password with at least 6 characters.";
+  if (c.includes("requires-recent-login")) return "Sign out and back in, then try again.";
+  return "Something went wrong. Try again.";
+}
+// Writes resolve only when the server confirms, which never happens offline.
+// So fire them, update the screen from the local cache, and report failures later.
+function commit(batch, failMsg) { batch.commit().catch((e) => toast((failMsg ? failMsg + " " : "") + errText(e), 4000)); }
+
+// ---------- state ----------
+const S = {
+  user: null, me: null, items: [], users: [], crews: [], jobs: [], log: [], checkouts: [],
+  view: prefs.get("view", "items"), q: "", filter: "all", sort: prefs.get("sort", "name"),
+  logFilter: "all", logQ: "", adminTab: "reports", reportMonth: null, report: null,
+  cart: (() => { try { return JSON.parse(prefs.get("cart", "{}")) || {}; } catch (e) { return {}; } })(),
+  checkoutForm: { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "" },
+  editing: null, unsubs: [],
+};
+const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
+const isAdmin = () => S.me && S.me.role === "admin";
+const saveCart = () => prefs.set("cart", JSON.stringify(S.cart));
+const cartCount = () => Object.keys(S.cart).filter((id) => S.cart[id] > 0).length;
+const itemById = (id) => S.items.find((i) => i.id === id);
+const userById = (id) => S.users.find((u) => u.id === id);
+
+// ---------- Firebase ----------
+let app, auth, db;
+function initFirebase() {
+  app = fb.initializeApp(firebaseConfig);
+  auth = fb.getAuth(app);
+  db = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
+  if (EMU) {
+    fb.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+    fb.connectFirestoreEmulator(db, "127.0.0.1", 8080);
+  }
+}
+const col = (name) => fb.collection(db, name);
+const ref = (name, id) => fb.doc(db, name, id);
+const newRef = (name) => fb.doc(fb.collection(db, name));
+
+function logEntry(type, item, delta, extra) {
+  return Object.assign({
+    at: Date.now(), serverAt: fb.serverTimestamp(), uid: S.user.uid, userName: S.me.name, role: S.me.role, type,
+    itemId: item ? item.id : null, itemName: item ? item.name || "" : null,
+    delta: delta == null ? null : delta, qtyAfter: item && delta != null ? round(num(item.qty) + delta) : null,
+    unitCost: item && item.cost != null ? num(item.cost) : null,
+  }, extra || {});
+}
+function addLog(batch, entry) { batch.set(newRef("log"), entry); }
+
+/* ================================================================
+   Gate: setup needed / first admin / sign in / disabled
+   ================================================================ */
+function showGate(content) {
+  $("app").hidden = true; $("gate").hidden = false;
+  $("gateBody").replaceChildren(...[].concat(content));
+}
+function gateNotConfigured() {
+  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "This app isn't connected to its database yet. Follow the setup steps to connect Firebase, then reopen the app." })]);
+}
+function gateMessage(title, msg, withSignOut) {
+  showGate([h("h1", { text: title }), h("p", { class: "lead", text: msg }),
+    withSignOut ? h("button", { class: "secondary", type: "button", onclick: () => fb.signOut(auth) }, "Sign out") : null]);
+}
+async function gateSignedOut() {
+  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Loading…" })]);
+  let setupDone = true;
+  try {
+    const snap = await Promise.race([fb.getDoc(ref("meta", "setup")), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]);
+    setupDone = snap.exists();
+  } catch (e) { setupDone = true; } // offline or slow: assume setup is done and show sign-in
+  if (auth.currentUser) return; // signed in while we waited
+  if (!setupDone) gateFirstAdmin(); else gateSignIn();
+}
+function gateSignIn() {
+  const remembered = prefs.get("username", "");
+  const err = h("div", { class: "error", hidden: true });
+  const form = h("form", { novalidate: true },
+    h("label", {}, "Username", h("input", { id: "g-user", autocomplete: "username", autocapitalize: "none", autocorrect: "off", spellcheck: "false", value: remembered })),
+    h("label", {}, "Password", h("input", { id: "g-pass", type: "password", autocomplete: "current-password" })),
+    h("label", { class: "check" }, h("input", { id: "g-remember", type: "checkbox", checked: prefs.get("remember", "1") === "1" }), "Remember me on this phone"),
+    err,
+    h("button", { class: "primary", type: "submit", id: "g-submit" }, "Sign in"),
+    h("p", { class: "note", text: "Forgot your password? Ask your admin to reset your account." }));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const u = $("g-user").value.trim(), p = $("g-pass").value, remember = $("g-remember").checked;
+    if (!u || !p) { err.textContent = "Enter your username and password."; err.hidden = false; return; }
+    $("g-submit").disabled = true;
+    try {
+      await fb.setPersistence(auth, remember ? fb.browserLocalPersistence : fb.browserSessionPersistence);
+      await fb.signInWithEmailAndPassword(auth, toEmail(u), p);
+      prefs.set("remember", remember ? "1" : "0");
+      if (remember) prefs.set("username", u); else prefs.del("username");
+    } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("g-submit").disabled = false; }
+  });
+  showGate([h("h1", { text: "Sign in" }), h("p", { class: "lead", text: "Stockroom inventory" }), form]);
+  setTimeout(() => (remembered ? $("g-pass") : $("g-user")).focus(), 50);
+}
+function gateFirstAdmin() {
+  const err = h("div", { class: "error", hidden: true });
+  const form = h("form", { novalidate: true },
+    h("label", {}, "Your name", h("input", { id: "a-name", autocomplete: "name", placeholder: "First and last name" })),
+    h("label", {}, "Username", h("input", { id: "a-user", autocapitalize: "none", autocorrect: "off", spellcheck: "false", placeholder: "e.g. andre" }), h("span", { class: "hint", text: "Letters and numbers. You'll sign in with this." })),
+    h("label", {}, "Password", h("input", { id: "a-pass", type: "password", autocomplete: "new-password" }), h("span", { class: "hint", text: "At least 6 characters." })),
+    err,
+    h("button", { class: "primary", type: "submit", id: "a-submit" }, "Create admin account"));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const name = $("a-name").value.trim(), username = cleanUsername($("a-user").value), pass = $("a-pass").value;
+    if (!name || !username || pass.length < 6) { err.textContent = "Fill in your name, a username and a password of at least 6 characters."; err.hidden = false; return; }
+    $("a-submit").disabled = true;
+    try {
+      await fb.setPersistence(auth, fb.browserLocalPersistence);
+      const cred = await fb.createUserWithEmailAndPassword(auth, toEmail(username), pass);
+      const b = fb.writeBatch(db);
+      b.set(ref("users", cred.user.uid), { name, username, role: "admin", crewId: "", active: true, createdAt: Date.now() });
+      b.set(ref("meta", "setup"), { done: true, at: Date.now(), by: cred.user.uid });
+      await b.commit();
+      prefs.set("username", username); prefs.set("remember", "1");
+    } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("a-submit").disabled = false; }
+  });
+  showGate([h("h1", { text: "Set up Stockroom" }), h("p", { class: "lead", text: "Create the admin account. You'll add your staff and foremen after this." }), form]);
+}
+
+/* ================================================================
+   Session start / stop
+   ================================================================ */
+let profileUnsub = null;
+function onAuth(user) {
+  stopData();
+  if (profileUnsub) { profileUnsub(); profileUnsub = null; }
+  S.user = user; S.me = null;
+  if (!user) { gateSignedOut(); return; }
+  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Signing in…" })]);
+  let gotProfile = false;
+  const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach Stockroom", "Check your connection. The app will continue when it connects.", true); }, 12000);
+  profileUnsub = fb.onSnapshot(ref("users", user.uid), { includeMetadataChanges: true }, (snap) => {
+    gotProfile = true; clearTimeout(slow);
+    // Wait for the server to confirm the profile; reads are refused until it exists there.
+    if (snap.metadata.hasPendingWrites) return;
+    if (!snap.exists()) {
+      if (snap.metadata.fromCache) return; // wait for the server
+      gateMessage("No access yet", "Your sign-in works, but you haven't been added to Stockroom. Ask your admin to add you.", true); return;
+    }
+    const me = Object.assign({ id: snap.id }, snap.data());
+    if (!me.active) { stopData(); S.me = null; gateMessage("Account turned off", "Your admin has turned off this account. Talk to them if you need access.", true); return; }
+    if (S.me && !$("app").hidden && JSON.stringify(S.me) === JSON.stringify(me)) return;
+    const roleChanged = !S.me || S.me.role !== me.role;
+    if (roleChanged) feedRetries = 0;
+    S.me = me;
+    if (roleChanged) startData();
+    showApp();
+  }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
+}
+
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; }
+let retryTimer = null, feedRetries = 0;
+function listen(q, fn) {
+  S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
+    console.warn(e);
+    // A refused feed stops for good. If the account is fine (e.g. it was just created or its role
+    // just changed), start the feeds again shortly.
+    if (String(e.code).includes("permission")) {
+      clearTimeout(retryTimer);
+      if (feedRetries < 3) retryTimer = setTimeout(() => { if (S.me && S.me.active) { feedRetries++; startData(); } }, 3000);
+      return;
+    }
+    toast(errText(e));
+  }));
+}
+function startData() {
+  stopData();
+  const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
+  listen(col("users"), (s) => { S.users = docs(s); render(); });
+  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
+  listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
+  if (isStaff()) {
+    listen(fb.query(col("log"), fb.orderBy("at", "desc"), fb.limit(400)), (s) => { S.log = docs(s); if (S.view === "log") render(); });
+    listen(fb.query(col("checkouts"), fb.orderBy("at", "desc"), fb.limit(300)), (s) => { S.checkouts = docs(s); render(); });
+  } else {
+    listen(fb.query(col("checkouts"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.checkouts = docs(s).sort((a, b) => b.at - a.at); render(); });
+  }
+}
+
+function showApp() {
+  $("gate").hidden = true; $("app").hidden = false;
+  $("meBtn").textContent = initials(S.me.name);
+  if (!allowedViews().includes(S.view)) S.view = "items";
+  render();
+  offerOldImport();
+}
+
+/* ================================================================
+   Navigation
+   ================================================================ */
+const ICONS = {
+  items: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+  cart: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',
+  history: '<path d="M9 4h6a2 2 0 0 1 2 2v14l-5-3-5 3V6a2 2 0 0 1 2-2z"/>',
+  log: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  admin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+};
+function allowedViews() { return ["items", "cart", "history"].concat(isStaff() ? ["log", "admin"] : []); }
+const VIEW_LABEL = { items: "Items", cart: "Checkout", history: "History", log: "Activity", admin: isAdminLabel() };
+function isAdminLabel() { return "Admin"; }
+function renderTabs() {
+  const tabs = $("tabs"); tabs.replaceChildren();
+  for (const v of allowedViews()) {
+    const label = v === "admin" ? (isAdmin() ? "Admin" : "Jobs") : VIEW_LABEL[v];
+    const b = h("button", { type: "button", "aria-current": S.view === v ? "page" : null, onclick: () => go(v) });
+    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[v]}</svg>`;
+    b.append(el("span", null, label));
+    if (v === "cart" && cartCount()) b.append(el("span", "badge", String(cartCount())));
+    tabs.append(b);
+  }
+}
+let lastView = null, sigBusy = false;
+function go(v) { S.view = v; prefs.set("view", v); window.scrollTo(0, 0); render(); }
+
+function render() {
+  if (!S.me || $("app").hidden) return;
+  // Don't rebuild the screen under someone who is typing or signing; just refresh what's safe.
+  const ae = document.activeElement;
+  const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && $("app").contains(ae);
+  if ((typing || sigBusy) && S.view === lastView && ["items", "log", "cart"].includes(S.view)) {
+    renderTabs();
+    if (S.view === "items") renderItemList();
+    else if (S.view === "log") drawLog();
+    return;
+  }
+  lastView = S.view;
+  renderTabs();
+  $("offline").hidden = navigator.onLine !== false;
+  $("addBtn").hidden = !(S.view === "items" && isStaff());
+  const extra = $("headerExtra"); extra.replaceChildren();
+  const view = $("view");
+  const keepScroll = window.scrollY;
+  ({ items: renderItems, cart: renderCart, history: renderHistory, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
+  window.scrollTo(0, keepScroll);
+}
+window.addEventListener("online", render); window.addEventListener("offline", render);
+
+/* ================================================================
+   Items
+   ================================================================ */
+// Quick +/- taps are grouped per item for 1.5 s so the log shows one entry, not ten.
+const pendingAdj = new Map();
+function applyPending(it) { const p = pendingAdj.get(it.id); return p ? Object.assign({}, it, { qty: round(num(it.qty) + p.delta) }) : it; }
+function quickAdjust(it, delta) {
+  const cur = itemById(it.id); if (!cur) return;
+  if (num(cur.qty) + delta < 0) return;
+  const p = pendingAdj.get(it.id) || { delta: 0, timer: null, base: Object.assign({}, cur, { qty: round(num(cur.qty)) }) };
+  p.delta = round(p.delta + delta); cur.qty = round(num(cur.qty) + delta);
+  clearTimeout(p.timer);
+  p.timer = setTimeout(() => flushAdjust(it.id), 1500);
+  pendingAdj.set(it.id, p);
+  render();
+}
+function flushAdjust(id) {
+  const p = pendingAdj.get(id); pendingAdj.delete(id);
+  if (!p || !p.delta) return;
+  const base = Object.assign({}, p.base, { qty: round(num(p.base.qty)) });
+  const b = fb.writeBatch(db);
+  b.update(ref("items", id), { qty: fb.increment(p.delta), updatedAt: Date.now() });
+  addLog(b, logEntry(p.delta > 0 ? "stock_in" : "stock_out", base, p.delta));
+  commit(b, "Couldn't save the count.");
+}
+window.addEventListener("pagehide", () => [...pendingAdj.keys()].forEach(flushAdjust));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") [...pendingAdj.keys()].forEach(flushAdjust); });
+
+function renderItems(view, extra) {
+  $("viewTitle").textContent = "Stockroom";
+  const items = S.items;
+  const cats = [...new Set(items.map((i) => (i.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  if (S.filter.startsWith("cat:") && !cats.includes(S.filter.slice(4))) S.filter = "all";
+  const lowCount = items.filter((i) => level(i) !== "ok").length;
+
+  const search = h("input", { type: "search", placeholder: "Search items, barcode, supplier", value: S.q, autocomplete: "off", "aria-label": "Search" });
+  search.addEventListener("input", (e) => { S.q = e.target.value; renderItemList(); });
+  const sort = h("select", { "aria-label": "Sort" }, ...[["name", "A–Z"], ["qty", "Lowest qty"], ["recent", "Recent"]].map(([v, l]) => h("option", { value: v, selected: S.sort === v }, l)));
+  sort.addEventListener("change", (e) => { S.sort = e.target.value; prefs.set("sort", S.sort); renderItemList(); });
+  const chips = el("div", "chips");
+  const mk = (key, label, n) => {
+    const b = h("button", { class: "chip", type: "button", "aria-pressed": String(S.filter === key), onclick: () => { S.filter = S.filter === key ? "all" : key; render(); } }, label, el("span", "n", String(n)));
+    chips.append(b);
+  };
+  mk("all", "All", items.length); mk("low", "Needs reorder", lowCount);
+  cats.forEach((c) => mk("cat:" + c, c, items.filter((i) => (i.category || "").trim() === c).length));
+  extra.append(h("div", { class: "toolbar" }, search, sort), chips);
+
+  view.replaceChildren();
+  if (isStaff()) {
+    view.append(h("section", { class: "summary", "aria-label": "Totals" },
+      h("div", {}, el("div", "k", "Items"), el("div", "v", items.length.toLocaleString())),
+      h("div", {}, el("div", "k", "Units"), el("div", "v", fmtQty(items.reduce((s, i) => s + num(i.qty), 0)))),
+      h("div", {}, el("div", "k", "Reorder"), el("div", "v" + (lowCount ? " warn" : ""), String(lowCount))),
+      h("div", {}, el("div", "k", "Value"), el("div", "v", money(items.reduce((s, i) => s + num(i.qty) * num(i.cost), 0), 0)))));
+  }
+  view.append(h("p", { class: "status", id: "itemStatus" }), h("div", { class: "list", id: "itemList" }));
+  renderItemList();
+
+  const fill = (id, vals) => $(id).replaceChildren(...vals.map((v) => h("option", { value: v })));
+  fill("catList", cats);
+  fill("locList", [...new Set(items.map((i) => (i.location || "").trim()).filter(Boolean))].sort());
+  fill("supList", [...new Set(items.map((i) => (i.supplier || "").trim()).filter(Boolean))].sort());
+}
+function renderItemList() {
+  const list = $("itemList"); if (!list) return; list.replaceChildren();
+  const items = S.items;
+  if (!S.loaded) { $("itemStatus").textContent = "Loading items…"; return; }
+  if (!items.length) {
+    $("itemStatus").textContent = "";
+    list.append(h("div", { class: "empty" }, h("h2", { text: "No items yet" }),
+      h("p", { text: isStaff() ? "Tap Add item to record your first material or tool, or import your old Stockroom backup from Admin > Data." : "Your stockroom staff haven't added any items yet." })));
+    return;
+  }
+  const q = S.q.trim().toLowerCase();
+  const view = items.filter((i) => {
+    if (S.filter === "low" && level(i) === "ok") return false;
+    if (S.filter.startsWith("cat:") && (i.category || "").trim() !== S.filter.slice(4)) return false;
+    return !q || [i.name, i.sku, i.barcode, i.supplier, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
+  });
+  const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
+  if (S.sort === "qty") view.sort((a, b) => num(a.qty) - num(b.qty) || byName(a, b));
+  else if (S.sort === "recent") view.sort((a, b) => num(b.updatedAt) - num(a.updatedAt));
+  else view.sort(byName);
+  $("itemStatus").textContent = view.length === items.length ? "" : `Showing ${view.length} of ${items.length}`;
+  if (!view.length) { list.append(h("div", { class: "empty" }, h("p", { text: "Nothing matches that search or filter." }))); return; }
+
+  for (const it of view) {
+    const lv = level(it);
+    const card = el("div", "card" + (lv === "ok" ? "" : " " + lv) + (it.photo ? "" : " nophoto"));
+    if (it.photo) {
+      const tb = h("button", { class: "thumb", type: "button", "aria-label": "Open " + (it.name || "item"), onclick: () => openItemDetail(it.id) });
+      tb.append(h("img", { class: "thumb", src: it.photo, alt: "", loading: "lazy" })); card.append(tb);
+    }
+    const meta = el("div", "meta");
+    if (lv === "out") meta.append(el("span", "tag out", "Out"));
+    else if (lv === "low") meta.append(el("span", "tag low", "Reorder"));
+    if (it.sku) meta.append(el("span", "sku", it.sku));
+    if (it.location) meta.append(el("span", null, it.location));
+    if (it.category) meta.append(el("span", null, it.category));
+    card.append(h("button", { class: "info", type: "button", onclick: () => openItemDetail(it.id) }, el("div", "name", it.name || "Untitled"), meta));
+
+    if (isStaff()) {
+      const st = el("div", "stepper");
+      st.append(h("button", { type: "button", "aria-label": "Remove one", onclick: () => quickAdjust(it, -1) }, "−"),
+        h("div", { class: "qty" }, fmtQty(num(it.qty)), el("small", null, it.unit || "pcs")),
+        h("button", { type: "button", "aria-label": "Add one", onclick: () => quickAdjust(it, 1) }, "+"));
+      card.append(st);
+    } else {
+      const inCart = S.cart[it.id] > 0;
+      card.append(h("div", { class: "take" },
+        h("div", { class: "qty" }, fmtQty(num(it.qty)), el("small", null, it.unit || "pcs")),
+        h("button", { class: "add-btn" + (inCart ? " in" : ""), type: "button", onclick: () => openItemDetail(it.id) }, inCart ? `In cart (${fmtQty(S.cart[it.id])})` : "Take")));
+    }
+    list.append(card);
+  }
+}
+
+// ---------- item detail ----------
+function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
+function closeSheet() { $("sheet").hidden = true; }
+$("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
+
+function openItemDetail(id) {
+  const it = itemById(id); if (!it) return;
+  const lv = level(it);
+  let take = S.cart[id] > 0 ? S.cart[id] : 1;
+  const takeQty = h("div", { class: "qty" }, fmtQty(take));
+  const setTake = (v) => { take = Math.max(1, round(v)); takeQty.textContent = fmtQty(take); };
+  const kv = h("dl", { class: "kv" });
+  const add = (k, v) => { if (v != null && v !== "") kv.append(h("dt", { text: k }), h("dd", { text: String(v) })); };
+  add("In stock", `${fmtQty(num(it.qty))} ${it.unit || "pcs"}` + (lv === "out" ? " (out)" : lv === "low" ? " (reorder)" : ""));
+  add("Location", it.location); add("Category", it.category); add("SKU", it.sku); add("Barcode", it.barcode); add("Supplier", it.supplier);
+  if (it.cost != null) add("Cost", money(it.cost) + " per " + (it.unit || "pcs"));
+  if (isStaff() && it.min != null) add("Reorder at", fmtQty(it.min));
+  add("Notes", it.notes);
+
+  const nodes = [];
+  if (it.photo) nodes.push(h("img", { class: "detail-photo", src: it.photo, alt: "" }));
+  nodes.push(h("h2", { text: it.name || "Untitled" }), kv);
+  nodes.push(h("div", { class: "take-row" },
+    h("div", { class: "stepper sm" },
+      h("button", { type: "button", "aria-label": "Fewer", onclick: () => setTake(take - 1) }, "−"), takeQty,
+      h("button", { type: "button", "aria-label": "More", onclick: () => setTake(take + 1) }, "+")),
+    h("button", { class: "primary", type: "button", onclick: () => {
+      S.cart[id] = take; saveCart(); closeSheet(); render();
+      toast(`${fmtQty(take)} ${it.unit || "pcs"} added to checkout`);
+    } }, S.cart[id] > 0 ? "Update checkout" : "Add to checkout")));
+  if (S.cart[id] > 0) nodes.push(h("button", { class: "linkish", type: "button", onclick: () => { delete S.cart[id]; saveCart(); closeSheet(); render(); } }, "Remove from checkout"));
+  if (isStaff()) {
+    nodes.push(h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: () => { closeSheet(); openItemForm(it); } }, "Edit item")));
+    const recent = S.log.filter((l) => l.itemId === id).slice(0, 8);
+    if (recent.length) {
+      nodes.push(el("div", "section-title", "Recent activity"));
+      const rows = el("div", "rows"); recent.forEach((l) => rows.append(logRow(l))); nodes.push(rows);
+    }
+  }
+  openSheet(nodes);
+}
+
+// ---------- item editor (staff) ----------
+const F = ["name", "barcode", "sku", "supplier", "category", "location", "unit", "qty", "min", "cost", "notes"];
+let formPhoto = null;
+function showPhoto(src) {
+  formPhoto = src || null;
+  $("photoPreview").hidden = !formPhoto; $("photoEmpty").hidden = !!formPhoto;
+  if (formPhoto) $("photoPreview").src = formPhoto; else $("photoPreview").removeAttribute("src");
+  $("photoBtn").textContent = formPhoto ? "Change photo" : "Add photo";
+  $("photoRm").hidden = !formPhoto;
+}
+function shrinkImage(file, max) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+    img.src = url;
+  });
+}
+$("photoBtn").onclick = () => $("photoFile").click();
+$("photoRm").onclick = () => showPhoto(null);
+$("photoFile").addEventListener("change", async (e) => {
+  const f = e.target.files && e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  try { showPhoto(await shrinkImage(f, 800)); } catch (err) { toast("Couldn't read that photo. Try another one."); }
+});
+
+function openItemForm(it, preset) {
+  S.editing = it ? it.id : null;
+  showPhoto(it ? it.photo : null);
+  $("itemFormTitle").textContent = it ? "Edit item" : "Add item";
+  $("itemDelBtn").hidden = !it; $("itemDelBtn").classList.remove("confirm"); $("itemDelBtn").textContent = "Delete";
+  $("itemFormError").hidden = true;
+  F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
+  if (!it && S.filter.startsWith("cat:")) $("f-category").value = S.filter.slice(4);
+  if (preset) Object.keys(preset).forEach((k) => {
+    if (k === "photo") { if (preset.photo) showPhoto(preset.photo); }
+    else if (F.includes(k) && preset[k] != null && preset[k] !== "") $("f-" + k).value = preset[k];
+  });
+  $("itemSheet").hidden = false;
+  if (!it && !(preset && preset.name)) setTimeout(() => $("f-name").focus(), 60);
+}
+function closeItemForm() { $("itemSheet").hidden = true; S.editing = null; }
+$("itemCancelBtn").onclick = closeItemForm;
+$("addBtn").onclick = () => openItemForm(null);
+$("itemSheet").addEventListener("click", (e) => { if (e.target === $("itemSheet")) closeItemForm(); });
+
+$("itemForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("f-name").value.trim();
+  if (!name) { $("itemFormError").textContent = "Give the item a name."; $("itemFormError").hidden = false; return; }
+  const optNum = (k) => { const v = $("f-" + k).value.trim(); return v === "" ? null : Math.max(0, num(v)); };
+  const existing = S.editing ? itemById(S.editing) : null;
+  if (existing) flushAdjust(existing.id);
+  const data = {
+    name, barcode: $("f-barcode").value.trim(), sku: $("f-sku").value.trim(), supplier: $("f-supplier").value.trim(),
+    photo: formPhoto, category: $("f-category").value.trim(), location: $("f-location").value.trim(),
+    unit: $("f-unit").value.trim() || "pcs", min: optNum("min"), cost: optNum("cost"), notes: $("f-notes").value.trim(), updatedAt: Date.now(),
+  };
+  const newQty = optNum("qty") || 0;
+  const b = fb.writeBatch(db);
+  if (existing) {
+    const diff = round(newQty - num(existing.qty));
+    // Quantity changes go through increment so they don't overwrite a checkout made at the same time.
+    b.update(ref("items", existing.id), Object.assign({}, data, diff ? { qty: fb.increment(diff) } : {}));
+    const changed = Object.keys(data).filter((k) => k !== "updatedAt" && k !== "photo" && String(existing[k] ?? "") !== String(data[k] ?? ""));
+    if (formPhoto !== (existing.photo || null)) changed.push("photo");
+    if (changed.length) addLog(b, logEntry("edit", Object.assign({}, existing, { name }), null, { fields: changed }));
+    if (diff) addLog(b, logEntry("count", Object.assign({}, existing, { name, cost: data.cost }), diff, { note: "Quantity corrected in item editor" }));
+  } else {
+    const r = newRef("items");
+    b.set(r, Object.assign({ createdAt: Date.now(), qty: newQty }, data));
+    addLog(b, logEntry("create", { id: r.id, name, qty: 0, cost: data.cost }, newQty));
+  }
+  commit(b, "Couldn't save the item.");
+  closeItemForm(); toast(existing ? "Saved" : "Added " + name);
+});
+$("itemDelBtn").onclick = () => {
+  const btn = $("itemDelBtn");
+  if (!btn.classList.contains("confirm")) { btn.classList.add("confirm"); btn.textContent = "Tap again to delete"; return; }
+  const it = itemById(S.editing); if (!it) return;
+  const b = fb.writeBatch(db);
+  b.delete(ref("items", it.id));
+  addLog(b, logEntry("delete", it, null, { qtyAtDelete: num(it.qty) }));
+  commit(b, "Couldn't delete.");
+  delete S.cart[it.id]; saveCart();
+  closeItemForm(); toast("Deleted");
+};
+
+/* ================================================================
+   Checkout (cart + signature)
+   ================================================================ */
+let sig = null;
+function renderCart(view) {
+  $("viewTitle").textContent = "Checkout";
+  view.replaceChildren();
+  const lines = Object.keys(S.cart).filter((id) => S.cart[id] > 0).map((id) => ({ it: itemById(id), id, qty: S.cart[id] }));
+  const missing = lines.filter((l) => !l.it);
+  if (missing.length && S.loaded) { missing.forEach((l) => delete S.cart[l.id]); saveCart(); }
+  const valid = lines.filter((l) => l.it);
+  if (!valid.length) {
+    view.append(h("div", { class: "empty" }, h("h2", { text: "Nothing selected" }),
+      h("p", { text: "Go to Items, tap Take (or open an item) and choose how many. Everything you pick shows up here to sign for." }),
+      h("button", { class: "secondary", type: "button", onclick: () => go("items") }, "Browse items")));
+    return;
+  }
+  const f = S.checkoutForm;
+  const rows = el("div", "rows");
+  let total = 0;
+  for (const l of valid) {
+    const cost = num(l.it.cost) * l.qty; total += cost;
+    const over = l.qty > num(l.it.qty);
+    const qtyEl = h("div", { class: "qty" }, fmtQty(l.qty), el("small", null, l.it.unit || "pcs"));
+    rows.append(h("div", { class: "cart-line" },
+      h("div", { style: "min-width:0" }, el("div", "t1 name", l.it.name),
+        h("div", { class: "sub" }, `${fmtQty(num(l.it.qty))} in stock · ${l.it.cost != null ? money(cost) : "no price"}`),
+        over ? h("div", { class: "sub warn", text: "More than is in stock" }) : null),
+      h("div", { class: "stepper sm" },
+        h("button", { type: "button", "aria-label": "Fewer", onclick: () => { const v = round(l.qty - 1); if (v <= 0) delete S.cart[l.id]; else S.cart[l.id] = v; saveCart(); render(); } }, "−"),
+        qtyEl,
+        h("button", { type: "button", "aria-label": "More", onclick: () => { S.cart[l.id] = round(l.qty + 1); saveCart(); render(); } }, "+"))));
+  }
+  rows.append(h("div", { class: "cart-total" }, el("span", null, `${valid.length} item${valid.length === 1 ? "" : "s"}`), el("span", "amt", money(total))));
+  view.append(el("div", "section-title", "Materials"), rows);
+
+  // Who / crew / job
+  const crews = S.crews.filter((c) => c.active !== false);
+  const jobs = S.jobs.filter((j) => j.active !== false);
+  if (!f.crewId && S.me.crewId && crews.some((c) => c.id === S.me.crewId)) f.crewId = S.me.crewId;
+  if (!isStaff()) f.foremanUid = S.user.uid;
+  const card = el("div", "form-card");
+  if (isStaff()) {
+    const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const sel = h("select", { id: "co-who" }, h("option", { value: "" }, "Choose a person…"),
+      ...people.map((u) => h("option", { value: u.id, selected: f.foremanUid === u.id }, `${u.name} (${ROLE_LABEL[u.role] || u.role})`)));
+    sel.addEventListener("change", (e) => {
+      f.foremanUid = e.target.value; const u = userById(f.foremanUid);
+      if (u && u.crewId && !f.crewId) { f.crewId = u.crewId; const cs = $("co-crew"); if (cs) cs.value = u.crewId; }
+      setSigName();
+    });
+    card.append(h("label", {}, "Who is taking the materials?", sel));
+  } else {
+    card.append(h("label", {}, "Taken by", h("input", { value: S.me.name, disabled: true })));
+  }
+  const crewSel = h("select", { id: "co-crew" }, h("option", { value: "" }, crews.length ? "Choose a crew…" : "No crews set up yet"),
+    ...crews.map((c) => h("option", { value: c.id, selected: f.crewId === c.id }, c.name)));
+  crewSel.addEventListener("change", (e) => (f.crewId = e.target.value));
+  card.append(h("label", {}, "Crew", crewSel));
+  const jobSel = h("select", { id: "co-job" }, h("option", { value: "" }, "Choose a job / PO…"),
+    ...jobs.map((j) => h("option", { value: j.id, selected: f.jobId === j.id }, j.po ? `${j.po} · ${j.name}` : j.name)),
+    h("option", { value: "__other", selected: f.jobId === "__other" }, "Other (type it in)"));
+  const other = h("input", { id: "co-other", placeholder: "Job name or PO number", value: f.jobOther, hidden: f.jobId !== "__other" });
+  jobSel.addEventListener("change", (e) => { f.jobId = e.target.value; other.hidden = f.jobId !== "__other"; if (!other.hidden) other.focus(); });
+  other.addEventListener("input", (e) => (f.jobOther = e.target.value));
+  card.append(h("label", {}, "Job / PO", jobSel, other));
+  const note = h("textarea", { id: "co-note", placeholder: "Optional", maxlength: "500" }); note.value = f.note;
+  note.addEventListener("input", (e) => (f.note = e.target.value));
+  card.append(h("label", {}, "Note", note));
+  view.append(el("div", "section-title", "Details"), card);
+
+  // Signature: the pad is created once and reused, so a re-render never wipes a signature.
+  if (!sig) sig = signaturePad();
+  const sigName = el("span", "hint");
+  function setSigName() { const u = userById(f.foremanUid) || (f.foremanUid === S.user.uid ? S.me : null); sigName.textContent = u ? "Signature of " + u.name : "Signature"; }
+  setSigName();
+  view.append(el("div", "section-title", "Signature"),
+    h("div", { class: "form-card" }, sig.wrap,
+      h("div", { class: "sig-actions" }, sigName, h("button", { class: "linkish", type: "button", onclick: () => sig && sig.clear() }, "Clear"))));
+  const err = h("div", { class: "error", hidden: true });
+  const submit = h("button", { class: "primary", type: "button", style: "width:100%" }, "Sign & check out");
+  let overOk = false;
+  submit.onclick = () => {
+    err.hidden = true;
+    const problems = [];
+    if (!f.foremanUid) problems.push("choose who is taking the materials");
+    if (!f.crewId) problems.push(crews.length ? "choose a crew" : "ask your admin to add crews");
+    if (!f.jobId || (f.jobId === "__other" && !f.jobOther.trim())) problems.push("choose a job / PO");
+    if (!sig || sig.isEmpty()) problems.push("sign in the box");
+    if (problems.length) { err.textContent = "Before checking out, " + problems.join(", ") + "."; err.hidden = false; return; }
+    const over = valid.filter((l) => l.qty > num(l.it.qty));
+    if (over.length && !overOk) {
+      overOk = true; submit.textContent = "Check out anyway";
+      err.textContent = `${over.map((l) => l.it.name).join(", ")}: more than the stockroom shows in stock. Check the count, or tap Check out anyway.`;
+      err.hidden = false; return;
+    }
+    doCheckout(valid, sig.toDataURL());
+  };
+  view.append(h("div", { class: "actions" }, err, submit),
+    h("button", { class: "linkish", type: "button", onclick: () => { S.cart = {}; saveCart(); sig.clear(); render(); } }, "Clear checkout"));
+  requestAnimationFrame(() => sig.fit());
+}
+
+function signaturePad() {
+  const canvas = h("canvas", { "aria-label": "Signature pad" });
+  const wrap = h("div", { class: "sigwrap" }, canvas, el("div", "sigline"), el("div", "sighint", "Sign above the line"));
+  const ctx = canvas.getContext("2d");
+  let drawing = false, dirty = false, last = null, sizedW = 0;
+  function fit() {
+    const r = canvas.getBoundingClientRect(); if (!r.width) return;
+    if (Math.round(r.width) === sizedW) return; // same size: keep what's drawn
+    const d = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d); sizedW = Math.round(r.width);
+    ctx.setTransform(d, 0, 0, d, 0, 0); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#111"; ctx.lineWidth = 2.4;
+    dirty = false;
+  }
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); fit(); canvas.setPointerCapture(e.pointerId); drawing = true; sigBusy = true;
+    last = pos(e); ctx.beginPath(); ctx.arc(last.x, last.y, 1.1, 0, Math.PI * 2); ctx.fillStyle = "#111"; ctx.fill(); dirty = true;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return; e.preventDefault();
+    const p = pos(e); ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke(); last = p; dirty = true;
+  });
+  const end = () => { drawing = false; sigBusy = false; };
+  canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+  return {
+    wrap, fit,
+    isEmpty: () => !dirty,
+    clear: () => { ctx.clearRect(0, 0, canvas.width, canvas.height); dirty = false; },
+    toDataURL: () => {
+      // Downscale onto white so the stored signature stays small (~10-20 KB).
+      const out = document.createElement("canvas"); const w = 600; out.width = w; out.height = Math.round(w * canvas.height / canvas.width);
+      const o = out.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0, out.width, out.height);
+      return out.toDataURL("image/png");
+    },
+  };
+}
+
+function doCheckout(lines, signature) {
+  const f = S.checkoutForm;
+  const who = f.foremanUid === S.user.uid ? S.me : userById(f.foremanUid);
+  const crew = S.crews.find((c) => c.id === f.crewId);
+  const job = f.jobId === "__other" ? null : S.jobs.find((j) => j.id === f.jobId);
+  const r = newRef("checkouts");
+  const now = Date.now();
+  const number = "CO-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 4).toUpperCase();
+  const outLines = lines.map((l) => ({ itemId: l.it.id, name: l.it.name || "", sku: l.it.sku || "", unit: l.it.unit || "pcs", qty: l.qty, unitCost: l.it.cost != null ? num(l.it.cost) : null, lineTotal: Math.round(num(l.it.cost) * l.qty * 100) / 100 }));
+  const doc = {
+    at: now, serverAt: fb.serverTimestamp(), number,
+    createdByUid: S.user.uid, createdByName: S.me.name,
+    foremanUid: f.foremanUid, foremanName: who ? who.name : "",
+    crewId: f.crewId, crewName: crew ? crew.name : "",
+    jobId: job ? job.id : "", jobName: job ? job.name : f.jobOther.trim(), po: job ? job.po || "" : "",
+    note: f.note.trim(), lines: outLines,
+    totalQty: round(outLines.reduce((s, l) => s + l.qty, 0)), totalCost: Math.round(outLines.reduce((s, l) => s + l.lineTotal, 0) * 100) / 100,
+    signature,
+  };
+  const b = fb.writeBatch(db);
+  b.set(r, doc);
+  for (const l of lines) {
+    flushAdjust(l.it.id);
+    b.update(ref("items", l.it.id), { qty: fb.increment(-l.qty), updatedAt: now });
+    addLog(b, logEntry("checkout", l.it, -l.qty, { checkoutId: r.id, checkoutNumber: number, takenBy: doc.foremanName, crewName: doc.crewName, jobName: doc.jobName, po: doc.po }));
+  }
+  commit(b, "The checkout didn't save.");
+  S.cart = {}; saveCart(); sig.clear();
+  S.checkoutForm = { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "" };
+  go("history");
+  openCheckoutDetail(Object.assign({ id: r.id }, doc));
+  toast(navigator.onLine === false ? "Checked out. It will sync when you're back online." : "Checked out " + number, 3500);
+}
+
+/* ================================================================
+   History (checkouts)
+   ================================================================ */
+function renderHistory(view) {
+  $("viewTitle").textContent = "History";
+  view.replaceChildren();
+  const list = S.checkouts;
+  if (!list.length) {
+    view.append(h("div", { class: "empty" }, h("h2", { text: "No checkouts yet" }), h("p", { text: isStaff() ? "Signed checkouts appear here with who took what, for which crew and job." : "Materials you sign for appear here." })));
+    return;
+  }
+  let curMonth = "";
+  let rows = null;
+  for (const c of list) {
+    const m = new Date(c.at).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    if (m !== curMonth) { curMonth = m; view.append(el("div", "section-title", m)); rows = el("div", "rows"); view.append(rows); }
+    rows.append(h("button", { class: "row", type: "button", onclick: () => openCheckoutDetail(c) },
+      h("div", { class: "grow" }, el("div", "t1", `${c.foremanName || "Unknown"} · ${c.crewName || "No crew"}`),
+        el("div", "t2", `${fmtDateTime(c.at)} · ${c.po ? c.po + " · " : ""}${c.jobName || ""}`),
+        el("div", "t2", `${c.lines.length} item${c.lines.length === 1 ? "" : "s"} · ${c.number}`)),
+      h("div", { class: "amt" }, money(c.totalCost))));
+  }
+  if (isStaff() && list.length >= 300) view.append(h("p", { class: "note", text: "Showing the latest 300 checkouts. Use Admin > Reports for older months." }));
+}
+function openCheckoutDetail(c) {
+  const kv = h("dl", { class: "kv" });
+  const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
+  add("Taken by", c.foremanName); add("Crew", c.crewName); add("Job", c.jobName); add("PO", c.po);
+  add("Date", new Date(c.at).toLocaleString()); if (c.createdByUid !== c.foremanUid) add("Recorded by", c.createdByName); add("Note", c.note);
+  const table = h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Item" }), h("th", { class: "n", text: "Qty" }), h("th", { class: "n", text: "Each" }), h("th", { class: "n", text: "Total" }))),
+    h("tbody", {}, ...c.lines.map((l) => h("tr", {}, h("td", { text: l.name }), h("td", { class: "n", text: `${fmtQty(l.qty)} ${l.unit}` }), h("td", { class: "n", text: l.unitCost != null ? money(l.unitCost) : "–" }), h("td", { class: "n", text: money(l.lineTotal) }))),
+      h("tr", { class: "total" }, h("td", { text: "Total" }), h("td", { class: "n", text: fmtQty(c.totalQty) }), h("td"), h("td", { class: "n", text: money(c.totalCost) }))));
+  openSheet([h("h2", { text: "Checkout " + c.number }), kv,
+    el("div", "section-title", "Materials"), h("div", { class: "tablewrap" }, table),
+    el("div", "section-title", "Signature"), c.signature ? h("img", { class: "sig-img", src: c.signature, alt: "Signature of " + (c.foremanName || "") }) : h("p", { class: "note", text: "No signature" }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
+}
+
+/* ================================================================
+   Activity log
+   ================================================================ */
+const LOG_TEXT = { stock_in: "Added stock", stock_out: "Removed stock", count: "Corrected count", create: "Created item", edit: "Edited item", delete: "Deleted item", checkout: "Checked out", import: "Imported item" };
+function logRow(l) {
+  let detail = l.itemName || "";
+  if (l.type === "checkout") detail += ` · ${l.takenBy || ""}${l.crewName ? " · " + l.crewName : ""}${l.po ? " · " + l.po : l.jobName ? " · " + l.jobName : ""}`;
+  if (l.type === "edit" && l.fields) detail += ` · changed ${l.fields.join(", ")}`;
+  const right = l.delta != null && l.delta !== 0
+    ? h("div", { class: "amt" }, h("span", { class: "delta " + (l.delta < 0 ? "neg" : "pos"), text: (l.delta > 0 ? "+" : "") + fmtQty(l.delta) }), l.qtyAfter != null ? el("small", null, "now " + fmtQty(l.qtyAfter)) : null)
+    : null;
+  return h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", `${LOG_TEXT[l.type] || l.type}: ${detail}`), el("div", "t2", `${l.userName || "Someone"} · ${fmtDateTime(l.at)}`)), right);
+}
+function renderLog(view, extra) {
+  $("viewTitle").textContent = "Activity";
+  const search = h("input", { type: "search", placeholder: "Search person, item, PO", value: S.logQ, "aria-label": "Search activity" });
+  search.addEventListener("input", (e) => { S.logQ = e.target.value; drawLog(); });
+  const chips = el("div", "chips");
+  [["all", "All"], ["checkout", "Checkouts"], ["stock", "Stock in/out"], ["items", "Item changes"]].forEach(([k, l]) =>
+    chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String(S.logFilter === k), onclick: () => { S.logFilter = k; render(); } }, l)));
+  extra.append(h("div", { class: "toolbar" }, search), chips);
+  view.replaceChildren(h("div", { id: "logList", style: "margin-top:12px" }));
+  drawLog();
+}
+function drawLog() {
+  const box = $("logList"); if (!box) return; box.replaceChildren();
+  const q = S.logQ.trim().toLowerCase();
+  const list = S.log.filter((l) => {
+    if (S.logFilter === "checkout" && l.type !== "checkout") return false;
+    if (S.logFilter === "stock" && !["stock_in", "stock_out", "count"].includes(l.type)) return false;
+    if (S.logFilter === "items" && !["create", "edit", "delete", "import"].includes(l.type)) return false;
+    return !q || [l.userName, l.itemName, l.takenBy, l.crewName, l.jobName, l.po, l.checkoutNumber].some((f) => (f || "").toLowerCase().includes(q));
+  });
+  if (!list.length) { box.append(h("div", { class: "empty" }, h("p", { text: S.log.length ? "Nothing matches." : "No activity yet. Every stock change and checkout is recorded here with who did it." }))); return; }
+  const rows = el("div", "rows"); list.slice(0, 300).forEach((l) => rows.append(logRow(l))); box.append(rows);
+  box.append(h("p", { class: "note", text: "Showing the latest activity. Older activity is kept and included in reports." }));
+}
+
+/* ================================================================
+   Admin: reports, people, crews, jobs, data
+   ================================================================ */
+function renderAdmin(view) {
+  $("viewTitle").textContent = isAdmin() ? "Admin" : "Jobs";
+  view.replaceChildren();
+  const tabs = isAdmin() ? [["reports", "Reports"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"]] : [["jobs", "Jobs / POs"]];
+  if (!tabs.some(([k]) => k === S.adminTab)) S.adminTab = tabs[0][0];
+  if (tabs.length > 1) {
+    const seg = h("div", { class: "seg no-print" });
+    tabs.forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(S.adminTab === k), onclick: () => { S.adminTab = k; render(); } }, l)));
+    view.append(seg);
+  }
+  const box = el("div"); view.append(box);
+  ({ reports: adminReports, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
+}
+
+// ---------- reports ----------
+function monthKey(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function monthRange(key) { const [y, m] = key.split("-").map(Number); return [new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()]; }
+function monthLabel(key) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }); }
+function adminReports(box) {
+  const now = new Date();
+  const months = []; for (let i = 0; i < 24; i++) months.push(monthKey(new Date(now.getFullYear(), now.getMonth() - i, 1)));
+  if (!S.reportMonth) S.reportMonth = now.getDate() <= 7 ? months[1] : months[0];
+  const sel = h("select", { "aria-label": "Month", class: "full" }, ...months.map((k, i) => h("option", { value: k, selected: k === S.reportMonth }, monthLabel(k) + (i === 0 ? " (so far)" : ""))));
+  sel.addEventListener("change", (e) => { S.reportMonth = e.target.value; S.report = null; render(); });
+  box.append(h("div", { class: "toolbar no-print" }, sel));
+  box.append(h("p", { class: "note no-print", text: "A report is ready for each month as soon as it ends. Download it as a spreadsheet or save it as a PDF." }));
+  const out = el("div"); box.append(out);
+  if (!S.report || S.report.key !== S.reportMonth) {
+    out.append(h("p", { class: "status", text: "Loading " + monthLabel(S.reportMonth) + "…" }));
+    loadReport(S.reportMonth); return;
+  }
+  drawReport(out, S.report);
+}
+async function loadReport(key) {
+  const [a, b] = monthRange(key);
+  try {
+    const snap = await fb.getDocs(fb.query(col("checkouts"), fb.where("at", ">=", a), fb.where("at", "<", b)));
+    if (S.reportMonth !== key) return;
+    S.report = buildReport(key, snap.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at));
+  } catch (e) { S.report = { key, error: errText(e) }; }
+  render();
+}
+function buildReport(key, checkouts) {
+  const add = (map, k, label, qty, cost, extra) => { const r = map.get(k) || Object.assign({ label, checkouts: new Set(), qty: 0, cost: 0 }, extra || {}); r.qty += qty; r.cost += cost; map.set(k, r); return r; };
+  const byCrew = new Map(), byJob = new Map(), byPerson = new Map(), byItem = new Map(), crewItems = new Map();
+  const lines = [];
+  let total = 0, units = 0;
+  for (const c of checkouts) {
+    for (const l of c.lines || []) {
+      const cost = num(l.lineTotal), qty = num(l.qty);
+      total += cost; units += qty;
+      const crewK = c.crewId || c.crewName || "none", crewL = c.crewName || "No crew";
+      const jobK = c.jobId || "o:" + (c.po || c.jobName || "none"), jobL = [c.po, c.jobName].filter(Boolean).join(" · ") || "No job";
+      add(byCrew, crewK, crewL, qty, cost).checkouts.add(c.id);
+      add(byJob, jobK, jobL, qty, cost).checkouts.add(c.id);
+      add(byPerson, c.foremanUid || c.foremanName, c.foremanName || "Unknown", qty, cost).checkouts.add(c.id);
+      add(byItem, l.itemId || l.name, l.name, qty, cost, { unit: l.unit }).checkouts.add(c.id);
+      if (!crewItems.has(crewK)) crewItems.set(crewK, new Map());
+      add(crewItems.get(crewK), l.itemId || l.name, l.name, qty, cost, { unit: l.unit });
+      lines.push({ date: new Date(c.at).toISOString().slice(0, 10), number: c.number, po: c.po || "", job: c.jobName || "", crew: crewL, takenBy: c.foremanName || "", recordedBy: c.createdByName || "", item: l.name, sku: l.sku || "", qty, unit: l.unit, unitCost: l.unitCost, lineTotal: cost });
+    }
+  }
+  const sorted = (m) => [...m.entries()].map(([k, v]) => Object.assign({ key: k }, v, { checkouts: v.checkouts.size })).sort((a, b) => b.cost - a.cost || b.qty - a.qty);
+  return { key, checkouts, total, units, lines, byCrew: sorted(byCrew), byJob: sorted(byJob), byPerson: sorted(byPerson), byItem: sorted(byItem),
+    crewItems: new Map([...crewItems.entries()].map(([k, m]) => [k, [...m.values()].sort((a, b) => b.cost - a.cost)])) };
+}
+function drawReport(out, R) {
+  if (R.error) { out.append(h("p", { class: "error", text: "Couldn't load the report. " + R.error })); return; }
+  out.append(h("div", { class: "print-only" }, h("h2", { text: "Stockroom report: " + monthLabel(R.key) }), h("p", { text: "Generated " + new Date().toLocaleString() })));
+  out.append(h("div", { class: "tiles" },
+    h("div", { class: "tile" }, el("div", "k", "Materials value"), el("div", "v", money(R.total))),
+    h("div", { class: "tile" }, el("div", "k", "Checkouts"), el("div", "v", String(R.checkouts.length))),
+    h("div", { class: "tile" }, el("div", "k", "Units taken"), el("div", "v", fmtQty(R.units))),
+    h("div", { class: "tile" }, el("div", "k", "Crews"), el("div", "v", String(R.byCrew.length)))));
+  out.append(h("div", { class: "btn-row no-print" },
+    h("button", { class: "primary", type: "button", onclick: () => downloadReportCsv(R) }, "Download spreadsheet"),
+    h("button", { class: "secondary", type: "button", onclick: () => window.print() }, "Save as PDF")));
+  if (!R.checkouts.length) { out.append(h("div", { class: "empty" }, h("p", { text: "No materials were checked out in " + monthLabel(R.key) + "." }))); return; }
+
+  const pct = (v) => (R.total ? Math.round((v / R.total) * 100) + "%" : "–");
+  const table = (head, rows, foot) => h("div", { class: "tablewrap" }, h("table", {},
+    h("thead", {}, h("tr", {}, ...head.map(([t, n]) => h("th", { class: n ? "n" : null, text: t })))),
+    h("tbody", {}, ...rows.map((r) => h("tr", {}, ...r.map(([t, n]) => h("td", { class: n ? "n" : null, text: t })))), foot ? h("tr", { class: "total" }, ...foot.map(([t, n]) => h("td", { class: n ? "n" : null, text: t }))) : null)));
+  const sumRows = (list) => list.map((r) => [[r.label], [String(r.checkouts), 1], [fmtQty(r.qty), 1], [money(r.cost), 1], [pct(r.cost), 1]]);
+  const head = [["", 0], ["Checkouts", 1], ["Units", 1], ["Value", 1], ["Share", 1]];
+  const foot = [["Total"], [String(R.checkouts.length), 1], [fmtQty(R.units), 1], [money(R.total), 1], ["100%", 1]];
+
+  out.append(el("div", "section-title", "By crew"), table([["Crew", 0]].concat(head.slice(1)), sumRows(R.byCrew), foot));
+  out.append(el("div", "section-title", "What each crew used"));
+  for (const c of R.byCrew) {
+    const items = R.crewItems.get(c.key) || [];
+    out.append(h("div", { class: "crew-block" }, h("h3", {}, c.label, el("span", null, money(c.cost))),
+      table([["Item", 0], ["Qty", 1], ["Value", 1]], items.map((i) => [[i.label], [`${fmtQty(i.qty)} ${i.unit || ""}`, 1], [money(i.cost), 1]]))));
+  }
+  out.append(el("div", "section-title", "By job / PO"), table([["Job / PO", 0]].concat(head.slice(1)), sumRows(R.byJob), foot));
+  out.append(el("div", "section-title", "By person"), table([["Taken by", 0]].concat(head.slice(1)), sumRows(R.byPerson), foot));
+  out.append(el("div", "section-title", "By item"), table([["Item", 0], ["Checkouts", 1], ["Qty", 1], ["Value", 1]], R.byItem.map((r) => [[r.label], [String(r.checkouts), 1], [`${fmtQty(r.qty)} ${r.unit || ""}`, 1], [money(r.cost), 1]])));
+}
+const csvEsc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const toCsv = (rows) => rows.map((r) => r.map(csvEsc).join(",")).join("\n");
+function downloadReportCsv(R) {
+  const rows = [["Stockroom report", monthLabel(R.key)], [], ["SUMMARY BY CREW"], ["Crew", "Checkouts", "Units", "Value"]];
+  R.byCrew.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
+  rows.push([], ["SUMMARY BY JOB / PO"], ["Job / PO", "Checkouts", "Units", "Value"]);
+  R.byJob.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
+  rows.push([], ["SUMMARY BY PERSON"], ["Taken by", "Checkouts", "Units", "Value"]);
+  R.byPerson.forEach((r) => rows.push([r.label, r.checkouts, round(r.qty), r.cost.toFixed(2)]));
+  rows.push([], ["TOTAL", R.checkouts.length, round(R.units), R.total.toFixed(2)], [], ["ALL CHECKOUT LINES"],
+    ["Date", "Checkout #", "PO", "Job", "Crew", "Taken by", "Recorded by", "Item", "SKU", "Qty", "Unit", "Unit cost", "Line total"]);
+  R.lines.forEach((l) => rows.push([l.date, l.number, l.po, l.job, l.crew, l.takenBy, l.recordedBy, l.item, l.sku, l.qty, l.unit, l.unitCost == null ? "" : l.unitCost.toFixed(2), l.lineTotal.toFixed(2)]));
+  shareFile(`stockroom-report-${R.key}.csv`, toCsv(rows), "text/csv");
+}
+async function shareFile(filename, text, type) {
+  const file = new File([text], filename, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e && e.name === "AbortError") return false; }
+  }
+  const url = URL.createObjectURL(file); const a = h("a", { href: url, download: filename });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+
+// ---------- people ----------
+function adminUsers(box) {
+  box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openUserForm(null) }, "Add person")));
+  const groups = [["admin", "Admins"], ["staff", "Stockroom staff"], ["foreman", "Foremen"]];
+  for (const [role, label] of groups) {
+    const list = S.users.filter((u) => u.role === role).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
+    if (!list.length) continue;
+    box.append(el("div", "section-title", label));
+    const rows = el("div", "rows");
+    list.forEach((u) => {
+      const crew = S.crews.find((c) => c.id === u.crewId);
+      rows.append(h("button", { class: "row", type: "button", onclick: () => openUserForm(u) },
+        h("div", { class: "grow" }, el("div", "t1", u.name + (u.id === S.user.uid ? " (you)" : "")), el("div", "t2", `@${u.username}${crew ? " · " + crew.name : ""}`)),
+        u.active ? null : el("span", "tag out", "Off")));
+    });
+    box.append(rows);
+  }
+}
+function openUserForm(u) {
+  const err = h("div", { class: "error", hidden: true });
+  const crews = S.crews.filter((c) => c.active !== false || (u && c.id === u.crewId));
+  const self = u && u.id === S.user.uid;
+  const fields = h("div", { class: "fields" },
+    h("label", { class: "full" }, "Name", h("input", { id: "u-name", value: u ? u.name : "", placeholder: "First and last name" })),
+    u ? h("label", { class: "full" }, "Username", h("input", { value: u.username, disabled: true }))
+      : h("label", { class: "full" }, "Username", h("input", { id: "u-user", autocapitalize: "none", autocorrect: "off", spellcheck: "false", placeholder: "e.g. mike.r" }), h("span", { class: "hint", text: "They sign in with this. Letters, numbers, dots." })),
+    u ? null : h("label", { class: "full" }, "Starting password", h("input", { id: "u-pass", type: "text", autocomplete: "off", placeholder: "At least 6 characters" }), h("span", { class: "hint", text: "Give this to them. They can change it under their account." })),
+    h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
+    h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null);
+  const roleHelp = h("p", { class: "note", text: "Admin: everything. Stockroom staff: manage items, check out for anyone, see activity. Foreman: take materials and sign for them." });
+  const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
+  save.onclick = async () => {
+    err.hidden = true;
+    const name = $("u-name").value.trim(); const role = $("u-role").value; const crewId = $("u-crew").value;
+    if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
+    if (u) {
+      const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
+      fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
+      closeSheet(); toast("Saved"); return;
+    }
+    const username = cleanUsername($("u-user").value), pass = $("u-pass").value;
+    if (!username) { err.textContent = "Enter a username."; err.hidden = false; return; }
+    if (S.users.some((x) => x.username === username)) { err.textContent = "That username is already taken."; err.hidden = false; return; }
+    if (pass.length < 6) { err.textContent = "Use a password with at least 6 characters."; err.hidden = false; return; }
+    if (navigator.onLine === false) { err.textContent = "Adding people needs a connection."; err.hidden = false; return; }
+    save.disabled = true; save.textContent = "Adding…";
+    try { await createPerson({ name, username, pass, role, crewId }); closeSheet(); toast(`Added ${name}. Username: ${username}`, 4000); }
+    catch (e) { err.textContent = errText(e); err.hidden = false; save.disabled = false; save.textContent = "Add person"; }
+  };
+  openSheet([h("h2", { text: u ? "Edit person" : "Add person" }), fields, roleHelp,
+    u ? h("p", { class: "note", text: "To reset a forgotten password: turn off this account, then add them again with a new username (e.g. " + u.username + "2) and password. Their past activity stays on record." }) : null,
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
+// Creating a sign-in normally signs the new person in. A second, throwaway Firebase
+// instance does it instead, so the admin stays signed in.
+async function createPerson({ name, username, pass, role, crewId }) {
+  const sec = fb.initializeApp(firebaseConfig, "add-person-" + Date.now());
+  try {
+    const sAuth = fb.initializeAuth(sec, { persistence: fb.inMemoryPersistence });
+    if (EMU) fb.connectAuthEmulator(sAuth, "http://127.0.0.1:9099", { disableWarnings: true });
+    const cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(username), pass);
+    await fb.setDoc(ref("users", cred.user.uid), { name, username, role, crewId, active: true, createdAt: Date.now(), createdBy: S.user.uid });
+    await fb.signOut(sAuth);
+  } finally { fb.deleteApp(sec).catch(() => {}); }
+}
+
+// ---------- crews & jobs ----------
+function simpleList(box, { kind, placeholder, items, label, sub, onAdd, onEdit }) {
+  const input = h("input", { placeholder, "aria-label": placeholder });
+  const add = () => { const v = input.value.trim(); if (!v) return; onAdd(v); input.value = ""; };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  box.append(h("div", { class: "inline-add", style: "margin-top:12px" }, input, h("button", { type: "button", onclick: add }, "Add")));
+  if (!items.length) { box.append(h("div", { class: "empty" }, h("p", { text: `No ${kind} yet.` }))); return; }
+  const rows = el("div", "rows");
+  items.forEach((x) => rows.append(h("button", { class: "row", type: "button", onclick: () => onEdit(x) },
+    h("div", { class: "grow" }, el("div", "t1", label(x)), sub && sub(x) ? el("div", "t2", sub(x)) : null),
+    x.active === false ? el("span", "tag", "Archived") : null)));
+  box.append(rows);
+}
+function adminCrews(box) {
+  box.append(h("p", { class: "note", text: "Every checkout is charged to a crew. Reports group usage by crew." }));
+  simpleList(box, {
+    kind: "crews", placeholder: "New crew name", items: S.crews,
+    label: (c) => c.name, sub: (c) => { const n = S.users.filter((u) => u.crewId === c.id && u.active).length; return n ? `${n} ${n === 1 ? "person" : "people"}` : ""; },
+    onAdd: (name) => { fb.setDoc(newRef("crews"), { name, active: true, createdAt: Date.now() }).catch((e) => toast(errText(e))); toast("Added " + name); },
+    onEdit: (c) => openNamedForm("crew", c, [["name", "Crew name", c.name]], (v) => fb.updateDoc(ref("crews", c.id), v)),
+  });
+}
+function adminJobs(box) {
+  box.append(h("p", { class: "note", text: "Jobs and PO numbers foremen choose from when they check out. Archive finished jobs to keep the list short." }));
+  const po = h("input", { placeholder: "PO number (optional)", "aria-label": "PO number" });
+  box.append(po);
+  simpleList(box, {
+    kind: "jobs", placeholder: "Job name / site", items: S.jobs,
+    label: (j) => j.name, sub: (j) => (j.po ? "PO " + j.po : ""),
+    onAdd: (name) => { fb.setDoc(newRef("jobs"), { name, po: po.value.trim(), active: true, createdAt: Date.now() }).catch((e) => toast(errText(e))); po.value = ""; toast("Added " + name); },
+    onEdit: (j) => openNamedForm("job", j, [["name", "Job name / site", j.name], ["po", "PO number", j.po || ""]], (v) => fb.updateDoc(ref("jobs", j.id), v)),
+  });
+  // keep the PO box directly above the name box
+  const add = box.querySelector(".inline-add"); if (add) box.insertBefore(po, add);
+  po.style.cssText = "width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px;margin:12px 0 8px";
+}
+function openNamedForm(kind, x, fields, save) {
+  const inputs = fields.map(([k, l, v]) => [k, h("input", { value: v })]);
+  const active = h("input", { type: "checkbox", checked: x.active !== false });
+  openSheet([h("h2", { text: "Edit " + kind }),
+    h("div", { class: "fields" }, ...inputs.map(([k, inp], i) => h("label", { class: "full" }, fields[i][1], inp)),
+      h("label", { class: "check full" }, active, "Active (show in checkout)")),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: () => {
+        const v = { active: active.checked }; inputs.forEach(([k, inp]) => (v[k] = inp.value.trim()));
+        if (!v.name) return;
+        save(v).catch((e) => toast(errText(e))); closeSheet(); toast("Saved");
+      } }, "Save"))]);
+}
+
+// ---------- data: import / export ----------
+function adminData(box) {
+  box.append(el("div", "section-title", "Bring in your old inventory"),
+    h("p", { class: "note", text: "Load a backup file saved from the earlier one-phone version of Stockroom (stockroom-backup-….json). Items are added; nothing is deleted." }),
+    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => pickFile(".json,application/json", importBackupFile) }, "Import backup file")),
+    el("div", "section-title", "Export"),
+    h("div", { class: "btn-row" },
+      h("button", { class: "secondary", type: "button", onclick: exportItemsCsv }, "Items spreadsheet (CSV)"),
+      h("button", { class: "secondary", type: "button", onclick: exportItemsJson }, "Items backup (JSON)")));
+}
+function pickFile(accept, fn) {
+  const inp = h("input", { type: "file", accept }); inp.hidden = true; document.body.append(inp);
+  inp.addEventListener("change", async () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) fn(f); });
+  inp.click();
+}
+async function importItems(items, source) {
+  const valid = items.filter((i) => i && typeof i.name === "string" && i.name.trim());
+  if (!valid.length) { toast("No items found to import."); return 0; }
+  for (let i = 0; i < valid.length; i += 200) {
+    const b = fb.writeBatch(db);
+    for (const it of valid.slice(i, i + 200)) {
+      const r = newRef("items");
+      const data = { name: it.name.trim().slice(0, 120), barcode: it.barcode || "", sku: it.sku || "", supplier: it.supplier || "", photo: typeof it.photo === "string" && it.photo.startsWith("data:image/") && it.photo.length < 600000 ? it.photo : null,
+        category: it.category || "", location: it.location || "", unit: it.unit || "pcs", qty: Math.max(0, num(it.qty)), min: it.min == null || it.min === "" ? null : num(it.min),
+        cost: it.cost == null || it.cost === "" ? null : num(it.cost), notes: it.notes || "", createdAt: Date.now(), updatedAt: Date.now() };
+      b.set(r, data);
+      addLog(b, logEntry("import", { id: r.id, name: data.name, qty: 0, cost: data.cost }, data.qty, { note: "Imported from " + source }));
+    }
+    commit(b, "Import failed.");
+  }
+  toast(`Imported ${valid.length} items`); return valid.length;
+}
+async function importBackupFile(f) {
+  try {
+    const data = JSON.parse(await f.text());
+    if (!data || data.app !== "stockroom" || !Array.isArray(data.items)) throw new Error("bad");
+    await importItems(data.items, "backup file");
+  } catch (e) { toast("That file isn't a Stockroom backup. Pick a file named stockroom-backup-….json.", 4000); }
+}
+// The earlier one-phone version kept items in this phone's browser storage. Offer to bring them over once.
+async function offerOldImport() {
+  if (!isAdmin() || prefs.get("oldImportDone", "") === "1" || !window.indexedDB) return;
+  try {
+    const dbs = indexedDB.databases ? await indexedDB.databases() : [{ name: "stockroom" }];
+    if (!dbs.some((d) => d.name === "stockroom")) return;
+    const old = await new Promise((res, rej) => { const r = indexedDB.open("stockroom"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onupgradeneeded = () => { r.transaction.abort(); rej(new Error("none")); }; });
+    if (!old.objectStoreNames.contains("items")) { old.close(); return; }
+    const items = await new Promise((res, rej) => { const t = old.transaction("items", "readonly").objectStore("items").getAll(); t.onsuccess = () => res(t.result); t.onerror = () => rej(t.error); });
+    old.close();
+    if (!items.length) return;
+    openSheet([h("h2", { text: "Bring over your items?" }),
+      h("p", { text: `This phone still has ${items.length} item${items.length === 1 ? "" : "s"} from the earlier version of Stockroom. Add them to the shared inventory so your team can see them?` }),
+      h("div", { class: "actions" },
+        h("button", { class: "secondary", type: "button", onclick: () => { prefs.set("oldImportDone", "1"); closeSheet(); } }, "Not now"),
+        h("button", { class: "primary", type: "button", onclick: async () => { prefs.set("oldImportDone", "1"); closeSheet(); await importItems(items, "this phone"); } }, `Import ${items.length} items`))]);
+  } catch (e) { /* nothing to import */ }
+}
+function exportItemsCsv() {
+  const cols = ["name", "barcode", "sku", "supplier", "category", "location", "qty", "unit", "min", "cost", "notes"];
+  const rows = [["Name", "Barcode", "SKU", "Supplier", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"]]
+    .concat(S.items.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((i) => cols.map((c) => i[c])));
+  shareFile(`stockroom-items-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
+}
+function exportItemsJson() {
+  const data = JSON.stringify({ app: "stockroom", version: 2, savedAt: new Date().toISOString(), items: S.items }, null, 1);
+  shareFile(`stockroom-backup-${new Date().toISOString().slice(0, 10)}.json`, data, "application/json");
+}
+
+/* ================================================================
+   Account
+   ================================================================ */
+$("meBtn").onclick = () => {
+  const err = h("div", { class: "error", hidden: true });
+  const cur = h("input", { type: "password", autocomplete: "current-password" });
+  const nw = h("input", { type: "password", autocomplete: "new-password" });
+  const crew = S.crews.find((c) => c.id === S.me.crewId);
+  const change = h("button", { class: "secondary", type: "button" }, "Change password");
+  change.onclick = async () => {
+    err.hidden = true;
+    if (nw.value.length < 6) { err.textContent = "Use a new password with at least 6 characters."; err.hidden = false; return; }
+    change.disabled = true;
+    try {
+      await fb.reauthenticateWithCredential(auth.currentUser, fb.EmailAuthProvider.credential(auth.currentUser.email, cur.value));
+      await fb.updatePassword(auth.currentUser, nw.value);
+      closeSheet(); toast("Password changed");
+    } catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
+  };
+  openSheet([h("h2", { text: S.me.name }),
+    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL[S.me.role] }), crew ? h("dt", { text: "Crew" }) : null, crew ? h("dd", { text: crew.name }) : null),
+    el("div", "section-title", "Change password"),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)),
+    err, h("div", { class: "actions" }, change),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out"))]);
+};
+
+/* ================================================================
+   Barcode scanner + product lookup
+   ================================================================ */
+let scanner = null, scanDone = null;
+async function stopScanner() {
+  const s = scanner; scanner = null;
+  if (s) { try { await s.stop(); } catch (e) {} try { s.clear(); } catch (e) {} }
+  $("scanner").hidden = true;
+}
+async function openScanner(onCode) {
+  if (!window.Html5Qrcode) { toast("Scanner is still loading. Try again in a moment."); return; }
+  scanDone = onCode;
+  $("scanMsg").textContent = "Point the camera at a barcode.";
+  $("scanner").hidden = false;
+  const FMT = window.Html5QrcodeSupportedFormats;
+  const formats = ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "CODE_93", "ITF", "CODABAR", "QR_CODE", "DATA_MATRIX"].map((k) => FMT[k]).filter((v) => v != null);
+  try {
+    scanner = new window.Html5Qrcode("reader", { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+    await scanner.start({ facingMode: "environment" }, { fps: 12, qrbox: (w, hh) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(w, hh) * 0.5) }) },
+      async (text) => {
+        if (!scanner) return;
+        if (navigator.vibrate) navigator.vibrate(60);
+        const done = scanDone; scanDone = null;
+        await stopScanner();
+        if (done) done(String(text).trim());
+      }, () => {});
+  } catch (err) {
+    const msg = String((err && (err.name || err.message)) || err);
+    $("scanMsg").textContent = /NotAllowed|Permission/i.test(msg)
+      ? "Camera access is blocked. On your iPhone go to Settings > Privacy & Security > Camera (or Settings > Safari > Camera) and allow it, then try again."
+      : "Couldn't start the camera. Close other apps using it and try again.";
+    scanner = null;
+  }
+}
+$("scanClose").onclick = () => { scanDone = null; stopScanner(); };
+const findByCode = (code) => S.items.find((i) => i.barcode === code) || S.items.find((i) => i.sku && i.sku === code);
+
+// UPCitemdb free tier: 100 lookups/day, good coverage of tools and hardware. Only the barcode number is sent.
+const lookupCache = new Map();
+const clean = (s, max) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max);
+async function lookupProduct(code) {
+  if (!/^\d{8,14}$/.test(code)) return { found: false, reason: "notRetail" };
+  if (lookupCache.has(code)) return lookupCache.get(code);
+  if (navigator.onLine === false) return { error: "offline" };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch("https://api.upcitemdb.com/prod/trial/lookup?upc=" + encodeURIComponent(code), { signal: ctrl.signal, headers: { Accept: "application/json" } });
+    if (res.status === 429) return { error: "limit" };
+    const data = await res.json().catch(() => ({}));
+    const item = data && Array.isArray(data.items) && data.items[0];
+    let out;
+    if (!res.ok && !item) out = res.status === 400 || res.status === 404 ? { found: false } : { error: "service" };
+    else if (!item || !item.title) out = { found: false };
+    else {
+      const cat = String(item.category || "").split(">").map((s) => s.trim()).filter(Boolean);
+      const img = (Array.isArray(item.images) ? item.images : []).find((u) => typeof u === "string" && /^https:\/\//.test(u)) || "";
+      out = { found: true, name: clean(item.title, 120), brand: clean(item.brand, 60), model: clean(item.model, 60), category: clean(cat[cat.length - 1] || "", 60), imageUrl: img };
+    }
+    lookupCache.set(code, out); return out;
+  } catch (e) { return { error: navigator.onLine === false ? "offline" : "service" }; }
+  finally { clearTimeout(t); }
+}
+async function fetchPhoto(url) {
+  if (!url) return null;
+  try {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(url, { mode: "cors", signal: ctrl.signal }); clearTimeout(t);
+    if (!res.ok) return null;
+    const blob = await res.blob(); if (!/^image\//.test(blob.type)) return null;
+    return await shrinkImage(blob, 800);
+  } catch (e) { return null; }
+}
+const lookupMsg = {
+  offline: "You're offline, so the product couldn't be looked up. Type the name in, or scan again when you have signal.",
+  limit: "The free lookup limit (100 a day) is used up. Type the name in, or try again tomorrow.",
+  service: "The product lookup isn't responding right now. Type the name in, or try again later.",
+  notFound: "Not found in the product database. That's common for bulk and contractor items. Type the name in, or search Google.",
+  notRetail: "This isn't a store product barcode, so there's nothing to look up. Type the name in.",
+};
+let lookupRun = 0;
+async function showNewCode(code) {
+  const run = ++lookupRun;
+  let preset = { barcode: code };
+  const title = h("h2", { text: "New item" });
+  const img = h("img", { class: "lookup-img", alt: "", hidden: true });
+  const name = h("div", { class: "lookup-name", hidden: true }), sub = h("div", { class: "lookup-sub", hidden: true });
+  const status = h("div", { class: "lookup-status", text: "Looking up product…" });
+  const addBtn = h("button", { class: "primary", type: "button" }, "Add as new item");
+  addBtn.onclick = () => { lookupRun++; closeSheet(); openItemForm(null, preset); if (preset.name) setTimeout(() => { $("f-qty").focus(); $("f-qty").select(); }, 60); };
+  openSheet([title,
+    h("div", { class: "scan-result" }, h("div", { class: "lookup" }, img, h("div", { class: "lookup-text" }, h("div", { class: "field-label", text: "Barcode" }), h("div", { class: "code", text: code }), name, sub)), status),
+    h("a", { class: "web-search", href: "https://www.google.com/search?q=" + encodeURIComponent(code), target: "_blank", rel: "noopener" }, "Search this barcode on Google"),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { lookupRun++; closeSheet(); } }, "Cancel"), addBtn)]);
+  const r = await lookupProduct(code);
+  if (run !== lookupRun) return;
+  if (r.error) { status.textContent = lookupMsg[r.error]; return; }
+  if (!r.found) { status.textContent = lookupMsg[r.reason || "notFound"]; return; }
+  title.textContent = "Product found";
+  name.textContent = r.name; name.hidden = false;
+  const s = [r.brand, r.model && "Model " + r.model, r.category].filter(Boolean).join(" · ");
+  if (s) { sub.textContent = s; sub.hidden = false; }
+  if (r.imageUrl) { img.src = r.imageUrl; img.hidden = false; img.onerror = () => (img.hidden = true); }
+  status.textContent = "Check the details on the next screen, then add how many you have.";
+  addBtn.textContent = "Add this item";
+  preset = { barcode: code, name: r.name, sku: r.model, category: r.category, notes: r.brand ? "Brand: " + r.brand : "" };
+  fetchPhoto(r.imageUrl).then((p) => { if (run === lookupRun && p) preset.photo = p; });
+}
+$("scanBtn").onclick = () => openScanner((code) => {
+  const hit = findByCode(code);
+  if (hit) { openItemDetail(hit.id); return; }
+  if (isStaff()) showNewCode(code);
+  else toast("That barcode isn't in the stockroom inventory.", 3500);
+});
+$("formScanBtn").onclick = () => openScanner(async (code) => {
+  $("f-barcode").value = code;
+  const hit = findByCode(code);
+  if (hit && hit.id !== S.editing) { toast("Heads up: " + (hit.name || "another item") + " already has this barcode."); return; }
+  if (S.editing || $("f-name").value.trim()) return;
+  toast("Looking up product…");
+  const r = await lookupProduct(code);
+  if ($("itemSheet").hidden || $("f-barcode").value !== code || $("f-name").value.trim()) return;
+  if (!r.found) { toast(r.error ? lookupMsg[r.error] : "Not found in the product database. Type the name in."); return; }
+  $("f-name").value = r.name;
+  if (!$("f-sku").value && r.model) $("f-sku").value = r.model;
+  if (!$("f-category").value && r.category) $("f-category").value = r.category;
+  if (!$("f-notes").value && r.brand) $("f-notes").value = "Brand: " + r.brand;
+  toast("Filled in from product lookup");
+  if (!formPhoto) fetchPhoto(r.imageUrl).then((p) => { if (p && !formPhoto && !$("itemSheet").hidden) showPhoto(p); });
+});
+
+/* ================================================================
+   Start
+   ================================================================ */
+if ("serviceWorker" in navigator && !EMU) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+if (!firebaseConfig) gateNotConfigured();
+else {
+  try { initFirebase(); fb.onAuthStateChanged(auth, onAuth); }
+  catch (e) { console.error(e); gateMessage("Stockroom", "The app couldn't start. Close it and open it again."); }
+}

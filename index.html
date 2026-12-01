@@ -16,19 +16,20 @@
 <style>
 :root {
   --bg: #eef1f3; --surface: #ffffff; --sunk: #e3e8ec; --fg: #17212b; --muted: #5b6875; --line: #d3dae0;
-  --accent: #0f6e78; --accent-fg: #ffffff;
-  --low: #a65300; --low-soft: #fbe7d1; --out: #b3261e; --out-soft: #f9dedc;
+  --accent: #0f6e78; --accent-fg: #ffffff; --accent-soft: #d7eced;
+  --low: #a65300; --low-soft: #fbe7d1; --out: #b3261e; --out-soft: #f9dedc; --ok: #2b7a3d; --ok-soft: #dcf0df;
   --shadow: 0 1px 2px rgba(23,33,43,.06), 0 4px 16px rgba(23,33,43,.06);
   --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
   --f-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --nav-h: 62px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #11171c; --surface: #1a2229; --sunk: #232d35; --fg: #e6ecf0; --muted: #96a3ae; --line: #2d3943;
-    --accent: #4fb8c2; --accent-fg: #06272b;
-    --low: #f0a95a; --low-soft: #3a2a17; --out: #f28b82; --out-soft: #3d1f1d;
+    --accent: #4fb8c2; --accent-fg: #06272b; --accent-soft: #163a3e;
+    --low: #f0a95a; --low-soft: #3a2a17; --out: #f28b82; --out-soft: #3d1f1d; --ok: #7fd18f; --ok-soft: #1c3322;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
     color-scheme: dark;
   }
@@ -39,81 +40,185 @@ body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.wrap { max-width: 720px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+h1, h2, h3 { font-family: var(--f-display); letter-spacing: -.01em; text-wrap: balance; }
 
+/* Header */
 header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-h1 { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; margin: 0; }
-.title-btns { display: flex; gap: 8px; }
-.icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; height: 46px; padding: 0 14px; font-size: 1rem; font-weight: 500; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h1 { font-size: 1.6rem; font-weight: 700; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title-btns { display: flex; gap: 8px; flex: none; }
+.icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; height: 44px; padding: 0 12px; font-size: .95rem; font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .icon-btn svg { width: 20px; height: 20px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--low); }
-.search { margin-top: 10px; display: flex; gap: 8px; }
-.search input { flex: 1; min-width: 0; padding: 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
-.search select { padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); max-width: 40%; font-size: 15px; }
+.avatar { width: 44px; padding: 0; justify-content: center; font-weight: 700; font-size: .9rem; background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.offline { margin-top: 8px; font-size: .82rem; color: var(--low); display: flex; gap: 6px; align-items: center; }
+.offline::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--low); }
+.toolbar { margin-top: 10px; display: flex; gap: 8px; }
+.toolbar input, .toolbar select { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
+.toolbar input { flex: 1; min-width: 0; }
+.toolbar select { max-width: 42%; }
 .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-size: .92rem; color: var(--muted); }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 13px; font-size: .9rem; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .chip .n { font-family: var(--f-mono); font-size: .75rem; margin-left: 4px; opacity: .75; }
 
+main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px); }
+.status { margin: 12px 0 0; font-size: .85rem; color: var(--muted); }
+.status:empty { display: none; }
+.section-title { font-size: .75rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; margin: 22px 0 8px; }
+
+/* Summary strip */
 .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 14px; }
 .summary div { background: var(--surface); padding: 10px 10px 9px; min-width: 0; }
-.summary .k { white-space: nowrap; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.summary .k { font-size: .66rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); white-space: nowrap; }
 .summary .v { font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .summary .v.warn { color: var(--low); }
 
-.status { margin: 12px 0 0; font-size: .85rem; color: var(--muted); }
-.status:empty { display: none; }
-.list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+/* Item cards */
+.list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
 .card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: var(--surface); border-radius: 12px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); border-left: 4px solid transparent; }
+.card.nophoto { grid-template-columns: 1fr auto; }
 .card.low { border-left-color: var(--low); }
 .card.out { border-left-color: var(--out); }
-.card.nophoto { grid-template-columns: 1fr auto; }
 .thumb { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--sunk); border: 0; padding: 0; display: block; }
 .info { min-width: 0; background: none; border: 0; padding: 0; text-align: left; }
-.name { font-weight: 600; font-size: 1.08rem; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .85rem; color: var(--muted); }
+.name { font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .84rem; color: var(--muted); }
 .sku { font-family: var(--f-mono); }
-.tag { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+.tag { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; font-weight: 600; background: var(--sunk); color: var(--muted); }
 .tag.low { background: var(--low-soft); color: var(--low); }
 .tag.out { background: var(--out-soft); color: var(--out); }
+.tag.ok { background: var(--ok-soft); color: var(--ok); }
+.tag.acc { background: var(--accent-soft); color: var(--accent); }
 .stepper { display: flex; align-items: center; background: var(--sunk); border-radius: 12px; }
-.stepper button { width: 52px; height: 56px; border: 0; background: none; font-size: 1.7rem; font-weight: 500; line-height: 1; color: var(--fg); border-radius: 12px; touch-action: manipulation; }
+.stepper button { width: 50px; height: 54px; border: 0; background: none; font-size: 1.6rem; font-weight: 500; line-height: 1; border-radius: 12px; touch-action: manipulation; }
 .stepper button:active { background: var(--line); }
-.qty { min-width: 3.4ch; text-align: center; font-family: var(--f-mono); font-weight: 600; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.stepper.sm button { width: 42px; height: 44px; font-size: 1.35rem; }
+.qty { min-width: 3.4ch; text-align: center; font-family: var(--f-mono); font-weight: 600; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .qty small { display: block; font-family: var(--f-body); font-weight: 400; font-size: .65rem; color: var(--muted); margin-top: -2px; }
+.take { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.take .qty { font-size: 1.05rem; }
+.add-btn { border: 0; background: var(--accent); color: var(--accent-fg); border-radius: 10px; padding: 9px 14px; font-weight: 600; font-size: .9rem; }
+.add-btn.in { background: var(--accent-soft); color: var(--accent); }
 
-.empty { text-align: center; padding: 48px 16px; color: var(--muted); }
-.empty h2 { font-family: var(--f-display); color: var(--fg); font-size: 1.2rem; margin: 0 0 6px; }
-.empty p { margin: 0 auto 14px; max-width: 32ch; }
+.empty { text-align: center; padding: 44px 16px; color: var(--muted); }
+.empty h2 { color: var(--fg); font-size: 1.2rem; margin: 0 0 6px; }
+.empty p { margin: 0 auto 14px; max-width: 34ch; }
 
-.fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 18px; padding: 18px 24px; font-weight: 600; font-size: 1.1rem; box-shadow: 0 6px 20px rgba(15,110,120,.35); display: flex; align-items: center; gap: 8px; }
+/* Rows (history, log, admin lists) */
+.rows { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+.row { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); width: 100%; background: none; border-left: 0; border-right: 0; border-top: 0; text-align: left; }
+.row:last-child { border-bottom: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row .t1 { font-weight: 600; overflow-wrap: anywhere; }
+.row .t2 { font-size: .84rem; color: var(--muted); overflow-wrap: anywhere; }
+.row .amt { font-family: var(--f-mono); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.row .amt small { display: block; font-family: var(--f-body); font-weight: 400; color: var(--muted); font-size: .75rem; }
+.delta { font-family: var(--f-mono); font-weight: 600; white-space: nowrap; }
+.delta.neg { color: var(--out); } .delta.pos { color: var(--ok); }
+
+/* Bottom nav */
+nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; background: var(--surface); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+nav.tabs .inner { display: flex; max-width: 720px; margin: 0 auto; height: var(--nav-h); }
+nav.tabs button { flex: 1; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: .72rem; color: var(--muted); position: relative; }
+nav.tabs button svg { width: 24px; height: 24px; }
+nav.tabs button[aria-current="page"] { color: var(--accent); font-weight: 600; }
+.badge { position: absolute; top: 6px; left: calc(50% + 6px); background: var(--out); color: #fff; font-size: .68rem; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: flex; align-items: center; justify-content: center; }
+
+.fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 14px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 18px; padding: 16px 22px; font-weight: 600; font-size: 1.05rem; box-shadow: 0 6px 20px rgba(15,110,120,.35); display: flex; align-items: center; gap: 8px; }
 .fab span { font-size: 1.3rem; line-height: 1; }
 
+/* Sheets */
 .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(10,16,20,.45); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { width: 100%; max-width: 640px; max-height: 92%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border-radius: 18px 18px 0 0; padding-top: 8px; padding-bottom: calc(20px + env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.sheet { width: 100%; max-width: 720px; max-height: 92%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border-radius: 18px 18px 0 0; padding-top: 8px; padding-bottom: calc(20px + env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 .grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 12px; }
-.sheet h2 { font-family: var(--f-display); margin: 0 0 14px; font-size: 1.25rem; }
+.sheet h2 { margin: 0 0 14px; font-size: 1.25rem; }
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fields .full { grid-column: 1 / -1; }
 label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; font-weight: 500; color: var(--muted); min-width: 0; }
-label input, label textarea { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; }
-label textarea { min-height: 70px; resize: vertical; }
+label input, label textarea, label select { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; }
+label textarea { min-height: 64px; resize: vertical; }
+label.check { flex-direction: row; align-items: center; gap: 10px; font-size: .95rem; color: var(--fg); font-weight: 400; }
+label.check input { width: 22px; height: 22px; padding: 0; }
+.hint { font-weight: 400; font-size: .74rem; color: var(--muted); }
 .with-btn { display: flex; gap: 8px; }
 .with-btn input { flex: 1; min-width: 0; }
-.with-btn button { flex: none; border: 1px solid var(--line); background: var(--sunk); border-radius: 9px; padding: 0 14px; font-weight: 600; color: var(--fg); }
+.with-btn button { flex: none; border: 1px solid var(--line); background: var(--sunk); border-radius: 9px; padding: 0 14px; font-weight: 600; }
 .photo-field { display: flex; gap: 12px; align-items: center; }
 .photo-preview { width: 88px; height: 88px; border-radius: 12px; object-fit: cover; background: var(--sunk); flex: none; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .75rem; text-align: center; }
 .photo-btns { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .photo-btns button { border: 1px solid var(--line); background: var(--sunk); border-radius: 9px; padding: 10px 14px; font-weight: 600; }
 .photo-btns .rm { background: none; border: 0; color: var(--out); padding: 4px 2px; font-weight: 500; }
 .field-label { font-size: .78rem; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
+.actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
+.primary { flex: 1; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 12px; padding: 14px; font-weight: 600; font-size: 1rem; }
+.secondary { background: var(--sunk); border: 0; border-radius: 12px; padding: 14px 16px; font-weight: 500; }
+.linkish { background: none; border: 0; color: var(--accent); font-weight: 600; padding: 8px 0; }
+.danger { background: none; border: 0; color: var(--out); padding: 13px 4px; font-weight: 500; }
+.danger.confirm { background: var(--out); color: #fff; border-radius: 10px; padding: 13px 14px; }
+.error { color: var(--out); font-size: .88rem; margin-top: 10px; }
+.actions > .error { flex: 1 1 100%; margin-top: 0; }
+.toolbar select.full { max-width: none; flex: 1; }
+td:first-child { min-width: 8.5em; }
+.note { font-size: .86rem; color: var(--muted); margin: 10px 0 0; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: .92rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.detail-photo { width: 100%; max-height: 260px; object-fit: contain; background: var(--sunk); border-radius: 12px; margin-bottom: 12px; }
+.take-row { display: flex; gap: 10px; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 
+/* Checkout */
+.cart-line { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.cart-line:last-child { border-bottom: 0; }
+.cart-line .sub { font-size: .82rem; color: var(--muted); }
+.cart-line .warn { color: var(--out); font-weight: 600; }
+.cart-total { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-top: 2px solid var(--line); font-weight: 600; }
+.cart-total .amt { font-family: var(--f-mono); font-size: 1.15rem; }
+.form-card { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 14px; display: grid; gap: 12px; }
+.sigwrap { position: relative; background: #fff; border: 1px dashed var(--muted); border-radius: 12px; height: 180px; touch-action: none; overflow: hidden; }
+.sigwrap canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.sigwrap .sigline { position: absolute; left: 16px; right: 16px; bottom: 40px; border-bottom: 1px solid #b9c2ca; pointer-events: none; }
+.sigwrap .sighint { position: absolute; left: 16px; bottom: 14px; font-size: .78rem; color: #6b7782; pointer-events: none; }
+.sig-actions { display: flex; justify-content: space-between; align-items: center; }
+.sig-img { background: #fff; border-radius: 10px; border: 1px solid var(--line); max-width: 100%; height: 120px; object-fit: contain; display: block; }
+
+/* Admin */
+.seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+.tile { background: var(--surface); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
+.tile .k { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.tile .v { font-family: var(--f-mono); font-weight: 700; font-size: 1.35rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tablewrap { overflow-x: auto; background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); }
+table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+td.n, th.n { text-align: right; font-family: var(--f-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
+.crew-block { margin-top: 10px; }
+.crew-block h3 { font-size: 1rem; margin: 14px 0 6px; display: flex; justify-content: space-between; gap: 10px; }
+.crew-block h3 span { font-family: var(--f-mono); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.btn-row button { flex: 1 1 auto; }
+.inline-add { display: flex; gap: 8px; margin-bottom: 10px; }
+.inline-add input { flex: 1; min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
+.inline-add button { border: 0; background: var(--accent); color: var(--accent-fg); border-radius: 10px; padding: 0 16px; font-weight: 600; }
+
+/* Gate (sign in / setup) */
+.gate { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding-top: calc(env(safe-area-inset-top) + 24px); padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
+.gate-card { width: 100%; max-width: 400px; }
+.gate-logo { width: 64px; height: 64px; border-radius: 16px; display: block; margin-bottom: 14px; }
+.gate h1 { white-space: normal; font-size: 1.8rem; }
+.gate p.lead { color: var(--muted); margin: 6px 0 20px; }
+.gate form { display: grid; gap: 14px; }
+
+/* Scanner */
 .scanner { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
 .scanner-head { display: flex; justify-content: space-between; align-items: center; padding: 12px max(16px, env(safe-area-inset-left)); color: #fff; }
-.scanner-head b { font-size: 1.05rem; }
 .scanner-head button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; }
 #reader { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; }
 #reader video { width: 100% !important; height: auto !important; }
@@ -128,67 +233,59 @@ label textarea { min-height: 70px; resize: vertical; }
 .lookup-status { font-size: .88rem; color: var(--muted); margin-top: 10px; }
 .lookup-status:empty { display: none; }
 .web-search { display: inline-block; color: var(--accent); font-weight: 500; padding: 4px 0; }
-.hint { font-weight: 400; font-size: .72rem; }
-.actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
-.primary { flex: 1; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 13px; font-weight: 600; }
-.secondary { background: var(--sunk); border: 0; border-radius: 10px; padding: 13px 16px; }
-.danger { background: none; border: 0; color: var(--out); padding: 13px 4px; font-weight: 500; }
-.danger.confirm { background: var(--out); color: #fff; border-radius: 10px; padding: 13px 14px; }
-.error { color: var(--out); font-size: .85rem; margin-top: 10px; }
 
-.menu-list { display: flex; flex-direction: column; gap: 8px; }
-.menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.menu-item b { font-weight: 600; }
-.menu-item span { font-size: .82rem; color: var(--muted); }
-.menu-note { font-size: .82rem; color: var(--muted); margin: 14px 0 0; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 84px); z-index: 50; background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem; max-width: calc(100% - 32px); text-align: center; }
 
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 88px); z-index: 30; background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: .9rem; max-width: calc(100% - 32px); text-align: center; }
+@media (max-width: 400px) { h1 { font-size: 1.4rem; } .icon-btn { padding: 0 10px; } .title-btns { gap: 6px; } }
 @media (max-width: 370px) { .summary { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 400px) { h1 { font-size: 1.45rem; } .icon-btn { padding: 0 10px; } .title-btns { gap: 6px; } }
+@media (min-width: 560px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
+
+@media print {
+  header.top, nav.tabs, .fab, .no-print, .toast { display: none !important; }
+  body { background: #fff; color: #000; }
+  main { padding: 0; }
+  .tile, .tablewrap, .rows { box-shadow: none; border: 1px solid #ccc; }
+  .print-only { display: block !important; }
+}
+.print-only { display: none; }
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="wrap">
-    <div class="title-row">
-      <h1>Stockroom</h1>
-      <div class="title-btns">
-        <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>Scan</button>
-        <button class="icon-btn" id="menuBtn" type="button" aria-label="Backup and export"><span class="dot" id="backupDot" hidden></span>Backup</button>
-      </div>
-    </div>
-    <div class="search">
-      <input id="q" type="search" placeholder="Search items, barcode, supplier" autocomplete="off">
-      <select id="sort" aria-label="Sort">
-        <option value="name">A–Z</option>
-        <option value="qty">Lowest qty</option>
-        <option value="recent">Recent</option>
-      </select>
-    </div>
-    <div class="chips" id="chips"></div>
+<!-- Sign-in / first-time setup / messages -->
+<section class="gate wrap" id="gate">
+  <div class="gate-card">
+    <img class="gate-logo" src="icon-192.png" alt="">
+    <div id="gateBody"><p class="lead">Loading…</p></div>
   </div>
-</header>
+</section>
 
-<main class="wrap">
-  <section class="summary" aria-label="Totals">
-    <div><div class="k">Items</div><div class="v" id="sItems">0</div></div>
-    <div><div class="k">Units</div><div class="v" id="sUnits">0</div></div>
-    <div><div class="k">Reorder</div><div class="v" id="sLow">0</div></div>
-    <div><div class="k">Value</div><div class="v" id="sValue">$0</div></div>
-  </section>
-  <p class="status" id="status">Loading…</p>
-  <div class="list" id="list"></div>
-</main>
-
-<button class="fab" id="addBtn" type="button"><span>+</span> Add item</button>
+<!-- Signed-in app -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="wrap">
+      <div class="title-row">
+        <h1 id="viewTitle">Stockroom</h1>
+        <div class="title-btns">
+          <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>Scan</button>
+          <button class="icon-btn avatar" id="meBtn" type="button" aria-label="My account"></button>
+        </div>
+      </div>
+      <div class="offline" id="offline" hidden>Offline. Changes are saved and will sync when you're back online.</div>
+      <div id="headerExtra"></div>
+    </div>
+  </header>
+  <main class="wrap" id="view"></main>
+  <button class="fab" id="addBtn" type="button" hidden><span>+</span> Add item</button>
+  <nav class="tabs" aria-label="Sections"><div class="inner" id="tabs"></div></nav>
+</div>
 
 <!-- Item editor -->
-<div class="scrim" id="scrim" hidden>
-  <form class="sheet" id="form" novalidate>
+<div class="scrim" id="itemSheet" hidden>
+  <form class="sheet" id="itemForm" novalidate>
     <div class="grip"></div>
-    <h2 id="formTitle">Add item</h2>
+    <h2 id="itemFormTitle">Add item</h2>
     <div class="fields">
       <div class="full">
         <div class="field-label">Photo</div>
@@ -202,10 +299,10 @@ label textarea { min-height: 70px; resize: vertical; }
         </div>
         <input type="file" id="photoFile" accept="image/*" hidden>
       </div>
-      <label class="full">Name<input id="f-name" maxlength="120" placeholder="e.g. 3/8&quot; drill bit"></label>
+      <label class="full">Name<input id="f-name" maxlength="120" placeholder="e.g. #4 rebar, 20 ft"></label>
       <label class="full">Barcode<span class="with-btn"><input id="f-barcode" maxlength="80" inputmode="numeric" autocomplete="off"><button type="button" id="formScanBtn">Scan</button></span></label>
       <label>SKU / part no.<input id="f-sku" maxlength="60"></label>
-      <label>Supplier<input id="f-supplier" maxlength="80" list="supList" placeholder="Home Depot"></label>
+      <label>Supplier<input id="f-supplier" maxlength="80" list="supList"></label>
       <label>Category<input id="f-category" maxlength="60" list="catList"></label>
       <label>Location<input id="f-location" maxlength="60" list="locList" placeholder="Shelf B2"></label>
       <label>Unit<input id="f-unit" maxlength="20" placeholder="pcs"></label>
@@ -214,34 +311,18 @@ label textarea { min-height: 70px; resize: vertical; }
       <label>Cost per unit ($)<input id="f-cost" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
     </div>
-    <datalist id="catList"></datalist>
-    <datalist id="locList"></datalist>
-    <datalist id="supList"></datalist>
-    <div class="error" id="formError" hidden></div>
+    <datalist id="catList"></datalist><datalist id="locList"></datalist><datalist id="supList"></datalist>
+    <div class="error" id="itemFormError" hidden></div>
     <div class="actions">
-      <button type="button" class="danger" id="delBtn" hidden>Delete</button>
-      <button type="button" class="secondary" id="cancelBtn">Cancel</button>
-      <button type="submit" class="primary" id="saveBtn">Save</button>
+      <button type="button" class="danger" id="itemDelBtn" hidden>Delete</button>
+      <button type="button" class="secondary" id="itemCancelBtn">Cancel</button>
+      <button type="submit" class="primary" id="itemSaveBtn">Save</button>
     </div>
   </form>
 </div>
 
-<!-- Backup menu -->
-<div class="scrim" id="menu" hidden>
-  <div class="sheet">
-    <div class="grip"></div>
-    <h2>Backup &amp; export</h2>
-    <div class="menu-list">
-      <button class="menu-item" type="button" id="backupBtn"><b>Save backup</b><span>Saves a backup file you can keep in Files or iCloud Drive</span></button>
-      <button class="menu-item" type="button" id="restoreBtn"><b>Restore from backup</b><span>Replaces everything here with a backup file</span></button>
-      <button class="menu-item" type="button" id="csvBtn"><b>Export spreadsheet (CSV)</b><span>Opens in Numbers, Excel or Google Sheets</span></button>
-    </div>
-    <p class="menu-note" id="backupNote"></p>
-    <div class="error" id="menuError" hidden></div>
-    <div class="actions"><button type="button" class="secondary" id="menuClose" style="flex:1">Done</button></div>
-    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
-  </div>
-</div>
+<!-- Generic sheet for details, account, admin forms -->
+<div class="scrim" id="sheet" hidden><div class="sheet" id="sheetBody"></div></div>
 
 <!-- Camera scanner -->
 <div class="scanner" id="scanner" hidden>
@@ -250,493 +331,8 @@ label textarea { min-height: 70px; resize: vertical; }
   <div class="scanner-msg" id="scanMsg">Point the camera at a barcode.</div>
 </div>
 
-<!-- What to do with a scanned code -->
-<div class="scrim" id="scanSheet" hidden>
-  <div class="sheet">
-    <div class="grip"></div>
-    <h2 id="scanSheetTitle">New barcode</h2>
-    <div class="scan-result">
-      <div class="lookup">
-        <img class="lookup-img" id="lookupImg" alt="" hidden>
-        <div class="lookup-text">
-          <div class="field-label">Barcode</div>
-          <div class="code" id="scanCode"></div>
-          <div class="lookup-name" id="lookupName" hidden></div>
-          <div class="lookup-sub" id="lookupSub" hidden></div>
-        </div>
-      </div>
-      <div class="lookup-status" id="lookupStatus"></div>
-    </div>
-    <a class="web-search" id="webSearch" href="#" target="_blank" rel="noopener">Search this barcode on Google</a>
-    <div class="actions">
-      <button type="button" class="secondary" id="scanSheetClose">Cancel</button>
-      <button type="button" class="primary" id="scanSheetAdd">Add as new item</button>
-    </div>
-  </div>
-</div>
-
 <div class="toast" id="toast" hidden></div>
 <script src="vendor/html5-qrcode.min.js" defer></script>
-
-<script>
-(function () {
-  "use strict";
-  const $ = (id) => document.getElementById(id);
-
-  // ---------- storage (IndexedDB, on this phone) ----------
-  const store = (() => {
-    let dbp;
-    function open() {
-      if (!dbp) dbp = new Promise((res, rej) => {
-        const r = indexedDB.open("stockroom", 1);
-        r.onupgradeneeded = () => r.result.createObjectStore("items", { keyPath: "id" });
-        r.onsuccess = () => res(r.result);
-        r.onerror = () => rej(r.error);
-      });
-      return dbp;
-    }
-    async function tx(mode, fn) {
-      const db = await open();
-      return new Promise((res, rej) => {
-        const t = db.transaction("items", mode); const s = t.objectStore("items");
-        let out; const r = fn(s); if (r) r.onsuccess = () => (out = r.result);
-        t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
-      });
-    }
-    return {
-      all: () => tx("readonly", (s) => s.getAll()),
-      put: (item) => tx("readwrite", (s) => s.put(item)),
-      del: (id) => tx("readwrite", (s) => s.delete(id)),
-      replaceAll: (items) => tx("readwrite", (s) => { s.clear(); items.forEach((i) => s.put(i)); }),
-    };
-  })();
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-
-  const prefs = {
-    get(k, d) { try { const v = localStorage.getItem("stockroom." + k); return v == null ? d : v; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem("stockroom." + k, v); } catch (e) {} },
-  };
-
-  // ---------- state ----------
-  const state = { items: [], q: "", filter: "all", sort: prefs.get("sort", "name"), editing: null, loaded: false };
-  $("sort").value = state.sort;
-
-  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
-  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
-  const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
-  const money = (n) => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-  function level(it) { const q = num(it.qty); if (q <= 0) return "out"; if (it.min != null && it.min !== "" && q <= num(it.min)) return "low"; return "ok"; }
-
-  let toastTimer;
-  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2400); }
-
-  // ---------- render ----------
-  function render() {
-    const items = state.items;
-    const cats = [...new Set(items.map((i) => (i.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    const lowCount = items.filter((i) => level(i) !== "ok").length;
-    if (state.filter.startsWith("cat:") && !cats.includes(state.filter.slice(4))) state.filter = "all";
-
-    $("sItems").textContent = items.length.toLocaleString();
-    $("sUnits").textContent = fmtQty(items.reduce((s, i) => s + num(i.qty), 0));
-    $("sLow").textContent = lowCount;
-    $("sLow").classList.toggle("warn", lowCount > 0);
-    $("sValue").textContent = money(items.reduce((s, i) => s + num(i.qty) * num(i.cost), 0));
-
-    const chips = $("chips"); chips.replaceChildren();
-    const mk = (key, label, n) => {
-      const b = el("button", "chip", label); b.type = "button";
-      b.setAttribute("aria-pressed", String(state.filter === key));
-      b.append(el("span", "n", String(n)));
-      b.onclick = () => { state.filter = state.filter === key ? "all" : key; render(); };
-      chips.append(b);
-    };
-    mk("all", "All", items.length);
-    mk("low", "Needs reorder", lowCount);
-    cats.forEach((c) => mk("cat:" + c, c, items.filter((i) => (i.category || "").trim() === c).length));
-
-    const fill = (id, vals) => $(id).replaceChildren(...vals.map((v) => { const o = el("option"); o.value = v; return o; }));
-    fill("catList", cats);
-    fill("locList", [...new Set(items.map((i) => (i.location || "").trim()).filter(Boolean))].sort());
-    fill("supList", [...new Set(items.map((i) => (i.supplier || "").trim()).filter(Boolean))].sort());
-
-    updateBackupHint();
-
-    const list = $("list"); list.replaceChildren();
-    if (!state.loaded) return;
-    if (!items.length) {
-      $("status").textContent = "";
-      const e = el("div", "empty");
-      e.append(el("h2", null, "No items yet"), el("p", null, "Tap Add item to record your first part, tool or supply. Set a reorder level and low stock gets flagged."));
-      const sample = el("button", "secondary", "Load sample items"); sample.type = "button"; sample.onclick = loadSamples;
-      e.append(sample); list.append(e); return;
-    }
-
-    const q = state.q.trim().toLowerCase();
-    const view = items.filter((i) => {
-      if (state.filter === "low" && level(i) === "ok") return false;
-      if (state.filter.startsWith("cat:") && (i.category || "").trim() !== state.filter.slice(4)) return false;
-      return !q || [i.name, i.sku, i.barcode, i.supplier, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
-    });
-    const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
-    if (state.sort === "qty") view.sort((a, b) => num(a.qty) - num(b.qty) || byName(a, b));
-    else if (state.sort === "recent") view.sort((a, b) => num(b.updatedAt) - num(a.updatedAt));
-    else view.sort(byName);
-
-    $("status").textContent = view.length === items.length ? "" : `Showing ${view.length} of ${items.length}`;
-    if (!view.length) { const e = el("div", "empty"); e.append(el("p", null, "Nothing matches that search or filter.")); list.append(e); return; }
-
-    for (const it of view) {
-      const lv = level(it);
-      const card = el("div", "card" + (lv === "ok" ? "" : " " + lv) + (it.photo ? "" : " nophoto"));
-      if (it.photo) {
-        const tb = el("button", "thumb"); tb.type = "button"; tb.setAttribute("aria-label", "Edit " + (it.name || "item"));
-        const img = el("img", "thumb"); img.src = it.photo; img.alt = ""; img.loading = "lazy";
-        tb.append(img); tb.onclick = () => openForm(it); card.append(tb);
-      }
-      const info = el("button", "info"); info.type = "button";
-      info.append(el("div", "name", it.name || "Untitled"));
-      const meta = el("div", "meta");
-      if (lv === "out") meta.append(el("span", "tag out", "Out"));
-      else if (lv === "low") meta.append(el("span", "tag low", "Reorder"));
-      if (it.sku) meta.append(el("span", "sku", it.sku));
-      if (it.location) meta.append(el("span", null, it.location));
-      if (it.category) meta.append(el("span", null, it.category));
-      if (it.supplier) meta.append(el("span", null, "from " + it.supplier));
-      info.append(meta);
-      info.onclick = () => openForm(it);
-
-      const st = el("div", "stepper");
-      const minus = el("button", null, "−"); minus.type = "button"; minus.setAttribute("aria-label", "Remove one");
-      const plus = el("button", null, "+"); plus.type = "button"; plus.setAttribute("aria-label", "Add one");
-      const qty = el("div", "qty", fmtQty(num(it.qty))); qty.append(el("small", null, it.unit || "pcs"));
-      minus.onclick = () => adjust(it, -1); plus.onclick = () => adjust(it, 1);
-      st.append(minus, qty, plus);
-      card.append(info, st);
-      list.append(card);
-    }
-  }
-
-  // ---------- changes ----------
-  function markChanged() { prefs.set("changedAt", String(Date.now())); }
-  async function save(item) {
-    try { await store.put(item); markChanged(); }
-    catch (e) { toast("Couldn't save. Your phone may be out of storage."); }
-  }
-  function adjust(it, delta) {
-    const nq = Math.max(0, Math.round((num(it.qty) + delta) * 1000) / 1000);
-    if (nq === num(it.qty)) return;
-    it.qty = nq; it.updatedAt = Date.now();
-    render(); save(it);
-  }
-  async function loadSamples() {
-    const now = Date.now();
-    const s = [
-      { name: "AA batteries", sku: "BAT-AA-24", category: "Supplies", location: "Drawer 1", unit: "pcs", qty: 18, min: 10, cost: 0.6 },
-      { name: "Cordless drill", sku: "DRL-20V", category: "Tools", location: "Shelf A1", unit: "pcs", qty: 1, min: null, cost: 129, notes: "Charger in the same bin" },
-      { name: "Wood screws #8 x 1-1/4\"", sku: "SCR-8-125", category: "Hardware", location: "Shelf B2", unit: "box", qty: 2, min: 3, cost: 7.5 },
-      { name: "Painter's tape", sku: "", category: "Supplies", location: "Drawer 2", unit: "rolls", qty: 0, min: 2, cost: 5.25 },
-    ].map((x, i) => Object.assign({ id: newId() + i, notes: "", createdAt: now, updatedAt: now - i * 1000 }, x));
-    for (const x of s) await store.put(x);
-    state.items = state.items.concat(s); markChanged(); render();
-    toast("Sample items added. Delete them anytime.");
-  }
-
-  // ---------- item form ----------
-  const F = ["name", "barcode", "sku", "supplier", "category", "location", "unit", "qty", "min", "cost", "notes"];
-  let formPhoto = null;
-  function showPhoto(src) {
-    formPhoto = src || null;
-    $("photoPreview").hidden = !formPhoto; $("photoEmpty").hidden = !!formPhoto;
-    if (formPhoto) $("photoPreview").src = formPhoto; else $("photoPreview").removeAttribute("src");
-    $("photoBtn").textContent = formPhoto ? "Change photo" : "Add photo";
-    $("photoRm").hidden = !formPhoto;
-  }
-  // Shrink camera photos (often 4–12 MB) to ~100 KB so the phone doesn't fill up.
-  function shrinkImage(file, max) {
-    return new Promise((res, rej) => {
-      const url = URL.createObjectURL(file); const img = new Image();
-      img.onload = () => {
-        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement("canvas");
-        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.78));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
-      img.src = url;
-    });
-  }
-  $("photoBtn").onclick = () => $("photoFile").click();
-  $("photoRm").onclick = () => showPhoto(null);
-  $("photoFile").addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    try { showPhoto(await shrinkImage(f, 900)); }
-    catch (err) { toast("Couldn't read that photo. Try another one."); }
-  });
-
-  function openForm(it, preset) {
-    state.editing = it ? it.id : null;
-    showPhoto(it ? it.photo : null);
-    $("formTitle").textContent = it ? "Edit item" : "Add item";
-    $("delBtn").hidden = !it; $("delBtn").classList.remove("confirm"); $("delBtn").textContent = "Delete";
-    $("formError").hidden = true;
-    F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
-    if (!it && state.filter.startsWith("cat:")) $("f-category").value = state.filter.slice(4);
-    if (preset) Object.keys(preset).forEach((k) => {
-      if (k === "photo") { if (preset.photo) showPhoto(preset.photo); }
-      else if (F.includes(k) && preset[k] != null && preset[k] !== "") $("f-" + k).value = preset[k];
-    });
-    $("scrim").hidden = false;
-    if (!it && !(preset && preset.name)) setTimeout(() => $("f-name").focus(), 60);
-  }
-  function closeForm() { $("scrim").hidden = true; state.editing = null; }
-  $("cancelBtn").onclick = closeForm;
-  $("addBtn").onclick = () => openForm(null);
-  $("scrim").addEventListener("click", (e) => { if (e.target === $("scrim")) closeForm(); });
-
-  $("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const name = $("f-name").value.trim();
-    if (!name) { $("formError").textContent = "Give the item a name."; $("formError").hidden = false; return; }
-    const optNum = (k) => { const v = $("f-" + k).value.trim(); return v === "" ? null : Math.max(0, num(v)); };
-    const existing = state.items.find((i) => i.id === state.editing);
-    const item = Object.assign({}, existing || { id: newId(), createdAt: Date.now() }, {
-      name, barcode: $("f-barcode").value.trim(), sku: $("f-sku").value.trim(), supplier: $("f-supplier").value.trim(),
-      photo: formPhoto, category: $("f-category").value.trim(), location: $("f-location").value.trim(),
-      unit: $("f-unit").value.trim() || "pcs", qty: optNum("qty") || 0, min: optNum("min"), cost: optNum("cost"),
-      notes: $("f-notes").value.trim(), updatedAt: Date.now(),
-    });
-    try {
-      await store.put(item); markChanged();
-      state.items = existing ? state.items.map((i) => (i.id === item.id ? item : i)) : state.items.concat(item);
-      closeForm(); render(); toast(existing ? "Saved" : "Added " + name);
-    } catch (err) {
-      $("formError").textContent = "Couldn't save. Your phone may be out of storage."; $("formError").hidden = false;
-    }
-  });
-
-  $("delBtn").onclick = async () => {
-    const b = $("delBtn");
-    if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Tap again to delete"; return; }
-    const id = state.editing;
-    try { await store.del(id); markChanged(); state.items = state.items.filter((i) => i.id !== id); closeForm(); render(); toast("Deleted"); }
-    catch (err) { $("formError").textContent = "Couldn't delete. Try again."; $("formError").hidden = false; }
-  };
-
-  // ---------- search / sort ----------
-  $("q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
-  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; prefs.set("sort", state.sort); render(); });
-
-  // ---------- backup / export ----------
-  function updateBackupHint() {
-    const changed = num(prefs.get("changedAt", 0)), backed = num(prefs.get("backedAt", 0));
-    $("backupDot").hidden = !(state.items.length && changed > backed);
-    $("backupNote").textContent = backed
-      ? "Last backup: " + new Date(backed).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + (changed > backed ? ". You've made changes since." : ".")
-      : "Your inventory lives only on this phone. Save a backup now and then so you don't lose it if the phone is lost or replaced.";
-  }
-  async function shareFile(filename, text, type) {
-    const file = new File([text], filename, { type });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); return true; }
-      catch (e) { if (e && e.name === "AbortError") return false; }
-    }
-    const url = URL.createObjectURL(file); const a = document.createElement("a");
-    a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    return true;
-  }
-  const stamp = () => new Date().toISOString().slice(0, 10);
-
-  $("menuBtn").onclick = () => { $("menuError").hidden = true; updateBackupHint(); $("menu").hidden = false; };
-  $("menuClose").onclick = () => ($("menu").hidden = true);
-  $("menu").addEventListener("click", (e) => { if (e.target === $("menu")) $("menu").hidden = true; });
-
-  $("backupBtn").onclick = async () => {
-    const data = JSON.stringify({ app: "stockroom", version: 1, savedAt: new Date().toISOString(), items: state.items }, null, 1);
-    if (await shareFile(`stockroom-backup-${stamp()}.json`, data, "application/json")) {
-      prefs.set("backedAt", String(Date.now())); updateBackupHint(); toast("Backup saved");
-    }
-  };
-  $("csvBtn").onclick = () => {
-    const cols = ["name", "barcode", "sku", "supplier", "category", "location", "qty", "unit", "min", "cost", "notes"];
-    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^\d{12,}$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const rows = [["Name", "Barcode", "SKU", "Supplier", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"].join(",")]
-      .concat(state.items.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((i) => cols.map((c) => esc(i[c])).join(",")));
-    shareFile(`inventory-${stamp()}.csv`, rows.join("\n"), "text/csv");
-  };
-  $("restoreBtn").onclick = () => $("restoreFile").click();
-  $("restoreFile").addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0]; e.target.value = "";
-    if (!f) return;
-    try {
-      const data = JSON.parse(await f.text());
-      if (!data || data.app !== "stockroom" || !Array.isArray(data.items)) throw new Error("bad");
-      const items = data.items.filter((i) => i && typeof i.id === "string" && typeof i.name === "string");
-      await store.replaceAll(items);
-      state.items = items; prefs.set("backedAt", String(Date.now())); prefs.set("changedAt", String(Date.now() - 1));
-      $("menu").hidden = true; render(); toast(`Restored ${items.length} items`);
-    } catch (err) {
-      $("menuError").textContent = "That file isn't a Stockroom backup. Pick a file named stockroom-backup-….json.";
-      $("menuError").hidden = false;
-    }
-  });
-
-  // ---------- barcode scanner ----------
-  let scanner = null, scanDone = null;
-  async function stopScanner() {
-    const s = scanner; scanner = null;
-    if (s) { try { await s.stop(); } catch (e) {} try { s.clear(); } catch (e) {} }
-    $("scanner").hidden = true;
-  }
-  async function openScanner(onCode) {
-    if (!window.Html5Qrcode) { toast("Scanner is still loading. Try again in a moment."); return; }
-    scanDone = onCode;
-    $("scanMsg").textContent = "Point the camera at a barcode.";
-    $("scanner").hidden = false;
-    const F = window.Html5QrcodeSupportedFormats;
-    const formats = ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "CODE_93", "ITF", "CODABAR", "QR_CODE", "DATA_MATRIX"].map((k) => F[k]).filter((v) => v != null);
-    try {
-      scanner = new window.Html5Qrcode("reader", { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
-      await scanner.start(
-        { facingMode: "environment" },
-        { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(w, h) * 0.5) }) },
-        async (text) => {
-          if (!scanner) return;
-          if (navigator.vibrate) navigator.vibrate(60);
-          const done = scanDone; scanDone = null;
-          await stopScanner();
-          if (done) done(String(text).trim());
-        },
-        () => {}
-      );
-    } catch (err) {
-      const msg = String((err && (err.name || err.message)) || err);
-      $("scanMsg").textContent = /NotAllowed|Permission/i.test(msg)
-        ? "Camera access is blocked. On your iPhone go to Settings > Privacy & Security > Camera (or Settings > Safari > Camera) and allow it, then try again."
-        : "Couldn't start the camera. Close other apps using it and try again.";
-      scanner = null;
-    }
-  }
-  $("scanClose").onclick = () => { scanDone = null; stopScanner(); };
-
-  const findByCode = (code) => state.items.find((i) => i.barcode === code) || state.items.find((i) => i.sku && i.sku === code);
-  // ---------- product lookup (online only) ----------
-  // UPCitemdb free tier: 100 lookups/day, good coverage of tools and hardware.
-  // Only the barcode number is sent. Returns {found, name, brand, model, category, imageUrl} or {error}.
-  const lookupCache = new Map();
-  async function lookupProduct(code) {
-    if (!/^\d{8,14}$/.test(code)) return { found: false, reason: "notRetail" };
-    if (lookupCache.has(code)) return lookupCache.get(code);
-    if (navigator.onLine === false) return { error: "offline" };
-    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
-    try {
-      const res = await fetch("https://api.upcitemdb.com/prod/trial/lookup?upc=" + encodeURIComponent(code), { signal: ctrl.signal, headers: { Accept: "application/json" } });
-      if (res.status === 429) return { error: "limit" };
-      const data = await res.json().catch(() => ({}));
-      const item = data && Array.isArray(data.items) && data.items[0];
-      let out;
-      if (!res.ok && !item) out = res.status === 400 || res.status === 404 ? { found: false } : { error: "service" };
-      else if (!item || !item.title) out = { found: false };
-      else {
-        const cat = String(item.category || "").split(">").map((s) => s.trim()).filter(Boolean);
-        const img = (Array.isArray(item.images) ? item.images : []).find((u) => typeof u === "string" && /^https:\/\//.test(u)) || "";
-        out = { found: true, name: clean(item.title, 120), brand: clean(item.brand, 60), model: clean(item.model, 60), category: clean(cat[cat.length - 1] || "", 60), imageUrl: img };
-      }
-      lookupCache.set(code, out); return out;
-    } catch (e) {
-      return { error: navigator.onLine === false ? "offline" : "service" };
-    } finally { clearTimeout(t); }
-  }
-  function clean(s, max) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max); }
-  // Try to keep the product photo on the phone. Many shop sites block this, so it's best-effort.
-  async function fetchPhoto(url) {
-    if (!url) return null;
-    try {
-      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
-      const res = await fetch(url, { mode: "cors", signal: ctrl.signal }); clearTimeout(t);
-      if (!res.ok) return null;
-      const blob = await res.blob(); if (!/^image\//.test(blob.type)) return null;
-      return await shrinkImage(blob, 900);
-    } catch (e) { return null; }
-  }
-  const lookupMsg = {
-    offline: "You're offline, so the product couldn't be looked up. Type the name in, or scan again when you have signal.",
-    limit: "The free lookup limit (100 a day) is used up. Type the name in, or try again tomorrow.",
-    service: "The product lookup isn't responding right now. Type the name in, or try again later.",
-    notFound: "Not found in the product database. That's common for bulk and contractor items. Type the name in, or search Google.",
-    notRetail: "This isn't a store product barcode, so there's nothing to look up. Type the name in.",
-  };
-
-  let pendingPreset = null, lookupRun = 0;
-  async function showNewCode(code) {
-    const run = ++lookupRun;
-    pendingPreset = { barcode: code };
-    $("scanSheetTitle").textContent = "New item";
-    $("scanCode").textContent = code;
-    $("lookupName").hidden = true; $("lookupSub").hidden = true; $("lookupImg").hidden = true; $("lookupImg").removeAttribute("src");
-    $("lookupStatus").textContent = "Looking up product…";
-    $("webSearch").href = "https://www.google.com/search?q=" + encodeURIComponent(code);
-    $("scanSheetAdd").textContent = "Add as new item";
-    $("scanSheet").hidden = false;
-
-    const r = await lookupProduct(code);
-    if (run !== lookupRun) return;
-    if (r.error) { $("lookupStatus").textContent = lookupMsg[r.error]; return; }
-    if (!r.found) { $("lookupStatus").textContent = lookupMsg[r.reason || "notFound"]; return; }
-
-    $("scanSheetTitle").textContent = "Product found";
-    $("lookupName").textContent = r.name; $("lookupName").hidden = false;
-    const sub = [r.brand, r.model && "Model " + r.model, r.category].filter(Boolean).join(" · ");
-    if (sub) { $("lookupSub").textContent = sub; $("lookupSub").hidden = false; }
-    if (r.imageUrl) { $("lookupImg").src = r.imageUrl; $("lookupImg").hidden = false; $("lookupImg").onerror = () => ($("lookupImg").hidden = true); }
-    $("lookupStatus").textContent = "Check the details on the next screen, then add how many you have.";
-    $("scanSheetAdd").textContent = "Add this item";
-    pendingPreset = { barcode: code, name: r.name, sku: r.model, category: r.category, notes: r.brand ? "Brand: " + r.brand : "" };
-    fetchPhoto(r.imageUrl).then((p) => { if (run === lookupRun && p && pendingPreset) pendingPreset.photo = p; });
-  }
-
-  $("scanBtn").onclick = () => openScanner((code) => {
-    const hit = findByCode(code);
-    if (hit) { openForm(hit); toast("Found " + (hit.name || "item")); return; }
-    showNewCode(code);
-  });
-  $("scanSheetClose").onclick = () => { lookupRun++; $("scanSheet").hidden = true; };
-  $("scanSheet").addEventListener("click", (e) => { if (e.target === $("scanSheet")) { lookupRun++; $("scanSheet").hidden = true; } });
-  $("scanSheetAdd").onclick = () => {
-    const preset = pendingPreset || { barcode: $("scanCode").textContent };
-    lookupRun++; $("scanSheet").hidden = true; openForm(null, preset);
-    if (preset.name) setTimeout(() => { $("f-qty").focus(); $("f-qty").select(); }, 60);
-  };
-  $("formScanBtn").onclick = () => openScanner(async (code) => {
-    $("f-barcode").value = code;
-    const hit = findByCode(code);
-    if (hit && hit.id !== state.editing) { toast("Heads up: " + (hit.name || "another item") + " already has this barcode."); return; }
-    if (state.editing || $("f-name").value.trim()) return; // don't overwrite what's already typed
-    toast("Looking up product…");
-    const r = await lookupProduct(code);
-    if ($("scrim").hidden || $("f-barcode").value !== code || $("f-name").value.trim()) return;
-    if (!r.found) { toast(r.error ? lookupMsg[r.error] : "Not found in the product database. Type the name in."); return; }
-    $("f-name").value = r.name;
-    if (!$("f-sku").value && r.model) $("f-sku").value = r.model;
-    if (!$("f-category").value && r.category) $("f-category").value = r.category;
-    if (!$("f-notes").value && r.brand) $("f-notes").value = "Brand: " + r.brand;
-    toast("Filled in from product lookup");
-    if (!formPhoto) fetchPhoto(r.imageUrl).then((p) => { if (p && !formPhoto && !$("scrim").hidden) showPhoto(p); });
-  });
-
-  // ---------- start ----------
-  render();
-  store.all().then((items) => { state.items = items || []; state.loaded = true; render(); })
-    .catch(() => { $("status").textContent = "Couldn't open storage. If Private Browsing is on, turn it off and reopen."; });
-
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
-  }
-})();
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// Stockroom access rules.
+// Roles: admin (everything), staff (manage items, check out for anyone, see log),
+// foreman (view items, check out for themselves, see their own checkouts).
+// Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(profilePath()).data; }
+    function active() { return signedIn() && exists(profilePath()) && me().active == true; }
+    function isAdmin() { return active() && me().role == 'admin'; }
+    function isStaff() { return active() && me().role in ['admin', 'staff']; }
+    function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
+
+    // Marks that the first admin exists. Readable before sign-in so the app knows
+    // whether to show "Create admin account" or "Sign in".
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn() && !setupDone()
+        && getAfter(profilePath()).data.role == 'admin';
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if active() || (signedIn() && request.auth.uid == uid);
+      // The very first account becomes admin; after that only admins add people.
+      allow create: if isAdmin()
+        || (signedIn() && request.auth.uid == uid && !setupDone()
+            && existsAfter(/databases/$(database)/documents/meta/setup)
+            && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      // Admins edit anyone, but can't demote or disable themselves (avoids locking everyone out).
+      allow update: if isAdmin()
+        && (uid != request.auth.uid
+            || (request.resource.data.role == 'admin' && request.resource.data.active == true));
+      allow delete: if false;
+    }
+
+    match /items/{id} {
+      allow read: if active();
+      allow create, delete: if isStaff();
+      // Foremen may only lower the quantity (when checking materials out).
+      allow update: if isStaff()
+        || (active()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qty', 'updatedAt'])
+            && request.resource.data.qty <= resource.data.qty);
+    }
+
+    match /crews/{id} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+
+    match /jobs/{id} {
+      allow read: if active();
+      allow write: if isStaff();
+    }
+
+    // Activity log: anyone signed in adds entries as themselves; nobody edits or deletes them.
+    match /log/{id} {
+      allow read: if isStaff();
+      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Signed checkouts are permanent records.
+    match /checkouts/{id} {
+      allow read: if isStaff() || (active() && resource.data.foremanUid == request.auth.uid);
+      allow create: if active()
+        && request.resource.data.createdByUid == request.auth.uid
+        && (isStaff() || request.resource.data.foremanUid == request.auth.uid);
+      allow update, delete: if false;
+    }
+  }
+}
