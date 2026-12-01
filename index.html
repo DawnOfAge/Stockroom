@@ -45,14 +45,16 @@ button { cursor: pointer; }
 header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 h1 { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; margin: 0; }
-.icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; height: 38px; padding: 0 12px; font-size: .9rem; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+.title-btns { display: flex; gap: 8px; }
+.icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; height: 46px; padding: 0 14px; font-size: 1rem; font-weight: 500; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+.icon-btn svg { width: 20px; height: 20px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--low); }
 .search { margin-top: 10px; display: flex; gap: 8px; }
-.search input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
+.search input { flex: 1; min-width: 0; padding: 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
 .search select { padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); max-width: 40%; font-size: 15px; }
 .chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
 .chips::-webkit-scrollbar { display: none; }
-.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: .85rem; color: var(--muted); }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-size: .92rem; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .chip .n { font-family: var(--f-mono); font-size: .75rem; margin-left: 4px; opacity: .75; }
 
@@ -65,27 +67,29 @@ h1 { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter
 .status { margin: 12px 0 0; font-size: .85rem; color: var(--muted); }
 .status:empty { display: none; }
 .list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
-.card { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; background: var(--surface); border-radius: 12px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); border-left: 4px solid transparent; }
+.card { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; background: var(--surface); border-radius: 12px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); border-left: 4px solid transparent; }
 .card.low { border-left-color: var(--low); }
 .card.out { border-left-color: var(--out); }
+.card.nophoto { grid-template-columns: 1fr auto; }
+.thumb { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--sunk); border: 0; padding: 0; display: block; }
 .info { min-width: 0; background: none; border: 0; padding: 0; text-align: left; }
-.name { font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .8rem; color: var(--muted); }
+.name { font-weight: 600; font-size: 1.08rem; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .85rem; color: var(--muted); }
 .sku { font-family: var(--f-mono); }
 .tag { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
 .tag.low { background: var(--low-soft); color: var(--low); }
 .tag.out { background: var(--out-soft); color: var(--out); }
-.stepper { display: flex; align-items: center; background: var(--sunk); border-radius: 10px; }
-.stepper button { width: 44px; height: 44px; border: 0; background: none; font-size: 1.35rem; line-height: 1; color: var(--fg); border-radius: 10px; }
+.stepper { display: flex; align-items: center; background: var(--sunk); border-radius: 12px; }
+.stepper button { width: 52px; height: 56px; border: 0; background: none; font-size: 1.7rem; font-weight: 500; line-height: 1; color: var(--fg); border-radius: 12px; touch-action: manipulation; }
 .stepper button:active { background: var(--line); }
-.qty { min-width: 3.2ch; text-align: center; font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.qty { min-width: 3.4ch; text-align: center; font-family: var(--f-mono); font-weight: 600; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
 .qty small { display: block; font-family: var(--f-body); font-weight: 400; font-size: .65rem; color: var(--muted); margin-top: -2px; }
 
 .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
 .empty h2 { font-family: var(--f-display); color: var(--fg); font-size: 1.2rem; margin: 0 0 6px; }
 .empty p { margin: 0 auto 14px; max-width: 32ch; }
 
-.fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 16px; padding: 15px 20px; font-weight: 600; font-size: 1rem; box-shadow: 0 6px 20px rgba(15,110,120,.35); display: flex; align-items: center; gap: 8px; }
+.fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 18px; padding: 18px 24px; font-weight: 600; font-size: 1.1rem; box-shadow: 0 6px 20px rgba(15,110,120,.35); display: flex; align-items: center; gap: 8px; }
 .fab span { font-size: 1.3rem; line-height: 1; }
 
 .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(10,16,20,.45); display: flex; align-items: flex-end; justify-content: center; }
@@ -97,6 +101,25 @@ h1 { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter
 label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; font-weight: 500; color: var(--muted); min-width: 0; }
 label input, label textarea { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; }
 label textarea { min-height: 70px; resize: vertical; }
+.with-btn { display: flex; gap: 8px; }
+.with-btn input { flex: 1; min-width: 0; }
+.with-btn button { flex: none; border: 1px solid var(--line); background: var(--sunk); border-radius: 9px; padding: 0 14px; font-weight: 600; color: var(--fg); }
+.photo-field { display: flex; gap: 12px; align-items: center; }
+.photo-preview { width: 88px; height: 88px; border-radius: 12px; object-fit: cover; background: var(--sunk); flex: none; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: .75rem; text-align: center; }
+.photo-btns { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.photo-btns button { border: 1px solid var(--line); background: var(--sunk); border-radius: 9px; padding: 10px 14px; font-weight: 600; }
+.photo-btns .rm { background: none; border: 0; color: var(--out); padding: 4px 2px; font-weight: 500; }
+.field-label { font-size: .78rem; font-weight: 500; color: var(--muted); margin-bottom: 4px; }
+
+.scanner { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+.scanner-head { display: flex; justify-content: space-between; align-items: center; padding: 12px max(16px, env(safe-area-inset-left)); color: #fff; }
+.scanner-head b { font-size: 1.05rem; }
+.scanner-head button { background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 10px; padding: 10px 16px; font-weight: 600; }
+#reader { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; }
+#reader video { width: 100% !important; height: auto !important; }
+.scanner-msg { color: #fff; text-align: center; padding: 14px 16px 18px; font-size: .95rem; }
+.scan-result { margin-bottom: 14px; padding: 12px 14px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); }
+.scan-result .code { font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
 .hint { font-weight: 400; font-size: .72rem; }
 .actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
 .primary { flex: 1; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 13px; font-weight: 600; }
@@ -113,6 +136,7 @@ label textarea { min-height: 70px; resize: vertical; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 88px); z-index: 30; background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: .9rem; max-width: calc(100% - 32px); text-align: center; }
 @media (max-width: 370px) { .summary { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 400px) { h1 { font-size: 1.45rem; } .icon-btn { padding: 0 10px; } .title-btns { gap: 6px; } }
 @media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
 </style>
 </head>
@@ -122,10 +146,13 @@ label textarea { min-height: 70px; resize: vertical; }
   <div class="wrap">
     <div class="title-row">
       <h1>Stockroom</h1>
-      <button class="icon-btn" id="menuBtn" type="button" aria-label="Backup and export"><span class="dot" id="backupDot" hidden></span>Backup</button>
+      <div class="title-btns">
+        <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>Scan</button>
+        <button class="icon-btn" id="menuBtn" type="button" aria-label="Backup and export"><span class="dot" id="backupDot" hidden></span>Backup</button>
+      </div>
     </div>
     <div class="search">
-      <input id="q" type="search" placeholder="Search name, SKU, location" autocomplete="off">
+      <input id="q" type="search" placeholder="Search items, barcode, supplier" autocomplete="off">
       <select id="sort" aria-label="Sort">
         <option value="name">A–Z</option>
         <option value="qty">Lowest qty</option>
@@ -155,8 +182,22 @@ label textarea { min-height: 70px; resize: vertical; }
     <div class="grip"></div>
     <h2 id="formTitle">Add item</h2>
     <div class="fields">
+      <div class="full">
+        <div class="field-label">Photo</div>
+        <div class="photo-field">
+          <img class="photo-preview" id="photoPreview" alt="Item photo" hidden>
+          <div class="photo-preview" id="photoEmpty">No photo</div>
+          <div class="photo-btns">
+            <button type="button" id="photoBtn">Add photo</button>
+            <button type="button" class="rm" id="photoRm" hidden>Remove photo</button>
+          </div>
+        </div>
+        <input type="file" id="photoFile" accept="image/*" hidden>
+      </div>
       <label class="full">Name<input id="f-name" maxlength="120" placeholder="e.g. 3/8&quot; drill bit"></label>
+      <label class="full">Barcode<span class="with-btn"><input id="f-barcode" maxlength="80" inputmode="numeric" autocomplete="off"><button type="button" id="formScanBtn">Scan</button></span></label>
       <label>SKU / part no.<input id="f-sku" maxlength="60"></label>
+      <label>Supplier<input id="f-supplier" maxlength="80" list="supList" placeholder="Home Depot"></label>
       <label>Category<input id="f-category" maxlength="60" list="catList"></label>
       <label>Location<input id="f-location" maxlength="60" list="locList" placeholder="Shelf B2"></label>
       <label>Unit<input id="f-unit" maxlength="20" placeholder="pcs"></label>
@@ -167,6 +208,7 @@ label textarea { min-height: 70px; resize: vertical; }
     </div>
     <datalist id="catList"></datalist>
     <datalist id="locList"></datalist>
+    <datalist id="supList"></datalist>
     <div class="error" id="formError" hidden></div>
     <div class="actions">
       <button type="button" class="danger" id="delBtn" hidden>Delete</button>
@@ -193,7 +235,28 @@ label textarea { min-height: 70px; resize: vertical; }
   </div>
 </div>
 
+<!-- Camera scanner -->
+<div class="scanner" id="scanner" hidden>
+  <div class="scanner-head"><b>Scan a barcode</b><button type="button" id="scanClose">Cancel</button></div>
+  <div id="reader"></div>
+  <div class="scanner-msg" id="scanMsg">Point the camera at a barcode.</div>
+</div>
+
+<!-- What to do with a scanned code -->
+<div class="scrim" id="scanSheet" hidden>
+  <div class="sheet">
+    <div class="grip"></div>
+    <h2 id="scanSheetTitle">New barcode</h2>
+    <div class="scan-result"><div class="field-label">Barcode</div><div class="code" id="scanCode"></div></div>
+    <div class="actions" style="margin-top:0">
+      <button type="button" class="secondary" id="scanSheetClose">Cancel</button>
+      <button type="button" class="primary" id="scanSheetAdd">Add as new item</button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
+<script src="vendor/html5-qrcode.min.js" defer></script>
 
 <script>
 (function () {
@@ -276,6 +339,7 @@ label textarea { min-height: 70px; resize: vertical; }
     const fill = (id, vals) => $(id).replaceChildren(...vals.map((v) => { const o = el("option"); o.value = v; return o; }));
     fill("catList", cats);
     fill("locList", [...new Set(items.map((i) => (i.location || "").trim()).filter(Boolean))].sort());
+    fill("supList", [...new Set(items.map((i) => (i.supplier || "").trim()).filter(Boolean))].sort());
 
     updateBackupHint();
 
@@ -293,7 +357,7 @@ label textarea { min-height: 70px; resize: vertical; }
     const view = items.filter((i) => {
       if (state.filter === "low" && level(i) === "ok") return false;
       if (state.filter.startsWith("cat:") && (i.category || "").trim() !== state.filter.slice(4)) return false;
-      return !q || [i.name, i.sku, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
+      return !q || [i.name, i.sku, i.barcode, i.supplier, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
     });
     const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
     if (state.sort === "qty") view.sort((a, b) => num(a.qty) - num(b.qty) || byName(a, b));
@@ -305,7 +369,12 @@ label textarea { min-height: 70px; resize: vertical; }
 
     for (const it of view) {
       const lv = level(it);
-      const card = el("div", "card" + (lv === "ok" ? "" : " " + lv));
+      const card = el("div", "card" + (lv === "ok" ? "" : " " + lv) + (it.photo ? "" : " nophoto"));
+      if (it.photo) {
+        const tb = el("button", "thumb"); tb.type = "button"; tb.setAttribute("aria-label", "Edit " + (it.name || "item"));
+        const img = el("img", "thumb"); img.src = it.photo; img.alt = ""; img.loading = "lazy";
+        tb.append(img); tb.onclick = () => openForm(it); card.append(tb);
+      }
       const info = el("button", "info"); info.type = "button";
       info.append(el("div", "name", it.name || "Untitled"));
       const meta = el("div", "meta");
@@ -314,6 +383,7 @@ label textarea { min-height: 70px; resize: vertical; }
       if (it.sku) meta.append(el("span", "sku", it.sku));
       if (it.location) meta.append(el("span", null, it.location));
       if (it.category) meta.append(el("span", null, it.category));
+      if (it.supplier) meta.append(el("span", null, "from " + it.supplier));
       info.append(meta);
       info.onclick = () => openForm(it);
 
@@ -354,14 +424,48 @@ label textarea { min-height: 70px; resize: vertical; }
   }
 
   // ---------- item form ----------
-  const F = ["name", "sku", "category", "location", "unit", "qty", "min", "cost", "notes"];
-  function openForm(it) {
+  const F = ["name", "barcode", "sku", "supplier", "category", "location", "unit", "qty", "min", "cost", "notes"];
+  let formPhoto = null;
+  function showPhoto(src) {
+    formPhoto = src || null;
+    $("photoPreview").hidden = !formPhoto; $("photoEmpty").hidden = !!formPhoto;
+    if (formPhoto) $("photoPreview").src = formPhoto; else $("photoPreview").removeAttribute("src");
+    $("photoBtn").textContent = formPhoto ? "Change photo" : "Add photo";
+    $("photoRm").hidden = !formPhoto;
+  }
+  // Shrink camera photos (often 4–12 MB) to ~100 KB so the phone doesn't fill up.
+  function shrinkImage(file, max) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.78));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+      img.src = url;
+    });
+  }
+  $("photoBtn").onclick = () => $("photoFile").click();
+  $("photoRm").onclick = () => showPhoto(null);
+  $("photoFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try { showPhoto(await shrinkImage(f, 900)); }
+    catch (err) { toast("Couldn't read that photo. Try another one."); }
+  });
+
+  function openForm(it, preset) {
     state.editing = it ? it.id : null;
+    showPhoto(it ? it.photo : null);
     $("formTitle").textContent = it ? "Edit item" : "Add item";
     $("delBtn").hidden = !it; $("delBtn").classList.remove("confirm"); $("delBtn").textContent = "Delete";
     $("formError").hidden = true;
     F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
     if (!it && state.filter.startsWith("cat:")) $("f-category").value = state.filter.slice(4);
+    if (preset) Object.keys(preset).forEach((k) => { $("f-" + k).value = preset[k]; });
     $("scrim").hidden = false;
     if (!it) setTimeout(() => $("f-name").focus(), 60);
   }
@@ -377,7 +481,8 @@ label textarea { min-height: 70px; resize: vertical; }
     const optNum = (k) => { const v = $("f-" + k).value.trim(); return v === "" ? null : Math.max(0, num(v)); };
     const existing = state.items.find((i) => i.id === state.editing);
     const item = Object.assign({}, existing || { id: newId(), createdAt: Date.now() }, {
-      name, sku: $("f-sku").value.trim(), category: $("f-category").value.trim(), location: $("f-location").value.trim(),
+      name, barcode: $("f-barcode").value.trim(), sku: $("f-sku").value.trim(), supplier: $("f-supplier").value.trim(),
+      photo: formPhoto, category: $("f-category").value.trim(), location: $("f-location").value.trim(),
       unit: $("f-unit").value.trim() || "pcs", qty: optNum("qty") || 0, min: optNum("min"), cost: optNum("cost"),
       notes: $("f-notes").value.trim(), updatedAt: Date.now(),
     });
@@ -434,9 +539,9 @@ label textarea { min-height: 70px; resize: vertical; }
     }
   };
   $("csvBtn").onclick = () => {
-    const cols = ["name", "sku", "category", "location", "qty", "unit", "min", "cost", "notes"];
-    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const rows = [["Name", "SKU", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"].join(",")]
+    const cols = ["name", "barcode", "sku", "supplier", "category", "location", "qty", "unit", "min", "cost", "notes"];
+    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^\d{12,}$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const rows = [["Name", "Barcode", "SKU", "Supplier", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"].join(",")]
       .concat(state.items.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((i) => cols.map((c) => esc(i[c])).join(",")));
     shareFile(`inventory-${stamp()}.csv`, rows.join("\n"), "text/csv");
   };
@@ -455,6 +560,59 @@ label textarea { min-height: 70px; resize: vertical; }
       $("menuError").textContent = "That file isn't a Stockroom backup. Pick a file named stockroom-backup-….json.";
       $("menuError").hidden = false;
     }
+  });
+
+  // ---------- barcode scanner ----------
+  let scanner = null, scanDone = null;
+  async function stopScanner() {
+    const s = scanner; scanner = null;
+    if (s) { try { await s.stop(); } catch (e) {} try { s.clear(); } catch (e) {} }
+    $("scanner").hidden = true;
+  }
+  async function openScanner(onCode) {
+    if (!window.Html5Qrcode) { toast("Scanner is still loading. Try again in a moment."); return; }
+    scanDone = onCode;
+    $("scanMsg").textContent = "Point the camera at a barcode.";
+    $("scanner").hidden = false;
+    const F = window.Html5QrcodeSupportedFormats;
+    const formats = ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "CODE_93", "ITF", "CODABAR", "QR_CODE", "DATA_MATRIX"].map((k) => F[k]).filter((v) => v != null);
+    try {
+      scanner = new window.Html5Qrcode("reader", { formatsToSupport: formats, verbose: false, experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+      await scanner.start(
+        { facingMode: "environment" },
+        { fps: 12, qrbox: (w, h) => ({ width: Math.floor(w * 0.85), height: Math.floor(Math.min(w, h) * 0.5) }) },
+        async (text) => {
+          if (!scanner) return;
+          if (navigator.vibrate) navigator.vibrate(60);
+          const done = scanDone; scanDone = null;
+          await stopScanner();
+          if (done) done(String(text).trim());
+        },
+        () => {}
+      );
+    } catch (err) {
+      const msg = String((err && (err.name || err.message)) || err);
+      $("scanMsg").textContent = /NotAllowed|Permission/i.test(msg)
+        ? "Camera access is blocked. On your iPhone go to Settings > Privacy & Security > Camera (or Settings > Safari > Camera) and allow it, then try again."
+        : "Couldn't start the camera. Close other apps using it and try again.";
+      scanner = null;
+    }
+  }
+  $("scanClose").onclick = () => { scanDone = null; stopScanner(); };
+
+  const findByCode = (code) => state.items.find((i) => i.barcode === code) || state.items.find((i) => i.sku && i.sku === code);
+  $("scanBtn").onclick = () => openScanner((code) => {
+    const hit = findByCode(code);
+    if (hit) { openForm(hit); toast("Found " + (hit.name || "item")); return; }
+    $("scanCode").textContent = code; $("scanSheet").hidden = false;
+  });
+  $("scanSheetClose").onclick = () => ($("scanSheet").hidden = true);
+  $("scanSheet").addEventListener("click", (e) => { if (e.target === $("scanSheet")) $("scanSheet").hidden = true; });
+  $("scanSheetAdd").onclick = () => { $("scanSheet").hidden = true; openForm(null, { barcode: $("scanCode").textContent }); };
+  $("formScanBtn").onclick = () => openScanner((code) => {
+    $("f-barcode").value = code;
+    const hit = findByCode(code);
+    if (hit && hit.id !== state.editing) toast("Heads up: " + (hit.name || "another item") + " already has this barcode.");
   });
 
   // ---------- start ----------
