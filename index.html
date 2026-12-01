@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stockroom</title>
+<meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11171c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stockroom">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  --bg: #eef1f3; --surface: #ffffff; --sunk: #e3e8ec; --fg: #17212b; --muted: #5b6875; --line: #d3dae0;
+  --accent: #0f6e78; --accent-fg: #ffffff;
+  --low: #a65300; --low-soft: #fbe7d1; --out: #b3261e; --out-soft: #f9dedc;
+  --shadow: 0 1px 2px rgba(23,33,43,.06), 0 4px 16px rgba(23,33,43,.06);
+  --f-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --f-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  --f-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11171c; --surface: #1a2229; --sunk: #232d35; --fg: #e6ecf0; --muted: #96a3ae; --line: #2d3943;
+    --accent: #4fb8c2; --accent-fg: #06272b;
+    --low: #f0a95a; --low-soft: #3a2a17; --out: #f28b82; --out-soft: #3d1f1d;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); font-size: 16px; line-height: 1.45; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior-y: none; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+header.top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-top: calc(env(safe-area-inset-top) + 10px); padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-family: var(--f-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+.icon-btn { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; height: 38px; padding: 0 12px; font-size: .9rem; color: var(--fg); display: flex; align-items: center; gap: 6px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--low); }
+.search { margin-top: 10px; display: flex; gap: 8px; }
+.search input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; }
+.search select { padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); max-width: 40%; font-size: 15px; }
+.chips { display: flex; gap: 6px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; font-size: .85rem; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.chip .n { font-family: var(--f-mono); font-size: .75rem; margin-left: 4px; opacity: .75; }
+
+.summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 14px; }
+.summary div { background: var(--surface); padding: 10px 10px 9px; min-width: 0; }
+.summary .k { white-space: nowrap; font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.summary .v { font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.summary .v.warn { color: var(--low); }
+
+.status { margin: 12px 0 0; font-size: .85rem; color: var(--muted); }
+.status:empty { display: none; }
+.list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.card { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; background: var(--surface); border-radius: 12px; padding: 12px 12px 12px 14px; box-shadow: var(--shadow); border-left: 4px solid transparent; }
+.card.low { border-left-color: var(--low); }
+.card.out { border-left-color: var(--out); }
+.info { min-width: 0; background: none; border: 0; padding: 0; text-align: left; }
+.name { font-weight: 600; font-size: 1rem; overflow-wrap: anywhere; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: .8rem; color: var(--muted); }
+.sku { font-family: var(--f-mono); }
+.tag { font-size: .68rem; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+.tag.low { background: var(--low-soft); color: var(--low); }
+.tag.out { background: var(--out-soft); color: var(--out); }
+.stepper { display: flex; align-items: center; background: var(--sunk); border-radius: 10px; }
+.stepper button { width: 44px; height: 44px; border: 0; background: none; font-size: 1.35rem; line-height: 1; color: var(--fg); border-radius: 10px; }
+.stepper button:active { background: var(--line); }
+.qty { min-width: 3.2ch; text-align: center; font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.qty small { display: block; font-family: var(--f-body); font-weight: 400; font-size: .65rem; color: var(--muted); margin-top: -2px; }
+
+.empty { text-align: center; padding: 48px 16px; color: var(--muted); }
+.empty h2 { font-family: var(--f-display); color: var(--fg); font-size: 1.2rem; margin: 0 0 6px; }
+.empty p { margin: 0 auto 14px; max-width: 32ch; }
+
+.fab { position: fixed; right: max(16px, calc(env(safe-area-inset-right) + 16px)); bottom: calc(env(safe-area-inset-bottom) + 16px); z-index: 6; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 16px; padding: 15px 20px; font-weight: 600; font-size: 1rem; box-shadow: 0 6px 20px rgba(15,110,120,.35); display: flex; align-items: center; gap: 8px; }
+.fab span { font-size: 1.3rem; line-height: 1; }
+
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgba(10,16,20,.45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 640px; max-height: 92%; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--surface); border-radius: 18px 18px 0 0; padding-top: 8px; padding-bottom: calc(20px + env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.grip { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 12px; }
+.sheet h2 { font-family: var(--f-display); margin: 0 0 14px; font-size: 1.25rem; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fields .full { grid-column: 1 / -1; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: .78rem; font-weight: 500; color: var(--muted); min-width: 0; }
+label input, label textarea { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; }
+label textarea { min-height: 70px; resize: vertical; }
+.hint { font-weight: 400; font-size: .72rem; }
+.actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
+.primary { flex: 1; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 13px; font-weight: 600; }
+.secondary { background: var(--sunk); border: 0; border-radius: 10px; padding: 13px 16px; }
+.danger { background: none; border: 0; color: var(--out); padding: 13px 4px; font-weight: 500; }
+.danger.confirm { background: var(--out); color: #fff; border-radius: 10px; padding: 13px 14px; }
+.error { color: var(--out); font-size: .85rem; margin-top: 10px; }
+
+.menu-list { display: flex; flex-direction: column; gap: 8px; }
+.menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.menu-item b { font-weight: 600; }
+.menu-item span { font-size: .82rem; color: var(--muted); }
+.menu-note { font-size: .82rem; color: var(--muted); margin: 14px 0 0; }
+
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 88px); z-index: 30; background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: .9rem; max-width: calc(100% - 32px); text-align: center; }
+@media (max-width: 370px) { .summary { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .sheet { animation: up .18s ease-out; } @keyframes up { from { transform: translateY(24px); opacity: .6; } } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="title-row">
+      <h1>Stockroom</h1>
+      <button class="icon-btn" id="menuBtn" type="button" aria-label="Backup and export"><span class="dot" id="backupDot" hidden></span>Backup</button>
+    </div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Search name, SKU, location" autocomplete="off">
+      <select id="sort" aria-label="Sort">
+        <option value="name">A–Z</option>
+        <option value="qty">Lowest qty</option>
+        <option value="recent">Recent</option>
+      </select>
+    </div>
+    <div class="chips" id="chips"></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="summary" aria-label="Totals">
+    <div><div class="k">Items</div><div class="v" id="sItems">0</div></div>
+    <div><div class="k">Units</div><div class="v" id="sUnits">0</div></div>
+    <div><div class="k">Reorder</div><div class="v" id="sLow">0</div></div>
+    <div><div class="k">Value</div><div class="v" id="sValue">$0</div></div>
+  </section>
+  <p class="status" id="status">Loading…</p>
+  <div class="list" id="list"></div>
+</main>
+
+<button class="fab" id="addBtn" type="button"><span>+</span> Add item</button>
+
+<!-- Item editor -->
+<div class="scrim" id="scrim" hidden>
+  <form class="sheet" id="form" novalidate>
+    <div class="grip"></div>
+    <h2 id="formTitle">Add item</h2>
+    <div class="fields">
+      <label class="full">Name<input id="f-name" maxlength="120" placeholder="e.g. 3/8&quot; drill bit"></label>
+      <label>SKU / part no.<input id="f-sku" maxlength="60"></label>
+      <label>Category<input id="f-category" maxlength="60" list="catList"></label>
+      <label>Location<input id="f-location" maxlength="60" list="locList" placeholder="Shelf B2"></label>
+      <label>Unit<input id="f-unit" maxlength="20" placeholder="pcs"></label>
+      <label>Quantity<input id="f-qty" type="number" inputmode="decimal" min="0" step="any"></label>
+      <label>Reorder at<input id="f-min" type="number" inputmode="decimal" min="0" step="any"><span class="hint">Flags low stock at or below this</span></label>
+      <label>Cost per unit ($)<input id="f-cost" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
+    </div>
+    <datalist id="catList"></datalist>
+    <datalist id="locList"></datalist>
+    <div class="error" id="formError" hidden></div>
+    <div class="actions">
+      <button type="button" class="danger" id="delBtn" hidden>Delete</button>
+      <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+      <button type="submit" class="primary" id="saveBtn">Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- Backup menu -->
+<div class="scrim" id="menu" hidden>
+  <div class="sheet">
+    <div class="grip"></div>
+    <h2>Backup &amp; export</h2>
+    <div class="menu-list">
+      <button class="menu-item" type="button" id="backupBtn"><b>Save backup</b><span>Saves a backup file you can keep in Files or iCloud Drive</span></button>
+      <button class="menu-item" type="button" id="restoreBtn"><b>Restore from backup</b><span>Replaces everything here with a backup file</span></button>
+      <button class="menu-item" type="button" id="csvBtn"><b>Export spreadsheet (CSV)</b><span>Opens in Numbers, Excel or Google Sheets</span></button>
+    </div>
+    <p class="menu-note" id="backupNote"></p>
+    <div class="error" id="menuError" hidden></div>
+    <div class="actions"><button type="button" class="secondary" id="menuClose" style="flex:1">Done</button></div>
+    <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- storage (IndexedDB, on this phone) ----------
+  const store = (() => {
+    let dbp;
+    function open() {
+      if (!dbp) dbp = new Promise((res, rej) => {
+        const r = indexedDB.open("stockroom", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("items", { keyPath: "id" });
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      return dbp;
+    }
+    async function tx(mode, fn) {
+      const db = await open();
+      return new Promise((res, rej) => {
+        const t = db.transaction("items", mode); const s = t.objectStore("items");
+        let out; const r = fn(s); if (r) r.onsuccess = () => (out = r.result);
+        t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+      });
+    }
+    return {
+      all: () => tx("readonly", (s) => s.getAll()),
+      put: (item) => tx("readwrite", (s) => s.put(item)),
+      del: (id) => tx("readwrite", (s) => s.delete(id)),
+      replaceAll: (items) => tx("readwrite", (s) => { s.clear(); items.forEach((i) => s.put(i)); }),
+    };
+  })();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  const prefs = {
+    get(k, d) { try { const v = localStorage.getItem("stockroom." + k); return v == null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem("stockroom." + k, v); } catch (e) {} },
+  };
+
+  // ---------- state ----------
+  const state = { items: [], q: "", filter: "all", sort: prefs.get("sort", "name"), editing: null, loaded: false };
+  $("sort").value = state.sort;
+
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
+  const money = (n) => n.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  function level(it) { const q = num(it.qty); if (q <= 0) return "out"; if (it.min != null && it.min !== "" && q <= num(it.min)) return "low"; return "ok"; }
+
+  let toastTimer;
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2400); }
+
+  // ---------- render ----------
+  function render() {
+    const items = state.items;
+    const cats = [...new Set(items.map((i) => (i.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const lowCount = items.filter((i) => level(i) !== "ok").length;
+    if (state.filter.startsWith("cat:") && !cats.includes(state.filter.slice(4))) state.filter = "all";
+
+    $("sItems").textContent = items.length.toLocaleString();
+    $("sUnits").textContent = fmtQty(items.reduce((s, i) => s + num(i.qty), 0));
+    $("sLow").textContent = lowCount;
+    $("sLow").classList.toggle("warn", lowCount > 0);
+    $("sValue").textContent = money(items.reduce((s, i) => s + num(i.qty) * num(i.cost), 0));
+
+    const chips = $("chips"); chips.replaceChildren();
+    const mk = (key, label, n) => {
+      const b = el("button", "chip", label); b.type = "button";
+      b.setAttribute("aria-pressed", String(state.filter === key));
+      b.append(el("span", "n", String(n)));
+      b.onclick = () => { state.filter = state.filter === key ? "all" : key; render(); };
+      chips.append(b);
+    };
+    mk("all", "All", items.length);
+    mk("low", "Needs reorder", lowCount);
+    cats.forEach((c) => mk("cat:" + c, c, items.filter((i) => (i.category || "").trim() === c).length));
+
+    const fill = (id, vals) => $(id).replaceChildren(...vals.map((v) => { const o = el("option"); o.value = v; return o; }));
+    fill("catList", cats);
+    fill("locList", [...new Set(items.map((i) => (i.location || "").trim()).filter(Boolean))].sort());
+
+    updateBackupHint();
+
+    const list = $("list"); list.replaceChildren();
+    if (!state.loaded) return;
+    if (!items.length) {
+      $("status").textContent = "";
+      const e = el("div", "empty");
+      e.append(el("h2", null, "No items yet"), el("p", null, "Tap Add item to record your first part, tool or supply. Set a reorder level and low stock gets flagged."));
+      const sample = el("button", "secondary", "Load sample items"); sample.type = "button"; sample.onclick = loadSamples;
+      e.append(sample); list.append(e); return;
+    }
+
+    const q = state.q.trim().toLowerCase();
+    const view = items.filter((i) => {
+      if (state.filter === "low" && level(i) === "ok") return false;
+      if (state.filter.startsWith("cat:") && (i.category || "").trim() !== state.filter.slice(4)) return false;
+      return !q || [i.name, i.sku, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
+    });
+    const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
+    if (state.sort === "qty") view.sort((a, b) => num(a.qty) - num(b.qty) || byName(a, b));
+    else if (state.sort === "recent") view.sort((a, b) => num(b.updatedAt) - num(a.updatedAt));
+    else view.sort(byName);
+
+    $("status").textContent = view.length === items.length ? "" : `Showing ${view.length} of ${items.length}`;
+    if (!view.length) { const e = el("div", "empty"); e.append(el("p", null, "Nothing matches that search or filter.")); list.append(e); return; }
+
+    for (const it of view) {
+      const lv = level(it);
+      const card = el("div", "card" + (lv === "ok" ? "" : " " + lv));
+      const info = el("button", "info"); info.type = "button";
+      info.append(el("div", "name", it.name || "Untitled"));
+      const meta = el("div", "meta");
+      if (lv === "out") meta.append(el("span", "tag out", "Out"));
+      else if (lv === "low") meta.append(el("span", "tag low", "Reorder"));
+      if (it.sku) meta.append(el("span", "sku", it.sku));
+      if (it.location) meta.append(el("span", null, it.location));
+      if (it.category) meta.append(el("span", null, it.category));
+      info.append(meta);
+      info.onclick = () => openForm(it);
+
+      const st = el("div", "stepper");
+      const minus = el("button", null, "−"); minus.type = "button"; minus.setAttribute("aria-label", "Remove one");
+      const plus = el("button", null, "+"); plus.type = "button"; plus.setAttribute("aria-label", "Add one");
+      const qty = el("div", "qty", fmtQty(num(it.qty))); qty.append(el("small", null, it.unit || "pcs"));
+      minus.onclick = () => adjust(it, -1); plus.onclick = () => adjust(it, 1);
+      st.append(minus, qty, plus);
+      card.append(info, st);
+      list.append(card);
+    }
+  }
+
+  // ---------- changes ----------
+  function markChanged() { prefs.set("changedAt", String(Date.now())); }
+  async function save(item) {
+    try { await store.put(item); markChanged(); }
+    catch (e) { toast("Couldn't save. Your phone may be out of storage."); }
+  }
+  function adjust(it, delta) {
+    const nq = Math.max(0, Math.round((num(it.qty) + delta) * 1000) / 1000);
+    if (nq === num(it.qty)) return;
+    it.qty = nq; it.updatedAt = Date.now();
+    render(); save(it);
+  }
+  async function loadSamples() {
+    const now = Date.now();
+    const s = [
+      { name: "AA batteries", sku: "BAT-AA-24", category: "Supplies", location: "Drawer 1", unit: "pcs", qty: 18, min: 10, cost: 0.6 },
+      { name: "Cordless drill", sku: "DRL-20V", category: "Tools", location: "Shelf A1", unit: "pcs", qty: 1, min: null, cost: 129, notes: "Charger in the same bin" },
+      { name: "Wood screws #8 x 1-1/4\"", sku: "SCR-8-125", category: "Hardware", location: "Shelf B2", unit: "box", qty: 2, min: 3, cost: 7.5 },
+      { name: "Painter's tape", sku: "", category: "Supplies", location: "Drawer 2", unit: "rolls", qty: 0, min: 2, cost: 5.25 },
+    ].map((x, i) => Object.assign({ id: newId() + i, notes: "", createdAt: now, updatedAt: now - i * 1000 }, x));
+    for (const x of s) await store.put(x);
+    state.items = state.items.concat(s); markChanged(); render();
+    toast("Sample items added. Delete them anytime.");
+  }
+
+  // ---------- item form ----------
+  const F = ["name", "sku", "category", "location", "unit", "qty", "min", "cost", "notes"];
+  function openForm(it) {
+    state.editing = it ? it.id : null;
+    $("formTitle").textContent = it ? "Edit item" : "Add item";
+    $("delBtn").hidden = !it; $("delBtn").classList.remove("confirm"); $("delBtn").textContent = "Delete";
+    $("formError").hidden = true;
+    F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
+    if (!it && state.filter.startsWith("cat:")) $("f-category").value = state.filter.slice(4);
+    $("scrim").hidden = false;
+    if (!it) setTimeout(() => $("f-name").focus(), 60);
+  }
+  function closeForm() { $("scrim").hidden = true; state.editing = null; }
+  $("cancelBtn").onclick = closeForm;
+  $("addBtn").onclick = () => openForm(null);
+  $("scrim").addEventListener("click", (e) => { if (e.target === $("scrim")) closeForm(); });
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("f-name").value.trim();
+    if (!name) { $("formError").textContent = "Give the item a name."; $("formError").hidden = false; return; }
+    const optNum = (k) => { const v = $("f-" + k).value.trim(); return v === "" ? null : Math.max(0, num(v)); };
+    const existing = state.items.find((i) => i.id === state.editing);
+    const item = Object.assign({}, existing || { id: newId(), createdAt: Date.now() }, {
+      name, sku: $("f-sku").value.trim(), category: $("f-category").value.trim(), location: $("f-location").value.trim(),
+      unit: $("f-unit").value.trim() || "pcs", qty: optNum("qty") || 0, min: optNum("min"), cost: optNum("cost"),
+      notes: $("f-notes").value.trim(), updatedAt: Date.now(),
+    });
+    try {
+      await store.put(item); markChanged();
+      state.items = existing ? state.items.map((i) => (i.id === item.id ? item : i)) : state.items.concat(item);
+      closeForm(); render(); toast(existing ? "Saved" : "Added " + name);
+    } catch (err) {
+      $("formError").textContent = "Couldn't save. Your phone may be out of storage."; $("formError").hidden = false;
+    }
+  });
+
+  $("delBtn").onclick = async () => {
+    const b = $("delBtn");
+    if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = "Tap again to delete"; return; }
+    const id = state.editing;
+    try { await store.del(id); markChanged(); state.items = state.items.filter((i) => i.id !== id); closeForm(); render(); toast("Deleted"); }
+    catch (err) { $("formError").textContent = "Couldn't delete. Try again."; $("formError").hidden = false; }
+  };
+
+  // ---------- search / sort ----------
+  $("q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
+  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; prefs.set("sort", state.sort); render(); });
+
+  // ---------- backup / export ----------
+  function updateBackupHint() {
+    const changed = num(prefs.get("changedAt", 0)), backed = num(prefs.get("backedAt", 0));
+    $("backupDot").hidden = !(state.items.length && changed > backed);
+    $("backupNote").textContent = backed
+      ? "Last backup: " + new Date(backed).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) + (changed > backed ? ". You've made changes since." : ".")
+      : "Your inventory lives only on this phone. Save a backup now and then so you don't lose it if the phone is lost or replaced.";
+  }
+  async function shareFile(filename, text, type) {
+    const file = new File([text], filename, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); return true; }
+      catch (e) { if (e && e.name === "AbortError") return false; }
+    }
+    const url = URL.createObjectURL(file); const a = document.createElement("a");
+    a.href = url; a.download = filename; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return true;
+  }
+  const stamp = () => new Date().toISOString().slice(0, 10);
+
+  $("menuBtn").onclick = () => { $("menuError").hidden = true; updateBackupHint(); $("menu").hidden = false; };
+  $("menuClose").onclick = () => ($("menu").hidden = true);
+  $("menu").addEventListener("click", (e) => { if (e.target === $("menu")) $("menu").hidden = true; });
+
+  $("backupBtn").onclick = async () => {
+    const data = JSON.stringify({ app: "stockroom", version: 1, savedAt: new Date().toISOString(), items: state.items }, null, 1);
+    if (await shareFile(`stockroom-backup-${stamp()}.json`, data, "application/json")) {
+      prefs.set("backedAt", String(Date.now())); updateBackupHint(); toast("Backup saved");
+    }
+  };
+  $("csvBtn").onclick = () => {
+    const cols = ["name", "sku", "category", "location", "qty", "unit", "min", "cost", "notes"];
+    const esc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const rows = [["Name", "SKU", "Category", "Location", "Quantity", "Unit", "Reorder at", "Cost per unit", "Notes"].join(",")]
+      .concat(state.items.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((i) => cols.map((c) => esc(i[c])).join(",")));
+    shareFile(`inventory-${stamp()}.csv`, rows.join("\n"), "text/csv");
+  };
+  $("restoreBtn").onclick = () => $("restoreFile").click();
+  $("restoreFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0]; e.target.value = "";
+    if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!data || data.app !== "stockroom" || !Array.isArray(data.items)) throw new Error("bad");
+      const items = data.items.filter((i) => i && typeof i.id === "string" && typeof i.name === "string");
+      await store.replaceAll(items);
+      state.items = items; prefs.set("backedAt", String(Date.now())); prefs.set("changedAt", String(Date.now() - 1));
+      $("menu").hidden = true; render(); toast(`Restored ${items.length} items`);
+    } catch (err) {
+      $("menuError").textContent = "That file isn't a Stockroom backup. Pick a file named stockroom-backup-….json.";
+      $("menuError").hidden = false;
+    }
+  });
+
+  // ---------- start ----------
+  render();
+  store.all().then((items) => { state.items = items || []; state.loaded = true; render(); })
+    .catch(() => { $("status").textContent = "Couldn't open storage. If Private Browsing is on, turn it off and reopen."; });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
