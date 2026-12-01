@@ -120,6 +120,14 @@ label textarea { min-height: 70px; resize: vertical; }
 .scanner-msg { color: #fff; text-align: center; padding: 14px 16px 18px; font-size: .95rem; }
 .scan-result { margin-bottom: 14px; padding: 12px 14px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); }
 .scan-result .code { font-family: var(--f-mono); font-weight: 600; font-size: 1.05rem; overflow-wrap: anywhere; }
+.lookup { display: flex; gap: 12px; align-items: flex-start; }
+.lookup-text { min-width: 0; flex: 1; }
+.lookup-img { width: 76px; height: 76px; object-fit: contain; background: #fff; border-radius: 10px; flex: none; }
+.lookup-name { font-weight: 600; font-size: 1.05rem; margin-top: 8px; overflow-wrap: anywhere; }
+.lookup-sub { font-size: .85rem; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.lookup-status { font-size: .88rem; color: var(--muted); margin-top: 10px; }
+.lookup-status:empty { display: none; }
+.web-search { display: inline-block; color: var(--accent); font-weight: 500; padding: 4px 0; }
 .hint { font-weight: 400; font-size: .72rem; }
 .actions { display: flex; gap: 10px; margin-top: 18px; align-items: center; flex-wrap: wrap; }
 .primary { flex: 1; background: var(--accent); color: var(--accent-fg); border: 0; border-radius: 10px; padding: 13px; font-weight: 600; }
@@ -247,8 +255,20 @@ label textarea { min-height: 70px; resize: vertical; }
   <div class="sheet">
     <div class="grip"></div>
     <h2 id="scanSheetTitle">New barcode</h2>
-    <div class="scan-result"><div class="field-label">Barcode</div><div class="code" id="scanCode"></div></div>
-    <div class="actions" style="margin-top:0">
+    <div class="scan-result">
+      <div class="lookup">
+        <img class="lookup-img" id="lookupImg" alt="" hidden>
+        <div class="lookup-text">
+          <div class="field-label">Barcode</div>
+          <div class="code" id="scanCode"></div>
+          <div class="lookup-name" id="lookupName" hidden></div>
+          <div class="lookup-sub" id="lookupSub" hidden></div>
+        </div>
+      </div>
+      <div class="lookup-status" id="lookupStatus"></div>
+    </div>
+    <a class="web-search" id="webSearch" href="#" target="_blank" rel="noopener">Search this barcode on Google</a>
+    <div class="actions">
       <button type="button" class="secondary" id="scanSheetClose">Cancel</button>
       <button type="button" class="primary" id="scanSheetAdd">Add as new item</button>
     </div>
@@ -465,9 +485,12 @@ label textarea { min-height: 70px; resize: vertical; }
     $("formError").hidden = true;
     F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
     if (!it && state.filter.startsWith("cat:")) $("f-category").value = state.filter.slice(4);
-    if (preset) Object.keys(preset).forEach((k) => { $("f-" + k).value = preset[k]; });
+    if (preset) Object.keys(preset).forEach((k) => {
+      if (k === "photo") { if (preset.photo) showPhoto(preset.photo); }
+      else if (F.includes(k) && preset[k] != null && preset[k] !== "") $("f-" + k).value = preset[k];
+    });
     $("scrim").hidden = false;
-    if (!it) setTimeout(() => $("f-name").focus(), 60);
+    if (!it && !(preset && preset.name)) setTimeout(() => $("f-name").focus(), 60);
   }
   function closeForm() { $("scrim").hidden = true; state.editing = null; }
   $("cancelBtn").onclick = closeForm;
@@ -601,18 +624,108 @@ label textarea { min-height: 70px; resize: vertical; }
   $("scanClose").onclick = () => { scanDone = null; stopScanner(); };
 
   const findByCode = (code) => state.items.find((i) => i.barcode === code) || state.items.find((i) => i.sku && i.sku === code);
+  // ---------- product lookup (online only) ----------
+  // UPCitemdb free tier: 100 lookups/day, good coverage of tools and hardware.
+  // Only the barcode number is sent. Returns {found, name, brand, model, category, imageUrl} or {error}.
+  const lookupCache = new Map();
+  async function lookupProduct(code) {
+    if (!/^\d{8,14}$/.test(code)) return { found: false, reason: "notRetail" };
+    if (lookupCache.has(code)) return lookupCache.get(code);
+    if (navigator.onLine === false) return { error: "offline" };
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch("https://api.upcitemdb.com/prod/trial/lookup?upc=" + encodeURIComponent(code), { signal: ctrl.signal, headers: { Accept: "application/json" } });
+      if (res.status === 429) return { error: "limit" };
+      const data = await res.json().catch(() => ({}));
+      const item = data && Array.isArray(data.items) && data.items[0];
+      let out;
+      if (!res.ok && !item) out = res.status === 400 || res.status === 404 ? { found: false } : { error: "service" };
+      else if (!item || !item.title) out = { found: false };
+      else {
+        const cat = String(item.category || "").split(">").map((s) => s.trim()).filter(Boolean);
+        const img = (Array.isArray(item.images) ? item.images : []).find((u) => typeof u === "string" && /^https:\/\//.test(u)) || "";
+        out = { found: true, name: clean(item.title, 120), brand: clean(item.brand, 60), model: clean(item.model, 60), category: clean(cat[cat.length - 1] || "", 60), imageUrl: img };
+      }
+      lookupCache.set(code, out); return out;
+    } catch (e) {
+      return { error: navigator.onLine === false ? "offline" : "service" };
+    } finally { clearTimeout(t); }
+  }
+  function clean(s, max) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max); }
+  // Try to keep the product photo on the phone. Many shop sites block this, so it's best-effort.
+  async function fetchPhoto(url) {
+    if (!url) return null;
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch(url, { mode: "cors", signal: ctrl.signal }); clearTimeout(t);
+      if (!res.ok) return null;
+      const blob = await res.blob(); if (!/^image\//.test(blob.type)) return null;
+      return await shrinkImage(blob, 900);
+    } catch (e) { return null; }
+  }
+  const lookupMsg = {
+    offline: "You're offline, so the product couldn't be looked up. Type the name in, or scan again when you have signal.",
+    limit: "The free lookup limit (100 a day) is used up. Type the name in, or try again tomorrow.",
+    service: "The product lookup isn't responding right now. Type the name in, or try again later.",
+    notFound: "Not found in the product database. That's common for bulk and contractor items. Type the name in, or search Google.",
+    notRetail: "This isn't a store product barcode, so there's nothing to look up. Type the name in.",
+  };
+
+  let pendingPreset = null, lookupRun = 0;
+  async function showNewCode(code) {
+    const run = ++lookupRun;
+    pendingPreset = { barcode: code };
+    $("scanSheetTitle").textContent = "New item";
+    $("scanCode").textContent = code;
+    $("lookupName").hidden = true; $("lookupSub").hidden = true; $("lookupImg").hidden = true; $("lookupImg").removeAttribute("src");
+    $("lookupStatus").textContent = "Looking up product…";
+    $("webSearch").href = "https://www.google.com/search?q=" + encodeURIComponent(code);
+    $("scanSheetAdd").textContent = "Add as new item";
+    $("scanSheet").hidden = false;
+
+    const r = await lookupProduct(code);
+    if (run !== lookupRun) return;
+    if (r.error) { $("lookupStatus").textContent = lookupMsg[r.error]; return; }
+    if (!r.found) { $("lookupStatus").textContent = lookupMsg[r.reason || "notFound"]; return; }
+
+    $("scanSheetTitle").textContent = "Product found";
+    $("lookupName").textContent = r.name; $("lookupName").hidden = false;
+    const sub = [r.brand, r.model && "Model " + r.model, r.category].filter(Boolean).join(" · ");
+    if (sub) { $("lookupSub").textContent = sub; $("lookupSub").hidden = false; }
+    if (r.imageUrl) { $("lookupImg").src = r.imageUrl; $("lookupImg").hidden = false; $("lookupImg").onerror = () => ($("lookupImg").hidden = true); }
+    $("lookupStatus").textContent = "Check the details on the next screen, then add how many you have.";
+    $("scanSheetAdd").textContent = "Add this item";
+    pendingPreset = { barcode: code, name: r.name, sku: r.model, category: r.category, notes: r.brand ? "Brand: " + r.brand : "" };
+    fetchPhoto(r.imageUrl).then((p) => { if (run === lookupRun && p && pendingPreset) pendingPreset.photo = p; });
+  }
+
   $("scanBtn").onclick = () => openScanner((code) => {
     const hit = findByCode(code);
     if (hit) { openForm(hit); toast("Found " + (hit.name || "item")); return; }
-    $("scanCode").textContent = code; $("scanSheet").hidden = false;
+    showNewCode(code);
   });
-  $("scanSheetClose").onclick = () => ($("scanSheet").hidden = true);
-  $("scanSheet").addEventListener("click", (e) => { if (e.target === $("scanSheet")) $("scanSheet").hidden = true; });
-  $("scanSheetAdd").onclick = () => { $("scanSheet").hidden = true; openForm(null, { barcode: $("scanCode").textContent }); };
-  $("formScanBtn").onclick = () => openScanner((code) => {
+  $("scanSheetClose").onclick = () => { lookupRun++; $("scanSheet").hidden = true; };
+  $("scanSheet").addEventListener("click", (e) => { if (e.target === $("scanSheet")) { lookupRun++; $("scanSheet").hidden = true; } });
+  $("scanSheetAdd").onclick = () => {
+    const preset = pendingPreset || { barcode: $("scanCode").textContent };
+    lookupRun++; $("scanSheet").hidden = true; openForm(null, preset);
+    if (preset.name) setTimeout(() => { $("f-qty").focus(); $("f-qty").select(); }, 60);
+  };
+  $("formScanBtn").onclick = () => openScanner(async (code) => {
     $("f-barcode").value = code;
     const hit = findByCode(code);
-    if (hit && hit.id !== state.editing) toast("Heads up: " + (hit.name || "another item") + " already has this barcode.");
+    if (hit && hit.id !== state.editing) { toast("Heads up: " + (hit.name || "another item") + " already has this barcode."); return; }
+    if (state.editing || $("f-name").value.trim()) return; // don't overwrite what's already typed
+    toast("Looking up product…");
+    const r = await lookupProduct(code);
+    if ($("scrim").hidden || $("f-barcode").value !== code || $("f-name").value.trim()) return;
+    if (!r.found) { toast(r.error ? lookupMsg[r.error] : "Not found in the product database. Type the name in."); return; }
+    $("f-name").value = r.name;
+    if (!$("f-sku").value && r.model) $("f-sku").value = r.model;
+    if (!$("f-category").value && r.category) $("f-category").value = r.category;
+    if (!$("f-notes").value && r.brand) $("f-notes").value = "Brand: " + r.brand;
+    toast("Filled in from product lookup");
+    if (!formPhoto) fetchPhoto(r.imageUrl).then((p) => { if (p && !formPhoto && !$("scrim").hidden) showPhoto(p); });
   });
 
   // ---------- start ----------

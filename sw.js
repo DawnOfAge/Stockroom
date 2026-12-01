@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when any file changes.
-const VERSION = "stockroom-v2";
+const VERSION = "stockroom-v3";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./vendor/html5-qrcode.min.js"];
 
 self.addEventListener("install", (e) => {
