@@ -11,4 +11,10 @@ Shared inventory app for iPhone: sign-in with roles, activity log, signed materi
 - Bundled libraries in `vendor/`: Firebase JS SDK 13.3.0, html5-qrcode 2.3.8 (barcode scanning).
 - Product lookup for new barcodes: UPCitemdb free tier (100 lookups/day).
 
-When you change any file, bump `VERSION` in `sw.js` so installed copies pick up the update.
+## Publishing an update
+Change the version number in three places so installed copies offer the update:
+1. `version.json`: `version`, `date`, and a short list of `notes` (shown on the update screen).
+2. `app.js`: `APP_VERSION` and `APP_DATE`.
+3. `sw.js`: `VERSION` (e.g. `stockroom-v16`).
+
+People see an "Update available" bar, or can use My account > Check for updates.

@@ -10,7 +10,8 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = "14 (Dec 1, 2026)"; // shown under My account; bump with sw.js VERSION
+const APP_VERSION = 15; // must match version.json and sw.js VERSION when publishing an update
+const APP_DATE = "Dec 1, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
 // ---------- small helpers ----------
@@ -2291,7 +2292,9 @@ $("meBtn").onclick = () => {
     el("div", "section-title", "Safety"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); fb.signOut(auth); } }, "Sign out")),
-    h("p", { class: "note", style: "text-align:center" }, `Stockroom version ${APP_VERSION}`)]);
+    el("div", "section-title", "App version"),
+    h("div", { class: "version-row" }, h("div", {}, el("div", "t1", `Version ${APP_VERSION}`), el("div", "t2", `Released ${APP_DATE}`)),
+      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates"))]);
 };
 
 /* ================================================================
@@ -2427,21 +2430,88 @@ $("formScanBtn").onclick = () => openScanner(async (code) => {
 /* ================================================================
    Start
    ================================================================ */
-// Keep installed copies up to date: check for a new version on open and whenever the app comes back
-// to the foreground, and reload once when a new version takes over.
+/* ================================================================
+   Updates: the published version is in version.json. "Check for
+   updates" (My account) and the "Update available" bar run the
+   update screen: checking, downloading, installing, ready.
+   ================================================================ */
+let swReg = null, updating = false;
 if ("serviceWorker" in navigator && !EMU) {
-  const hadController = !!navigator.serviceWorker.controller;
-  let reloading = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!hadController || reloading) return;
-    reloading = true; location.reload();
-  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
-      reg.update().catch(() => {});
-      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
-    }).catch(() => {});
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => { swReg = reg; }).catch(() => {});
   });
+}
+async function latestVersion() {
+  const res = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+  if (!res.ok) throw new Error("status " + res.status);
+  return res.json();
+}
+// Quietly look for a newer version when the app opens or comes back on screen.
+async function quietCheck() {
+  if (navigator.onLine === false || updating) return;
+  try { const v = await latestVersion(); if (num(v.version) > APP_VERSION) showUpdateBar(v); } catch (e) {}
+}
+window.addEventListener("load", () => setTimeout(quietCheck, 3000));
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") quietCheck(); });
+function showUpdateBar(v) {
+  if ($("updateBar")) return;
+  const bar = h("button", { id: "updateBar", class: "update-bar", type: "button", onclick: () => { bar.remove(); runUpdater(); } },
+    h("b", { text: "Update available" }), el("span", null, `Version ${v.version} · tap to update`));
+  document.body.append(bar);
+}
+function waitForNewWorker(reg, ms) {
+  return new Promise((resolve) => {
+    const done = (ok) => { clearTimeout(t); resolve(ok); };
+    const t = setTimeout(() => done(false), ms);
+    const watch = (w) => { if (!w) return false; if (w.state === "activated") { done(true); return true; } w.addEventListener("statechange", () => { if (w.state === "activated") done(true); if (w.state === "redundant") done(false); }); return true; };
+    if (watch(reg.installing) || watch(reg.waiting)) return;
+    reg.addEventListener("updatefound", () => watch(reg.installing), { once: true });
+  });
+}
+async function runUpdater() {
+  if (updating) return; updating = true;
+  const steps = [["check", "Checking for updates"], ["download", "Downloading update"], ["install", "Installing"], ["ready", "Ready"]];
+  const list = h("ol", { class: "upd-steps" }, ...steps.map(([k, l]) => h("li", { "data-step": k }, el("span", "dot"), el("span", null, l))));
+  const title = h("h2", { text: "Checking for updates…" });
+  const msg = h("p", { class: "upd-msg" });
+  const notes = h("ul", { class: "upd-notes", hidden: true });
+  const bar = h("div", { class: "upd-bar" }, h("div", { class: "upd-fill" }));
+  const btn = h("button", { class: "primary", type: "button", hidden: true });
+  const close = h("button", { class: "secondary", type: "button", hidden: true, onclick: () => { screen.remove(); updating = false; } }, "Close");
+  const screen = h("div", { class: "updater", role: "dialog", "aria-modal": "true", "aria-label": "Update Stockroom" },
+    h("div", { class: "upd-card" }, h("img", { src: "icon-192.png", alt: "", class: "upd-icon" }), title, bar, list, msg, notes, h("div", { class: "actions" }, close, btn)));
+  document.body.append(screen);
+  const step = (k) => {
+    const i = steps.findIndex(([x]) => x === k);
+    const end = k === "ready";
+    list.querySelectorAll("li").forEach((li, j) => { li.className = j < i || end ? "done" : j === i ? "now" : ""; });
+    screen.querySelector(".upd-fill").style.width = Math.round(((i + (k === "ready" ? 1 : 0.5)) / steps.length) * 100) + "%";
+  };
+  const finish = (t, m, button) => { title.textContent = t; msg.textContent = m || ""; close.hidden = false; if (button) { btn.textContent = button[0]; btn.onclick = button[1]; btn.hidden = false; } };
+  step("check");
+  if (navigator.onLine === false) { list.hidden = true; bar.hidden = true; return finish("No connection", "Connect to Wi-Fi or cellular data, then check again."); }
+  let v;
+  try { v = await latestVersion(); }
+  catch (e) { list.hidden = true; bar.hidden = true; return finish("Couldn't check for updates", "The update server didn't answer. Try again in a minute."); }
+  if (num(v.version) <= APP_VERSION) {
+    list.hidden = true; screen.querySelector(".upd-fill").style.width = "100%";
+    return finish("You're up to date", `Stockroom version ${APP_VERSION} is the latest.`);
+  }
+  if (Array.isArray(v.notes) && v.notes.length) { notes.replaceChildren(h("li", { class: "hd", text: `What's new in version ${v.version}` }), ...v.notes.map((n) => h("li", { text: String(n) }))); notes.hidden = false; }
+  title.textContent = `Updating to version ${v.version}…`;
+  step("download");
+  const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration().catch(() => null));
+  if (reg) {
+    const waiting = waitForNewWorker(reg, 30000);
+    try { await reg.update(); } catch (e) {}
+    step("install");
+    await waiting; // installs the new files for offline use (or times out and we reload anyway)
+  } else { step("install"); await new Promise((r) => setTimeout(r, 600)); }
+  [...pendingAdj.keys()].forEach(flushAdjust); flushAllTruck();
+  step("ready");
+  finish(`Version ${v.version} is ready`, "Restart Stockroom to start using it. Items already in your checkout are kept.",
+    ["Restart Stockroom", () => { btn.disabled = true; location.reload(); }]);
+  close.hidden = true;
 }
 if (!firebaseConfig) gateNotConfigured();
 else {

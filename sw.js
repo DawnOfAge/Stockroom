@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when any file changes.
-const VERSION = "stockroom-v14";
+const VERSION = "stockroom-v15";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png"];
 
 self.addEventListener("install", (e) => {
@@ -11,6 +11,7 @@ self.addEventListener("activate", (e) => {
 // Network first (so updates arrive when online), cache as fallback (so it works offline).
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  if (new URL(e.request.url).pathname.endsWith("/version.json")) return; // always straight from the server
   // cache: "no-cache" asks the server every time (cheap when nothing changed), so a phone never
   // keeps running an old copy of the app while it has signal.
   e.respondWith(
