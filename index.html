@@ -211,7 +211,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 /* Gate (sign in / setup) */
 .gate { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding-top: calc(env(safe-area-inset-top) + 24px); padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
 .gate-card { width: 100%; max-width: 400px; }
-.gate-logo { width: 64px; height: 64px; border-radius: 16px; display: block; margin-bottom: 14px; }
+.gate-brand { display: block; width: min(280px, 100%); height: auto; margin: 0 0 28px; }
 .gate h1 { white-space: normal; font-size: 1.8rem; }
 .gate p.lead { color: var(--muted); margin: 6px 0 20px; }
 .gate form { display: grid; gap: 14px; }
@@ -256,7 +256,10 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 <!-- Sign-in / first-time setup / messages -->
 <section class="gate wrap" id="gate">
   <div class="gate-card">
-    <img class="gate-logo" src="icon-192.png" alt="">
+    <picture>
+      <source srcset="brand/procore-logo-white.png" media="(prefers-color-scheme: dark)">
+      <img class="gate-brand" src="brand/procore-logo-dark.png" alt="ProCore Foundation Repair Systems" width="480" height="119">
+    </picture>
     <div id="gateBody"><p class="lead">Loading…</p></div>
   </div>
 </section>
