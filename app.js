@@ -612,7 +612,10 @@ function renderTakeOut(view) {
         h("button", { type: "button", "aria-label": "More", onclick: () => { S.cart[l.id] = round(l.qty + 1); saveCart(); render(); } }, "+"))));
   }
   rows.append(h("div", { class: "cart-total" }, el("span", null, `${valid.length} item${valid.length === 1 ? "" : "s"}`), el("span", "amt", money(total))));
-  view.append(el("div", "section-title", "Materials"), rows);
+  // Two columns on tablets: materials on the left, details and signature on the right.
+  const colA = el("div", "col"), colB = el("div", "col");
+  view.append(h("div", { class: "split" }, colA, colB));
+  colA.append(el("div", "section-title", "Materials"), rows);
 
   // Who / crew / job
   const crews = S.crews.filter((c) => c.active !== false);
@@ -649,14 +652,14 @@ function renderTakeOut(view) {
   const note = h("textarea", { id: "co-note", placeholder: "Optional", maxlength: "500" }); note.value = f.note;
   note.addEventListener("input", (e) => (f.note = e.target.value));
   card.append(h("label", {}, "Note", note));
-  view.append(el("div", "section-title", "Details"), card);
+  colB.append(el("div", "section-title", "Details"), card);
 
   // Signature: the pad is created once and reused, so a re-render never wipes a signature.
   if (!sig) sig = signaturePad();
   const sigName = el("span", "hint");
   function setSigName() { const u = userById(f.foremanUid) || (f.foremanUid === S.user.uid ? S.me : null); sigName.textContent = u ? "Signature of " + u.name : "Signature"; }
   setSigName();
-  view.append(el("div", "section-title", "Signature"),
+  colB.append(el("div", "section-title", "Signature"),
     h("div", { class: "form-card" }, sig.wrap,
       h("div", { class: "sig-actions" }, sigName, h("button", { class: "linkish", type: "button", onclick: () => sig && sig.clear() }, "Clear"))));
   const err = h("div", { class: "error", hidden: true });
@@ -678,7 +681,7 @@ function renderTakeOut(view) {
     }
     doCheckout(valid, sig.toDataURL());
   };
-  view.append(h("div", { class: "actions" }, err, submit),
+  colB.append(h("div", { class: "actions" }, err, submit),
     h("button", { class: "linkish", type: "button", onclick: () => { S.cart = {}; saveCart(); sig.clear(); render(); } }, "Clear checkout"));
   requestAnimationFrame(() => sig.fit());
 }
@@ -953,15 +956,19 @@ function drawReport(out, R) {
   const head = [["", 0], ["Checkouts", 1], ["Units", 1], ["Value", 1], ["Share", 1]];
   const foot = [["Total"], [String(R.checkouts.length), 1], [fmtQty(R.units), 1], [money(R.total), 1], ["100%", 1]];
 
-  out.append(el("div", "section-title", "By crew"), table([["Crew", 0]].concat(head.slice(1)), sumRows(R.byCrew), foot));
+  // On tablets these sit side by side.
+  const grid = el("div", "report-grid"); out.append(grid);
+  const block = (title, node) => grid.append(h("section", { class: "rblock" }, el("div", "section-title", title), node));
+  block("By crew", table([["Crew", 0]].concat(head.slice(1)), sumRows(R.byCrew), foot));
+  block("By job / PO", table([["Job / PO", 0]].concat(head.slice(1)), sumRows(R.byJob), foot));
+  block("By person", table([["Taken by", 0]].concat(head.slice(1)), sumRows(R.byPerson), foot));
   out.append(el("div", "section-title", "What each crew used"));
+  const crewGrid = el("div", "crew-grid"); out.append(crewGrid);
   for (const c of R.byCrew) {
     const items = R.crewItems.get(c.key) || [];
-    out.append(h("div", { class: "crew-block" }, h("h3", {}, c.label, el("span", null, money(c.cost))),
+    crewGrid.append(h("div", { class: "crew-block" }, h("h3", {}, c.label, el("span", null, money(c.cost))),
       table([["Item", 0], ["Qty", 1], ["Value", 1]], items.map((i) => [[i.label], [`${fmtQty(i.qty)} ${i.unit || ""}`, 1], [money(i.cost), 1]]))));
   }
-  out.append(el("div", "section-title", "By job / PO"), table([["Job / PO", 0]].concat(head.slice(1)), sumRows(R.byJob), foot));
-  out.append(el("div", "section-title", "By person"), table([["Taken by", 0]].concat(head.slice(1)), sumRows(R.byPerson), foot));
   out.append(el("div", "section-title", "By item"), table([["Item", 0], ["Checkouts", 1], ["Qty", 1], ["Value", 1]], R.byItem.map((r) => [[r.label], [String(r.checkouts), 1], [`${fmtQty(r.qty)} ${r.unit || ""}`, 1], [money(r.cost), 1]])));
 }
 const csvEsc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -1268,7 +1275,8 @@ function renderTruckDetail(view, extra, t) {
 
   const pages = h("div", { class: "pages", id: "truckPages" });
   for (const [k, label] of PAGES) {
-    const page = h("section", { class: "page", "data-page": k, "aria-label": label });
+    const page = h("section", { class: "page", "data-page": k, "aria-label": label },
+      h("h3", { class: "page-title" }, label, (() => { const sh = byPage[k].filter((l) => lineShort(l) > 0).length; return sh ? h("span", { class: "tag low", text: `${sh} short` }) : null; })()));
     let list = byPage[k].slice().sort((a, b) => lineShort(b) > 0 && !(lineShort(a) > 0) ? 1 : lineShort(a) > 0 && !(lineShort(b) > 0) ? -1 : (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
     if (S.truckShortOnly) list = list.filter((l) => lineShort(l) > 0);
     if (isStaff()) page.append(h("button", { class: "secondary add-line", type: "button", onclick: () => openTruckLineForm(t, null, k) }, "+ " + PAGE_ADD[k]));
@@ -1533,6 +1541,7 @@ function restockTruck(t, lines) {
 // ---------- checkout: which truck gets the materials ----------
 function autoTruckId(f) {
   const uid = f.foremanUid || (!isStaff() ? S.user.uid : "");
+  if (!uid) return ""; // nobody chosen yet: don't guess (unassigned trucks have an empty assignee)
   const t = S.trucks.find((x) => x.assignedUid === uid && x.active !== false);
   return t ? t.id : "";
 }
@@ -1744,7 +1753,9 @@ function renderReturn(view) {
     if (t && t.assignedUid) { f.byUid = t.assignedUid; const u = userById(t.assignedUid); if (u && u.crewId) f.crewId = u.crewId; }
     render();
   });
-  view.append(el("div", "section-title", "Coming back from"), h("div", { class: "form-card" }, h("label", {}, "Source", src)));
+  const colA = el("div", "col"), colB = el("div", "col");
+  view.append(h("div", { class: "split" }, colA, colB));
+  colA.append(el("div", "section-title", "Coming back from"), h("div", { class: "form-card" }, h("label", {}, "Source", src)));
 
   const truck = S.trucks.find((t) => t.id === f.truckId);
   const lines = Object.keys(S.returnCart).filter((id) => S.returnCart[id] > 0).map((id) => ({ id, it: itemById(id), qty: S.returnCart[id] })).filter((l) => l.it);
@@ -1756,7 +1767,7 @@ function renderReturn(view) {
       h("div", { class: "qty" }, fmtQty(v)),
       h("button", { type: "button", "aria-label": "More", disabled: max != null && v >= max, onclick: () => { S.returnCart[id] = round(v + 1); render(); } }, "+"));
   };
-  view.append(el("div", "section-title", "Materials"));
+  colA.append(el("div", "section-title", "Materials"));
   if (truck) {
     watchTruckLines(truck.id);
     const tl = S.truckLines.filter((l) => l.itemId && num(l.qty) > 0 && itemById(l.itemId));
@@ -1776,7 +1787,7 @@ function renderReturn(view) {
         .forEach((i) => picks.append(h("button", { class: "pick", type: "button", onclick: () => { S.returnCart[i.id] = (S.returnCart[i.id] || 0) + 1; S.returnQ = ""; render(); } }, i.name, el("span", "t2", i.location || ""))));
     }
     drawPicks();
-    view.append(h("div", { class: "toolbar" }, q), picks);
+    colA.append(h("div", { class: "toolbar" }, q), picks);
     lines.forEach((l) => box.append(h("div", { class: "cart-line" },
       h("div", { style: "min-width:0" }, el("div", "t1 name", l.it.name), el("div", "sub", `${fmtQty(num(l.it.qty))} in stockroom${l.it.cost != null ? " · " + money(num(l.it.cost) * l.qty) : ""}`)),
       stepper(l.id, null))));
@@ -1784,7 +1795,7 @@ function renderReturn(view) {
   }
   const total = lines.reduce((s, l) => s + num(l.it.cost) * l.qty, 0);
   if (lines.length) box.append(h("div", { class: "cart-total" }, el("span", null, `${lines.length} item${lines.length === 1 ? "" : "s"} back to stock`), el("span", "amt", money(total))));
-  view.append(box);
+  colA.append(box);
 
   const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   const by = h("select", { id: "rt-by" }, h("option", { value: "" }, "Choose a person…"), ...people.map((u) => h("option", { value: u.id, selected: f.byUid === u.id }, u.name)));
@@ -1797,7 +1808,7 @@ function renderReturn(view) {
   job.addEventListener("change", (e) => (f.jobId = e.target.value));
   const note = h("textarea", { id: "rt-note", placeholder: "Optional, e.g. condition", maxlength: "500" }); note.value = f.note;
   note.addEventListener("input", (e) => (f.note = e.target.value));
-  view.append(el("div", "section-title", "Details"), h("div", { class: "form-card" },
+  colB.append(el("div", "section-title", "Details"), h("div", { class: "form-card" },
     h("label", {}, "Returned by", by), h("label", {}, "Crew", crew, h("span", { class: "hint", text: "The crew's usage in reports goes down by what they return." })),
     h("label", {}, "Job / PO", job), h("label", {}, "Note", note)));
   const err = h("div", { class: "error", hidden: true });
@@ -1810,7 +1821,7 @@ function renderReturn(view) {
     if (problems.length) { err.textContent = "Before saving, " + problems.join(", ") + "."; err.hidden = false; return; }
     doReturn(lines, truck);
   };
-  view.append(h("div", { class: "actions" }, err, submit));
+  colB.append(h("div", { class: "actions" }, err, submit));
 }
 function doReturn(lines, truck) {
   const f = S.returnForm;
