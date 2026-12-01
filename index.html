@@ -186,6 +186,31 @@ td:first-child { min-width: 8.5em; }
 .sig-actions { display: flex; justify-content: space-between; align-items: center; }
 .sig-img { background: #fff; border-radius: 10px; border: 1px solid var(--line); max-width: 100%; height: 120px; object-fit: contain; display: block; }
 
+/* Trucks */
+.truck-head { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.truck-head .back { padding: 2px 0; align-self: flex-start; }
+.truck-head .t2 { font-size: .85rem; color: var(--muted); }
+.page-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; overflow: visible; }
+.page-tabs .chip { position: relative; font-weight: 600; padding: 9px 4px; font-size: clamp(.78rem, 3.7vw, .92rem); display: flex; justify-content: center; align-items: center; min-width: 0; white-space: nowrap; }
+.page-tabs { padding-top: 6px; }
+.page-tabs .short-dot { position: absolute; top: -7px; right: -2px; margin: 0; min-width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; background: var(--low); color: var(--bg); font-size: .7rem; font-weight: 700; }
+.short-dot { margin-left: 6px; background: var(--low-soft); color: var(--low); border-radius: 999px; font-size: .72rem; padding: 0 6px; font-family: var(--f-mono); }
+.chip[aria-pressed="true"] .short-dot { background: var(--low); color: var(--bg); }
+.truck-summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+label.check.small { font-size: .85rem; color: var(--muted); gap: 8px; }
+label.check.small input { width: 18px; height: 18px; }
+.pages { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin-top: 12px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.pages::-webkit-scrollbar { display: none; }
+.page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; padding-bottom: 4px; }
+.add-line { width: 100%; margin-bottom: 10px; color: var(--accent-ink); font-weight: 600; }
+.truck-line { border-left: 4px solid transparent; }
+.truck-line.low { border-left-color: var(--low); }
+.truck-line.out { border-left-color: var(--out); }
+.truck-line .tag { display: inline-block; margin-top: 4px; }
+.truck-badge { width: 40px; height: 40px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; flex: none; }
+.truck-badge svg { width: 22px; height: 22px; }
+.chev { color: var(--muted); font-size: 1.4rem; }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }

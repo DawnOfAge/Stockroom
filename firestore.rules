@@ -73,5 +73,29 @@ service cloud.firestore {
         && (isStaff() || request.resource.data.foremanUid == request.auth.uid);
       allow update, delete: if false;
     }
+
+    // Trucks: staff set them up. The person a truck is assigned to can see it, record
+    // consumables used, and receive materials from their checkouts. Nothing else.
+    function assignedTo(t) {
+      return active() && get(/databases/$(database)/documents/trucks/$(t)).data.assignedUid == request.auth.uid;
+    }
+    match /trucks/{t} {
+      allow read: if isStaff() || (active() && resource.data.assignedUid == request.auth.uid);
+      allow write: if isStaff();
+
+      match /lines/{l} {
+        allow read: if isStaff() || assignedTo(t);
+        allow delete: if isStaff();
+        allow create: if isStaff()
+          || (assignedTo(t) && request.resource.data.category == 'consumable'
+              && request.resource.data.keys().hasOnly(['category', 'name', 'itemId', 'unit', 'qty', 'updatedAt']));
+        // Quantity only. Lines linked to a stockroom item may also pick up its current name/unit at checkout.
+        allow update: if isStaff()
+          || (assignedTo(t)
+              && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qty', 'updatedAt'])
+                  || (resource.data.get('itemId', null) != null
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['qty', 'updatedAt', 'name', 'unit']))));
+      }
+    }
   }
 }
