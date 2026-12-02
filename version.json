@@ -1,15 +1,24 @@
 {
-  "version": 26,
+  "version": 27,
   "date": "2026-12-01",
   "notes": [
-    "Stockroom is now ProCore Toolkit: a company toolkit, with the inventory as the Stockroom tool inside it",
-    "New Home screen: your greeting, what needs attention, and a button for each tool you can use",
-    "Admins have every tool on Home; Restockers and Foremen keep what they already have",
-    "Coming soon: Job Scheduling, Timesheets, and Documents & Forms",
-    "Home is first in the bar; History and Activity for admins and restockers moved to Home",
-    "Stockroom staff are now called Restockers"
+    "The Stockroom is back exactly as it was: same bar with Items, Checkout, History, Trucks, Tools, Activity and Admin",
+    "The ProCore Toolkit main screen now lists sections as long bars: Stockroom, plus Job Scheduling, Timesheets and Documents & Forms coming soon",
+    "A house button at the top left of every Stockroom screen takes you back to the main screen",
+    "Fixed: on small phones the screen title and the stock totals no longer get cut off"
   ],
   "releases": [
+    {
+      "version": 27,
+      "date": "2026-12-02",
+      "title": "Toolkit sections",
+      "notes": [
+        "The Stockroom is back exactly as it was: same bar with Items, Checkout, History, Trucks, Tools, Activity and Admin",
+        "The ProCore Toolkit main screen now lists sections as long bars: Stockroom, plus Job Scheduling, Timesheets and Documents & Forms coming soon",
+        "A house button at the top left of every Stockroom screen takes you back to the main screen",
+        "Fixed: on small phones the screen title and the stock totals no longer get cut off"
+      ]
+    },
     {
       "version": 26,
       "date": "2026-12-02",

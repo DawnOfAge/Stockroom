@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 26; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 27; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -288,11 +288,8 @@ function allowedViews() {
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin"];
   return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools"]);
 }
-// The bottom bar / sidebar. History and Activity for staff live on the Home screen to keep the bar short.
-function navViews() {
-  if (isStaff()) return ["home", "items", "cart", "trucks", "tools", "admin"];
-  return allowedViews().filter((v) => v !== "log");
-}
+// The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
+function navViews() { return allowedViews().filter((v) => v !== "home"); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 function renderTabs() {
@@ -328,6 +325,7 @@ function render() {
     return;
   }
   lastView = S.view;
+  document.body.classList.toggle("on-home", S.view === "home");
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
@@ -391,7 +389,7 @@ function renderItems(view, extra) {
   if (isStaff()) {
     view.append(h("section", { class: "summary", "aria-label": "Totals" },
       h("div", {}, el("div", "k", "Items"), el("div", "v", items.length.toLocaleString())),
-      h("div", {}, el("div", "k", "Units"), el("div", "v", fmtQty(items.reduce((s, i) => s + num(i.qty), 0)))),
+      h("div", {}, el("div", "k", "Units"), el("div", "v", (() => { const u = items.reduce((s, i) => s + num(i.qty), 0); return u >= 1000 ? Math.round(u).toLocaleString() : fmtQty(u); })())),
       h("div", {}, el("div", "k", "Reorder"), el("div", "v" + (lowCount ? " warn" : ""), String(lowCount))),
       h("div", {}, el("div", "k", "Value"), el("div", "v", money(items.reduce((s, i) => s + num(i.qty) * num(i.cost), 0), 0)))));
   }
@@ -560,6 +558,7 @@ function closeItemForm() { $("itemSheet").hidden = true; S.editing = null; }
 $("itemCancelBtn").onclick = closeItemForm;
 $("addBtn").onclick = () => openItemForm(null);
 $("safetyBtn").onclick = () => openSafety();
+$("homeBtn").onclick = () => go("home");
 $("itemSheet").addEventListener("click", (e) => { if (e.target === $("itemSheet")) closeItemForm(); });
 
 $("itemForm").addEventListener("submit", (e) => {
@@ -2885,10 +2884,10 @@ const HELP = [
     "The app works without signal. Changes save on the phone and sync when you're back online.",
   ] },
   { id: "home", title: "The Home screen", who: "all", steps: [
-    "ProCore Toolkit opens on Home, your main screen. Tap Home in the bar (or sidebar) to get back to it.",
+    "ProCore Toolkit opens on Home, your main screen. Tap the house button at the top left of any screen to get back to it.",
     "Needs attention lists anything waiting for you, like items to reorder, trucks due for service or tools signed out to you. Tap one to go straight there.",
-    "Your tools shows a button for each tool you can use. What you see depends on your role.",
-    "Coming soon shows tools we're building next.",
+    "Sections lists the parts of the Toolkit. Tap Stockroom to open the stockroom, which works just as it always has.",
+    "Sections marked Coming soon are being built next.",
   ] },
   { id: "computer", title: "Using ProCore Toolkit on a computer (Windows or Mac)", who: "all", steps: [
     "Windows: open the ProCore Toolkit link in Microsoft Edge or Google Chrome. Click the install icon at the right end of the address bar (a screen with a down arrow), or the ⋯ menu › Apps › Install ProCore Toolkit.",
@@ -3422,31 +3421,10 @@ function homeIcon(key) {
   s.innerHTML = HOME_ICONS[key] || ICONS.items; return s;
 }
 const openAdmin = (tab) => () => { S.adminTab = tab; go("admin"); };
-// Which tools each role gets on the main screen. Admin: everything.
-function homeTiles() {
-  const staff = isStaff(), admin = isAdmin();
-  const myTruck = S.trucks.find((t) => t.assignedUid === S.user.uid && t.active !== false);
-  const T = [];
-  T.push({ key: "stockroom", name: "Stockroom", desc: staff ? "Inventory, counts and items" : "Browse materials and take what you need", go: () => go("items") });
-  T.push({ key: "checkout", name: staff ? "Checkout & returns" : "Checkout", desc: staff ? "Sign materials out, record returns" : "Sign for the materials you picked", go: () => go("cart"), badge: cartCount() || null });
-  T.push({ key: "history", name: staff ? "History" : "My history", desc: staff ? "Signed checkouts and returns" : "What you've signed for", go: () => go("history") });
-  if (staff || S.trucks.length) T.push({ key: "trucks", name: staff ? "Trucks" : "My truck", desc: staff ? "Loadouts, shortages and service" : (myTruck ? myTruck.name : "Your truck's tools and materials"), go: () => go("trucks") });
-  T.push({ key: "tools", name: "Tools", desc: staff ? "Tool register, sign-outs, damage" : "Sign out, return, report damage", go: () => go("tools"), badge: staff && damagedCount() ? damagedCount() : null, warn: true });
-  if (staff) {
-    T.push({ key: "orders", name: "Orders", desc: "Reorder list and receiving", go: openAdmin("orders"), badge: reorderCandidates().length || null });
-    T.push({ key: "ppe", name: "PPE", desc: "Issue protective equipment", go: openAdmin("ppe") });
-    T.push({ key: "activity", name: "Activity", desc: "Every change and who made it", go: () => go("log") });
-    T.push({ key: "jobs", name: "Jobs / POs", desc: "Jobs crews check out to", go: openAdmin("jobs") });
-  }
-  if (admin) {
-    T.push({ key: "reports", name: "Reports", desc: "Monthly usage by crew and job", go: openAdmin("reports") });
-    T.push({ key: "people", name: "People & crews", desc: "Accounts, roles and crews", go: openAdmin("users") });
-    T.push({ key: "useract", name: "User activity", desc: "Sign-ins and actions by person", go: openAdmin("activity") });
-    T.push({ key: "agreements", name: "Agreements", desc: "License acceptances", go: openAdmin("agreements") });
-    T.push({ key: "bugs", name: "Bug reports", desc: "Problems people reported", go: openAdmin("bugs"), badge: newReports() || null, warn: true });
-  }
-  T.push({ key: "safety", name: "Safety", desc: staff ? "SDS (coming soon)" : "SDS (coming soon) and my PPE", go: openSafety });
-  return T;
+// Sections of the Toolkit. Each opens its own area; the Stockroom opens exactly as it always has.
+function toolkitSections() {
+  const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
+  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }];
 }
 const COMING_SOON = [
   { key: "schedule", name: "Job Scheduling", desc: "Crews, jobs and dates" },
@@ -3484,25 +3462,19 @@ function renderHome(view) {
     h("div", { class: "hh-meta" }, el("span", "hh-title", [ROLE_LABEL[S.me.role], crew ? crew.name : ""].filter(Boolean).join(" · ")),
       el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   const att = attentionItems();
-  if (att.length) {
-    view.append(el("div", "section-title", "Needs attention"),
-      h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
-  }
-  view.append(el("div", "section-title", isAdmin() ? "Your tools · full access" : "Your tools"));
-  const grid = h("div", { class: "tile-grid" });
-  for (const t of homeTiles()) {
-    grid.append(h("button", { class: "tile-app", type: "button", onclick: t.go },
-      h("span", { class: "ta-icon ic-" + t.key }, homeIcon(t.key)),
-      h("span", { class: "ta-text" }, el("span", "ta-name", t.name), el("span", "ta-desc", t.desc)),
-      t.badge ? el("span", "ta-badge" + (t.warn ? " warn" : ""), String(t.badge)) : null));
-  }
-  view.append(grid);
-  view.append(el("div", "section-title", "Coming soon"));
-  view.append(h("div", { class: "tile-grid soon" }, ...COMING_SOON.map((t) =>
-    h("div", { class: "tile-app disabled", "aria-disabled": "true" },
-      h("span", { class: "ta-icon" }, homeIcon(t.key)),
-      h("span", { class: "ta-text" }, el("span", "ta-name", t.name), el("span", "ta-desc", t.desc)),
-      el("span", "tag acc", "Coming soon")))));
+  if (att.length) view.append(el("div", "section-title", "Needs attention"),
+    h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
+  view.append(el("div", "section-title", "Sections"));
+  const list = h("div", { class: "section-list" });
+  for (const sct of toolkitSections()) list.append(h("button", { class: "section-row", type: "button", onclick: sct.go },
+    h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
+    h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
+    el("span", "sr-go", "Open ›")));
+  for (const sct of COMING_SOON) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
+    h("span", { class: "sr-icon" }, homeIcon(sct.key)),
+    h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
+    el("span", "tag acc", "Coming soon")));
+  view.append(list);
 }
 
 /* ================================================================
