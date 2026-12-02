@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump VERSION when any file changes.
-const VERSION = "stockroom-v27";
-const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png"];
+const VERSION = "stockroom-v28";
+const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png", "./sds/library.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -19,6 +19,6 @@ self.addEventListener("fetch", (e) => {
       const copy = res.clone();
       caches.open(VERSION).then((c) => c.put(e.request, copy));
       return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match("./index.html")))
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || (/\.(pdf|js)$/.test(new URL(e.request.url).pathname) ? new Response("Not saved on this device", { status: 504 }) : caches.match("./index.html"))))
   );
 });

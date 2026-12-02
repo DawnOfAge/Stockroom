@@ -1,13 +1,26 @@
 {
-  "version": 27,
+  "version": 28,
   "date": "2026-12-01",
   "notes": [
-    "The Stockroom is back exactly as it was: same bar with Items, Checkout, History, Trucks, Tools, Activity and Admin",
-    "The ProCore Toolkit main screen now lists sections as long bars: Stockroom, plus Job Scheduling, Timesheets and Documents & Forms coming soon",
-    "A house button at the top left of every Stockroom screen takes you back to the main screen",
-    "Fixed: on small phones the screen title and the stock totals no longer get cut off"
+    "Safety Data Sheets are here: open Safety (shield button, or Safety Data Sheets on the main screen) to search the SDS for 20 products we stock",
+    "Each sheet shows the main hazards, what to wear and first aid, with one-tap calls to 911 and the Poison Centre",
+    "Open full sheet shows the complete manufacturer SDS inside the app, and sheets are saved on your phone so they open without signal",
+    "Items with a sheet show Safety Data Sheet when you open them",
+    "Stockroom staff: Safety lists items that may still need a sheet; pick one, paste a web link, or mark Not needed (Edit item > Safety Data Sheet)"
   ],
   "releases": [
+    {
+      "version": 28,
+      "date": "2026-12-02",
+      "title": "Safety Data Sheets",
+      "notes": [
+        "Safety Data Sheets are here: open Safety (shield button, or Safety Data Sheets on the main screen) to search the SDS for 20 products we stock",
+        "Each sheet shows the main hazards, what to wear and first aid, with one-tap calls to 911 and the Poison Centre",
+        "Open full sheet shows the complete manufacturer SDS inside the app, and sheets are saved on your phone so they open without signal",
+        "Items with a sheet show Safety Data Sheet when you open them",
+        "Stockroom staff: Safety lists items that may still need a sheet; pick one, paste a web link, or mark Not needed (Edit item > Safety Data Sheet)"
+      ]
+    },
     {
       "version": 27,
       "date": "2026-12-02",

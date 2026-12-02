@@ -338,6 +338,30 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .help-topic ol { margin: 10px 0 12px; padding-left: 20px; display: grid; gap: 6px; }
 .note.privacy { font-size: .78rem; }
 .sds-card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+.sds-emerg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.sds-call { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 58px; border-radius: 12px; background: var(--out-fill); color: #fff; text-decoration: none; text-align: center; padding: 8px; }
+.sds-call b { font-size: 1.05rem; } .sds-call span { font-size: .78rem; opacity: .92; }
+.sds-search { width: 100%; margin: 4px 0 8px; }
+.sds-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 60px; }
+.sds-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sds-row-main small { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sds-row .chev, .sds-item-btn .chev { color: var(--muted); font-size: 1.3rem; }
+.sds-offline { margin-top: 10px; }
+.sds-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; } .sds-title h2 { margin: 0; } .sds-title .tag { margin-top: 6px; flex: none; }
+.sds-back { padding-left: 0; }
+.sds-ul { margin: 4px 0 0; padding-left: 20px; } .sds-ul li { margin: 3px 0; }
+.sds-aid dt { font-weight: 700; }
+.sds-open { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; } .sds-open .primary { width: 100%; }
+.sds-item-btn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.sds-item-btn > svg { width: 26px; height: 26px; flex: none; color: var(--accent-ink); }
+.pdf-viewer { position: fixed; inset: 0; z-index: 200; background: #525659; display: flex; flex-direction: column; }
+.pdf-bar { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: var(--surface); color: var(--fg); border-bottom: 1px solid var(--line); }
+.pdf-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; }
+.pdf-zbtns { display: flex; align-items: center; gap: 4px; } .pdf-zoom { font-size: .8rem; min-width: 42px; text-align: center; color: var(--muted); }
+.pdf-pages { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 8px 8px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.pdf-page { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); max-width: none; flex: none; }
+.pdf-msg { color: #fff; text-align: center; margin: 40px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+@media (max-width: 430px) { .pdf-zoom { display: none; } }
 .sds-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .sds-card p { margin: 8px 0 0; } .sds-card .t2 { color: var(--muted); font-size: .86rem; }
 .value-card { width: 100%; display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; text-align: left; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; margin-top: 12px; box-shadow: var(--shadow); color: var(--fg); }
@@ -658,6 +682,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
       <label>Reorder at<input id="f-min" type="number" inputmode="decimal" min="0" step="any"><span class="hint">Flags low stock at or below this</span></label>
       <label>Cost per unit (CAD $)<input id="f-cost" type="number" inputmode="decimal" min="0" step="0.01"></label>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
+      <label class="full">Safety Data Sheet<select id="f-sds"></select><input id="f-sdsUrl" type="url" inputmode="url" maxlength="500" placeholder="https://… (manufacturer's SDS)" hidden><span class="hint" id="f-sdsHint"></span></label>
       <label class="check full"><input type="checkbox" id="f-ppe"> PPE: track who receives it</label>
     </div>
     <datalist id="catList"></datalist><datalist id="locList"></datalist><datalist id="supList"></datalist>

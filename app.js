@@ -1,5 +1,6 @@
 import * as fb from "./vendor/firebase.js";
 import { firebaseConfig } from "./config.js";
+import { SDS_LIBRARY } from "./sds/library.js";
 
 /* ================================================================
    Stockroom: shared inventory with sign-in, activity log,
@@ -10,7 +11,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 27; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 28; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -261,7 +262,7 @@ function startData() {
 function showApp() {
   $("gate").hidden = true; $("app").hidden = false;
   $("meBtn").textContent = initials(S.me.name);
-  if (!homeShown) { homeShown = true; S.view = "home"; } // the app opens on Home
+  if (!homeShown) { homeShown = true; S.view = "home"; autoSaveSheets(); } // the app opens on Home
   if (!allowedViews().includes(S.view)) S.view = "home";
   render();
   if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
@@ -486,6 +487,9 @@ function openItemDetail(id) {
   const nodes = [];
   if (it.photo) nodes.push(h("img", { class: "detail-photo", src: it.photo, alt: "" }));
   nodes.push(h("h2", { text: it.name || "Untitled" }), kv);
+  const sds = sdsFor(it);
+  if (sds) nodes.push(h("button", { class: "sds-item-btn", type: "button", onclick: () => openSdsDetail(sds, () => openItemDetail(id)) },
+    homeIcon("safety"), h("span", { class: "sds-row-main" }, el("b", null, "Safety Data Sheet"), el("small", null, sds.link ? "Linked sheet" : (sds.hazards || []).slice(0, 2).join(" · "))), sdsSignalTag(sds), el("span", "chev", "›")));
   nodes.push(h("div", { class: "take-row" },
     h("div", { class: "stepper sm" },
       h("button", { type: "button", "aria-label": "Fewer", onclick: () => setTake(take - 1) }, "−"), takeQty,
@@ -538,6 +542,27 @@ $("photoFile").addEventListener("change", async (e) => {
   try { showPhoto(await shrinkImage(f, 800)); } catch (err) { toast("Couldn't read that photo. Try another one."); }
 });
 
+function fillSdsField(it) {
+  const sel = $("f-sds");
+  if (!sel.options.length) {
+    sel.append(h("option", { value: "auto" }, "Automatic (match by name)"));
+    const g = h("optgroup", { label: "Sheets in the app" });
+    SDS_LIBRARY.slice().sort((a, b) => a.name.localeCompare(b.name)).forEach((s) => g.append(h("option", { value: s.id }, s.name)));
+    sel.append(g, h("option", { value: "link" }, "Link to a sheet on the web…"), h("option", { value: "none" }, "Not needed for this item"));
+    sel.addEventListener("change", sdsFieldHint); $("f-name").addEventListener("input", sdsFieldHint);
+  }
+  sel.value = it && it.sdsId && (SDS_BY_ID[it.sdsId] || it.sdsId === "none") ? it.sdsId : it && it.sdsUrl ? "link" : "auto";
+  $("f-sdsUrl").value = (it && it.sdsUrl) || "";
+  sdsFieldHint();
+}
+function sdsFieldHint() {
+  const v = $("f-sds").value; $("f-sdsUrl").hidden = v !== "link";
+  let t = "";
+  if (v === "auto") { const m = SDS_LIBRARY.find((s) => s.re.test($("f-name").value)); t = m ? "Matched: " + m.name : MAY_NEED_SDS.test($("f-name").value) ? "No sheet matches this name. Pick one, add a link, or choose Not needed." : "No sheet. Fine for tools and hardware."; }
+  else if (v === "link") t = "Paste the manufacturer's SDS web address. It opens when there's signal.";
+  else if (v === "none") t = "This item won't show as needing a sheet.";
+  $("f-sdsHint").textContent = t;
+}
 function openItemForm(it, preset) {
   S.editing = it ? it.id : null;
   showPhoto(it ? it.photo : null);
@@ -546,6 +571,7 @@ function openItemForm(it, preset) {
   $("itemFormError").hidden = true;
   F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
   $("f-ppe").checked = !!(it && it.ppe);
+  fillSdsField(it);
   if (!it && S.filter.startsWith("cat:")) $("f-category").value = S.filter.slice(4);
   if (preset) Object.keys(preset).forEach((k) => {
     if (k === "photo") { if (preset.photo) showPhoto(preset.photo); }
@@ -573,13 +599,20 @@ $("itemForm").addEventListener("submit", (e) => {
     photo: formPhoto, ppe: $("f-ppe").checked, category: $("f-category").value.trim(), location: $("f-location").value.trim(),
     unit: $("f-unit").value.trim() || "pcs", min: optNum("min"), cost: optNum("cost"), notes: $("f-notes").value.trim(), updatedAt: Date.now(),
   };
+  const sdsChoice = $("f-sds").value, sdsLink = $("f-sdsUrl").value.trim();
+  if (sdsChoice === "link" && !/^https?:\/\/\S+$/i.test(sdsLink)) { $("itemFormError").textContent = "Paste the web address of the SDS (starting with https://), or pick another option."; $("itemFormError").hidden = false; return; }
+  data.sdsId = sdsChoice === "auto" || sdsChoice === "link" ? (existing ? fb.deleteField() : null) : sdsChoice;
+  data.sdsUrl = sdsChoice === "link" ? sdsLink : (existing ? fb.deleteField() : null);
+  if (!existing) { if (data.sdsId == null) delete data.sdsId; if (data.sdsUrl == null) delete data.sdsUrl; }
   const newQty = optNum("qty") || 0;
   const b = fb.writeBatch(db);
   if (existing) {
     const diff = round(newQty - num(existing.qty));
     // Quantity changes go through increment so they don't overwrite a checkout made at the same time.
     b.update(ref("items", existing.id), Object.assign({}, data, diff ? { qty: fb.increment(diff) } : {}));
-    const changed = Object.keys(data).filter((k) => k !== "updatedAt" && k !== "photo" && String(existing[k] ?? "") !== String(data[k] ?? ""));
+    const changed = Object.keys(data).filter((k) => !["updatedAt", "photo", "sdsId", "sdsUrl"].includes(k) && String(existing[k] ?? "") !== String(data[k] ?? ""));
+    const oldSds = existing.sdsId || (existing.sdsUrl ? "link:" + existing.sdsUrl : ""), newSds = sdsChoice === "auto" ? "" : sdsChoice === "link" ? "link:" + sdsLink : sdsChoice;
+    if (oldSds !== newSds) changed.push("SDS");
     if (formPhoto !== (existing.photo || null)) changed.push("photo");
     if (changed.length) addLog(b, logEntry("edit", Object.assign({}, existing, { name }), null, { fields: changed }));
     if (diff) addLog(b, logEntry("count", Object.assign({}, existing, { name, cost: data.cost }), diff, { note: "Quantity corrected in item editor" }));
@@ -2924,7 +2957,11 @@ const HELP = [
   { id: "safety", title: "Safety: PPE and SDS", who: "all", steps: [
     "Tap the shield button at the top for Safety.",
     "My PPE record shows the protective equipment you've been given and when.",
-    "Safety Data Sheets (SDS) for our products are coming soon in the same place.",
+    "Stockroom staff: Safety lists items that look like they need a sheet. Tap one to pick a sheet, paste a web link to the manufacturer's SDS, or mark Not needed.",
+    "Safety Data Sheets (SDS): open Safety (shield button, or Safety Data Sheets on the main screen) and search by product. Each sheet shows the main hazards, what to wear and first aid, and Open full sheet shows the complete SDS.",
+    "An item with a sheet shows Safety Data Sheet when you open it.",
+    "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
+    "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
   { id: "report", title: "Reporting a problem", who: "all", steps: [
     "Something not working? Tap your initials › Report a problem. Say what happened and attach a screenshot if you can.",
@@ -3009,20 +3046,207 @@ function openHelp(focusId) {
 }
 
 /* ================================================================
-   Safety hub (shield button). Safety Data Sheets are coming soon;
-   this is where they'll live, one tap from any screen.
+   Safety hub (shield button, and Safety Data Sheets on Home).
+   The SDS library lives in sds/ (library.js + one PDF per product)
+   so every sheet opens without signal. Items link to a sheet by name
+   match, or staff pick one on the item (Edit item > Safety Data Sheet).
    ================================================================ */
+const SDS_BY_ID = Object.fromEntries(SDS_LIBRARY.map((s) => [s.id, s]));
+SDS_LIBRARY.forEach((s) => { s.re = new RegExp(s.match, "i"); });
+const POISON = { label: "Poison Centre", tel: "1-844-764-7669" };
+const MAY_NEED_SDS = /adhesive|caulk|sealant|epoxy|cement|mortar|grout|parging mix|spray foam|\boil\b|grease(?! ?monkey)|fuel|gasoline|solvent|\bpaint\b|primer|coating|waterproof|rub-?r-?wall|stain\b|thinner|cleaner|fluid|batter|glue|silicone|patch|mastic|asphalt|lubric|propane|bleach|acid/i;
+function sdsFor(it) {
+  if (!it || it.sdsId === "none") return null;
+  if (it.sdsId && SDS_BY_ID[it.sdsId]) return SDS_BY_ID[it.sdsId];
+  if (it.sdsUrl) return { id: "link:" + it.id, name: it.name, maker: it.supplier || "", files: [{ url: it.sdsUrl }], link: true, hazards: [], ppe: [], signal: "" };
+  return SDS_LIBRARY.find((s) => s.re.test(it.name || "")) || null;
+}
+const sdsItems = (s) => S.items.filter((it) => { const x = sdsFor(it); return x && x.id === s.id; });
+const sdsMissing = () => S.items.filter((it) => it.sdsId !== "none" && !sdsFor(it) && MAY_NEED_SDS.test(it.name || ""));
+const sdsFileUrl = (f) => f.url || "sds/" + f.file;
+function sdsSignalTag(s) {
+  if (!s.signal) return null;
+  return el("span", "tag " + (s.signal === "Danger" ? "out" : "low"), s.signal);
+}
+function fmtRev(d) { if (!d) return ""; const t = new Date(d + "T12:00:00"); return isNaN(t) ? d : t.toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" }); }
+function emergencyCard() {
+  return h("div", { class: "sds-emerg" },
+    h("a", { href: "tel:911", class: "sds-call" }, el("b", null, "911"), el("span", null, "Emergency")),
+    h("a", { href: "tel:" + POISON.tel.replace(/-/g, ""), class: "sds-call" }, el("b", null, POISON.tel), el("span", null, POISON.label)));
+}
+// Every sheet: the library plus any web links staff added on items.
+function allSheets() {
+  const custom = S.items.filter((it) => it.sdsId !== "none" && !(it.sdsId && SDS_BY_ID[it.sdsId]) && it.sdsUrl).map(sdsFor);
+  return SDS_LIBRARY.concat(custom).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function openSafety() {
-  openSheet([h("h2", { text: "Safety" }),
-    h("div", { class: "sds-card" },
-      h("div", { class: "sds-head" }, h("b", { text: "Safety Data Sheets (SDS)" }), el("span", "tag acc", "Coming soon")),
-      h("p", { text: "Soon you'll be able to open the SDS for every product we stock, right here: search by product, see hazards and first aid, and open the full sheet, even without signal." }),
-      h("p", { class: "t2", text: "Until then, the SDS binder in the stockroom has them. Ask the stockroom if you can't find one." })),
+  const q = h("input", { type: "search", placeholder: "Search products (e.g. epoxy, mortar, foam)", "aria-label": "Search Safety Data Sheets", class: "sds-search" });
+  const list = h("div", { class: "rows sds-list" });
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    list.replaceChildren();
+    const sheets = allSheets().filter((s) => !t || [s.name, s.maker, ...(s.hazards || []), ...sdsItems(s).map((i) => i.name)].join(" ").toLowerCase().includes(t));
+    if (!sheets.length) list.append(h("p", { class: "note", text: "No sheet matches. Try another word, or ask the stockroom." }));
+    for (const s of sheets) {
+      const used = [...new Set(sdsItems(s).map((i) => i.name))];
+      list.append(h("button", { class: "row sds-row", type: "button", onclick: () => openSdsDetail(s) },
+        h("div", { class: "sds-row-main" }, el("b", null, s.name),
+          el("small", null, [s.maker, used.length ? "For: " + used.join(", ") : ""].filter(Boolean).join(" · "))),
+        sdsSignalTag(s), el("span", "chev", "›")));
+    }
+  };
+  q.addEventListener("input", draw); draw();
+  const offline = h("p", { class: "note sds-offline" }, "Checking offline copies…");
+  const saveBtn = h("button", { class: "secondary", type: "button", onclick: () => saveSheetsOffline(offline, saveBtn) }, "Save all sheets on this device");
+  sheetsSavedCount().then((n) => { offline.textContent = n >= SDS_FILES().length ? `All ${n} sheets are saved on this device. They open without signal.` : `${n} of ${SDS_FILES().length} sheets saved on this device. Save them all so they open without signal.`; saveBtn.hidden = n >= SDS_FILES().length; });
+
+  const nodes = [h("h2", { text: "Safety" }), emergencyCard(),
+    el("div", "section-title", `Safety Data Sheets (${SDS_LIBRARY.length})`), q, list, offline, saveBtn];
+  if (isStaff()) {
+    const miss = sdsMissing();
+    nodes.push(el("div", "section-title", "SDS coverage"));
+    const linked = S.items.filter((it) => sdsFor(it)).length;
+    nodes.push(h("p", { class: "note", text: `${linked} stockroom item${linked === 1 ? " has" : "s have"} a sheet. ` + (miss.length ? `${miss.length} item${miss.length === 1 ? " looks like it needs" : "s look like they need"} one:` : "Nothing else looks like it needs one.") }));
+    if (miss.length) {
+      const r = h("div", { class: "rows" });
+      miss.forEach((it) => r.append(h("button", { class: "row sds-row", type: "button", onclick: () => { closeSheet(); openItemForm(it); setTimeout(() => { const s = $("f-sds"); if (s) s.scrollIntoView({ block: "center" }); }, 120); } },
+        h("div", { class: "sds-row-main" }, el("b", null, it.name), el("small", null, "Tap to pick a sheet, add a link, or mark Not needed")), el("span", "tag low", "No SDS"), el("span", "chev", "›"))));
+      nodes.push(r);
+    }
+  }
+  nodes.push(el("div", "section-title", "PPE"),
     h("div", { class: "btn-row" },
       h("button", { class: "secondary", type: "button", onclick: openMyPPE }, "My PPE record"),
       h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); openReportProblem("Safety"); } }, "Report a safety problem")),
     h("button", { class: "linkish", type: "button", onclick: () => openHelp("safety") }, "How safety works in the app ›"),
-    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done")));
+  openSheet(nodes);
+}
+
+function openSdsDetail(s, from) {
+  const back = from || openSafety;
+  const nodes = [h("button", { class: "linkish sds-back", type: "button", onclick: back }, "‹ Back"),
+    h("div", { class: "sds-title" }, h("h2", { text: s.name }), sdsSignalTag(s)),
+    h("p", { class: "note", text: [s.maker, s.rev ? "Sheet revised " + fmtRev(s.rev) : ""].filter(Boolean).join(" · ") })];
+  const used = sdsItems(s);
+  if (s.link) {
+    nodes.push(h("p", { text: "The stockroom linked this sheet from the manufacturer's website. It needs signal to open." }));
+  } else {
+    const sec = (title, arr) => arr && arr.length ? [el("div", "section-title", title), h("ul", { class: "sds-ul" }, ...arr.map((x) => h("li", { text: x })))] : [];
+    nodes.push(...sec("Main hazards", s.hazards), ...sec("Wear", s.ppe));
+    if (s.aid) {
+      nodes.push(el("div", "section-title", "First aid"));
+      const dl = h("dl", { class: "kv sds-aid" });
+      [["Eyes", s.aid.eyes], ["Skin", s.aid.skin], ["Breathed in", s.aid.inhaled], ["Swallowed", s.aid.swallowed]].forEach(([k, v]) => { if (v) dl.append(h("dt", { text: k }), h("dd", { text: v })); });
+      nodes.push(dl);
+    }
+    if (s.note) nodes.push(h("p", { class: "note", text: s.note }));
+  }
+  nodes.push(emergencyCard());
+  nodes.push(h("div", { class: "sds-open" }, ...s.files.map((f) =>
+    h("button", { class: "primary", type: "button", onclick: () => openPdf(sdsFileUrl(f), s.name + (f.label ? " · " + f.label : "")) }, s.files.length > 1 ? "Open full sheet: " + f.label : "Open full sheet"))));
+  if (used.length) nodes.push(h("p", { class: "note", text: "Stockroom items: " + [...new Set(used.map((i) => i.name))].join(", ") }));
+  if (!s.link) nodes.push(h("p", { class: "note t2", text: `This is a summary. The full sheet is the reference: read it before using the product. Source: ${s.source}.` }));
+  openSheet(nodes);
+}
+
+// ---- Offline copies: the service worker caches anything fetched from the app, so fetching each sheet saves it.
+const SDS_FILES = () => SDS_LIBRARY.flatMap((s) => s.files.map((f) => "sds/" + f.file));
+async function sheetsSavedCount() {
+  try {
+    if (!("caches" in window)) return 0;
+    let n = 0;
+    for (const f of SDS_FILES()) if (await caches.match(new URL(f, location.href).href, { ignoreSearch: true })) n++;
+    return n;
+  } catch (e) { return 0; }
+}
+async function saveSheetsOffline(statusEl, btn) {
+  if (!navigator.onLine) { toast("You're offline. Try again when you have signal."); return; }
+  btn.disabled = true;
+  const files = SDS_FILES(); let done = 0, failed = 0;
+  for (const f of files) {
+    statusEl.textContent = `Saving sheets… ${done + failed + 1} of ${files.length}`;
+    try { const r = await fetch(f, { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); await r.arrayBuffer(); done++; } catch (e) { failed++; }
+  }
+  // Also keep the viewer itself for offline use.
+  try { await fetch(PDFJS_SRC); await fetch(PDFJS_WORKER); } catch (e) {}
+  await new Promise((r) => setTimeout(r, 400));
+  const n = await sheetsSavedCount();
+  const all = n >= files.length;
+  statusEl.textContent = all ? `All ${n} sheets are saved on this device. They open without signal.` : `Saved ${n} of ${files.length}. ${failed ? "Some didn't download; try again with better signal." : "Try again in a moment."}`;
+  btn.disabled = false; btn.hidden = all;
+  if (all) try { localStorage.setItem("sdsSaved", String(APP_VERSION)); } catch (e) {}
+}
+// Quietly keep the sheets on the device once per version, on Wi-Fi-ish connections.
+function autoSaveSheets() {
+  try {
+    if (localStorage.getItem("sdsSaved") === String(APP_VERSION) || !navigator.onLine) return;
+    const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ""))) return;
+    setTimeout(async () => {
+      for (const f of SDS_FILES()) { try { await fetch(f); } catch (e) { return; } }
+      try { await fetch(PDFJS_SRC); await fetch(PDFJS_WORKER); } catch (e) {}
+      localStorage.setItem("sdsSaved", String(APP_VERSION));
+    }, 8000);
+  } catch (e) {}
+}
+
+// ---- In-app PDF viewer (pdf.js). Works offline from the cache and keeps people inside the app.
+const PDFJS_SRC = "vendor/pdfjs/pdf.min.js", PDFJS_WORKER = "vendor/pdfjs/pdf.worker.min.js";
+let pdfjsReady = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfjsReady) pdfjsReady = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = PDFJS_SRC;
+    sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; res(window.pdfjsLib); };
+    sc.onerror = () => { pdfjsReady = null; rej(new Error("viewer")); };
+    document.head.append(sc);
+  });
+  return pdfjsReady;
+}
+async function openPdf(url, title) {
+  const isLocal = !/^https?:/i.test(url) || new URL(url, location.href).origin === location.origin;
+  if (!isLocal) { window.open(url, "_blank", "noopener"); return; }
+  let zoom = 1, doc = null, renderTok = 0;
+  const pages = h("div", { class: "pdf-pages" }, h("p", { class: "pdf-msg", text: "Opening…" }));
+  const zl = el("span", "pdf-zoom", "100%");
+  const box = h("div", { class: "pdf-viewer", role: "dialog", "aria-label": title },
+    h("div", { class: "pdf-bar" },
+      h("button", { class: "secondary", type: "button", onclick: () => box.remove() }, "Close"),
+      el("b", "pdf-title", title),
+      h("div", { class: "pdf-zbtns" },
+        h("button", { class: "icon-btn", type: "button", "aria-label": "Zoom out", onclick: () => setZoom(zoom / 1.25) }, "−"), zl,
+        h("button", { class: "icon-btn", type: "button", "aria-label": "Zoom in", onclick: () => setZoom(zoom * 1.25) }, "+"))),
+    pages);
+  document.body.append(box);
+  const setZoom = (z) => { zoom = Math.min(3, Math.max(0.6, z)); zl.textContent = Math.round(zoom * 100) + "%"; draw(); };
+  async function draw() {
+    if (!doc) return;
+    const tok = ++renderTok;
+    const w = Math.min(pages.clientWidth - 16, 1100) * zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const frag = document.createDocumentFragment(); const jobs = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const c = document.createElement("canvas"); c.className = "pdf-page"; frag.append(c);
+      jobs.push(async () => {
+        const p = await doc.getPage(i); if (tok !== renderTok) return;
+        const vp0 = p.getViewport({ scale: 1 }); const sc = w / vp0.width; const vp = p.getViewport({ scale: sc * dpr });
+        c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + "px"; c.style.height = Math.round(vp.height / dpr) + "px";
+        await p.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+      });
+    }
+    pages.replaceChildren(frag);
+    for (const j of jobs) { if (tok !== renderTok) return; await j(); }
+  }
+  try {
+    const lib = await loadPdfJs();
+    const r = await fetch(url); if (!r.ok) throw new Error("missing");
+    doc = await lib.getDocument({ data: new Uint8Array(await r.arrayBuffer()) }).promise;
+    await draw();
+  } catch (e) {
+    pages.replaceChildren(h("div", { class: "pdf-msg" }, h("p", { text: navigator.onLine ? "Couldn't open this sheet here." : "This sheet isn't saved on this device yet. Open it once with signal (or tap Save all sheets in Safety) and it will work offline." }),
+      navigator.onLine ? h("a", { class: "secondary btn", href: url, target: "_blank", rel: "noopener" }, "Open in browser") : null));
+  }
 }
 
 /* ================================================================
@@ -3424,7 +3648,8 @@ const openAdmin = (tab) => () => { S.adminTab = tab; go("admin"); };
 // Sections of the Toolkit. Each opens its own area; the Stockroom opens exactly as it always has.
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
-  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }];
+  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") },
+    { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
 }
 const COMING_SOON = [
   { key: "schedule", name: "Job Scheduling", desc: "Crews, jobs and dates" },
@@ -3739,7 +3964,7 @@ function installButton() {
    update screen: checking, downloading, installing, ready.
    ================================================================ */
 let swReg = null, updating = false;
-if ("serviceWorker" in navigator && !EMU) {
+if ("serviceWorker" in navigator && (!EMU || new URLSearchParams(location.search).has("sw"))) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => { swReg = reg; }).catch(() => {});
   });
