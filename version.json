@@ -1,14 +1,18 @@
 {
-  "version": 28,
+  "version": 29,
   "date": "2026-12-01",
   "notes": [
-    "Safety Data Sheets are here: open Safety (shield button, or Safety Data Sheets on the main screen) to search the SDS for 20 products we stock",
-    "Each sheet shows the main hazards, what to wear and first aid, with one-tap calls to 911 and the Poison Centre",
-    "Open full sheet shows the complete manufacturer SDS inside the app, and sheets are saved on your phone so they open without signal",
-    "Items with a sheet show Safety Data Sheet when you open them",
-    "Stockroom staff: Safety lists items that may still need a sheet; pick one, paste a web link, or mark Not needed (Edit item > Safety Data Sheet)"
+    "The ProCore logo now appears in front of ProCore Toolkit on the main screen"
   ],
   "releases": [
+    {
+      "version": 29,
+      "date": "2026-12-02",
+      "title": "ProCore logo on the main screen",
+      "notes": [
+        "The ProCore logo now appears in front of ProCore Toolkit on the main screen"
+      ]
+    },
     {
       "version": 28,
       "date": "2026-12-02",

@@ -458,6 +458,9 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 @media (max-width: 360px) { header.top h1#viewTitle { font-size: 1.1rem; } .icon-btn { height: 40px; } #scanBtn, .home-btn, .icon-btn.safety, .icon-btn.avatar { width: 40px; } .title-btns { gap: 5px; } .title-left { gap: 6px; } }
 .home-btn { width: 44px; padding: 0; justify-content: center; flex: none; }
 body.on-home .home-btn { display: none; }
+.home-mark { display: none; width: 36px; height: 36px; flex: none; }
+body.on-home .home-mark { display: block; }
+@media (max-width: 360px) { .home-mark { width: 30px; height: 30px; } }
 body.on-home nav.tabs { display: none; }
 body.on-home main { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
 body.on-home #scanBtn { display: none; }
@@ -633,7 +636,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   <header class="top">
     <div class="wrap">
       <div class="title-row">
-        <div class="title-left"><button class="icon-btn home-btn" id="homeBtn" type="button" aria-label="Toolkit home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></button><h1 id="viewTitle">Stockroom</h1></div>
+        <div class="title-left"><button class="icon-btn home-btn" id="homeBtn" type="button" aria-label="Toolkit home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></button><img class="home-mark" src="brand/procore-mark.png" alt="ProCore" width="36" height="36"><h1 id="viewTitle">Stockroom</h1></div>
         <div class="title-btns">
           <button class="icon-btn safety" id="safetyBtn" type="button" aria-label="Safety: SDS and PPE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M9 12l2 2 4-4"/></svg></button>
           <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><span class="lbl">Scan</span></button>
