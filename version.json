@@ -1,14 +1,24 @@
 {
-  "version": 30,
+  "version": 31,
   "date": "2026-12-01",
   "notes": [
-    "New: Daily Checklist. The admin writes the checklist and picks which roles get each item",
-    "It pops up as Action required each day until it's submitted, and shows at the top of the main screen",
-    "Answer each item Done, Issue (with a note) or N/A; answers save as you go",
-    "It resets at midnight; a checklist not submitted by then is recorded as Incomplete",
-    "Admin: Checklists on the main screen shows who's done today, completion by person (7, 30 or 90 days), each person's daily copies, and downloads"
+    "New for admins: Employees. Photo, gender, contact and emergency contact, gas tag ID, hire date and time employed, hourly pay and crew",
+    "Each employee has a stat sheet: skills rated 1 to 5 by type of job, labour cost %, lifetime job value, checklist completion, sick and vacation days, and bonuses",
+    "Certifications with expiry dates; expired or soon-to-expire ones are flagged on the main screen",
+    "New for admins: Crews. Create crews with a name, division, foreman, truck and members"
   ],
   "releases": [
+    {
+      "version": 31,
+      "date": "2026-12-02",
+      "title": "Employees and Crews",
+      "notes": [
+        "New for admins: Employees. Photo, gender, contact and emergency contact, gas tag ID, hire date and time employed, hourly pay and crew",
+        "Each employee has a stat sheet: skills rated 1 to 5 by type of job, labour cost %, lifetime job value, checklist completion, sick and vacation days, and bonuses",
+        "Certifications with expiry dates; expired or soon-to-expire ones are flagged on the main screen",
+        "New for admins: Crews. Create crews with a name, division, foreman, truck and members"
+      ]
+    },
     {
       "version": 30,
       "date": "2026-12-02",

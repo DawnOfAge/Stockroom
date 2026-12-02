@@ -11,7 +11,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 30; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 31; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -76,6 +76,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
+  employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -218,7 +219,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -242,6 +243,7 @@ function startData() {
   listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
   startChecklistData();
+  startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
   const truckSort = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true });
@@ -289,11 +291,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist"].concat(isAdmin() ? ["checkadmin"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist"].concat(isAdmin() ? ["checkadmin", "employees", "crews"] : []);
   return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -338,7 +340,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -2980,6 +2982,15 @@ const HELP = [
     "Today shows who's done, in progress or not started. By person shows completion %, incomplete days, streak and issues for the last 7, 30 or 90 days.",
     "Tap a person to see each day and open their copy. Download gives a spreadsheet (CSV) of yesterday's checklists, a period, or one person.",
   ] },
+  { id: "employees", title: "Employees and crews (admin)", who: "admin", steps: [
+    "Employees (main screen): add each employee with photo, gender, contact and emergency contact, gas tag ID, hire date, hourly pay and crew. Add everyone with an app account in one tap.",
+    "Open an employee for their stat sheet: lifetime job value, labour cost %, checklist completion, sick and vacation days, and bonuses.",
+    "Rate skills 1 to 5 by tapping the dots. Change the list of job types under Skill types.",
+    "Add certifications with expiry dates; expired ones and ones expiring within 30 days are flagged on the main screen.",
+    "Under Records, add completed jobs (value and hours), sick or vacation days, and bonuses. The stats update from these.",
+    "Crews: create a crew with a name, division, foreman, truck and members. Manage the list of divisions under Divisions.",
+    "Only admins can see Employees and Crews.",
+  ] },
   { id: "report", title: "Reporting a problem", who: "all", steps: [
     "Something not working? Tap your initials › Report a problem. Say what happened and attach a screenshot if you can.",
     "My reports shows whether it's New, Seen or Fixed.",
@@ -3922,6 +3933,330 @@ function clOpenEditor() {
 }
 
 /* ================================================================
+   Employees and Crews (admin only, sections on Home).
+   employees/{id}: profile, pay, certifications, skill ratings and logs
+   (jobs completed, time off, bonuses) that feed the stat sheet.
+   hrSettings/main: divisions and skill types. Crews keep their existing
+   documents and gain division, foreman, truck and members.
+   ================================================================ */
+const HR_SKILLS_DEFAULT = ["Crack injection", "Carbon fibre / wall bracing", "Underpinning & piers", "Excavation & waterproofing", "Drainage & sump pumps", "Window wells", "Concrete & parging", "Equipment operation"];
+const GENDERS = ["Male", "Female", "Non-binary", "Prefer not to say"];
+const hrSet = () => S.hr || { divisions: [], skills: HR_SKILLS_DEFAULT };
+const hrSkills = () => (hrSet().skills && hrSet().skills.length ? hrSet().skills : HR_SKILLS_DEFAULT);
+const hrId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const empById = (id) => S.employees.find((e) => e.id === id);
+const empCrew = (e) => S.crews.find((c) => c.id === e.crewId);
+const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || "";
+const thisYear = () => String(new Date().getFullYear());
+function startHrData() {
+  if (!isAdmin()) return;
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (["employees", "crews", "home"].includes(S.view)) render(); });
+  listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
+}
+function tenure(hire) {
+  if (!hire) return "";
+  const a = keyDate(hire), b = new Date(); let m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); if (b.getDate() < a.getDate()) m--;
+  if (m < 0) return "Starts " + fmtDay(hire, { month: "short", day: "numeric", year: "numeric" });
+  const y = Math.floor(m / 12), mo = m % 12;
+  return (y ? `${y} yr${y === 1 ? "" : "s"} ` : "") + (mo || !y ? `${mo} mo` : "").trim();
+}
+function certState(c) {
+  if (!c.expires) return null;
+  const days = Math.round((keyDate(c.expires) - keyDate(dayKey())) / 864e5);
+  return days < 0 ? { cls: "out", text: "Expired" } : days <= 30 ? { cls: "low", text: `Expires in ${days} day${days === 1 ? "" : "s"}` } : { cls: "ok", text: "Valid" };
+}
+function empStats(e) {
+  const jobs = e.jobs || [], off = e.timeOff || [], bon = e.bonuses || [];
+  const value = jobs.reduce((n, j) => n + num(j.value), 0);
+  const costed = jobs.filter((j) => num(j.value) > 0 && num(j.hours) > 0);
+  const labour = costed.reduce((n, j) => n + num(j.hours) * num(j.rate != null ? j.rate : e.payRate), 0);
+  const labourPct = costed.length && e.payRate != null ? Math.round(1000 * labour / costed.reduce((n, j) => n + num(j.value), 0)) / 10 : null;
+  const yr = thisYear();
+  const daysOf = (t, y) => off.filter((o) => o.type === t && (!y || (o.start || "").startsWith(y))).reduce((n, o) => n + num(o.days), 0);
+  const u = e.userUid && S.users.find((x) => x.id === e.userUid);
+  const cl = u ? clStats(u, clPeriodDays(30)) : null;
+  const ratings = Object.values(e.skills || {}).filter((v) => v > 0);
+  return { value, jobs: jobs.length, labourPct, sickYr: daysOf("sick", yr), vacYr: daysOf("vacation", yr), sickAll: daysOf("sick"), vacAll: daysOf("vacation"),
+    bonusN: bon.length, bonusTotal: bon.reduce((n, b) => n + num(b.amount), 0), bonusYr: bon.filter((b) => (b.date || "").startsWith(yr)).reduce((n, b) => n + num(b.amount), 0),
+    cl, skillAvg: ratings.length ? Math.round(10 * ratings.reduce((a, b) => a + b, 0) / ratings.length) / 10 : null,
+    certBad: (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length };
+}
+function avatar(e, cls) {
+  const box = h("span", { class: "emp-av " + (cls || "") });
+  if (e.photo) box.append(h("img", { src: e.photo, alt: "" })); else box.textContent = initials(e.name || "?");
+  return box;
+}
+function skillDots(v, onSet) {
+  const row = h("span", { class: "sk-dots", role: onSet ? "group" : null });
+  for (let i = 1; i <= 5; i++) {
+    const d = h(onSet ? "button" : "span", { class: "sk-dot" + (i <= v ? " on" : ""), type: onSet ? "button" : null, "aria-label": onSet ? `${i} of 5` : null, onclick: onSet ? () => onSet(i === v ? 0 : i) : null });
+    row.append(d);
+  }
+  return row;
+}
+const empSave = (id, patch) => fb.updateDoc(ref("employees", id), Object.assign({ updatedAt: Date.now() }, patch)).catch((e) => toast(errText(e)));
+
+// ---------- Employees list ----------
+function renderEmployees(view) {
+  if (S.empId && empById(S.empId)) return renderEmployee(view, empById(S.empId));
+  S.empId = null;
+  $("viewTitle").textContent = "Employees";
+  view.replaceChildren();
+  const q = h("input", { type: "search", placeholder: "Search name, crew, gas tag, phone", "aria-label": "Search employees", value: S.empQ || "" });
+  const divs = [...new Set(S.employees.map(empDivision).filter(Boolean))].sort();
+  const chips = h("div", { class: "chips" });
+  const f = S.empFilter || "active";
+  [["active", "Active"], ...divs.map((d) => ["div:" + d, d]), ["former", "Former"]].forEach(([k, l]) => chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.empFilter = k; render(); } }, l)));
+  const list = h("div", { class: "emp-list" });
+  const draw = () => {
+    const t = (S.empQ = q.value).trim().toLowerCase();
+    list.replaceChildren();
+    const rows = S.employees.filter((e) => (f === "former" ? e.active === false : e.active !== false) && (!f.startsWith("div:") || empDivision(e) === f.slice(4)))
+      .filter((e) => !t || [e.name, e.phone, e.email, e.gasTag, (empCrew(e) || {}).name, empDivision(e)].join(" ").toLowerCase().includes(t));
+    if (!rows.length) list.append(h("p", { class: "note", text: S.employees.length ? "Nobody matches." : "No employees yet. Add them one at a time, or add everyone who already has an app account." }));
+    rows.forEach((e) => { const st = empStats(e); const c = empCrew(e);
+      list.append(h("button", { class: "emp-card", type: "button", onclick: () => { S.empId = e.id; window.scrollTo(0, 0); render(); } }, avatar(e),
+        h("span", { class: "sds-row-main" }, el("b", null, e.name), el("small", null, [c ? c.name : "No crew", empDivision(e), e.hireDate ? tenure(e.hireDate) : ""].filter(Boolean).join(" · ")),
+          el("small", null, [st.skillAvg != null ? `Skill ${st.skillAvg}/5` : "", st.value ? money(st.value) + " jobs" : "", st.cl && st.cl.rate != null ? `Checklist ${st.cl.rate}%` : ""].filter(Boolean).join(" · ") || "No stats yet")),
+        st.certBad ? el("span", "tag out", st.certBad + " cert" + (st.certBad === 1 ? "" : "s")) : null, el("span", "chev", "›"))); });
+  };
+  q.addEventListener("input", draw);
+  const unlinked = S.users.filter((u) => u.active !== false && !S.employees.some((e) => e.userUid === u.id));
+  view.append(h("div", { class: "emp-tools" }, q, h("button", { class: "primary", type: "button", onclick: () => openEmployeeForm(null) }, "+ Add employee")), chips, list);
+  view.append(h("div", { class: "btn-row emp-foot" },
+    unlinked.length ? h("button", { class: "secondary", type: "button", onclick: async () => {
+      const b = fb.writeBatch(db);
+      unlinked.forEach((u) => b.set(newRef("employees"), { name: u.name, userUid: u.id, crewId: u.crewId || "", active: true, skills: {}, certs: [], jobs: [], timeOff: [], bonuses: [], createdAt: Date.now() }));
+      await commit(b, "Couldn't add them."); toast(`Added ${unlinked.length} from app accounts`);
+    } }, `Add ${unlinked.length} from app accounts`) : null,
+    h("button", { class: "secondary", type: "button", onclick: openSkillTypes }, "Skill types"),
+    h("button", { class: "secondary", type: "button", onclick: exportEmployees }, "Download (CSV)")));
+  draw();
+}
+function exportEmployees() {
+  const sk = hrSkills();
+  const rows = [["Name", "Active", "Gender", "Phone", "Email", "Address", "Emergency contact", "Gas tag ID", "Hire date", "Time employed", "Hourly pay", "Crew", "Division", "Lifetime job value", "Jobs", "Labour cost %", "Sick days (this year)", "Vacation days (this year)", "Bonuses", "Bonus total", "Checklist 30 days %", "Certifications", ...sk]];
+  S.employees.forEach((e) => { const s = empStats(e); const c = empCrew(e);
+    rows.push([e.name, e.active === false ? "No" : "Yes", e.gender || "", e.phone || "", e.email || "", e.address || "", [e.emergencyName, e.emergencyPhone].filter(Boolean).join(" "), e.gasTag || "", e.hireDate || "", tenure(e.hireDate), e.payRate ?? "", c ? c.name : "", empDivision(e), s.value, s.jobs, s.labourPct ?? "", s.sickYr, s.vacYr, s.bonusN, s.bonusTotal, s.cl && s.cl.rate != null ? s.cl.rate : "",
+      (e.certs || []).map((x) => x.name + (x.expires ? " (exp " + x.expires + ")" : "")).join("; "), ...sk.map((k) => (e.skills || {})[k] || "")]); });
+  shareFile(`employees-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+function openSkillTypes() {
+  const ta = h("textarea", { rows: "9" }); ta.value = hrSkills().join("\n");
+  openSheet([h("h2", { text: "Skill types" }), h("p", { class: "note", text: "One type of job per line. Each employee is rated 1 to 5 on each." }), ta,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const skills = [...new Set(ta.value.split("\n").map((s) => s.trim()).filter(Boolean))];
+      if (!skills.length) return toast("Add at least one.");
+      await fb.setDoc(ref("hrSettings", "main"), Object.assign({}, hrSet(), { skills, updatedAt: Date.now() })).catch((e) => toast(errText(e))); closeSheet(); toast("Saved");
+    } }, "Save"))]);
+}
+
+// ---------- Employee profile / stat sheet ----------
+function renderEmployee(view, e) {
+  $("viewTitle").textContent = "Employee";
+  view.replaceChildren();
+  const s = empStats(e); const c = empCrew(e);
+  const back = h("button", { class: "linkish sds-back", type: "button", onclick: () => { S.empId = null; render(); } }, "‹ All employees");
+  const head = h("section", { class: "emp-head" }, avatar(e, "lg"),
+    h("div", { class: "emp-hmain" }, h("h2", { text: e.name }),
+      el("div", "t2", [e.gender, c ? c.name : "No crew", empDivision(e)].filter(Boolean).join(" · ")),
+      el("div", "t2", e.hireDate ? `Employed ${tenure(e.hireDate)} · since ${fmtDay(e.hireDate, { month: "short", day: "numeric", year: "numeric" })}` : "Hire date not set"),
+      h("div", { class: "emp-tags" }, e.active === false ? el("span", "tag out", "Former") : null, e.gasTag ? el("span", "tag", "Gas tag " + e.gasTag) : null, e.payRate != null ? el("span", "tag acc", money(e.payRate) + "/hr") : null, e.userUid ? el("span", "tag ok", "App account") : null)),
+    h("button", { class: "secondary", type: "button", onclick: () => openEmployeeForm(e) }, "Edit"));
+  const tile = (k, v, sub, cls) => h("div", { class: "emp-tile " + (cls || "") }, el("div", "k", k), el("div", "v", v), sub ? el("div", "t2", sub) : null);
+  const clCls = s.cl && s.cl.rate != null ? (s.cl.rate >= 90 ? "ok" : s.cl.rate >= 60 ? "low" : "out") : "";
+  const tiles = h("div", { class: "emp-tiles" },
+    tile("Lifetime job value", money(s.value), `${s.jobs} job${s.jobs === 1 ? "" : "s"} completed`),
+    tile("Labour cost", s.labourPct == null ? "–" : s.labourPct + "%", "of job value", s.labourPct == null ? "" : s.labourPct <= 25 ? "ok" : s.labourPct <= 40 ? "low" : "out"),
+    tile("Checklist", s.cl && s.cl.rate != null ? s.cl.rate + "%" : "–", s.cl ? `${s.cl.done} of ${s.cl.exp} days (30 days)` : e.userUid ? "No checklist days" : "No app account linked", clCls),
+    tile("Sick days", String(s.sickYr), `this year · ${s.sickAll} total`),
+    tile("Vacation days", String(s.vacYr), `this year · ${s.vacAll} total`),
+    tile("Bonuses", String(s.bonusN), `${money(s.bonusTotal)} total · ${money(s.bonusYr)} this year`));
+  // skills
+  const skills = h("div", { class: "emp-skills" });
+  hrSkills().forEach((k) => { const v = (e.skills || {})[k] || 0;
+    skills.append(h("div", { class: "sk-row" }, el("span", "sk-name", k), skillDots(v, (n) => empSave(e.id, { skills: Object.assign({}, e.skills, { [k]: n }) })), el("span", "sk-v", v ? v + "/5" : "–"))); });
+  // certifications
+  const certs = h("div", { class: "rows" });
+  (e.certs || []).slice().sort((a, b) => (a.expires || "9").localeCompare(b.expires || "9")).forEach((x) => { const st = certState(x);
+    certs.append(h("button", { class: "row cl-hrow", type: "button", onclick: () => openCertForm(e, x) }, h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, [x.number ? "#" + x.number : "", x.issued ? "Issued " + fmtDay(x.issued, { month: "short", day: "numeric", year: "numeric" }) : "", x.expires ? "Expires " + fmtDay(x.expires, { month: "short", day: "numeric", year: "numeric" }) : "No expiry"].filter(Boolean).join(" · "))), st ? el("span", "tag " + st.cls, st.text) : null, el("span", "chev", "›"))); });
+  // contact
+  const kv = h("dl", { class: "kv" });
+  const add = (k, v, href) => { if (v) kv.append(h("dt", { text: k }), h("dd", {}, href ? h("a", { href, text: v }) : v)); };
+  add("Phone", e.phone, e.phone ? "tel:" + e.phone.replace(/[^\d+]/g, "") : null); add("Email", e.email, e.email ? "mailto:" + e.email : null); add("Address", e.address);
+  add("Emergency contact", [e.emergencyName, e.emergencyPhone].filter(Boolean).join(" · ")); add("Notes", e.notes);
+  // records
+  const tab = S.empTab || "jobs";
+  const seg = h("div", { class: "seg" });
+  [["jobs", `Jobs (${(e.jobs || []).length})`], ["off", `Time off (${(e.timeOff || []).length})`], ["bonus", `Bonuses (${(e.bonuses || []).length})`]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.empTab = k; render(); } }, l)));
+  const rec = h("div", { class: "rows" });
+  const recRow = (main, sub, right, onclick) => h("button", { class: "row cl-hrow", type: "button", onclick }, h("span", { class: "sds-row-main" }, el("b", null, main), el("small", null, sub)), right ? el("span", "emp-rv", right) : null, el("span", "chev", "›"));
+  if (tab === "jobs") (e.jobs || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((j) => rec.append(recRow(j.job || "Job", [fmtDay(j.date, { month: "short", day: "numeric", year: "numeric" }), j.hours ? j.hours + " h" : "", j.hours && num(j.value) ? Math.round(1000 * num(j.hours) * num(j.rate != null ? j.rate : e.payRate) / num(j.value)) / 10 + "% labour" : ""].filter(Boolean).join(" · "), money(num(j.value)), () => openLogForm(e, "jobs", j))));
+  if (tab === "off") (e.timeOff || []).slice().sort((a, b) => (b.start || "").localeCompare(a.start || "")).forEach((o) => rec.append(recRow(o.type === "sick" ? "Sick" : "Vacation", [fmtDay(o.start, { month: "short", day: "numeric", year: "numeric" }), o.note].filter(Boolean).join(" · "), `${o.days} day${num(o.days) === 1 ? "" : "s"}`, () => openLogForm(e, "timeOff", o))));
+  if (tab === "bonus") (e.bonuses || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow(x.reason || "Bonus", fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), money(num(x.amount)), () => openLogForm(e, "bonuses", x))));
+  const addLbl = { jobs: "+ Add completed job", off: "+ Add sick / vacation days", bonus: "+ Add bonus" }[tab];
+  view.append(back, head, el("div", "section-title", "Stat sheet"), tiles,
+    el("div", "section-title", "Skills by type of job"), skills,
+    h("div", { class: "emp-sec" }, el("div", "section-title", "Certifications"), h("button", { class: "linkish", type: "button", onclick: () => openCertForm(e, null) }, "+ Add")),
+    (e.certs || []).length ? certs : h("p", { class: "note", text: "None yet. Add Working at Heights, WHMIS, First Aid, licences…" }),
+    el("div", "section-title", "Contact"), kv.children.length ? kv : h("p", { class: "note", text: "No contact info yet. Tap Edit." }),
+    el("div", "section-title", "Records"), seg, rec.children.length ? rec : h("p", { class: "note", text: "Nothing recorded yet." }),
+    h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses" }[tab], null) }, addLbl));
+}
+function field(label, input, cls) { return h("label", { class: cls || "" }, label, input); }
+function inp(type, val, attrs) { const i = h("input", Object.assign({ type }, attrs || {})); if (val != null) i.value = val; return i; }
+function openEmployeeForm(e) {
+  let photo = e ? e.photo || null : null;
+  const pv = h("div", { class: "emp-photo" });
+  const showP = () => { pv.replaceChildren(photo ? h("img", { src: photo, alt: "" }) : el("span", null, "No photo")); };
+  const file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  file.addEventListener("change", async () => { const fl = file.files && file.files[0]; file.value = ""; if (!fl) return; try { photo = await shrinkImage(fl, 480); showP(); } catch (x) { toast("Couldn't read that photo."); } });
+  showP();
+  const name = inp("text", e && e.name, { maxlength: "80" });
+  const gender = h("select", {}, h("option", { value: "" }, "—"), ...GENDERS.map((g) => h("option", { value: g, selected: e && e.gender === g }, g)));
+  const phone = inp("tel", e && e.phone, { maxlength: "30" }), email = inp("email", e && e.email, { maxlength: "100" }), address = inp("text", e && e.address, { maxlength: "200" });
+  const ecn = inp("text", e && e.emergencyName, { maxlength: "80", placeholder: "Name and relationship" }), ecp = inp("tel", e && e.emergencyPhone, { maxlength: "30" });
+  const gas = inp("text", e && e.gasTag, { maxlength: "40" }), hire = inp("date", e && e.hireDate), pay = inp("number", e && e.payRate, { min: "0", step: "0.01", inputmode: "decimal" });
+  const crew = h("select", {}, h("option", { value: "" }, "No crew"), ...S.crews.filter((c) => c.active !== false || (e && e.crewId === c.id)).map((c) => h("option", { value: c.id, selected: e && e.crewId === c.id }, c.name + (c.division ? " · " + c.division : ""))));
+  const acct = h("select", {}, h("option", { value: "" }, "Not linked"), ...S.users.filter((u) => (e && e.userUid === u.id) || !S.employees.some((x) => x.userUid === u.id)).map((u) => h("option", { value: u.id, selected: e && e.userUid === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
+  const notes = h("textarea", { rows: "2", maxlength: "1000" }); notes.value = (e && e.notes) || "";
+  const active = h("input", { type: "checkbox", checked: !e || e.active !== false });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: e ? "Edit employee" : "Add employee" }),
+    h("div", { class: "emp-photo-row" }, pv, h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => file.click() }, photo ? "Change photo" : "Add photo"), h("button", { class: "linkish", type: "button", onclick: () => { photo = null; showP(); } }, "Remove")), file),
+    h("div", { class: "fields" },
+      field("Name", name, "full"), field("Gender", gender), field("Hire date", hire),
+      field("Phone", phone), field("Email", email), field("Address", address, "full"),
+      field("Emergency contact", ecn), field("Emergency phone", ecp),
+      field("Gas tag ID", gas), field("Hourly pay (CAD $)", pay),
+      field("Crew", crew), field("App account", acct),
+      field("Notes", notes, "full"), h("label", { class: "check full" }, active, " Currently employed")),
+    h("p", { class: "note", text: "Pay, contact details and records are only visible to admins." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      if (!name.value.trim()) { err.textContent = "Enter a name."; err.hidden = false; return; }
+      const data = { name: name.value.trim(), gender: gender.value, phone: phone.value.trim(), email: email.value.trim(), address: address.value.trim(), emergencyName: ecn.value.trim(), emergencyPhone: ecp.value.trim(),
+        gasTag: gas.value.trim(), hireDate: hire.value, payRate: pay.value === "" ? null : Math.max(0, num(pay.value)), crewId: crew.value, userUid: acct.value, notes: notes.value.trim(), active: active.checked, photo, updatedAt: Date.now() };
+      try {
+        if (data.userUid && S.users.some((u) => u.id === data.userUid && (u.crewId || "") !== data.crewId)) await fb.updateDoc(ref("users", data.userUid), { crewId: data.crewId }).catch(() => {});
+        if (e) await fb.updateDoc(ref("employees", e.id), data);
+        else { const r = newRef("employees"); await fb.setDoc(r, Object.assign({ skills: {}, certs: [], jobs: [], timeOff: [], bonuses: [], createdAt: Date.now() }, data)); S.empId = r.id; }
+        closeSheet(); toast(e ? "Saved" : "Added " + data.name); render();
+      } catch (x) { err.textContent = errText(x); err.hidden = false; }
+    } }, e ? "Save" : "Add employee"))]);
+  if (!e) setTimeout(() => name.focus(), 60);
+}
+function openCertForm(e, c) {
+  const name = inp("text", c && c.name, { maxlength: "80", list: "certList" });
+  const dl = h("datalist", { id: "certList" }, ...["Working at Heights", "WHMIS", "First Aid / CPR", "Confined Space", "Fall Arrest", "Forklift", "Skid Steer / Excavator", "G Driver's Licence", "DZ Licence", "Ontario Basic Health & Safety"].map((v) => h("option", { value: v })));
+  const number = inp("text", c && c.number, { maxlength: "60" }), issued = inp("date", c && c.issued), expires = inp("date", c && c.expires);
+  const save = (certs) => empSave(e.id, { certs }).then(() => { closeSheet(); render(); });
+  openSheet([h("h2", { text: c ? "Edit certification" : "Add certification" }), dl,
+    h("div", { class: "fields" }, field("Certification", name, "full"), field("Certificate / licence #", number, "full"), field("Issued", issued), field("Expires", expires)),
+    h("p", { class: "note", text: "Leave Expires empty if it doesn't expire. Expired and soon-to-expire certifications are flagged." }),
+    h("div", { class: "actions" }, c ? h("button", { class: "danger", type: "button", onclick: () => save((e.certs || []).filter((x) => x.id !== c.id)) }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: () => {
+        if (!name.value.trim()) return toast("Enter the certification.");
+        const x = { id: c ? c.id : hrId(), name: name.value.trim(), number: number.value.trim(), issued: issued.value, expires: expires.value };
+        save(c ? (e.certs || []).map((y) => (y.id === c.id ? x : y)) : (e.certs || []).concat(x));
+      } }, "Save"))]);
+}
+function openLogForm(e, kind, x) {
+  const today = dayKey();
+  let fields, read, title;
+  if (kind === "jobs") {
+    const job = inp("text", x ? x.job : "", { maxlength: "100", placeholder: "Job / PO or address", list: "jobList" });
+    const jl = h("datalist", { id: "jobList" }, ...S.jobs.map((j) => h("option", { value: j.name })));
+    const date = inp("date", x ? x.date : today), value = inp("number", x ? x.value : "", { min: "0", step: "0.01", inputmode: "decimal" }), hours = inp("number", x ? x.hours : "", { min: "0", step: "0.25", inputmode: "decimal" });
+    title = "Completed job"; fields = [jl, field("Job", job, "full"), field("Date completed", date), field("Job value (CAD $)", value), field("Hours worked by this employee", hours, "full")];
+    read = () => (job.value.trim() ? { job: job.value.trim(), date: date.value || today, value: Math.max(0, num(value.value)), hours: Math.max(0, num(hours.value)), rate: x && x.rate != null ? x.rate : e.payRate ?? null } : null);
+  } else if (kind === "timeOff") {
+    const type = h("select", {}, h("option", { value: "sick", selected: x && x.type === "sick" }, "Sick"), h("option", { value: "vacation", selected: x && x.type === "vacation" }, "Vacation"));
+    const start = inp("date", x ? x.start : today), days = inp("number", x ? x.days : 1, { min: "0.5", step: "0.5", inputmode: "decimal" }), note = inp("text", x ? x.note : "", { maxlength: "120" });
+    title = "Sick / vacation days"; fields = [field("Type", type), field("First day", start), field("Number of days", days), field("Note", note)];
+    read = () => (num(days.value) > 0 ? { type: type.value, start: start.value || today, days: num(days.value), note: note.value.trim() } : null);
+  } else {
+    const date = inp("date", x ? x.date : today), amount = inp("number", x ? x.amount : "", { min: "0", step: "0.01", inputmode: "decimal" }), reason = inp("text", x ? x.reason : "", { maxlength: "120", placeholder: "e.g. Safety record, job finished early" });
+    title = "Bonus"; fields = [field("Date", date), field("Amount (CAD $)", amount), field("Reason", reason, "full")];
+    read = () => (num(amount.value) > 0 ? { date: date.value || today, amount: num(amount.value), reason: reason.value.trim() } : null);
+  }
+  const list = e[kind] || [];
+  const save = (arr) => empSave(e.id, { [kind]: arr }).then(() => { closeSheet(); render(); });
+  openSheet([h("h2", { text: (x ? "Edit " : "Add ") + title.toLowerCase() }), h("p", { class: "note", text: e.name }), h("div", { class: "fields" }, ...fields),
+    h("div", { class: "actions" }, x ? h("button", { class: "danger", type: "button", onclick: () => save(list.filter((y) => y.id !== x.id)) }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: () => { const v = read(); if (!v) return toast("Fill in the details first."); v.id = x ? x.id : hrId(); save(x ? list.map((y) => (y.id === x.id ? v : y)) : list.concat(v)); } }, "Save"))]);
+}
+
+// ---------- Crews ----------
+function renderCrews(view) {
+  $("viewTitle").textContent = "Crews";
+  view.replaceChildren();
+  const divs = [...new Set([...(hrSet().divisions || []), ...S.crews.map((c) => c.division).filter(Boolean)])].sort();
+  const f = S.crewFilter || "all";
+  const chips = h("div", { class: "chips" });
+  [["all", "All"], ...divs.map((d) => [d, d]), ["none", "No division"], ["inactive", "Inactive"]].forEach(([k, l]) => chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.crewFilter = k; render(); } }, l)));
+  const crews = S.crews.filter((c) => (f === "inactive" ? c.active === false : c.active !== false) && (f === "all" || f === "inactive" || (f === "none" ? !c.division : c.division === f)));
+  const list = h("div", { class: "crew-list" });
+  crews.forEach((c) => {
+    const fm = S.users.find((u) => u.id === c.foremanUid); const tr = S.trucks.find((t) => t.id === c.truckId);
+    const members = S.employees.filter((e) => e.crewId === c.id && e.active !== false);
+    const fe = fm && S.employees.find((e) => e.userUid === fm.id);
+    list.append(h("button", { class: "crew-card", type: "button", onclick: () => openCrewForm(c) },
+      h("div", { class: "crew-top" }, h("b", { class: "crew-name", text: c.name }), c.division ? el("span", "tag acc", c.division) : el("span", "tag", "No division")),
+      h("div", { class: "crew-kv" },
+        h("div", {}, el("span", "k", "Foreman"), h("span", { class: "crew-fm" }, fe ? avatar(fe, "sm") : null, el("span", null, fm ? fm.name : "Not set"))),
+        h("div", {}, el("span", "k", "Truck"), el("span", null, tr ? tr.name + (tr.plate ? " · " + tr.plate : "") : "Not set"))),
+      h("div", { class: "crew-members" }, ...members.slice(0, 8).map((e) => avatar(e, "sm")), el("span", "t2", members.length ? `${members.length} member${members.length === 1 ? "" : "s"}` : "No members yet"))));
+  });
+  if (!crews.length) list.append(h("p", { class: "note", text: S.crews.length ? "No crews here." : "No crews yet." }));
+  view.append(h("div", { class: "emp-tools" }, h("div", { class: "cl-big" }, `${S.crews.filter((c) => c.active !== false).length} crews`), h("button", { class: "primary", type: "button", onclick: () => openCrewForm(null) }, "+ New crew")), chips, list,
+    h("div", { class: "btn-row emp-foot" }, h("button", { class: "secondary", type: "button", onclick: openDivisions }, "Divisions")));
+}
+function openDivisions() {
+  const ta = h("textarea", { rows: "6" }); ta.value = (hrSet().divisions || []).join("\n");
+  openSheet([h("h2", { text: "Divisions" }), h("p", { class: "note", text: "One per line, e.g. Residential, Commercial, Waterproofing, Ottawa East. Crews are tagged with a division." }), ta,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const divisions = [...new Set(ta.value.split("\n").map((s) => s.trim()).filter(Boolean))];
+      await fb.setDoc(ref("hrSettings", "main"), Object.assign({}, hrSet(), { divisions, updatedAt: Date.now() })).catch((x) => toast(errText(x))); closeSheet(); toast("Saved");
+    } }, "Save"))]);
+}
+function openCrewForm(c) {
+  const name = inp("text", c && c.name, { maxlength: "60", placeholder: "e.g. Crew A, Underpinning crew" });
+  const divs = [...new Set([...(hrSet().divisions || []), ...S.crews.map((x) => x.division).filter(Boolean)])].sort();
+  const div = h("select", {}, h("option", { value: "" }, "No division"), ...divs.map((d) => h("option", { value: d, selected: c && c.division === d }, d)), h("option", { value: "__new" }, "+ New division…"));
+  const newDiv = inp("text", "", { maxlength: "40", placeholder: "New division name", hidden: "" });
+  div.addEventListener("change", () => { newDiv.hidden = div.value !== "__new"; if (!newDiv.hidden) newDiv.focus(); });
+  const fms = S.users.filter((u) => u.active !== false && (u.role === "foreman" || u.role === "admin" || (c && c.foremanUid === u.id)));
+  const fm = h("select", {}, h("option", { value: "" }, "Not set"), ...fms.map((u) => h("option", { value: u.id, selected: c && c.foremanUid === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
+  const tr = h("select", {}, h("option", { value: "" }, "Not set"), ...S.trucks.filter((t) => t.active !== false || (c && c.truckId === t.id)).map((t) => h("option", { value: t.id, selected: c && c.truckId === t.id }, t.name + (t.plate ? " · " + t.plate : ""))));
+  const sel = new Set(S.employees.filter((e) => c && e.crewId === c.id).map((e) => e.id));
+  const mem = h("div", { class: "cl-roles" });
+  S.employees.filter((e) => e.active !== false).forEach((e) => { const other = e.crewId && (!c || e.crewId !== c.id) ? empCrew(e) : null;
+    mem.append(h("button", { type: "button", class: "chip", "aria-pressed": String(sel.has(e.id)), title: other ? "Now on " + other.name : null, onclick: (ev) => { sel.has(e.id) ? sel.delete(e.id) : sel.add(e.id); ev.currentTarget.setAttribute("aria-pressed", String(sel.has(e.id))); } }, e.name + (other ? ` (${other.name})` : ""))); });
+  const active = h("input", { type: "checkbox", checked: !c || c.active !== false });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: c ? "Edit crew" : "New crew" }),
+    h("div", { class: "fields" }, field("Crew name", name, "full"), h("label", { class: "full" }, "Division", div, newDiv), field("Foreman", fm), field("Truck", tr)),
+    el("div", "section-title", "Members"), S.employees.length ? mem : h("p", { class: "note", text: "Add employees in Employees first, then pick them here." }),
+    h("label", { class: "check" }, active, " Active crew"), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      if (!name.value.trim()) { err.textContent = "Enter a crew name."; err.hidden = false; return; }
+      let division = div.value === "__new" ? newDiv.value.trim() : div.value;
+      const u = S.users.find((x) => x.id === fm.value); const t = S.trucks.find((x) => x.id === tr.value);
+      const data = { name: name.value.trim(), division, foremanUid: fm.value, foremanName: u ? u.name : "", truckId: tr.value, truckName: t ? t.name : "", active: active.checked, updatedAt: Date.now() };
+      const b = fb.writeBatch(db); const r = c ? ref("crews", c.id) : newRef("crews");
+      if (c) b.update(r, data); else b.set(r, Object.assign({ createdAt: Date.now() }, data));
+      // Keep the person's app account on the same crew (it's what checkouts use).
+      const syncUser = (e, crewId) => { if (e.userUid && S.users.some((u) => u.id === e.userUid)) b.update(ref("users", e.userUid), { crewId }); };
+      S.employees.forEach((e) => { if (sel.has(e.id) && e.crewId !== r.id) { b.update(ref("employees", e.id), { crewId: r.id, updatedAt: Date.now() }); syncUser(e, r.id); } else if (!sel.has(e.id) && c && e.crewId === c.id) { b.update(ref("employees", e.id), { crewId: "", updatedAt: Date.now() }); syncUser(e, ""); } });
+      if (division && !(hrSet().divisions || []).includes(division)) b.set(ref("hrSettings", "main"), Object.assign({}, hrSet(), { divisions: (hrSet().divisions || []).concat(division) }));
+      await commit(b, "Couldn't save the crew."); closeSheet(); toast(c ? "Saved" : "Added " + data.name);
+    } }, c ? "Save" : "Create crew"))]);
+  if (!c) setTimeout(() => name.focus(), 60);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -3942,6 +4277,8 @@ const HOME_ICONS = {
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
+  employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
+  crews: '<circle cx="8" cy="9" r="2.8"/><circle cx="16" cy="9" r="2.8"/><path d="M2.5 19c.6-3 2.7-4.6 5.5-4.6s4.9 1.6 5.5 4.6M12.5 15c.9-.4 2.2-.6 3.5-.6 2.8 0 4.9 1.6 5.5 4.6"/>',
 };
 function homeIcon(key) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -3958,6 +4295,12 @@ function toolkitSections() {
     cl.push({ key: "checklist", name: "Daily Checklist", desc: !clMyItems().length ? "No checklist for your role" : need ? "Today's checklist isn't done yet" : done ? "Today's checklist is done" : "No checklist today", go: () => go("checklist"), tag: need ? ["out", "Action required"] : done ? ["ok", "Done"] : null });
   }
   if (isAdmin()) cl.push({ key: "checkadmin", name: "Checklists", desc: "Who did their checklist, completion by person, downloads", go: () => go("checkadmin") });
+  if (isAdmin()) {
+    const act = S.employees.filter((e) => e.active !== false);
+    const bad = act.reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
+    cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
+    cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
+  }
   return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
     { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
 }
@@ -3976,6 +4319,8 @@ function attentionItems() {
     const dmg = damagedCount(); if (dmg) a.push({ text: `${dmg} tool${dmg === 1 ? "" : "s"} damaged`, cls: "out", go: () => { S.toolFilter = "damaged"; go("tools"); } });
     const od = S.tools.filter(isOverdue).length; if (od) a.push({ text: `${od} tool${od === 1 ? "" : "s"} overdue`, cls: "out", go: () => { S.toolFilter = "overdue"; go("tools"); } });
   }
+  if (isAdmin()) { const bad = S.employees.filter((e) => e.active !== false).reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
+    if (bad) a.push({ text: `${bad} certification${bad === 1 ? "" : "s"} expired or expiring soon`, cls: "low", go: () => { S.empId = null; go("employees"); } }); }
   if (isAdmin() && newReports()) a.push({ text: `${newReports()} new bug report${newReports() === 1 ? "" : "s"}`, cls: "acc", go: openAdmin("bugs") });
   if (!isStaff()) {
     const mine = S.tools.filter((t) => t.status === "out" && t.loan && t.loan.uid === S.user.uid).length;

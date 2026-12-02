@@ -141,6 +141,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Employee records (pay, contact, certifications, stats) and HR settings: admins only.
+    match /employees/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /hrSettings/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // Daily checklist: the admin writes the items; everyone reads them.
     match /checklistConfig/{id} {
       allow read: if active();
