@@ -1,14 +1,22 @@
 {
-  "version": 24,
+  "version": 25,
   "date": "2026-12-01",
   "notes": [
-    "French version of the End User License Agreement (Contrat de licence d'utilisateur final), with an English / Français switch",
-    "Phones set to French open the agreement in French",
-    "Agreement updated to version 1.1 so both languages match: everyone is asked to accept once more",
-    "Admins: Agreements shows and exports which language each person accepted in",
-    "Fixed: searching items and tools now ignores extra spaces (some imported names had double spaces)"
+    "Welcome screen when you open Stockroom or come back after 5 minutes or more: ProCore logo, Welcome with your name and title, and today's date",
+    "It slides away to the left after a couple of seconds (tap to skip)",
+    "Bienvenue and the date in French on French-language phones"
   ],
   "releases": [
+    {
+      "version": 25,
+      "date": "2026-12-02",
+      "title": "Welcome screen",
+      "notes": [
+        "Welcome screen when you open Stockroom or come back after 5 minutes or more: ProCore logo, Welcome with your name and title, and today's date",
+        "It slides away to the left after a couple of seconds (tap to skip)",
+        "Bienvenue and the date in French on French-language phones"
+      ]
+    },
     {
       "version": 24,
       "date": "2026-12-02",

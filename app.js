@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 24; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 25; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -189,12 +189,12 @@ function gateFirstAdmin() {
 /* ================================================================
    Session start / stop
    ================================================================ */
-let profileUnsub = null;
+let profileUnsub = null, splashChecked = false;
 function onAuth(user) {
   stopData();
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   S.user = user; S.me = null;
-  if (!user) { sessionLogged = false; gateSignedOut(); return; }
+  if (!user) { sessionLogged = false; splashChecked = false; prefs.del("lastActive"); gateSignedOut(); return; }
   showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Signing in…" })]);
   let gotProfile = false;
   const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach Stockroom", "Check your connection. The app will continue when it connects.", true); }, 12000);
@@ -263,6 +263,7 @@ function showApp() {
   $("meBtn").textContent = initials(S.me.name);
   if (!allowedViews().includes(S.view)) S.view = "items";
   render();
+  if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
   ensureAgreement();
   offerOldImport();
   setTimeout(showWhatsNewOnce, 1500);
@@ -3551,6 +3552,60 @@ $("formScanBtn").onclick = () => openScanner(async (code) => {
   toast("Filled in from product lookup");
   if (!formPhoto) fetchPhoto(r.imageUrl).then((p) => { if (p && !formPhoto && !$("itemSheet").hidden) showPhoto(p); });
 });
+
+/* ================================================================
+   Welcome splash: on opening the app, or coming back after 5+ minutes
+   away. Logo, welcome with name and title, today's date; then it
+   slides off to the left. Tap to skip.
+   ================================================================ */
+const SPLASH_AWAY_MS = 5 * 60e3;
+const markActive = () => prefs.set("lastActive", String(Date.now()));
+function showSplash() {
+  if (!S.me || $("splash")) return;
+  const fr = (navigator.language || "").toLowerCase().startsWith("fr");
+  const titleText = () => { const crew = S.crews.find((c) => c.id === S.me.crewId); return [ROLE_LABEL[S.me.role] || "", crew ? crew.name : ""].filter(Boolean).join(" · "); };
+  const title = titleText();
+  const date = new Date().toLocaleDateString(fr ? "fr-CA" : "en-CA", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  const box = h("div", { id: "splash", class: "splash", role: "status", "aria-live": "polite" },
+    h("div", { class: "splash-inner" },
+      h("img", { class: "splash-logo", src: "brand/procore-logo-white.png", alt: "ProCore Foundation Repair Systems", width: "480", height: "119" }),
+      el("div", "splash-app", "Stockroom"),
+      el("div", "splash-rule"),
+      el("div", "splash-welcome", fr ? "Bienvenue," : "Welcome,"),
+      el("div", "splash-name", S.me.name || ""),
+      title ? h("div", { class: "splash-title", id: "splashTitle" }, title) : null,
+      el("div", "splash-date", date.charAt(0).toUpperCase() + date.slice(1))));
+  let gone = false;
+  const leave = () => {
+    if (gone) return; gone = true;
+    box.classList.add("leave");
+    const done = () => box.remove();
+    box.addEventListener("transitionend", done, { once: true });
+    setTimeout(done, 900); // in case the transition event doesn't fire
+  };
+  box.addEventListener("click", leave);
+  document.body.append(box);
+  // Right after sign-in the crew list may still be loading: add the crew name when it arrives.
+  if (S.me.crewId && !S.crews.some((c) => c.id === S.me.crewId)) {
+    const t0 = Date.now();
+    const iv = setInterval(() => { const t = $("splashTitle"); if (!t || Date.now() - t0 > 2000) return clearInterval(iv); const txt = titleText(); if (txt !== t.textContent) { t.textContent = txt; clearInterval(iv); } }, 100);
+  }
+  setTimeout(leave, 2200);
+}
+// Opening the app: splash if it's been 5+ minutes (or never). Coming back to it: same rule.
+function maybeSplashOnOpen() {
+  const last = num(prefs.get("lastActive", 0));
+  if (!last || Date.now() - last >= SPLASH_AWAY_MS) showSplash();
+  markActive();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { markActive(); return; }
+  const last = num(prefs.get("lastActive", 0));
+  if (S.me && !$("app").hidden && last && Date.now() - last >= SPLASH_AWAY_MS) showSplash();
+  markActive();
+});
+window.addEventListener("pagehide", markActive);
+setInterval(() => { if (document.visibilityState === "visible" && S.me) markActive(); }, 60e3);
 
 /* ================================================================
    Desktop: keyboard shortcuts and installing as an app

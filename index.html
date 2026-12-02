@@ -372,6 +372,27 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .lang-switch .chip { padding: 6px 12px; font-weight: 600; }
 .sheet .lang-switch { margin-bottom: 10px; }
 
+/* Welcome splash */
+.splash { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; color: #fff; cursor: pointer;
+  background: radial-gradient(120% 80% at 20% 0%, #24313d 0%, #17212b 55%, #0f161c 100%);
+  padding: calc(env(safe-area-inset-top) + 24px) max(24px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(24px, env(safe-area-inset-left));
+  transition: transform .6s cubic-bezier(.7, 0, .84, 0), opacity .6s ease; }
+.splash.leave { transform: translateX(-100%); }
+.splash-inner { width: 100%; max-width: 460px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; animation: splashIn .55s ease-out both; }
+.splash-logo { width: min(300px, 78vw); height: auto; display: block; }
+.splash-app { margin-top: 10px; font-family: var(--f-display); font-weight: 700; font-size: .82rem; letter-spacing: .28em; text-transform: uppercase; color: rgba(255,255,255,.62); }
+.splash-rule { width: 56px; height: 4px; border-radius: 2px; background: #f7941e; margin: 26px 0 22px; }
+.splash-welcome { font-size: 1.15rem; color: rgba(255,255,255,.75); }
+.splash-name { font-family: var(--f-display); font-weight: 700; font-size: clamp(2rem, 8vw, 3rem); line-height: 1.1; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.splash-title { margin-top: 10px; display: inline-block; font-weight: 600; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; color: #17212b; background: #f7941e; border-radius: 999px; padding: 5px 12px; }
+.splash-date { margin-top: 22px; font-size: 1rem; color: rgba(255,255,255,.8); font-variant-numeric: tabular-nums; }
+@keyframes splashIn { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .splash { transition: opacity .4s ease; }
+  .splash.leave { transform: none; opacity: 0; }
+  .splash-inner { animation: none; }
+}
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
