@@ -1,13 +1,26 @@
 {
-  "version": 23,
+  "version": 24,
   "date": "2026-12-01",
   "notes": [
-    "End User License Agreement: everyone reads and accepts it the first time they sign in (and again whenever it changes)",
-    "Each acceptance is saved permanently with name, date, time, device and the agreement version",
-    "Admins: new Agreements section showing who has accepted, with Export to a spreadsheet",
-    "Anyone can re-read the agreement under My account"
+    "French version of the End User License Agreement (Contrat de licence d'utilisateur final), with an English / Français switch",
+    "Phones set to French open the agreement in French",
+    "Agreement updated to version 1.1 so both languages match: everyone is asked to accept once more",
+    "Admins: Agreements shows and exports which language each person accepted in",
+    "Fixed: searching items and tools now ignores extra spaces (some imported names had double spaces)"
   ],
   "releases": [
+    {
+      "version": 24,
+      "date": "2026-12-02",
+      "title": "French agreement",
+      "notes": [
+        "French version of the End User License Agreement (Contrat de licence d'utilisateur final), with an English / Français switch",
+        "Phones set to French open the agreement in French",
+        "Agreement updated to version 1.1 so both languages match: everyone is asked to accept once more",
+        "Admins: Agreements shows and exports which language each person accepted in",
+        "Fixed: searching items and tools now ignores extra spaces (some imported names had double spaces)"
+      ]
+    },
     {
       "version": 23,
       "date": "2026-12-02",

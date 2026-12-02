@@ -10,7 +10,7 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 23; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 24; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
 
@@ -28,6 +28,9 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return n;
 }
+// Search match that ignores case and extra spaces ("Concrete Anchors  5/8" matches "concrete anchors 5/8").
+const squash = (v) => String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
+const matches = (fields, q) => { const s = squash(q); return !s || fields.some((f) => squash(f).includes(s)); };
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const round = (n) => Math.round(n * 1000) / 1000;
 const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
@@ -410,11 +413,11 @@ function renderItemList() {
       h("p", { text: isStaff() ? "Tap Add item to record your first material or tool, or import your old Stockroom backup from Admin > Data." : "Your stockroom staff haven't added any items yet." })));
     return;
   }
-  const q = S.q.trim().toLowerCase();
+  const q = S.q;
   const view = items.filter((i) => {
     if (S.filter === "low" && level(i) === "ok") return false;
     if (S.filter.startsWith("cat:") && (i.category || "").trim() !== S.filter.slice(4)) return false;
-    return !q || [i.name, i.sku, i.barcode, i.supplier, i.location, i.category, i.notes].some((f) => (f || "").toLowerCase().includes(q));
+    return matches([i.name, i.sku, i.barcode, i.supplier, i.location, i.category, i.notes], q);
   });
   const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
   if (S.sort === "qty") view.sort((a, b) => num(a.qty) - num(b.qty) || byName(a, b));
@@ -2495,7 +2498,7 @@ function drawToolList() {
     if (f === "damaged" && !t.damaged) return false;
     if (f === "overdue" && !isOverdue(t)) return false;
     if (f === "repair" && t.status !== "repair") return false;
-    return !s || [t.name, t.toolId, t.serial, t.category, locationText(t), t.loan && t.loan.name, t.loan && t.loan.po].some((x) => (x || "").toLowerCase().includes(s));
+    return matches([t.name, t.toolId, t.serial, t.category, locationText(t), t.loan && t.loan.name, t.loan && t.loan.po], s);
   }).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }) || (a.toolId || "").localeCompare(b.toolId || "", undefined, { numeric: true }));
   if (!S.toolsLoaded) { box.append(h("p", { class: "status", text: "Loading tools…", style: "padding:12px 14px" })); return; }
   if (!list.length) {
@@ -3216,7 +3219,7 @@ function openRetire(t) {
    export them under Admin › Agreements. Change EULA_VERSION whenever
    the text changes so everyone accepts the new version.
    ================================================================ */
-const EULA_VERSION = "1.0";
+const EULA_VERSION = "1.1";
 const EULA_DATE = "December 2, 2026";
 const EULA = [
   ["", `STOCKROOM END USER LICENSE AGREEMENT (Version ${EULA_VERSION}, effective ${EULA_DATE})`],
@@ -3226,8 +3229,8 @@ const EULA = [
   ["3. Limited License", "Subject to your continued compliance with this Agreement, the Developer grants you a limited, personal, non-exclusive, non-transferable, non-sublicensable and revocable license to access and use the Application solely for the internal business purposes of ProCore Foundation Repair Systems (the \"Company\") and solely within the scope of the role and permissions assigned to you. This license terminates automatically upon the end of your engagement with the Company, the deactivation of your account, or any breach of this Agreement."],
   ["4. Restrictions", "You shall not, and shall not permit any other person to: (a) copy, reproduce, modify, translate, adapt or create derivative works of the Application or any part of it; (b) reverse engineer, decompile, disassemble or otherwise attempt to derive the source code, structure, algorithms or underlying ideas of the Application, except to the extent this restriction is expressly prohibited by applicable law; (c) sell, rent, lease, lend, distribute, publish, sublicense or otherwise make the Application available to any third party; (d) share, disclose or allow others to use your username or password; (e) access or attempt to access any data, function or area of the Application that you are not authorized to access, or circumvent any security, permission or access control; (f) use any automated means to access, extract or scrape data from the Application; (g) use the Application for any unlawful, fraudulent or unauthorized purpose; (h) knowingly enter false, misleading or inaccurate information; or (i) remove, alter or obscure any copyright, ownership or confidentiality notice."],
   ["5. Accounts and Security", "Your account is personal to you. You are responsible for maintaining the confidentiality of your login credentials and for all activity that occurs under your account. You must promptly notify your administrator of any actual or suspected unauthorized use of your account or any other breach of security. Access may be suspended or revoked at any time at the discretion of the administrator."],
-  ["6. Records and Electronic Signatures", "You agree that signatures, acknowledgements and approvals you provide through the Application, including signatures for material checkouts, personal protective equipment and tool sign-outs, are electronic signatures that have the same legal effect as handwritten signatures, in accordance with the Electronic Commerce Act, 2000 (Ontario) and other applicable laws. You agree that records created through the Application are accurate business records and may be relied upon by the Company."],
-  ["7. Collection of Information and Monitoring", "You acknowledge and consent that, for security, accountability and the operation of the Company's business, the Application collects and stores information about your use of it, including: your name, username and role; the date and time you sign in, open and sign out of the Application; the type of device you use; your approximate location at those times, where your device permits; the actions you take, including stock changes, checkouts, returns, orders, tool sign-outs and assignments, damage reports and maintenance records; signatures, photographs and notes you submit; and records of protective equipment issued to you. This information may be reviewed by the Company's administrators and used for inventory management, cost control, safety, security, auditing and the investigation of loss, damage or misuse. Location information is collected only when your device allows it; you may decline location access in your device settings. Information is handled in accordance with applicable Canadian privacy laws, including the Personal Information Protection and Electronic Documents Act (PIPEDA). Questions about your information may be directed to your administrator."],
+  ["6. Records and Electronic Signatures", "You agree that signatures, acknowledgements and approvals you provide through the Application, including signatures for material checkouts, personal protective equipment and tool sign-outs, are electronic signatures that have the same legal effect as handwritten signatures, in accordance with the Electronic Commerce Act, 2000 (Ontario), the Act to establish a legal framework for information technology (Quebec) and other applicable laws. You agree that records created through the Application are accurate business records and may be relied upon by the Company."],
+  ["7. Collection of Information and Monitoring", "You acknowledge and consent that, for security, accountability and the operation of the Company's business, the Application collects and stores information about your use of it, including: your name, username and role; the date and time you sign in, open and sign out of the Application; the type of device you use; your approximate location at those times, where your device permits; the actions you take, including stock changes, checkouts, returns, orders, tool sign-outs and assignments, damage reports and maintenance records; signatures, photographs and notes you submit; and records of protective equipment issued to you. This information may be reviewed by the Company's administrators and used for inventory management, cost control, safety, security, auditing and the investigation of loss, damage or misuse. Location information is collected only when your device allows it; you may decline location access in your device settings. Information is handled in accordance with applicable Canadian privacy laws, including the Personal Information Protection and Electronic Documents Act (PIPEDA) and, where applicable, the Act respecting the protection of personal information in the private sector (Quebec). Questions about your information may be directed to your administrator."],
   ["8. Confidentiality", "Information made available through the Application, including inventory, pricing, supplier, customer, job, cost and personnel information, is confidential and proprietary. You shall use such information solely for performing your duties for the Company, shall not disclose it to any third party without authorization, and shall protect it with at least the same care you use to protect your own confidential information, and in no event less than reasonable care. These obligations survive the termination of this Agreement."],
   ["9. Third-Party Services", "The Application relies on third-party services, which may include Google Firebase (data storage and sign-in), GitHub Pages (hosting), OpenStreetMap (address lookup) and UPCitemdb (product lookup). Your use of the Application may involve the processing of information by these services under their own terms and privacy policies. The Developer is not responsible for the availability, accuracy or practices of third-party services."],
   ["10. Updates and Availability", "The Developer may update, modify, suspend or discontinue the Application or any feature at any time, with or without notice. Updates may be installed automatically or upon your confirmation. The Developer does not guarantee that the Application will be uninterrupted, timely, secure or error-free, or that any data will be preserved without loss."],
@@ -3236,19 +3239,61 @@ const EULA = [
   ["13. Termination", "This Agreement remains in effect until terminated. Your rights under it terminate automatically, without notice, if you breach any of its terms, if your account is deactivated, or if your engagement with the Company ends. Upon termination you must immediately stop using the Application. Sections 2, 4, 6, 7, 8, 11, 12, 15 and 16 survive termination."],
   ["14. Changes to this Agreement", "The Developer may revise this Agreement from time to time. When a revised version takes effect, you will be asked to review and accept it before continuing to use the Application. If you do not accept a revised version, you must stop using the Application."],
   ["15. Remedies", "You acknowledge that any unauthorized use, copying or disclosure of the Application or confidential information may cause irreparable harm for which monetary damages would be an inadequate remedy, and that the Developer shall be entitled to seek injunctive or other equitable relief, in addition to any other remedies available at law or in equity."],
-  ["16. Governing Law", "This Agreement is governed by and shall be construed in accordance with the laws of the Province of Ontario and the federal laws of Canada applicable therein, without regard to conflict-of-law principles. You irrevocably submit to the exclusive jurisdiction of the courts of the Province of Ontario in respect of any dispute arising out of or relating to this Agreement."],
-  ["17. General", "This Agreement constitutes the entire agreement between you and the Developer concerning its subject matter and supersedes any prior understanding regarding the Application. If any provision is held invalid or unenforceable, that provision shall be enforced to the maximum extent permissible and the remaining provisions shall remain in full force and effect. No waiver of any term shall be deemed a further or continuing waiver. You may not assign this Agreement. The headings in this Agreement are for convenience only. This Agreement does not modify any separate employment or contractor agreement between you and the Company."],
+  ["16. Governing Law", "This Agreement is governed by and shall be construed in accordance with the laws of the Province of Ontario and the federal laws of Canada applicable therein, without regard to conflict-of-law principles. You irrevocably submit to the exclusive jurisdiction of the courts of the Province of Ontario in respect of any dispute arising out of or relating to this Agreement, subject to any mandatory provision of applicable law."],
+  ["17. General", "This Agreement constitutes the entire agreement between you and the Developer concerning its subject matter and supersedes any prior understanding regarding the Application. If any provision is held invalid or unenforceable, that provision shall be enforced to the maximum extent permissible and the remaining provisions shall remain in full force and effect. No waiver of any term shall be deemed a further or continuing waiver. You may not assign this Agreement. The headings in this Agreement are for convenience only. This Agreement does not modify any separate employment or contractor agreement between you and the Company. The parties have expressly required that this Agreement be offered in both French and English; the User may choose which version to accept, and both versions are equally authoritative."],
   ["18. Contact", "Questions about this Agreement may be directed to Andre Larocque or to your Stockroom administrator."],
 ];
-const eulaText = () => EULA.map(([h2, p]) => (h2 ? h2 + "\n" : "") + p).join("\n\n");
-async function eulaFingerprint() {
-  try { const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(eulaText())); return [...new Uint8Array(buf)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join(""); }
+const EULA_DATE_FR = "2 décembre 2026";
+const EULA_FR = [
+  ["", `CONTRAT DE LICENCE D'UTILISATEUR FINAL DE STOCKROOM (version ${EULA_VERSION}, en vigueur le ${EULA_DATE_FR})`],
+  ["", "VEUILLEZ LIRE ATTENTIVEMENT LE PRÉSENT CONTRAT. EN SÉLECTIONNANT « J'ACCEPTE », VOUS CONFIRMEZ AVOIR LU ET COMPRIS LE PRÉSENT CONTRAT ET ACCEPTER D'ÊTRE LIÉ PAR CELUI-CI. SI VOUS N'ACCEPTEZ PAS, SÉLECTIONNEZ « JE REFUSE » ET N'UTILISEZ PAS L'APPLICATION."],
+  ["1. Parties et acceptation", "Le présent contrat de licence d'utilisateur final (le « Contrat ») est une entente juridique entre vous (« vous » ou l'« Utilisateur ») et Andre Larocque (le « Développeur ») régissant votre accès à l'application Stockroom et votre utilisation de celle-ci, y compris ses versions Web, mobile et de bureau, ses logiciels, son contenu, sa conception, ses structures de données et sa documentation (collectivement, l'« Application »). Le fait de sélectionner « J'accepte », ou de continuer à accéder à l'Application ou à l'utiliser, constitue votre acceptation du présent Contrat. Si vous n'acceptez pas, vous n'êtes pas autorisé à utiliser l'Application."],
+  ["2. Propriété et propriété intellectuelle", "L'Application a été créée par Andre Larocque. L'Application et tous les droits de propriété intellectuelle s'y rapportant, notamment l'ensemble des droits d'auteur, le code source, le code objet, les conceptions, les mises en page, les processus, les textes, les éléments graphiques, les compilations et les secrets commerciaux, sont et demeurent la propriété exclusive d'Andre Larocque, qui se réserve tous les droits qui ne vous sont pas expressément accordés par le présent Contrat. L'Application est protégée par les lois du Canada sur le droit d'auteur, notamment la Loi sur le droit d'auteur (L.R.C. 1985, ch. C-42), par les traités internationaux et par les autres lois applicables. Aucune disposition du présent Contrat ne vous transfère ni ne vous cède un quelconque droit de propriété sur l'Application. Le nom et le logo ProCore appartiennent à leur propriétaire respectif et sont utilisés avec sa permission. © 2026 Andre Larocque. Tous droits réservés."],
+  ["3. Licence limitée", "Sous réserve de votre respect continu du présent Contrat, le Développeur vous accorde une licence limitée, personnelle, non exclusive, non transférable, ne pouvant faire l'objet d'une sous-licence et révocable, vous permettant d'accéder à l'Application et de l'utiliser uniquement pour les besoins internes de ProCore Foundation Repair Systems (l'« Entreprise ») et uniquement dans les limites du rôle et des autorisations qui vous sont attribués. Cette licence prend fin automatiquement à la fin de votre lien avec l'Entreprise, à la désactivation de votre compte ou en cas de manquement au présent Contrat."],
+  ["4. Restrictions", "Vous ne devez pas, et ne devez permettre à personne de : a) copier, reproduire, modifier, traduire ou adapter l'Application ou toute partie de celle-ci, ni créer des œuvres dérivées de celle-ci; b) procéder à l'ingénierie inverse, décompiler, désassembler ou autrement tenter d'obtenir le code source, la structure, les algorithmes ou les idées sous-jacentes de l'Application, sauf dans la mesure où cette restriction est expressément interdite par la loi applicable; c) vendre, louer, prêter, distribuer, publier, concéder en sous-licence ou autrement mettre l'Application à la disposition d'un tiers; d) communiquer ou divulguer votre nom d'utilisateur ou votre mot de passe, ou permettre à d'autres personnes de les utiliser; e) accéder ou tenter d'accéder à des données, fonctions ou zones de l'Application auxquelles vous n'êtes pas autorisé à accéder, ni contourner une mesure de sécurité, d'autorisation ou de contrôle d'accès; f) utiliser un moyen automatisé pour accéder à l'Application ou pour en extraire ou en moissonner des données; g) utiliser l'Application à des fins illégales, frauduleuses ou non autorisées; h) entrer sciemment des renseignements faux, trompeurs ou inexacts; ou i) supprimer, modifier ou masquer un avis de droit d'auteur, de propriété ou de confidentialité."],
+  ["5. Comptes et sécurité", "Votre compte vous est personnel. Vous êtes responsable de la confidentialité de vos identifiants de connexion et de toute activité effectuée au moyen de votre compte. Vous devez aviser sans délai votre administrateur de toute utilisation non autorisée, réelle ou soupçonnée, de votre compte ou de toute autre atteinte à la sécurité. L'accès peut être suspendu ou révoqué en tout temps, à la discrétion de l'administrateur."],
+  ["6. Registres et signatures électroniques", "Vous convenez que les signatures, attestations et approbations que vous fournissez au moyen de l'Application, y compris les signatures pour les sorties de matériel, l'équipement de protection individuelle et les sorties d'outils, constituent des signatures électroniques ayant le même effet juridique que des signatures manuscrites, conformément à la Loi de 2000 sur le commerce électronique (Ontario), à la Loi concernant le cadre juridique des technologies de l'information (Québec) et aux autres lois applicables. Vous convenez que les registres créés au moyen de l'Application sont des documents commerciaux exacts sur lesquels l'Entreprise peut se fonder."],
+  ["7. Collecte de renseignements et surveillance", "Vous reconnaissez et consentez à ce que, à des fins de sécurité, de responsabilisation et d'exploitation des activités de l'Entreprise, l'Application recueille et conserve des renseignements sur votre utilisation de celle-ci, notamment : vos nom, nom d'utilisateur et rôle; la date et l'heure auxquelles vous vous connectez à l'Application, l'ouvrez et vous en déconnectez; le type d'appareil que vous utilisez; votre emplacement approximatif à ces moments, lorsque votre appareil le permet; les actions que vous effectuez, y compris les modifications de stock, les sorties, les retours, les commandes, les sorties et attributions d'outils, les signalements de dommages et les registres d'entretien; les signatures, photographies et notes que vous soumettez; ainsi que les registres de l'équipement de protection qui vous est remis. Ces renseignements peuvent être consultés par les administrateurs de l'Entreprise et utilisés pour la gestion des stocks, le contrôle des coûts, la santé et la sécurité, la sécurité informatique, la vérification et l'enquête sur les pertes, les dommages ou les mauvaises utilisations. Les renseignements de localisation ne sont recueillis que si votre appareil le permet; vous pouvez refuser l'accès à la localisation dans les réglages de votre appareil. Les renseignements sont traités conformément aux lois canadiennes applicables en matière de protection des renseignements personnels, notamment la Loi sur la protection des renseignements personnels et les documents électroniques (LPRPDE) et, le cas échéant, la Loi sur la protection des renseignements personnels dans le secteur privé (Québec). Vos questions concernant vos renseignements peuvent être adressées à votre administrateur."],
+  ["8. Confidentialité", "Les renseignements rendus accessibles au moyen de l'Application, y compris les renseignements sur les stocks, les prix, les fournisseurs, les clients, les chantiers, les coûts et le personnel, sont confidentiels et exclusifs. Vous devez utiliser ces renseignements uniquement pour l'exécution de vos fonctions pour l'Entreprise, ne pas les communiquer à un tiers sans autorisation et les protéger avec au moins le même soin que celui que vous accordez à vos propres renseignements confidentiels, et en aucun cas avec moins qu'un soin raisonnable. Ces obligations survivent à la résiliation du présent Contrat."],
+  ["9. Services de tiers", "L'Application s'appuie sur des services de tiers, qui peuvent comprendre Google Firebase (stockage des données et connexion), GitHub Pages (hébergement), OpenStreetMap (recherche d'adresses) et UPCitemdb (recherche de produits). Votre utilisation de l'Application peut entraîner le traitement de renseignements par ces services selon leurs propres conditions et politiques de confidentialité. Le Développeur n'est pas responsable de la disponibilité, de l'exactitude ou des pratiques des services de tiers."],
+  ["10. Mises à jour et disponibilité", "Le Développeur peut mettre à jour, modifier, suspendre ou abandonner l'Application ou l'une de ses fonctions en tout temps, avec ou sans préavis. Les mises à jour peuvent être installées automatiquement ou après votre confirmation. Le Développeur ne garantit pas que l'Application sera ininterrompue, opportune, sécurisée ou exempte d'erreurs, ni qu'aucune donnée ne sera perdue."],
+  ["11. Exclusion de garanties", "DANS TOUTE LA MESURE PERMISE PAR LA LOI APPLICABLE, L'APPLICATION EST FOURNIE « TELLE QUELLE » ET « SELON SA DISPONIBILITÉ », SANS GARANTIE NI CONDITION D'AUCUNE SORTE, EXPRESSE, IMPLICITE, LÉGALE OU AUTRE, Y COMPRIS TOUTE GARANTIE OU CONDITION IMPLICITE DE QUALITÉ MARCHANDE, D'ADAPTATION À UN USAGE PARTICULIER, DE TITRE, D'ABSENCE DE CONTREFAÇON ET D'EXACTITUDE. L'APPLICATION EST UNIQUEMENT UN OUTIL DE GESTION DES STOCKS ET DE TENUE DE REGISTRES ET NE REMPLACE PAS LES PROCÉDURES DE SÉCURITÉ APPROPRIÉES, LA FORMATION, LES FICHES DE DONNÉES DE SÉCURITÉ NI LE JUGEMENT DE PERSONNES QUALIFIÉES."],
+  ["12. Limitation de responsabilité", "DANS TOUTE LA MESURE PERMISE PAR LA LOI APPLICABLE, LE DÉVELOPPEUR NE PEUT EN AUCUN CAS ÊTRE TENU RESPONSABLE DES DOMMAGES INDIRECTS, ACCESSOIRES, SPÉCIAUX, CONSÉCUTIFS, EXEMPLAIRES OU PUNITIFS, NI DE TOUTE PERTE DE DONNÉES, DE PROFITS, DE REVENUS, D'ACHALANDAGE OU D'OCCASIONS D'AFFAIRES, DÉCOULANT DU PRÉSENT CONTRAT OU DE L'UTILISATION OU DE L'IMPOSSIBILITÉ D'UTILISER L'APPLICATION, OU S'Y RAPPORTANT, QUELLE QU'EN SOIT LA CAUSE ET QUEL QUE SOIT LE FONDEMENT DE LA RESPONSABILITÉ, MÊME S'IL A ÉTÉ AVISÉ DE LA POSSIBILITÉ DE TELS DOMMAGES. AUCUNE DISPOSITION DU PRÉSENT CONTRAT N'EXCLUT NI NE LIMITE UNE RESPONSABILITÉ QUI NE PEUT ÊTRE EXCLUE OU LIMITÉE EN VERTU DE LA LOI APPLICABLE."],
+  ["13. Résiliation", "Le présent Contrat demeure en vigueur jusqu'à sa résiliation. Vos droits aux termes de celui-ci prennent fin automatiquement, sans préavis, si vous manquez à l'une de ses dispositions, si votre compte est désactivé ou si votre lien avec l'Entreprise prend fin. À la résiliation, vous devez cesser immédiatement d'utiliser l'Application. Les articles 2, 4, 6, 7, 8, 11, 12, 15 et 16 survivent à la résiliation."],
+  ["14. Modifications du présent Contrat", "Le Développeur peut réviser le présent Contrat à l'occasion. Lorsqu'une version révisée entre en vigueur, il vous sera demandé de la lire et de l'accepter avant de continuer à utiliser l'Application. Si vous n'acceptez pas une version révisée, vous devez cesser d'utiliser l'Application."],
+  ["15. Recours", "Vous reconnaissez que toute utilisation, reproduction ou divulgation non autorisée de l'Application ou de renseignements confidentiels peut causer un préjudice irréparable pour lequel des dommages-intérêts ne constitueraient pas une réparation suffisante, et que le Développeur aura le droit de demander une injonction ou toute autre mesure de redressement en equity, en plus de tout autre recours dont il dispose en droit ou en equity."],
+  ["16. Droit applicable", "Le présent Contrat est régi par les lois de la province d'Ontario et les lois fédérales du Canada qui s'y appliquent, et doit être interprété conformément à celles-ci, sans égard aux règles de conflits de lois. Vous vous soumettez irrévocablement à la compétence exclusive des tribunaux de la province d'Ontario à l'égard de tout différend découlant du présent Contrat ou s'y rapportant, sous réserve de toute disposition impérative de la loi applicable."],
+  ["17. Dispositions générales", "Le présent Contrat constitue l'entente intégrale entre vous et le Développeur quant à son objet et remplace toute entente antérieure relative à l'Application. Si une disposition est jugée invalide ou inapplicable, elle sera appliquée dans toute la mesure permise et les autres dispositions demeureront pleinement en vigueur. Aucune renonciation à une disposition ne constitue une renonciation ultérieure ou continue. Vous ne pouvez pas céder le présent Contrat. Les titres du présent Contrat sont fournis pour des raisons de commodité seulement. Le présent Contrat ne modifie aucune entente distincte d'emploi ou de services conclue entre vous et l'Entreprise. Les parties ont expressément exigé que le présent Contrat soit offert en français et en anglais; l'Utilisateur peut choisir la version qu'il accepte, et les deux versions ont la même valeur."],
+  ["18. Coordonnées", "Les questions concernant le présent Contrat peuvent être adressées à Andre Larocque ou à votre administrateur de Stockroom."],
+];
+
+const EULA_UI = {
+  en: { title: "End User License Agreement", sub: `Version ${EULA_VERSION} · effective ${EULA_DATE} · Stockroom by Andre Larocque`, scroll: "Scroll to the end of the agreement to continue.", tick: "Tick the box to confirm, then select I agree.",
+    check: "I have read and agree to the Stockroom End User License Agreement.", agree: "I agree", decline: "I do not agree", saving: "Saving…", thanks: "Thank you. Your agreement has been recorded.", lang: "English" },
+  fr: { title: "Contrat de licence d'utilisateur final", sub: `Version ${EULA_VERSION} · en vigueur le ${EULA_DATE_FR} · Stockroom par Andre Larocque`, scroll: "Faites défiler jusqu'à la fin du contrat pour continuer.", tick: "Cochez la case pour confirmer, puis sélectionnez J'accepte.",
+    check: "J'ai lu et j'accepte le Contrat de licence d'utilisateur final de Stockroom.", agree: "J'accepte", decline: "Je refuse", saving: "Enregistrement…", thanks: "Merci. Votre acceptation a été enregistrée.", lang: "Français" },
+};
+const eulaLangDefault = () => (prefs.get("eulaLang", "") || ((navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en"));
+const eulaSections = (lang) => (lang === "fr" ? EULA_FR : EULA);
+const eulaText = (lang = "en") => eulaSections(lang).map(([h2, p]) => (h2 ? h2 + "\n" : "") + p).join("\n\n");
+function eulaLangSwitch(lang, onPick) {
+  return h("div", { class: "lang-switch", role: "group", "aria-label": "Language / Langue" }, ...["en", "fr"].map((k) =>
+    h("button", { class: "chip", type: "button", lang: k, "aria-pressed": String(lang === k), onclick: () => onPick(k) }, EULA_UI[k].lang)));
+}
+// Read-only view (My account and Admin), with the language switch and a text download.
+function openEulaView(lang = eulaLangDefault(), withDownload) {
+  openSheet([h("h2", { text: EULA_UI[lang].title }), eulaLangSwitch(lang, (k) => openEulaView(k, withDownload)), eulaBody(lang),
+    h("div", { class: "actions" }, withDownload ? h("button", { class: "secondary", type: "button", onclick: () => shareFile(`stockroom-eula-v${EULA_VERSION}-${lang}.txt`, eulaText(lang), "text/plain") }, lang === "fr" ? "Télécharger le texte" : "Download text") : null,
+      h("button", { class: "primary", type: "button", style: withDownload ? "" : "flex:1", onclick: closeSheet }, lang === "fr" ? "Fermer" : "Done"))]);
+}
+async function eulaFingerprint(lang = "en") {
+  try { const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(eulaText(lang))); return [...new Uint8Array(buf)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join(""); }
   catch (e) { return ""; }
 }
 const eulaDocId = (uid) => `${uid}_${EULA_VERSION}`;
 const eulaLocalKey = (uid) => "eula." + uid;
-function eulaBody() {
-  return h("div", { class: "eula-text" }, ...EULA.map(([h2, p], i) => i === 0 ? h("h3", { text: p }) : h("section", {}, h2 ? h("h4", { text: h2 }) : null, h("p", { text: p }))));
+function eulaBody(lang = "en") {
+  return h("div", { class: "eula-text", lang }, ...eulaSections(lang).map(([h2, p], i) => i === 0 ? h("h3", { text: p }) : h("section", {}, h2 ? h("h4", { text: h2 }) : null, h("p", { text: p }))));
 }
 // Show the agreement if this person hasn't accepted the current version.
 async function ensureAgreement() {
@@ -3262,33 +3307,34 @@ async function ensureAgreement() {
 }
 function showAgreement() {
   if ($("eula")) return;
-  const scrollBox = eulaBody();
-  const chk = h("input", { type: "checkbox", id: "eula-chk", disabled: true });
-  const agree = h("button", { class: "primary", type: "button", disabled: true }, "I agree");
-  const hint = h("p", { class: "eula-hint", text: "Scroll to the end of the agreement to continue." });
-  const sync = () => (agree.disabled = !chk.checked);
-  chk.addEventListener("change", sync);
-  const reachedEnd = () => { if (scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 24) { chk.disabled = false; hint.textContent = "Tick the box to confirm, then select I agree."; } };
-  scrollBox.addEventListener("scroll", reachedEnd, { passive: true });
-  agree.onclick = async () => {
-    agree.disabled = true; agree.textContent = "Saving…";
-    const doc = { uid: S.user.uid, userName: S.me.name, username: S.me.username || "", role: S.me.role, version: EULA_VERSION, effective: EULA_DATE,
-      acceptedAt: Date.now(), serverAt: fb.serverTimestamp(), fingerprint: await eulaFingerprint(), device: deviceInfo(), appVersion: APP_VERSION,
-      statement: "I have read and agree to the Stockroom End User License Agreement." };
-    fb.setDoc(fb.doc(db, "agreements", eulaDocId(S.user.uid)), doc).catch((e) => toast("Your agreement didn't save. " + errText(e), 5000));
-    prefs.set(eulaLocalKey(S.user.uid), EULA_VERSION);
-    $("eula").remove(); toast("Thank you. Your agreement has been recorded.", 3000);
-  };
-  const decline = h("button", { class: "secondary", type: "button", onclick: () => { $("eula").remove(); fb.signOut(auth); } }, "I do not agree");
-  const box = h("div", { id: "eula", class: "eula", role: "dialog", "aria-modal": "true", "aria-labelledby": "eula-title" },
-    h("div", { class: "eula-card" },
-      h("div", { class: "eula-head" }, h("h2", { id: "eula-title", text: "End User License Agreement" }), el("div", "t2", `Version ${EULA_VERSION} · effective ${EULA_DATE} · Stockroom by Andre Larocque`)),
-      scrollBox,
-      h("div", { class: "eula-foot" }, hint,
-        h("label", { class: "check" }, chk, "I have read and agree to the Stockroom End User License Agreement."),
-        h("div", { class: "actions" }, decline, agree))));
+  let lang = eulaLangDefault();
+  const box = h("div", { id: "eula", class: "eula", role: "dialog", "aria-modal": "true", "aria-labelledby": "eula-title" });
   document.body.append(box);
-  requestAnimationFrame(reachedEnd); // short screens may already show the end
+  const draw = () => {
+    const T = EULA_UI[lang];
+    const scrollBox = eulaBody(lang);
+    const chk = h("input", { type: "checkbox", id: "eula-chk", disabled: true });
+    const agree = h("button", { class: "primary", type: "button", disabled: true }, T.agree);
+    const hint = h("p", { class: "eula-hint", text: T.scroll });
+    chk.addEventListener("change", () => (agree.disabled = !chk.checked));
+    const reachedEnd = () => { if (scrollBox.scrollTop + scrollBox.clientHeight >= scrollBox.scrollHeight - 24) { chk.disabled = false; hint.textContent = T.tick; } };
+    scrollBox.addEventListener("scroll", reachedEnd, { passive: true });
+    agree.onclick = async () => {
+      agree.disabled = true; agree.textContent = T.saving;
+      const doc = { uid: S.user.uid, userName: S.me.name, username: S.me.username || "", role: S.me.role, version: EULA_VERSION, effective: lang === "fr" ? EULA_DATE_FR : EULA_DATE, language: lang,
+        acceptedAt: Date.now(), serverAt: fb.serverTimestamp(), fingerprint: await eulaFingerprint(lang), device: deviceInfo(), appVersion: APP_VERSION, statement: T.check };
+      fb.setDoc(fb.doc(db, "agreements", eulaDocId(S.user.uid)), doc).catch((e) => toast("Your agreement didn't save. " + errText(e), 5000));
+      prefs.set(eulaLocalKey(S.user.uid), EULA_VERSION);
+      box.remove(); toast(T.thanks, 3000);
+    };
+    const decline = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, T.decline);
+    box.replaceChildren(h("div", { class: "eula-card", lang },
+      h("div", { class: "eula-head" }, h("div", { class: "eula-title-row" }, h("h2", { id: "eula-title", text: T.title }), eulaLangSwitch(lang, (k) => { lang = k; prefs.set("eulaLang", k); draw(); })), el("div", "t2", T.sub)),
+      scrollBox,
+      h("div", { class: "eula-foot" }, hint, h("label", { class: "check" }, chk, T.check), h("div", { class: "actions" }, decline, agree))));
+    requestAnimationFrame(reachedEnd); // short screens may already show the end
+  };
+  draw();
 }
 
 // ---------- Admin › Agreements ----------
@@ -3308,13 +3354,13 @@ async function adminAgreements(box) {
     h("div", { class: "tile" }, el("div", "k", "Waiting"), el("div", "v", String(people.length - accepted)))),
     h("div", { class: "btn-row" },
       h("button", { class: "primary", type: "button", onclick: () => exportAgreements(list) }, "Export acceptances"),
-      h("button", { class: "secondary", type: "button", onclick: () => openSheet([h("h2", { text: "Agreement text" }), eulaBody(), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => shareFile(`stockroom-eula-v${EULA_VERSION}.txt`, eulaText(), "text/plain") }, "Download text"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]) }, "View agreement")));
+      h("button", { class: "secondary", type: "button", onclick: () => openEulaView("en", true) }, "View agreement (EN / FR)")));
   const rows = el("div", "rows"); rows.style.marginTop = "12px";
   for (const u of people) {
     const a = current.get(u.id);
     rows.append(h("button", { class: "row", type: "button", onclick: () => a && openAgreementRecord(a, u) },
       h("div", { class: "grow" }, el("div", "t1", u.name + (u.active ? "" : " · off")), el("div", "t2", a ? `Accepted ${new Date(a.acceptedAt).toLocaleString()}` : "Hasn't accepted yet (asked next time they open the app)")),
-      el("span", "tag " + (a ? "ok" : "low"), a ? `v${a.version}` : "Waiting")));
+      el("span", "tag " + (a ? "ok" : "low"), a ? `v${a.version} · ${(a.language || "en").toUpperCase()}` : "Waiting")));
   }
   box.append(rows);
   const older = list.filter((a) => a.version !== EULA_VERSION).length;
@@ -3322,17 +3368,17 @@ async function adminAgreements(box) {
 }
 function openAgreementRecord(a, u) {
   openSheet([h("h2", { text: "Agreement record" }),
-    h("dl", { class: "kv" }, ...[["Name", a.userName], ["Username", a.username ? "@" + a.username : ""], ["Role", ROLE_LABEL[a.role] || a.role], ["Agreement", `Version ${a.version} (effective ${a.effective || ""})`],
+    h("dl", { class: "kv" }, ...[["Name", a.userName], ["Username", a.username ? "@" + a.username : ""], ["Role", ROLE_LABEL[a.role] || a.role], ["Agreement", `Version ${a.version} (effective ${a.effective || ""})`], ["Language", (a.language || "en") === "fr" ? "Français" : "English"],
       ["Accepted", new Date(a.acceptedAt).toLocaleString(undefined, { dateStyle: "full", timeStyle: "medium" })], ["Statement", a.statement], ["Text fingerprint", a.fingerprint], ["App version", a.appVersion], ["Device", a.device]]
       .filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { text: String(v) })])),
     h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]);
 }
 function exportAgreements(list) {
   const byUid = new Map(S.users.map((u) => [u.id, u]));
-  const rows = [["Name", "Username", "Role", "Agreement version", "Effective date", "Accepted (date)", "Accepted (time)", "Accepted (UTC)", "Statement", "Text fingerprint (SHA-256)", "App version", "Device", "Account active"]];
+  const rows = [["Name", "Username", "Role", "Agreement version", "Language", "Effective date", "Accepted (date)", "Accepted (time)", "Accepted (UTC)", "Statement", "Text fingerprint (SHA-256)", "App version", "Device", "Account active"]];
   list.slice().sort((a, b) => a.acceptedAt - b.acceptedAt).forEach((a) => { const d = new Date(a.acceptedAt); const u = byUid.get(a.uid);
-    rows.push([a.userName, a.username, ROLE_LABEL[a.role] || a.role, a.version, a.effective, d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-CA"), d.toISOString(), a.statement, a.fingerprint, a.appVersion, a.device, u ? (u.active ? "Yes" : "No") : "Removed"]); });
-  S.users.filter((u) => !list.some((a) => a.uid === u.id && a.version === EULA_VERSION)).forEach((u) => rows.push([u.name, u.username, ROLE_LABEL[u.role] || u.role, EULA_VERSION, EULA_DATE, "NOT YET ACCEPTED", "", "", "", "", "", "", u.active ? "Yes" : "No"]));
+    rows.push([a.userName, a.username, ROLE_LABEL[a.role] || a.role, a.version, (a.language || "en") === "fr" ? "French" : "English", a.effective, d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-CA"), d.toISOString(), a.statement, a.fingerprint, a.appVersion, a.device, u ? (u.active ? "Yes" : "No") : "Removed"]); });
+  S.users.filter((u) => !list.some((a) => a.uid === u.id && a.version === EULA_VERSION)).forEach((u) => rows.push([u.name, u.username, ROLE_LABEL[u.role] || u.role, EULA_VERSION, "", EULA_DATE, "NOT YET ACCEPTED", "", "", "", "", "", "", u.active ? "Yes" : "No"]));
   shareFile(`stockroom-eula-acceptances-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
 }
 
@@ -3366,7 +3412,7 @@ $("meBtn").onclick = () => {
     el("div", "section-title", "Help"),
     installButton(),
     h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use Stockroom"),
-    h("button", { class: "linkish", type: "button", onclick: () => openSheet([h("h2", { text: "End User License Agreement" }), eulaBody(), h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done"))]) }, "Read the End User License Agreement ›"),
+    h("button", { class: "linkish", type: "button", onclick: () => openEulaView() }, "Read the End User License Agreement / Contrat de licence ›"),
     h("div", { class: "btn-row" },
       h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Report a problem"),
       h("button", { class: "secondary", type: "button", onclick: openMyReports }, "My reports")),
