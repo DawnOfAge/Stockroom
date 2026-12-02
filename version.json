@@ -1,11 +1,22 @@
 {
-  "version": 33,
+  "version": 34,
   "date": "2026-12-01",
   "notes": [
-    "Tools: admins can import a whole tool list at once (Tools › Import), with a preview first",
-    "Imported tools keep their Tool ID, serial, brand and category; vehicle codes like V14 go onto the matching truck (or a new one), and missing or thrown-out tools are recorded as such"
+    "Photos needed: walk the shop and photograph every item and tool without a picture, one at a time (Items banner, or Tools › Photos needed)",
+    "Tools can now have a photo, shown in the list and when you open a tool",
+    "Admins can add manufacturer catalogue photos from a file; they only fill in missing pictures and are labelled as catalogue photos"
   ],
   "releases": [
+    {
+      "version": 34,
+      "date": "2026-12-02",
+      "title": "Photos for items and tools",
+      "notes": [
+        "Photos needed: walk the shop and photograph every item and tool without a picture, one at a time (Items banner, or Tools › Photos needed)",
+        "Tools can now have a photo, shown in the list and when you open a tool",
+        "Admins can add manufacturer catalogue photos from a file; they only fill in missing pictures and are labelled as catalogue photos"
+      ]
+    },
     {
       "version": 33,
       "date": "2026-12-02",

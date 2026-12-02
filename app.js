@@ -11,7 +11,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 33; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 34; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -409,6 +409,9 @@ function renderItems(view, extra) {
     if (ready) view.append(h("button", { class: "reorder-banner", type: "button", onclick: () => { S.adminTab = "orders"; go("admin"); } },
       h("span", {}, h("b", { text: `${ready} item${ready === 1 ? "" : "s"} to reorder` }), el("span", "t2", "Grouped by supplier, ready to send")), el("span", "chev", "›")));
   }
+  if (isStaff()) { const np = photosNeeded("items").length;
+    if (np) view.append(h("button", { class: "reorder-banner photo-banner", type: "button", onclick: () => openPhotoMode("items") },
+      h("span", {}, h("b", { text: `${np} item${np === 1 ? "" : "s"} without a photo` }), el("span", "t2", "Walk the shelves: tap, snap, next")), el("span", "chev", "›"))); }
   view.append(h("p", { class: "status", id: "itemStatus" }), h("div", { class: "list", id: "itemList" }));
   renderItemList();
 
@@ -2527,7 +2530,8 @@ function renderTools(view, extra) {
       h("button", { class: "primary", type: "button", onclick: () => openToolForm(null) }, "Add tool"),
       h("button", { class: "secondary", type: "button", onclick: downloadToolRegister }, "Tool list"),
       h("button", { class: "secondary", type: "button", onclick: downloadToolLoans }, "Sign-out record"),
-      isAdmin() ? h("button", { class: "secondary", type: "button", onclick: () => pickFile(".json,application/json", importToolsFile) }, "Import") : null));
+      isAdmin() ? h("button", { class: "secondary", type: "button", onclick: () => pickFile(".json,application/json", importToolsFile) }, "Import") : null,
+      photosNeeded("tools").length ? h("button", { class: "secondary", type: "button", onclick: () => openPhotoMode("tools") }, `Photos needed (${photosNeeded("tools").length})`) : null));
   }
   view.append(h("div", { id: "toolList", class: "rows tool-list", style: "margin-top:12px" }));
   drawToolList();
@@ -2570,6 +2574,7 @@ function toolRow(t, onclick, onTruckPage) {
   else if (homeOf(t) === "shop") right = el("span", "tag ok", "Available");
   else right = h("div", { class: "loan-info" }, el("span", "tag acc", homeOf(t) === "truck" ? "On truck" : "Assigned"), el("div", "who", locationText(t)));
   return h("button", { class: "row tool-row" + (t.status === "out" ? " is-out" : "") + (t.damaged ? " is-damaged" : ""), type: "button", onclick },
+    t.photo ? h("img", { class: "tool-thumb", src: t.photo, alt: "", loading: "lazy" }) : null,
     h("div", { class: "grow" }, el("div", "t1", t.name || "Unnamed tool"), meta ? el("div", "t2 mono", meta) : null, tags.length ? h("div", { class: "tagline" }, ...tags) : null), right);
 }
 
@@ -2591,7 +2596,7 @@ function openTool(id) {
   if (isGone(t) && t.loss) { add(t.status === "missing" ? "Missing since" : "Retired", `${fmtDate(t.loss.at)} · ${(LOSS_REASONS.find((x) => x[0] === t.loss.reason) || [, t.loss.reason])[1]}${t.loss.from ? " · was " + t.loss.from : ""}`); add("Loss note", t.loss.note); if (isAdmin()) add("Value lost", money(num(t.loss.value))); }
   if (isAdmin()) { add("Purchase cost", t.cost != null && t.cost !== "" ? money(num(t.cost)) : ""); add("Current value", t.value != null && t.value !== "" ? money(num(t.value)) : ""); add("Bought", t.boughtAt ? fmtDate(t.boughtAt) : ""); }
   add("Notes", t.notes);
-  const nodes = [h("h2", { text: t.name }), kv];
+  const nodes = [t.photo ? h("img", { class: "detail-photo", src: t.photo, alt: "" }) : null, t.photo && t.photoSource === "catalogue" ? el("div", "photo-cap", "Catalogue photo of this model · replace it with a photo of the actual tool any time (Edit)") : null, h("h2", { text: t.name }), kv];
   if (t.damaged && !isGone(t)) {
     nodes.push(h("div", { class: "damage-box" }, h("b", { text: "Reported damaged" }), h("p", { text: t.damaged.note }), el("div", "t2", `${t.damaged.name || ""} · ${fmtDateTime(t.damaged.at)}`),
       t.damaged.photo ? h("img", { class: "rp-full", src: t.damaged.photo, alt: "Damage photo" }) : null));
@@ -2873,6 +2878,7 @@ async function importToolsFile(f) {
     h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "On trucks"), el("div", "v", String(cnt("assigned")))), h("div", {}, el("div", "k", "Missing"), el("div", "v", String(cnt("missing"))))),
     codes.length ? h("p", { class: "note", text: "Trucks: " + codes.map((c) => truckFor[c] ? `${c} → ${truckFor[c].name}` : `${c} (new)`).join(", ") }) : null,
     missingTrucks.length ? h("label", { class: "check" }, mk, ` Create ${missingTrucks.length} truck${missingTrucks.length === 1 ? "" : "s"}: ${missingTrucks.join(", ")} (otherwise those tools go to the shop)`) : null,
+    data.tools.some((t) => t.photo) ? h("p", { class: "note", text: `${data.tools.filter((t) => t.photo).length} tools come with a catalogue photo (only added where the tool has no photo yet).` }) : null,
     h("p", { class: "note", text: "Existing tools are matched by Tool ID, then serial number. Tools that are signed out right now keep their sign-out. Costs and values aren't in the spreadsheet; add them on each tool later." }),
     sample,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
@@ -2884,6 +2890,7 @@ async function importToolsFile(f) {
           const t = p.t;
           const data = { name: t.name, toolId: t.toolId, serial: t.serial || "", category: t.category || "", make: t.make || "", kind: "tools", updatedAt: now };
           if (t.notes) data.notes = p.ex && p.ex.notes && !p.ex.notes.includes(t.notes) ? p.ex.notes + ". " + t.notes : t.notes;
+          if (typeof t.photo === "string" && t.photo.startsWith("data:image/") && !(p.ex && p.ex.photo)) { data.photo = t.photo; data.photoSource = "catalogue"; }
           if (!p.out) {
             const tr = t.place.type === "truck" ? truckFor[t.place.code] : null;
             data.assign = tr ? { type: "truck", truckId: tr.id, truckName: tr.name, at: now, by: S.me.name } : { type: "shop", at: now, by: S.me.name };
@@ -2894,10 +2901,71 @@ async function importToolsFile(f) {
           else { const r = fb.doc(col("tools")); ops.push((b) => b.set(r, Object.assign({ loan: null, damaged: null, service: [], createdAt: now, status: "available", assign: { type: "shop", at: now, by: S.me.name } }, data))); }
         }
         try {
-          for (let i = 0; i < ops.length; i += 400) { const b = fb.writeBatch(db); ops.slice(i, i + 400).forEach((fn) => fn(b)); if (i === 0) addLog(b, logEntry("tool_edit", null, null, { toolName: "Tool import", note: `Imported ${adds.length} new and updated ${upd.length} tools from ${data.source || "a file"}` })); await b.commit(); }
+          for (let i = 0; i < ops.length; i += 150) { const b = fb.writeBatch(db); ops.slice(i, i + 150).forEach((fn) => fn(b)); if (i === 0) addLog(b, logEntry("tool_edit", null, null, { toolName: "Tool import", note: `Imported ${adds.length} new and updated ${upd.length} tools from ${data.source || "a file"}` })); await b.commit(); }
           closeSheet(); toast(`Imported ${adds.length} new, ${upd.length} updated`, 3500); S.toolFilter = "all"; render();
         } catch (e) { toast("Couldn't import. " + errText(e), 5000); btn.disabled = false; }
       } }, `Import ${plan.length} tools`))]);
+}
+
+
+/* ================================================================
+   Photos needed (staff): walk the shop and photograph every item and
+   tool that has no picture. Tap, snap, next. Admins can also import a
+   file of catalogue photos (only fills in missing pictures).
+   ================================================================ */
+function photosNeeded(which) {
+  const items = which === "tools" ? [] : S.items.filter((it) => !it.photo).map((it) => ({ kind: "item", id: it.id, name: it.name, sub: [it.location ? "Shelf " + it.location : "", it.category, it.supplier].filter(Boolean).join(" · "), sort: (it.location || "~") + it.name }));
+  const tools = which === "items" ? [] : S.tools.filter((t) => !t.photo && !isGone(t)).map((t) => ({ kind: "tool", id: t.id, name: t.name, sub: [t.toolId ? "ID " + t.toolId : "", t.serial ? "SN " + t.serial : "", homeOf(t) === "shop" ? "Shop" : locationText(t)].filter(Boolean).join(" · "), sort: (homeOf(t) === "shop" ? "0" : "1" + locationText(t)) + (t.toolId || t.name) }));
+  return items.concat(tools).sort((a, b) => a.sort.localeCompare(b.sort, undefined, { numeric: true }));
+}
+function openPhotoMode(which) {
+  let mode = which || "items"; const skipped = new Set(); let done = 0;
+  const box = h("div", { class: "pdf-viewer photo-mode", role: "dialog", "aria-label": "Photos needed" });
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
+  let cur = null;
+  file.addEventListener("change", async () => {
+    const fl = file.files && file.files[0]; file.value = ""; if (!fl || !cur) return;
+    try {
+      const photo = await shrinkImage(fl, 600);
+      const r = cur.kind === "item" ? ref("items", cur.id) : fb.doc(db, "tools", cur.id);
+      fb.updateDoc(r, { photo, photoSource: null, updatedAt: Date.now() }).catch((e) => toast(errText(e)));
+      const x = cur.kind === "item" ? itemById(cur.id) : S.tools.find((y) => y.id === cur.id); if (x) x.photo = photo; // show progress right away
+      done++; toast("Saved"); draw();
+    } catch (e) { toast("Couldn't read that photo."); }
+  });
+  const draw = () => {
+    const list = photosNeeded(mode === "both" ? null : mode).filter((x) => !skipped.has(x.kind + x.id));
+    cur = list[0] || null;
+    const seg = h("div", { class: "seg pm-seg" });
+    [["items", "Items"], ["tools", "Tools"], ["both", "Both"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(mode === k), onclick: () => { mode = k; draw(); } }, l)));
+    const left = photosNeeded(mode === "both" ? null : mode).length;
+    box.replaceChildren(h("div", { class: "pdf-bar" }, h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); render(); } }, "Done"), el("b", "pdf-title", "Photos needed"), el("span", "pm-left", `${left} left`)),
+      h("div", { class: "pm-body" }, seg,
+        cur ? h("div", { class: "pm-card" },
+          el("div", "pm-kind", cur.kind === "item" ? "Stockroom item" : "Tool"), h("h2", { text: cur.name }), el("div", "t2", cur.sub || ""),
+          h("button", { class: "primary pm-snap", type: "button", onclick: () => file.click() }, "📷  Take photo"),
+          h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => { skipped.add(cur.kind + cur.id); draw(); } }, "Skip for now")),
+          list[1] ? el("div", "t2 pm-next", "Next: " + list[1].name) : null)
+        : h("div", { class: "pm-card" }, h("h2", { text: left ? "All skipped" : "All done" }), h("p", { text: left ? `${left} still without a photo. Close and come back to them later.` : "Everything here has a photo." })),
+        done ? el("p", "note pm-done", `${done} photo${done === 1 ? "" : "s"} added this time.`) : null,
+        isAdmin() ? h("button", { class: "linkish", type: "button", onclick: () => pickFile(".json,application/json", async (f) => { await importPhotosFile(f); setTimeout(draw, 900); }) }, "Import catalogue photos (file) ›") : null),
+      file);
+  };
+  draw(); document.body.append(box);
+}
+async function importPhotosFile(f) {
+  let data; try { data = JSON.parse(await f.text()); } catch (e) { toast("That isn't a photos file."); return; }
+  if (!data || data.kind !== "photos") { toast("That isn't a photos file."); return; }
+  const norm = (s) => (s || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const ups = [];
+  (data.items || []).forEach((p) => S.items.filter((it) => !it.photo && norm(it.name) === norm(p.name)).forEach((it) => ups.push({ r: ref("items", it.id), photo: p.photo, name: it.name })));
+  (data.tools || []).forEach((p) => S.tools.filter((t) => !t.photo && (p.toolId ? (t.toolId || "").toLowerCase() === p.toolId.toLowerCase() : norm(t.name) === norm(p.name))).forEach((t) => ups.push({ r: fb.doc(db, "tools", t.id), photo: p.photo, name: t.name })));
+  if (!ups.length) { toast("Nothing to add: those already have photos (or the names don't match)."); return; }
+  if (!confirm(`Add catalogue photos to ${ups.length} items and tools that have no photo? Existing photos aren't changed.`)) return;
+  try {
+    for (let i = 0; i < ups.length; i += 100) { const b = fb.writeBatch(db); ups.slice(i, i + 100).forEach((u) => b.update(u.r, { photo: u.photo, photoSource: "catalogue", updatedAt: Date.now() })); await b.commit(); }
+    toast(`Added ${ups.length} photos`, 3500);
+  } catch (e) { toast("Couldn't add the photos. " + errText(e), 5000); }
 }
 
 function openToolForm(t, preset) {
@@ -2913,6 +2981,13 @@ function openToolForm(t, preset) {
   const costIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.cost != null ? t.cost : "", placeholder: "$" });
   const valueIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.value != null ? t.value : "", placeholder: "Same as cost if blank" });
   const bought = h("input", { type: "date", value: t && t.boughtAt ? dateInputValue(t.boughtAt) : "" });
+  let tphoto = t ? t.photo || null : null;
+  const tpv = h("div", { class: "emp-photo sq" });
+  const tpBtn = h("button", { class: "secondary", type: "button" });
+  const showTP = () => { tpv.replaceChildren(tphoto ? h("img", { src: tphoto, alt: "" }) : el("span", null, "No photo")); tpBtn.textContent = tphoto ? "Change photo" : "Add photo"; };
+  const tpFile = h("input", { type: "file", accept: "image/*", hidden: "" });
+  tpFile.addEventListener("change", async () => { const fl = tpFile.files && tpFile.files[0]; tpFile.value = ""; if (!fl) return; try { tphoto = await shrinkImage(fl, 600); showTP(); } catch (x) { toast("Couldn't read that photo."); } });
+  tpBtn.onclick = () => tpFile.click(); showTP();
   let home = null;
   if (!t) {
     const trucks = S.trucks.filter((x) => x.active !== false); const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
@@ -2927,7 +3002,7 @@ function openToolForm(t, preset) {
     const nm = name.value.trim(), code = tid.value.trim();
     if (!nm) { err.textContent = "Give the tool a name."; err.hidden = false; return; }
     if (code && S.tools.some((x) => x.id !== (t && t.id) && (x.toolId || "").toLowerCase() === code.toLowerCase())) { err.textContent = `Tool ID ${code} is already used.`; err.hidden = false; return; }
-    const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), kind: kind.value, updatedAt: Date.now() };
+    const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), kind: kind.value, photo: tphoto, photoSource: t && tphoto === t.photo ? t.photoSource || null : null, updatedAt: Date.now() };
     if (isAdmin()) { data.cost = optNum(costIn.value); data.value = optNum(valueIn.value); data.boughtAt = bought.value ? parseDateInput(bought.value) : null; }
     const b = fb.writeBatch(db);
     if (t) {
@@ -2948,6 +3023,7 @@ function openToolForm(t, preset) {
     if (!t) setTimeout(() => openToolForm(null, preset), 350); // quick entry of the next tool
   };
   openSheet([h("h2", { text: t ? "Edit tool" : "Add tool" }),
+    h("div", { class: "emp-photo-row" }, tpv, h("div", { class: "btn-row" }, tpBtn, h("button", { class: "linkish", type: "button", onclick: () => { tphoto = null; showTP(); } }, "Remove"))),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Tool name", name), h("label", {}, "Tool ID", tid),
       h("label", {}, "Serial number", serial, h("button", { class: "linkish", type: "button", onclick: () => openScanner((c) => { serial.value = c; }) }, "Scan serial")),
       h("label", {}, "Category", cat, catList), h("label", {}, "On a truck, show under", kind),
@@ -2956,7 +3032,7 @@ function openToolForm(t, preset) {
       isAdmin() ? h("label", { class: "full" }, "Bought on", bought) : null,
       h("label", { class: "full" }, "Notes", notes)),
     t ? h("p", { class: "note", text: "To move it, use Move / assign. To retire it or mark it missing, use Retire / mark missing." }) : null,
-    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, t ? "Cancel" : "Done"), save)]);
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, t ? "Cancel" : "Done"), save), tpFile]);
   setTimeout(() => name.focus(), 60);
 }
 function downloadToolLoans() {
@@ -3047,6 +3123,11 @@ const HELP = [
     "Under Records, add completed jobs (value and hours), sick or vacation days, and bonuses. The stats update from these.",
     "Crews: create a crew with a name, division, foreman, truck and members. Manage the list of divisions under Divisions.",
     "Only admins can see Employees and Crews.",
+  ] },
+  { id: "photos", title: "Photos for items and tools", who: "staff", steps: [
+    "Items shows how many items have no photo. Tap it (or Tools › Photos needed) to start.",
+    "The app shows one item or tool at a time, sorted by shelf. Tap Take photo, snap it, and the next one comes up. Skip any you can't find right now.",
+    "Tools can also get a photo from Edit tool. Photos show in the lists and when you open an item or tool.",
   ] },
   { id: "report", title: "Reporting a problem", who: "all", steps: [
     "Something not working? Tap your initials › Report a problem. Say what happened and attach a screenshot if you can.",
