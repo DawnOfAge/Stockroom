@@ -1,13 +1,24 @@
 {
-  "version": 22,
+  "version": 23,
   "date": "2026-12-01",
   "notes": [
-    "Desktop version for Windows and Mac: install Stockroom from Edge, Chrome or Safari (Add to Dock) and it runs in its own window with the ProCore icon",
-    "Computer layout: sidebar navigation on the left, wider workspace, items in 3–4 columns, hover highlights",
-    "Keyboard shortcuts: / to search, Esc to close a window",
-    "Install Stockroom on this device button under My account, and a how-to for computers"
+    "End User License Agreement: everyone reads and accepts it the first time they sign in (and again whenever it changes)",
+    "Each acceptance is saved permanently with name, date, time, device and the agreement version",
+    "Admins: new Agreements section showing who has accepted, with Export to a spreadsheet",
+    "Anyone can re-read the agreement under My account"
   ],
   "releases": [
+    {
+      "version": 23,
+      "date": "2026-12-02",
+      "title": "License agreement",
+      "notes": [
+        "End User License Agreement: everyone reads and accepts it the first time they sign in (and again whenever it changes)",
+        "Each acceptance is saved permanently with name, date, time, device and the agreement version",
+        "Admins: new Agreements section showing who has accepted, with Export to a spreadsheet",
+        "Anyone can re-read the agreement under My account"
+      ]
+    },
     {
       "version": 22,
       "date": "2026-12-01",

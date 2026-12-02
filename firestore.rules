@@ -133,6 +133,14 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // License agreement acceptances: one per person per version, permanent.
+    match /agreements/{id} {
+      allow read: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
+      allow create: if active() && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.version;
+      allow update, delete: if false;
+    }
+
     match /orders/{id} {
       allow read, create, update: if isStaff();
       allow delete: if false;
