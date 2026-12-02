@@ -1,13 +1,22 @@
 {
-  "version": 31,
+  "version": 32,
   "date": "2026-12-01",
   "notes": [
-    "New for admins: Employees. Photo, gender, contact and emergency contact, gas tag ID, hire date and time employed, hourly pay and crew",
-    "Each employee has a stat sheet: skills rated 1 to 5 by type of job, labour cost %, lifetime job value, checklist completion, sick and vacation days, and bonuses",
-    "Certifications with expiry dates; expired or soon-to-expire ones are flagged on the main screen",
-    "New for admins: Crews. Create crews with a name, division, foreman, truck and members"
+    "Employees: new Import button adds or updates a whole list at once, with a preview of what will change",
+    "Employees now have Phone for clients and Insured to drive ProCore vehicles",
+    "An employee's profile warns when their fuel tag is also listed for someone else"
   ],
   "releases": [
+    {
+      "version": 32,
+      "date": "2026-12-02",
+      "title": "Employee import",
+      "notes": [
+        "Employees: new Import button adds or updates a whole list at once, with a preview of what will change",
+        "Employees now have Phone for clients and Insured to drive ProCore vehicles",
+        "An employee's profile warns when their fuel tag is also listed for someone else"
+      ]
+    },
     {
       "version": 31,
       "date": "2026-12-02",
