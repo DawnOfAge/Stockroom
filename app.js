@@ -11,7 +11,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 29; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 30; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -75,7 +75,7 @@ const S = {
   orders: [], returns: [], ppe: [], reports: [], sessions: [], uaQ: "", tools: [], toolLoans: [], toolsLoaded: false, toolFilter: "all", toolQ: "", reportFilter: "open", cartMode: "out", returnCart: {}, returnQ: "", orderDraft: {}, orderSkip: {},
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
-  editing: null, unsubs: [],
+  editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -218,7 +218,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -241,6 +241,7 @@ function startData() {
   listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
   listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
+  startChecklistData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
   const truckSort = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true });
@@ -270,6 +271,8 @@ function showApp() {
   offerOldImport();
   setTimeout(showWhatsNewOnce, 1500);
   setTimeout(logAppOpen, 800);
+  setTimeout(() => clMaybePrompt(), 2600);
+  clScheduleMidnight();
 }
 
 /* ================================================================
@@ -286,11 +289,12 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin"];
-  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist"].concat(isAdmin() ? ["checkadmin"] : []);
+  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-function navViews() { return allowedViews().filter((v) => v !== "home"); }
+const SECTION_VIEWS = ["checklist", "checkadmin"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 function renderTabs() {
@@ -327,13 +331,14 @@ function render() {
   }
   lastView = S.view;
   document.body.classList.toggle("on-home", S.view === "home");
+  document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -2963,6 +2968,18 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "checklist", title: "Daily checklist", who: "all", steps: [
+    "If your role has a daily checklist, it pops up as Action required when you open the app, until you submit it. You'll also see it at the top of the main screen.",
+    "Open Daily Checklist on the main screen. Answer every item Done, Issue or N/A. For Issue, say what's wrong. Your answers save as you go.",
+    "Tap Submit checklist when every item is answered. Once submitted it's locked.",
+    "It resets at midnight. A checklist that isn't submitted by midnight is recorded as Incomplete.",
+    "Your last two weeks are at the bottom of the checklist.",
+  ] },
+  { id: "checkadmin", title: "Checklists (admin)", who: "admin", steps: [
+    "Open Checklists on the main screen. Edit checklist: write the items, tap which roles get each one, and pick the checklist days.",
+    "Today shows who's done, in progress or not started. By person shows completion %, incomplete days, streak and issues for the last 7, 30 or 90 days.",
+    "Tap a person to see each day and open their copy. Download gives a spreadsheet (CSV) of yesterday's checklists, a period, or one person.",
+  ] },
   { id: "report", title: "Reporting a problem", who: "all", steps: [
     "Something not working? Tap your initials › Report a problem. Say what happened and attach a screenshot if you can.",
     "My reports shows whether it's New, Seen or Fixed.",
@@ -3620,6 +3637,291 @@ function exportAgreements(list) {
 }
 
 /* ================================================================
+   Daily checklist. The admin writes the items and picks which roles
+   get each one (checklistConfig/main). Everyone with items gets a fresh
+   checklist each day (checklistDays/{uid}_{date}); it pops up as Action
+   required until they submit it. A day that ends without a submitted
+   checklist counts as Incomplete. Admin: Checklists on Home, with
+   completion by person and downloads.
+   ================================================================ */
+const CL_ANS = { done: "Done", issue: "Issue", na: "N/A" };
+const CL_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const dayKey = (d) => { const x = d || new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+const keyDate = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const addDays = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
+const fmtDay = (k, opts) => keyDate(k).toLocaleDateString("en-CA", opts || { weekday: "short", month: "short", day: "numeric" });
+const clCfg = () => S.clConfig || { items: [], days: [0, 1, 2, 3, 4, 5, 6] };
+const clItemsFor = (role) => clCfg().items.filter((i) => (i.roles || []).includes(role) && (i.text || "").trim());
+const clMyItems = () => (S.me ? clItemsFor(S.me.role) : []);
+const clDayOn = (k) => (clCfg().days || [0, 1, 2, 3, 4, 5, 6]).includes(keyDate(k).getDay());
+const clDocId = (uid, k) => `${uid}_${k}`;
+const clDoc = (uid, k) => S.clDays.find((d) => d.uid === uid && d.date === k);
+// Is this person expected to fill the checklist on this day?
+function clExpected(u, k) {
+  if (!u || u.active === false || !S.clConfig || !S.clConfig.startDate) return false;
+  if (k < S.clConfig.startDate || !clDayOn(k) || !clItemsFor(u.role).length) return false;
+  if (u.createdAt && k < dayKey(new Date(u.createdAt))) return false;
+  return true;
+}
+function clStatus(uid, k) { const d = clDoc(uid, k); if (d && d.status === "complete") return "complete"; if (k >= dayKey()) return d ? "progress" : "todo"; return "incomplete"; }
+const clNeedsMe = () => S.me && clExpected(S.me, dayKey()) && clStatus(S.user.uid, dayKey()) !== "complete";
+
+function startChecklistData() {
+  listen(ref("checklistConfig", "main"), (s) => { S.clConfig = s.exists() ? s.data() : null; render(); clMaybePrompt(); });
+  const since = addDays(dayKey(), -120);
+  const q = isAdmin() ? fb.query(col("checklistDays"), fb.where("date", ">=", since)) : fb.query(col("checklistDays"), fb.where("uid", "==", S.user.uid));
+  listen(q, (s) => { S.clDays = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.clLoaded = true; clFinalizeOld(); render(); clMaybePrompt(); });
+}
+// A checklist left unfinished on an earlier day is closed as Incomplete (it can't be finished later).
+function clFinalizeOld() {
+  const today = dayKey();
+  S.clDays.filter((d) => d.uid === S.user.uid && d.status === "draft" && d.date < today).forEach((d) => {
+    fb.updateDoc(ref("checklistDays", d.id), { status: "incomplete", closedAt: Date.now() }).catch(() => {});
+  });
+}
+// The day rolls over at midnight even if the app stays open.
+let clMidnight = null;
+function clScheduleMidnight() {
+  clearTimeout(clMidnight);
+  const n = new Date(); const next = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5);
+  clMidnight = setTimeout(() => { clFinalizeOld(); clPromptedAt = 0; render(); clMaybePrompt(); clScheduleMidnight(); }, next - n);
+}
+
+// ---- Action required popup: when the app opens, and again when you come back to it, until it's done.
+let clPromptedAt = 0;
+function clMaybePrompt(force) {
+  if (!S.me || $("app").hidden || !S.clLoaded || S.clConfig === undefined) return;
+  if (!clNeedsMe() || S.view === "checklist") return;
+  if (!force && Date.now() - clPromptedAt < 20 * 60e3) return;
+  if (document.getElementById("splash") || document.getElementById("eula") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => clMaybePrompt(force), 2500); return; }
+  clPromptedAt = Date.now();
+  const d = clDoc(S.user.uid, dayKey()); const items = clMyItems();
+  const done = d ? items.filter((i) => d.answers && d.answers[i.id]).length : 0;
+  openSheet([h("div", { class: "cl-alert" }, homeIcon("checklist"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: "Daily checklist" }))),
+    h("p", { text: `Today's checklist (${fmtDay(dayKey(), { weekday: "long", month: "long", day: "numeric" })}) isn't done yet. ${done ? `${done} of ${items.length} answered.` : `${items.length} item${items.length === 1 ? "" : "s"}, takes a minute.`}` }),
+    h("p", { class: "note", text: "It resets at midnight. If it isn't submitted by then, it's recorded as incomplete." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later"),
+      h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); go("checklist"); } }, done ? "Continue checklist" : "Start checklist"))]);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => clMaybePrompt(), 2600); });
+
+// ---- Filling it in (view: checklist)
+let clSaveTimer = null;
+function clSave(d, status) {
+  const today = dayKey();
+  if (d.date !== today) { toast("That day has ended. Today's checklist is ready."); render(); return Promise.resolve(false); }
+  const data = { uid: S.user.uid, name: S.me.name || "", role: S.me.role, date: d.date, status, answers: d.answers || {}, notes: d.notes || "",
+    items: clMyItems().map((i) => ({ id: i.id, text: i.text })), startedAt: d.startedAt || Date.now(), updatedAt: Date.now(), savedAt: fb.serverTimestamp() };
+  if (status === "complete") data.completedAt = Date.now();
+  return fb.setDoc(ref("checklistDays", clDocId(S.user.uid, d.date)), data).then(() => true).catch((e) => { toast(errText(e)); return false; });
+}
+function renderChecklist(view) {
+  $("viewTitle").textContent = "Daily checklist";
+  view.replaceChildren();
+  const today = dayKey(); const items = clMyItems();
+  const saved = clDoc(S.user.uid, today);
+  if (!items.length || !clExpected(S.me, today)) {
+    view.append(h("div", { class: "empty" }, h("h2", { text: items.length ? "No checklist today" : "No checklist for you yet" }),
+      h("p", { text: items.length ? "Today isn't a checklist day. Check back tomorrow." : (isAdmin() ? "Set up the checklist in Checklists on the main screen." : "Your admin hasn't set up a checklist for your role.") })));
+    if (isAdmin()) view.append(h("button", { class: "primary", type: "button", onclick: () => go("checkadmin") }, "Open Checklists"));
+    clHistory(view); return;
+  }
+  const d = saved ? JSON.parse(JSON.stringify(saved)) : { date: today, answers: {}, notes: "", startedAt: Date.now() };
+  d.answers = d.answers || {};
+  const locked = saved && saved.status === "complete";
+  view.append(h("section", { class: "cl-head" },
+    h("div", {}, el("div", "cl-date", fmtDay(today, { weekday: "long", month: "long", day: "numeric" })), el("div", "t2", `${S.me.name} · ${ROLE_LABEL[S.me.role]}`)),
+    locked ? el("span", "tag ok", "Completed") : el("span", "tag out", "Action required")));
+  if (locked) view.append(h("p", { class: "note", text: `Submitted at ${new Date(saved.completedAt).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\.$/, "")}. A new checklist starts at midnight.` }));
+  const prog = h("div", { class: "cl-prog" }, h("div", { class: "cl-bar" }, el("span")), el("span", "cl-count"));
+  const upd = () => { const n = items.filter((i) => d.answers[i.id]).length; prog.querySelector(".cl-bar span").style.width = (100 * n / items.length) + "%"; prog.querySelector(".cl-count").textContent = `${n} of ${items.length}`; sub.disabled = locked || n < items.length; };
+  const queue = () => { if (locked) return; clearTimeout(clSaveTimer); clSaveTimer = setTimeout(() => clSave(d, "draft"), 900); };
+  const list = h("div", { class: "cl-list" });
+  items.forEach((it, idx) => {
+    const a = d.answers[it.id] || null;
+    const note = h("textarea", { class: "cl-note", rows: "2", maxlength: "500", placeholder: "What's the issue?", disabled: locked ? "" : null });
+    note.value = (a && a.note) || ""; note.hidden = !(a && a.a === "issue");
+    note.addEventListener("input", () => { d.answers[it.id] = Object.assign({}, d.answers[it.id], { note: note.value }); queue(); });
+    const seg = h("div", { class: "cl-seg", role: "group", "aria-label": it.text });
+    Object.entries(CL_ANS).forEach(([k, label]) => seg.append(h("button", { type: "button", class: "cl-opt " + k, "aria-pressed": String(!!a && a.a === k), disabled: locked ? "" : null, onclick: () => {
+      d.answers[it.id] = { a: k, note: k === "issue" ? note.value : "" };
+      seg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.classList.contains(k))));
+      note.hidden = k !== "issue"; if (k === "issue") note.focus();
+      upd(); queue();
+    } }, label)));
+    list.append(h("div", { class: "cl-item" }, h("div", { class: "cl-q" }, el("span", "cl-n", String(idx + 1)), el("span", null, it.text)), seg, note));
+  });
+  const notes = h("textarea", { rows: "3", maxlength: "1000", placeholder: "Anything else to report? (optional)", disabled: locked ? "" : null });
+  notes.value = d.notes || ""; notes.addEventListener("input", () => { d.notes = notes.value; queue(); });
+  const err = h("div", { class: "error", hidden: "" });
+  const sub = h("button", { class: "primary cl-submit", type: "button", onclick: async () => {
+    const missing = items.filter((i) => !d.answers[i.id]);
+    if (missing.length) { err.textContent = `Answer every item first (${missing.length} left).`; err.hidden = false; return; }
+    const noNote = items.filter((i) => d.answers[i.id].a === "issue" && !(d.answers[i.id].note || "").trim());
+    if (noNote.length) { err.textContent = "Say what the issue is for each item marked Issue."; err.hidden = false; return; }
+    clearTimeout(clSaveTimer); sub.disabled = true;
+    if (await clSave(d, "complete")) { toast("Checklist submitted. Thanks!"); window.scrollTo(0, 0); }
+    else sub.disabled = false;
+  } }, locked ? "Submitted" : "Submit checklist");
+  view.append(prog, list, h("label", { class: "cl-notes" }, "Notes", notes), err, sub);
+  upd();
+  clHistory(view);
+}
+function clHistory(view) {
+  const me = S.users.find((u) => u.id === S.user.uid) || S.me;
+  const days = []; for (let i = 1; i <= 14; i++) { const k = addDays(dayKey(), -i); if (clExpected(me, k)) days.push(k); }
+  if (!days.length) return;
+  view.append(el("div", "section-title", "Your last two weeks"));
+  const r = h("div", { class: "rows" });
+  days.forEach((k) => { const st = clStatus(S.user.uid, k); const doc = clDoc(S.user.uid, k);
+    r.append(h("button", { class: "row cl-hrow", type: "button", onclick: () => doc && clOpenCopy(doc) }, el("span", null, fmtDay(k)), clTag(st), doc ? el("span", "chev", "›") : null)); });
+  view.append(r);
+}
+function clTag(st) { return el("span", "tag " + ({ complete: "ok", incomplete: "out", progress: "low", todo: "" }[st] || ""), { complete: "Completed", incomplete: "Incomplete", progress: "In progress", todo: "Not started" }[st]); }
+function clOpenCopy(doc, back) {
+  const rows = h("dl", { class: "kv cl-copy" });
+  (doc.items && doc.items.length ? doc.items : clItemsFor(doc.role)).forEach((it, i) => { const a = (doc.answers || {})[it.id];
+    rows.append(h("dt", { text: `${i + 1}. ${it.text}` }), h("dd", {}, a ? el("b", "cl-a " + a.a, CL_ANS[a.a]) : el("span", "t2", "Not answered"), a && a.note ? el("div", null, a.note) : null)); });
+  const st = doc.status === "complete" ? "complete" : "incomplete";
+  openSheet([back ? h("button", { class: "linkish sds-back", type: "button", onclick: back }, "‹ Back") : null,
+    h("div", { class: "sds-title" }, h("h2", { text: `${doc.name} · ${fmtDay(doc.date)}` }), clTag(st)),
+    h("p", { class: "note", text: `${ROLE_LABEL[doc.role] || ""}${doc.completedAt ? " · submitted " + new Date(doc.completedAt).toLocaleString("en-CA", { hour: "numeric", minute: "2-digit", month: "short", day: "numeric" }) : " · not submitted"}` }),
+    rows, doc.notes ? h("div", {}, el("div", "section-title", "Notes"), h("p", { text: doc.notes })) : null,
+    h("div", { class: "actions" }, isAdmin() ? h("button", { class: "secondary", type: "button", onclick: () => clDownload([doc.date], doc.uid) }, "Download") : null,
+      h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+
+// ---- Admin: Checklists (view: checkadmin)
+function clPeriodDays(n) { const out = []; for (let i = n; i >= 1; i--) out.push(addDays(dayKey(), -i)); return out; }
+function clStats(u, days) {
+  const exp = days.filter((k) => clExpected(u, k));
+  const done = exp.filter((k) => clStatus(u.id, k) === "complete");
+  let streak = 0; for (let i = exp.length - 1; i >= 0; i--) { if (clStatus(u.id, exp[i]) === "complete") streak++; else break; }
+  const issues = exp.reduce((n, k) => { const d = clDoc(u.id, k); return n + (d ? Object.values(d.answers || {}).filter((a) => a.a === "issue").length : 0); }, 0);
+  const last = S.clDays.filter((d) => d.uid === u.id && d.status === "complete").map((d) => d.date).sort().pop();
+  return { exp: exp.length, done: done.length, missed: exp.length - done.length, rate: exp.length ? Math.round(100 * done.length / exp.length) : null, streak, issues, last };
+}
+function renderCheckAdmin(view) {
+  $("viewTitle").textContent = "Checklists";
+  view.replaceChildren();
+  const cfg = S.clConfig;
+  if (!cfg || !cfg.items || !cfg.items.length) {
+    view.append(h("div", { class: "empty" }, h("h2", { text: "Set up the daily checklist" }),
+      h("p", { text: "Write the items people check every day and choose which roles get each one. Once saved, it pops up for them as Action required each day until it's submitted." }),
+      h("button", { class: "primary", type: "button", onclick: clOpenEditor }, "Create checklist")));
+    return;
+  }
+  const today = dayKey();
+  const people = S.users.filter((u) => u.active !== false && clItemsFor(u.role).length).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  // Today
+  const exp = people.filter((u) => clExpected(u, today));
+  const c = { complete: 0, progress: 0, todo: 0 }; exp.forEach((u) => c[clStatus(u.id, today)]++);
+  view.append(h("div", { class: "cl-top" },
+    h("div", {}, el("div", "section-title", "Today · " + fmtDay(today)), el("div", "cl-big", `${c.complete} of ${exp.length} done`)),
+    h("button", { class: "secondary", type: "button", onclick: clOpenEditor }, "Edit checklist")));
+  if (!clDayOn(today)) view.append(h("p", { class: "note", text: "Today isn't a checklist day." }));
+  const tr = h("div", { class: "rows" });
+  exp.forEach((u) => { const st = clStatus(u.id, today); const d = clDoc(u.id, today);
+    tr.append(h("button", { class: "row cl-hrow", type: "button", onclick: () => d && clOpenCopy(d) }, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, ROLE_LABEL[u.role] + (d && st !== "complete" ? ` · ${Object.keys(d.answers || {}).length} of ${clItemsFor(u.role).length} answered` : d && d.completedAt ? " · " + new Date(d.completedAt).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : ""))), clTag(st), d ? el("span", "chev", "›") : null)); });
+  if (exp.length) view.append(tr);
+  // Period analytics
+  const P = S.clPeriod || 30; const days = clPeriodDays(P);
+  const seg = h("div", { class: "seg" });
+  [[7, "7 days"], [30, "30 days"], [90, "90 days"]].forEach(([n, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(P === n), onclick: () => { S.clPeriod = n; render(); } }, l)));
+  const all = people.map((u) => Object.assign({ u }, clStats(u, days)));
+  const tExp = all.reduce((n, x) => n + x.exp, 0), tDone = all.reduce((n, x) => n + x.done, 0);
+  view.append(el("div", "section-title", "By person · last " + P + " days (to yesterday)"), seg,
+    h("div", { class: "summary cl-sum" },
+      h("div", {}, el("div", "k", "Completion"), el("div", "v", tExp ? Math.round(100 * tDone / tExp) + "%" : "–")),
+      h("div", {}, el("div", "k", "Completed"), el("div", "v", String(tDone))),
+      h("div", {}, el("div", "k", "Incomplete"), el("div", "v", String(tExp - tDone))),
+      h("div", {}, el("div", "k", "Issues"), el("div", "v", String(all.reduce((n, x) => n + x.issues, 0))))));
+  const list = h("div", { class: "rows" });
+  all.sort((a, b) => (a.rate ?? 101) - (b.rate ?? 101)).forEach((x) => list.append(h("button", { class: "row cl-prow", type: "button", onclick: () => clOpenPerson(x.u, days) },
+    h("span", { class: "sds-row-main" }, el("b", null, x.u.name),
+      el("small", null, x.exp ? `${x.done} of ${x.exp} days · ${x.missed} incomplete · streak ${x.streak}${x.issues ? ` · ${x.issues} issue${x.issues === 1 ? "" : "s"}` : ""}${x.last ? " · last " + fmtDay(x.last) : ""}` : "No checklist days in this period"),
+      x.exp ? h("span", { class: "cl-meter" }, h("span", { style: `width:${x.rate}%`, class: x.rate >= 90 ? "ok" : x.rate >= 60 ? "low" : "out" })) : null),
+    el("span", "cl-rate " + (x.rate == null ? "" : x.rate >= 90 ? "ok" : x.rate >= 60 ? "low" : "out"), x.rate == null ? "–" : x.rate + "%"), el("span", "chev", "›"))));
+  view.append(list);
+  view.append(el("div", "section-title", "Download"),
+    h("div", { class: "btn-row" },
+      h("button", { class: "secondary", type: "button", onclick: () => clDownload([addDays(today, -1)]) }, "Yesterday's checklists"),
+      h("button", { class: "secondary", type: "button", onclick: () => clDownload(days) }, `Last ${P} days (CSV)`)),
+    h("p", { class: "note", text: "Each day's checklists are kept here. Downloads open in Excel or Numbers: one row per answer, with who, when and whether it was completed." }));
+}
+function clOpenPerson(u, days) {
+  const st = clStats(u, days);
+  const exp = days.filter((k) => clExpected(u, k)).reverse();
+  const rows = h("div", { class: "rows" });
+  exp.forEach((k) => { const s = clStatus(u.id, k); const d = clDoc(u.id, k);
+    rows.append(h("button", { class: "row cl-hrow", type: "button", onclick: () => d ? clOpenCopy(d, () => clOpenPerson(u, days)) : toast("Nothing was filled in that day.") },
+      h("span", { class: "sds-row-main" }, el("b", null, fmtDay(k)), el("small", null, d && d.completedAt ? "Submitted " + new Date(d.completedAt).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : d ? `${Object.keys(d.answers || {}).length} answered, not submitted` : "Not started")),
+      d && Object.values(d.answers || {}).some((a) => a.a === "issue") ? el("span", "tag low", "Issue") : null, clTag(s), d ? el("span", "chev", "›") : null)); });
+  openSheet([h("h2", { text: u.name }), h("p", { class: "note", text: `${ROLE_LABEL[u.role]} · last ${days.length} days` }),
+    h("div", { class: "summary cl-sum" },
+      h("div", {}, el("div", "k", "Completion"), el("div", "v", st.rate == null ? "–" : st.rate + "%")),
+      h("div", {}, el("div", "k", "Completed"), el("div", "v", String(st.done))),
+      h("div", {}, el("div", "k", "Incomplete"), el("div", "v", String(st.missed))),
+      h("div", {}, el("div", "k", "Streak"), el("div", "v", String(st.streak)))),
+    exp.length ? rows : h("p", { class: "note", text: "No checklist days in this period." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => clDownload(days, u.id) }, "Download"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function clDownload(days, uid) {
+  const rows = [["Date", "Person", "Role", "Status", "Submitted", "Item", "Answer", "Note", "Day notes"]];
+  const people = S.users.filter((u) => !uid || u.id === uid);
+  days.forEach((k) => people.forEach((u) => {
+    const d = clDoc(u.id, k);
+    if (!clExpected(u, k) && !d) return;
+    const st = clStatus(u.id, k); const stTxt = { complete: "Completed", incomplete: "Incomplete", progress: "In progress", todo: "Not started" }[st];
+    const sub = d && d.completedAt ? new Date(d.completedAt).toLocaleString("en-CA") : "";
+    const items = d && d.items && d.items.length ? d.items : clItemsFor(u.role);
+    items.forEach((it) => { const a = d && d.answers && d.answers[it.id]; rows.push([k, u.name, ROLE_LABEL[u.role] || u.role, stTxt, sub, it.text, a ? CL_ANS[a.a] : "", (a && a.note) || "", (d && d.notes) || ""]); });
+  }));
+  if (rows.length === 1) { toast("No checklists in that range."); return; }
+  const name = uid ? (S.users.find((u) => u.id === uid) || {}).name || "person" : "all";
+  shareFile(`checklists-${name.replace(/\W+/g, "-")}-${days.length === 1 ? days[0] : days[0] + "-to-" + days[days.length - 1]}.csv`, toCsv(rows), "text/csv");
+}
+function clOpenEditor() {
+  const cfg = JSON.parse(JSON.stringify(S.clConfig || { items: [], days: [0, 1, 2, 3, 4, 5, 6] }));
+  if (!cfg.items.length) cfg.items.push({ id: "i" + Date.now().toString(36), text: "", roles: ["foreman"] });
+  const box = h("div", { class: "cl-edit" });
+  const draw = () => {
+    box.replaceChildren();
+    cfg.items.forEach((it, idx) => {
+      const t = h("input", { type: "text", maxlength: "160", placeholder: "e.g. Truck walk-around done, no leaks or damage", "aria-label": `Item ${idx + 1}` }); t.value = it.text || "";
+      t.addEventListener("input", () => { it.text = t.value; });
+      const roles = h("div", { class: "cl-roles" });
+      ["admin", "staff", "foreman"].forEach((r) => roles.append(h("button", { type: "button", class: "chip", "aria-pressed": String((it.roles || []).includes(r)), onclick: (e) => {
+        it.roles = (it.roles || []).includes(r) ? it.roles.filter((x) => x !== r) : (it.roles || []).concat(r); e.currentTarget.setAttribute("aria-pressed", String(it.roles.includes(r)));
+      } }, ROLE_LABEL[r])));
+      const mv = (dir) => { const j = idx + dir; if (j < 0 || j >= cfg.items.length) return; [cfg.items[idx], cfg.items[j]] = [cfg.items[j], cfg.items[idx]]; draw(); };
+      box.append(h("div", { class: "cl-eitem" }, h("div", { class: "cl-erow" }, el("span", "cl-n", String(idx + 1)), t), h("div", { class: "cl-erow2" }, roles,
+        h("div", { class: "cl-emv" }, h("button", { class: "icon-btn", type: "button", "aria-label": "Move up", onclick: () => mv(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": "Move down", onclick: () => mv(1) }, "↓"),
+          h("button", { class: "icon-btn", type: "button", "aria-label": "Remove item", onclick: () => { cfg.items.splice(idx, 1); draw(); } }, "✕")))));
+    });
+    box.append(h("button", { class: "secondary", type: "button", onclick: () => { cfg.items.push({ id: "i" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), text: "", roles: ["foreman"] }); draw(); setTimeout(() => { const ins = box.querySelectorAll("input"); ins[ins.length - 1].focus(); }, 30); } }, "+ Add item"));
+  };
+  draw();
+  const days = h("div", { class: "cl-roles" });
+  CL_DAYS.forEach((n, i) => days.append(h("button", { type: "button", class: "chip", "aria-pressed": String(cfg.days.includes(i)), onclick: (e) => {
+    cfg.days = cfg.days.includes(i) ? cfg.days.filter((x) => x !== i) : cfg.days.concat(i).sort(); e.currentTarget.setAttribute("aria-pressed", String(cfg.days.includes(i)));
+  } }, n)));
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Edit daily checklist" }),
+    h("p", { class: "note", text: "Write each thing to check. Tap the roles that get it: Admin, Restocker, Foreman. People answer each item Done, Issue (with a note) or N/A." }),
+    box, el("div", "section-title", "Checklist days"), days,
+    h("p", { class: "note", text: "Changes apply from the next checklist people open. Checklists already submitted keep the items they had." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      cfg.items = cfg.items.map((i) => ({ id: i.id, text: (i.text || "").trim(), roles: i.roles || [] })).filter((i) => i.text);
+      if (!cfg.items.length) { err.textContent = "Add at least one item."; err.hidden = false; return; }
+      if (cfg.items.some((i) => !i.roles.length)) { err.textContent = "Pick at least one role for every item."; err.hidden = false; return; }
+      if (!cfg.days.length) { err.textContent = "Pick at least one day."; err.hidden = false; return; }
+      const data = { items: cfg.items, days: cfg.days, startDate: (S.clConfig && S.clConfig.startDate) || dayKey(), updatedAt: Date.now(), updatedBy: S.me.name };
+      try { await fb.setDoc(ref("checklistConfig", "main"), data); closeSheet(); toast("Checklist saved"); } catch (e) { err.textContent = errText(e); err.hidden = false; }
+    } }, "Save checklist"))]);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -3638,6 +3940,8 @@ const HOME_ICONS = {
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   timesheets: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+  checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
+  checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
 };
 function homeIcon(key) {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -3648,7 +3952,13 @@ const openAdmin = (tab) => () => { S.adminTab = tab; go("admin"); };
 // Sections of the Toolkit. Each opens its own area; the Stockroom opens exactly as it always has.
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
-  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") },
+  const cl = [];
+  if (clMyItems().length || isAdmin()) {
+    const need = clNeedsMe(), done = S.me && clExpected(S.me, dayKey()) && !need;
+    cl.push({ key: "checklist", name: "Daily Checklist", desc: !clMyItems().length ? "No checklist for your role" : need ? "Today's checklist isn't done yet" : done ? "Today's checklist is done" : "No checklist today", go: () => go("checklist"), tag: need ? ["out", "Action required"] : done ? ["ok", "Done"] : null });
+  }
+  if (isAdmin()) cl.push({ key: "checkadmin", name: "Checklists", desc: "Who did their checklist, completion by person, downloads", go: () => go("checkadmin") });
+  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
     { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
 }
 const COMING_SOON = [
@@ -3658,6 +3968,7 @@ const COMING_SOON = [
 ];
 function attentionItems() {
   const a = [];
+  if (clNeedsMe()) a.push({ text: "Daily checklist: action required", cls: "out", go: () => go("checklist") });
   if (isStaff()) {
     const r = reorderCandidates().length; if (r) a.push({ text: `${r} item${r === 1 ? "" : "s"} to reorder`, cls: "low", go: openAdmin("orders") });
     const due = S.trucks.filter((t) => t.active !== false && (() => { const st = truckServiceState(t); return st && (st.state === "overdue" || st.state === "due"); })()).length;
@@ -3694,7 +4005,7 @@ function renderHome(view) {
   for (const sct of toolkitSections()) list.append(h("button", { class: "section-row", type: "button", onclick: sct.go },
     h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
-    el("span", "sr-go", "Open ›")));
+    sct.tag ? el("span", "tag " + sct.tag[0], sct.tag[1]) : el("span", "sr-go", "Open ›")));
   for (const sct of COMING_SOON) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
     h("span", { class: "sr-icon" }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),

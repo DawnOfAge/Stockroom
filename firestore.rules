@@ -141,6 +141,24 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Daily checklist: the admin writes the items; everyone reads them.
+    match /checklistConfig/{id} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+    // One checklist per person per day ({uid}_{date}). People fill in their own; once
+    // submitted (or closed as incomplete) it can't be changed. Admins read them all.
+    match /checklistDays/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.uid == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.date
+        && request.resource.data.status in ['draft', 'complete'];
+      allow update: if active() && resource.data.uid == request.auth.uid && resource.data.status == 'draft'
+        && request.resource.data.uid == request.auth.uid && request.resource.data.date == resource.data.date
+        && request.resource.data.status in ['draft', 'complete', 'incomplete'];
+      allow delete: if false;
+    }
+
     match /orders/{id} {
       allow read, create, update: if isStaff();
       allow delete: if false;

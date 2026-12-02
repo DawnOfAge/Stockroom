@@ -1,10 +1,26 @@
 {
-  "version": 29,
+  "version": 30,
   "date": "2026-12-01",
   "notes": [
-    "The ProCore logo now appears in front of ProCore Toolkit on the main screen"
+    "New: Daily Checklist. The admin writes the checklist and picks which roles get each item",
+    "It pops up as Action required each day until it's submitted, and shows at the top of the main screen",
+    "Answer each item Done, Issue (with a note) or N/A; answers save as you go",
+    "It resets at midnight; a checklist not submitted by then is recorded as Incomplete",
+    "Admin: Checklists on the main screen shows who's done today, completion by person (7, 30 or 90 days), each person's daily copies, and downloads"
   ],
   "releases": [
+    {
+      "version": 30,
+      "date": "2026-12-02",
+      "title": "Daily Checklist",
+      "notes": [
+        "New: Daily Checklist. The admin writes the checklist and picks which roles get each item",
+        "It pops up as Action required each day until it's submitted, and shows at the top of the main screen",
+        "Answer each item Done, Issue (with a note) or N/A; answers save as you go",
+        "It resets at midnight; a checklist not submitted by then is recorded as Incomplete",
+        "Admin: Checklists on the main screen shows who's done today, completion by person (7, 30 or 90 days), each person's daily copies, and downloads"
+      ]
+    },
     {
       "version": 29,
       "date": "2026-12-02",
