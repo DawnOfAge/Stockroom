@@ -1,12 +1,20 @@
 {
-  "version": 32,
+  "version": 33,
   "date": "2026-12-01",
   "notes": [
-    "Employees: new Import button adds or updates a whole list at once, with a preview of what will change",
-    "Employees now have Phone for clients and Insured to drive ProCore vehicles",
-    "An employee's profile warns when their fuel tag is also listed for someone else"
+    "Tools: admins can import a whole tool list at once (Tools › Import), with a preview first",
+    "Imported tools keep their Tool ID, serial, brand and category; vehicle codes like V14 go onto the matching truck (or a new one), and missing or thrown-out tools are recorded as such"
   ],
   "releases": [
+    {
+      "version": 33,
+      "date": "2026-12-02",
+      "title": "Tool import",
+      "notes": [
+        "Tools: admins can import a whole tool list at once (Tools › Import), with a preview first",
+        "Imported tools keep their Tool ID, serial, brand and category; vehicle codes like V14 go onto the matching truck (or a new one), and missing or thrown-out tools are recorded as such"
+      ]
+    },
     {
       "version": 32,
       "date": "2026-12-02",

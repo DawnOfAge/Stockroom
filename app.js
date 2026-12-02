@@ -11,7 +11,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 32; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 33; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -2526,7 +2526,8 @@ function renderTools(view, extra) {
     view.append(h("div", { class: "btn-row" },
       h("button", { class: "primary", type: "button", onclick: () => openToolForm(null) }, "Add tool"),
       h("button", { class: "secondary", type: "button", onclick: downloadToolRegister }, "Tool list"),
-      h("button", { class: "secondary", type: "button", onclick: downloadToolLoans }, "Sign-out record")));
+      h("button", { class: "secondary", type: "button", onclick: downloadToolLoans }, "Sign-out record"),
+      isAdmin() ? h("button", { class: "secondary", type: "button", onclick: () => pickFile(".json,application/json", importToolsFile) }, "Import") : null));
   }
   view.append(h("div", { id: "toolList", class: "rows tool-list", style: "margin-top:12px" }));
   drawToolList();
@@ -2844,6 +2845,61 @@ function openToolReturn(t) {
     h("div", { class: "fields", style: "margin-top:12px" }, h("label", { class: "full" }, "Note", note)),
     err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
 }
+
+/* ================================================================
+   Import tools (admin) from a file made from a tool tracker spreadsheet.
+   Matches existing tools by Tool ID, then serial. Vehicle codes (V14…)
+   are matched to trucks by name; missing trucks can be created.
+   ================================================================ */
+const truckCode = (s) => { const m = String(s || "").toUpperCase().match(/\bV?\s*-?\s*(\d{1,4})\b/); return m ? "V" + m[1] : ""; };
+async function importToolsFile(f) {
+  let data; try { data = JSON.parse(await f.text()); } catch (e) { toast("That isn't a tools import file."); return; }
+  if (!data || data.kind !== "tools" || !Array.isArray(data.tools)) { toast("That isn't a tools import file."); return; }
+  const codes = [...new Set(data.tools.filter((t) => t.place && t.place.type === "truck").map((t) => t.place.code))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const truckFor = {}; codes.forEach((c) => { const tr = S.trucks.find((x) => truckCode(x.name) === c || truckCode(x.plate) === c); if (tr) truckFor[c] = tr; });
+  const missingTrucks = codes.filter((c) => !truckFor[c]);
+  const plan = data.tools.map((t) => {
+    const ex = S.tools.find((x) => (x.toolId || "").toLowerCase() === t.toolId.toLowerCase()) || (t.serial && t.serial.length > 5 ? S.tools.find((x) => (x.serial || "") === t.serial) : null);
+    return { t, ex, out: ex && ex.status === "out" };
+  });
+  const adds = plan.filter((p) => !p.ex), upd = plan.filter((p) => p.ex);
+  const cnt = (st) => data.tools.filter((t) => t.status === st).length;
+  const mk = h("input", { type: "checkbox", checked: true });
+  const sample = h("div", { class: "rows" });
+  plan.slice(0, 400).forEach((p) => sample.append(h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.t.toolId} · ${p.t.name}`),
+    el("small", null, [p.t.place.type === "truck" ? "Truck " + p.t.place.code + (truckFor[p.t.place.code] ? " (" + truckFor[p.t.place.code].name + ")" : "") : p.t.status === "missing" ? "Missing" + (p.t.lastSeen ? " · last on " + p.t.lastSeen : "") : p.t.status === "retired" ? "Retired (thrown out)" : "Shop", p.t.serial ? "SN " + p.t.serial : "", p.t.notes || "", p.out ? "signed out now: location kept" : ""].filter(Boolean).join(" · "))),
+    el("span", "tag " + (p.ex ? "low" : "acc"), p.ex ? "Update" : "New"))));
+  openSheet([h("h2", { text: "Import tools" }), h("p", { class: "note", text: "From " + (data.source || f.name) }),
+    h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "On trucks"), el("div", "v", String(cnt("assigned")))), h("div", {}, el("div", "k", "Missing"), el("div", "v", String(cnt("missing"))))),
+    codes.length ? h("p", { class: "note", text: "Trucks: " + codes.map((c) => truckFor[c] ? `${c} → ${truckFor[c].name}` : `${c} (new)`).join(", ") }) : null,
+    missingTrucks.length ? h("label", { class: "check" }, mk, ` Create ${missingTrucks.length} truck${missingTrucks.length === 1 ? "" : "s"}: ${missingTrucks.join(", ")} (otherwise those tools go to the shop)`) : null,
+    h("p", { class: "note", text: "Existing tools are matched by Tool ID, then serial number. Tools that are signed out right now keep their sign-out. Costs and values aren't in the spreadsheet; add them on each tool later." }),
+    sample,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async (ev) => {
+        const btn = ev.currentTarget; btn.disabled = true;
+        const now = Date.now(); const ops = [];
+        if (missingTrucks.length && mk.checked) missingTrucks.forEach((c) => { const r = fb.doc(col("trucks")); truckFor[c] = { id: r.id, name: c }; ops.push((b) => b.set(r, { name: c, plate: "", assignedUid: "", assignedName: "", notes: "Created by tool import", active: true, createdAt: now, updatedAt: now })); });
+        for (const p of plan) {
+          const t = p.t;
+          const data = { name: t.name, toolId: t.toolId, serial: t.serial || "", category: t.category || "", make: t.make || "", kind: "tools", updatedAt: now };
+          if (t.notes) data.notes = p.ex && p.ex.notes && !p.ex.notes.includes(t.notes) ? p.ex.notes + ". " + t.notes : t.notes;
+          if (!p.out) {
+            const tr = t.place.type === "truck" ? truckFor[t.place.code] : null;
+            data.assign = tr ? { type: "truck", truckId: tr.id, truckName: tr.name, at: now, by: S.me.name } : { type: "shop", at: now, by: S.me.name };
+            data.status = t.status === "assigned" ? (tr ? "assigned" : "available") : t.status;
+            if (t.status === "missing" || t.status === "retired") data.loss = (p.ex && p.ex.loss) || { reason: t.status === "missing" ? "lost" : (t.lossReason || "broken"), note: t.status === "missing" ? "Marked missing in the tool tracker" : "Thrown out (tool tracker)", value: p.ex ? toolWorth(p.ex) : 0, at: now, by: S.me.name, from: t.lastSeen || "Tool tracker" };
+          }
+          if (p.ex) ops.push((b) => b.update(fb.doc(db, "tools", p.ex.id), data));
+          else { const r = fb.doc(col("tools")); ops.push((b) => b.set(r, Object.assign({ loan: null, damaged: null, service: [], createdAt: now, status: "available", assign: { type: "shop", at: now, by: S.me.name } }, data))); }
+        }
+        try {
+          for (let i = 0; i < ops.length; i += 400) { const b = fb.writeBatch(db); ops.slice(i, i + 400).forEach((fn) => fn(b)); if (i === 0) addLog(b, logEntry("tool_edit", null, null, { toolName: "Tool import", note: `Imported ${adds.length} new and updated ${upd.length} tools from ${data.source || "a file"}` })); await b.commit(); }
+          closeSheet(); toast(`Imported ${adds.length} new, ${upd.length} updated`, 3500); S.toolFilter = "all"; render();
+        } catch (e) { toast("Couldn't import. " + errText(e), 5000); btn.disabled = false; }
+      } }, `Import ${plan.length} tools`))]);
+}
+
 function openToolForm(t, preset) {
   const err = h("div", { class: "error", hidden: true });
   const name = h("input", { value: t ? t.name : "", maxlength: "100", placeholder: "e.g. Hilti TE 30 hammer drill" });
