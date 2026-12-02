@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Stockroom</title>
+<title>ProCore Toolkit</title>
 <meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11171c" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Stockroom">
+<meta name="apple-mobile-web-app-title" content="Toolkit">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -393,6 +393,39 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
   .splash-inner { animation: none; }
 }
 
+/* Home (main screen) */
+.home-hello { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 18px 18px 16px; border-radius: 16px; color: #fff;
+  background: radial-gradient(120% 120% at 0% 0%, #2a3845 0%, #17212b 60%, #101820 100%); box-shadow: var(--shadow); }
+.hh-greet { color: rgba(255,255,255,.72); font-size: .95rem; }
+.hh-name { font-family: var(--f-display); font-weight: 700; font-size: 1.7rem; letter-spacing: -.02em; line-height: 1.1; }
+.hh-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.hh-title { background: #f7941e; color: #17212b; font-weight: 700; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; }
+.hh-meta .t2 { color: rgba(255,255,255,.72); font-size: .82rem; }
+.attn { display: grid; gap: 6px; }
+.attn-item { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; font-weight: 600; color: var(--fg); }
+.attn-item .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--accent); }
+.attn-item.low .dot { background: var(--low); } .attn-item.out .dot { background: var(--out-fill); } .attn-item.acc .dot { background: var(--accent-ink); }
+.attn-item.out { border-color: var(--out); }
+.attn-item > span:nth-child(2) { flex: 1; }
+.tile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tile-app { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; box-shadow: var(--shadow); color: var(--fg); min-height: 118px; }
+.ta-icon { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-ink); flex: none; }
+.ta-icon svg { width: 24px; height: 24px; }
+.ta-icon.ic-safety, .ta-icon.ic-ppe { background: var(--ok-soft); color: var(--ok); }
+.ta-icon.ic-bugs, .ta-icon.ic-useract, .ta-icon.ic-agreements, .ta-icon.ic-people, .ta-icon.ic-reports { background: var(--sunk); color: var(--fg); }
+.ta-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ta-name { font-weight: 700; font-size: 1rem; }
+.ta-desc { font-size: .8rem; color: var(--muted); line-height: 1.3; }
+.ta-badge { position: absolute; top: 10px; right: 10px; min-width: 22px; height: 22px; border-radius: 11px; padding: 0 6px; display: flex; align-items: center; justify-content: center; font-size: .75rem; font-weight: 700; background: var(--accent); color: var(--accent-fg); }
+.ta-badge.warn { background: var(--out-fill); color: #fff; }
+.tile-app.disabled { box-shadow: none; background: var(--bg); border-style: dashed; cursor: default; min-height: 0; }
+.tile-app.disabled .ta-icon { background: var(--sunk); color: var(--muted); }
+.tile-app.disabled .ta-name { color: var(--muted); }
+.tile-app.disabled .tag { margin-top: 2px; }
+@media (min-width: 640px) { .tile-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .tile-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .home-hello { padding: 24px 26px 20px; } .hh-name { font-size: 2.1rem; } }
+@media (hover: hover) and (pointer: fine) { button.tile-app:hover { border-color: var(--accent); transform: translateY(-1px); } .attn-item:hover { border-color: var(--muted); } }
+
 /* Admin */
 .seg { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
@@ -563,7 +596,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   <main class="wrap" id="view"></main>
   <button class="fab" id="addBtn" type="button" hidden><span>+</span> Add item</button>
   <nav class="tabs" aria-label="Sections">
-    <div class="side-brand"><picture><source srcset="brand/procore-logo-white.png" media="(prefers-color-scheme: dark)"><img src="brand/procore-logo-dark.png" alt="ProCore" width="480" height="119"></picture><span>Stockroom</span></div>
+    <div class="side-brand"><picture><source srcset="brand/procore-logo-white.png" media="(prefers-color-scheme: dark)"><img src="brand/procore-logo-dark.png" alt="ProCore" width="480" height="119"></picture><span>Toolkit</span></div>
     <div class="inner" id="tabs"></div>
     <div class="side-foot" id="sideFoot"></div>
   </nav>

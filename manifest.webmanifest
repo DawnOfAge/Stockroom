@@ -1,7 +1,7 @@
 {
-  "name": "Stockroom",
-  "short_name": "Stockroom",
-  "description": "ProCore stockroom inventory: materials, trucks, tools, orders and PPE.",
+  "name": "ProCore Toolkit",
+  "short_name": "Toolkit",
+  "description": "ProCore company toolkit: stockroom inventory, trucks, tools, orders, PPE and more.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

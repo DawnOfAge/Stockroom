@@ -10,9 +10,9 @@ import { firebaseConfig } from "./config.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 25; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 26; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Stockroom staff", foreman: "Foreman" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -116,14 +116,14 @@ function showGate(content) {
   $("gateBody").replaceChildren(...[].concat(content));
 }
 function gateNotConfigured() {
-  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "This app isn't connected to its database yet. Follow the setup steps to connect Firebase, then reopen the app." })]);
+  showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "This app isn't connected to its database yet. Follow the setup steps to connect Firebase, then reopen the app." })]);
 }
 function gateMessage(title, msg, withSignOut) {
   showGate([h("h1", { text: title }), h("p", { class: "lead", text: msg }),
     withSignOut ? h("button", { class: "secondary", type: "button", onclick: () => fb.signOut(auth) }, "Sign out") : null]);
 }
 async function gateSignedOut() {
-  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Loading…" })]);
+  showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "Loading…" })]);
   let setupDone = true;
   try {
     const snap = await Promise.race([fb.getDoc(ref("meta", "setup")), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]);
@@ -142,7 +142,7 @@ function gateSignIn() {
     err,
     h("button", { class: "primary", type: "submit", id: "g-submit" }, "Sign in"),
     h("p", { class: "note", text: "Forgot your password? Ask your admin to reset your account." }),
-    h("p", { class: "note privacy", text: "For security, Stockroom records when you sign in and use the app, on which device, and your location at that time (if your phone allows it)." }));
+    h("p", { class: "note privacy", text: "For security, ProCore Toolkit records when you sign in and use the app, on which device, and your location at that time (if your phone allows it)." }));
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true;
     const u = $("g-user").value.trim(), p = $("g-pass").value, remember = $("g-remember").checked;
@@ -156,7 +156,7 @@ function gateSignIn() {
       if (remember) prefs.set("username", u); else prefs.del("username");
     } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("g-submit").disabled = false; }
   });
-  showGate([h("h1", { text: "Sign in" }), h("p", { class: "lead", text: "Stockroom inventory" }), form]);
+  showGate([h("h1", { text: "Sign in" }), h("p", { class: "lead", text: "ProCore Toolkit" }), form]);
   setTimeout(() => (remembered ? $("g-pass") : $("g-user")).focus(), 50);
 }
 function gateFirstAdmin() {
@@ -183,28 +183,28 @@ function gateFirstAdmin() {
       prefs.set("username", username); prefs.set("remember", "1");
     } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("a-submit").disabled = false; }
   });
-  showGate([h("h1", { text: "Set up Stockroom" }), h("p", { class: "lead", text: "Create the admin account. You'll add your staff and foremen after this." }), form]);
+  showGate([h("h1", { text: "Set up ProCore Toolkit" }), h("p", { class: "lead", text: "Create the admin account. You'll add your staff and foremen after this." }), form]);
 }
 
 /* ================================================================
    Session start / stop
    ================================================================ */
-let profileUnsub = null, splashChecked = false;
+let profileUnsub = null, splashChecked = false, homeShown = false;
 function onAuth(user) {
   stopData();
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   S.user = user; S.me = null;
-  if (!user) { sessionLogged = false; splashChecked = false; prefs.del("lastActive"); gateSignedOut(); return; }
-  showGate([h("h1", { text: "Stockroom" }), h("p", { class: "lead", text: "Signing in…" })]);
+  if (!user) { sessionLogged = false; splashChecked = false; homeShown = false; prefs.del("lastActive"); gateSignedOut(); return; }
+  showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "Signing in…" })]);
   let gotProfile = false;
-  const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach Stockroom", "Check your connection. The app will continue when it connects.", true); }, 12000);
+  const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach ProCore Toolkit", "Check your connection. The app will continue when it connects.", true); }, 12000);
   profileUnsub = fb.onSnapshot(ref("users", user.uid), { includeMetadataChanges: true }, (snap) => {
     gotProfile = true; clearTimeout(slow);
     // Wait for the server to confirm the profile; reads are refused until it exists there.
     if (snap.metadata.hasPendingWrites) return;
     if (!snap.exists()) {
       if (snap.metadata.fromCache) return; // wait for the server
-      gateMessage("No access yet", "Your sign-in works, but you haven't been added to Stockroom. Ask your admin to add you.", true); return;
+      gateMessage("No access yet", "Your sign-in works, but you haven't been added to ProCore Toolkit. Ask your admin to add you.", true); return;
     }
     const me = Object.assign({ id: snap.id }, snap.data());
     if (!me.active) { stopData(); S.me = null; gateMessage("Account turned off", "Your admin has turned off this account. Talk to them if you need access.", true); return; }
@@ -261,7 +261,8 @@ function startData() {
 function showApp() {
   $("gate").hidden = true; $("app").hidden = false;
   $("meBtn").textContent = initials(S.me.name);
-  if (!allowedViews().includes(S.view)) S.view = "items";
+  if (!homeShown) { homeShown = true; S.view = "home"; } // the app opens on Home
+  if (!allowedViews().includes(S.view)) S.view = "home";
   render();
   if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
   ensureAgreement();
@@ -274,6 +275,7 @@ function showApp() {
    Navigation
    ================================================================ */
 const ICONS = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   items: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
   cart: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>',
   history: '<path d="M9 4h6a2 2 0 0 1 2 2v14l-5-3-5 3V6a2 2 0 0 1 2-2z"/>',
@@ -283,16 +285,21 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["items", "cart", "history", "trucks", "tools", "log", "admin"];
-  return ["items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin"];
+  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools"]);
 }
-const VIEW_LABEL = { items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
+// The bottom bar / sidebar. History and Activity for staff live on the Home screen to keep the bar short.
+function navViews() {
+  if (isStaff()) return ["home", "items", "cart", "trucks", "tools", "admin"];
+  return allowedViews().filter((v) => v !== "log");
+}
+const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 function renderTabs() {
   const foot = $("sideFoot");
   if (foot) foot.replaceChildren(h("b", { text: S.me.name }), el("span", null, ROLE_LABEL[S.me.role] || ""), h("div", { style: "margin-top:6px" }, "Press ", h("kbd", { text: "/" }), " to search, ", h("kbd", { text: "Esc" }), " to close"));
   const tabs = $("tabs"); tabs.replaceChildren();
-  for (const v of allowedViews()) {
+  for (const v of navViews()) {
     const label = v === "admin" ? (isAdmin() ? "Admin" : "Manage") : v === "cart" && S.cartMode === "return" && isStaff() ? "Return" : VIEW_LABEL[v];
     const b = h("button", { type: "button", "aria-current": S.view === v ? "page" : null, onclick: () => go(v) });
     b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[v]}</svg>`;
@@ -327,7 +334,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -1033,7 +1040,7 @@ async function shareFile(filename, text, type) {
 // ---------- people ----------
 function adminUsers(box) {
   box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openUserForm(null) }, "Add person")));
-  const groups = [["admin", "Admins"], ["staff", "Stockroom staff"], ["foreman", "Foremen"]];
+  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["foreman", "Foremen"]];
   for (const [role, label] of groups) {
     const list = S.users.filter((u) => u.role === role).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
     if (!list.length) continue;
@@ -1060,7 +1067,7 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null);
-  const roleHelp = h("p", { class: "note", text: "Admin: everything. Stockroom staff: manage items, check out for anyone, see activity. Foreman: take materials and sign for them." });
+  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
     err.hidden = true;
@@ -2870,18 +2877,24 @@ function downloadToolLoans() {
    ================================================================ */
 const HELP = [
   { id: "start", title: "Getting started", who: "all", steps: [
-    "Install: open the Stockroom link in Safari, tap Share, then Add to Home Screen. Open it from the new icon.",
+    "Install: open the ProCore Toolkit link in Safari, tap Share, then Add to Home Screen. Open it from the new icon.",
     "Sign in with the username and password your admin gave you. Tick Remember me so you stay signed in.",
     "The first time you sign in you'll be asked to read and accept the End User License Agreement.",
     "Change your password: tap your initials (top right) › Change password.",
-    "The bottom bar has your sections. What you see depends on your role (Admin, Stockroom staff, or Foreman).",
-    "Stockroom works without signal. Changes save on the phone and sync when you're back online.",
+    "The bottom bar has your sections. What you see depends on your role (Admin, Restocker, or Foreman). Home is your main screen with all your tools.",
+    "The app works without signal. Changes save on the phone and sync when you're back online.",
   ] },
-  { id: "computer", title: "Using Stockroom on a computer (Windows or Mac)", who: "all", steps: [
-    "Windows: open the Stockroom link in Microsoft Edge or Google Chrome. Click the install icon at the right end of the address bar (a screen with a down arrow), or the ⋯ menu › Apps › Install Stockroom.",
+  { id: "home", title: "The Home screen", who: "all", steps: [
+    "ProCore Toolkit opens on Home, your main screen. Tap Home in the bar (or sidebar) to get back to it.",
+    "Needs attention lists anything waiting for you, like items to reorder, trucks due for service or tools signed out to you. Tap one to go straight there.",
+    "Your tools shows a button for each tool you can use. What you see depends on your role.",
+    "Coming soon shows tools we're building next.",
+  ] },
+  { id: "computer", title: "Using ProCore Toolkit on a computer (Windows or Mac)", who: "all", steps: [
+    "Windows: open the ProCore Toolkit link in Microsoft Edge or Google Chrome. Click the install icon at the right end of the address bar (a screen with a down arrow), or the ⋯ menu › Apps › Install ProCore Toolkit.",
     "Mac: in Safari, choose File › Add to Dock. In Chrome or Edge, use the install icon in the address bar.",
-    "Or tap your initials › Install Stockroom on this device, if your browser offers it.",
-    "Stockroom then opens in its own window with the ProCore icon in your Start menu, taskbar or Dock, and updates itself like the phone app.",
+    "Or tap your initials › Install ProCore Toolkit on this device, if your browser offers it.",
+    "ProCore Toolkit then opens in its own window with the ProCore icon in your Start menu, taskbar or Dock, and updates itself like the phone app.",
     "On a computer the sections are in the sidebar on the left. Press / to jump to search and Esc to close a window.",
     "Scanning uses the computer's webcam if it has one. Sign-in, data and reports are the same as on your phone.",
   ] },
@@ -2919,7 +2932,7 @@ const HELP = [
     "My reports shows whether it's New, Seen or Fixed.",
   ] },
   { id: "updates", title: "Updates and patch notes", who: "all", steps: [
-    "When a new version is out, an orange Update available bar appears. Tap it and follow the update screen, then Restart Stockroom.",
+    "When a new version is out, an orange Update available bar appears. Tap it and follow the update screen, then Restart.",
     "Or tap your initials › Check for updates. Patch notes lists what changed in every version.",
   ] },
   { id: "items", title: "Items and stock counts", who: "staff", steps: [
@@ -2991,7 +3004,7 @@ function openHelp(focusId) {
       h("summary", { text: t.title }), h("ol", {}, ...t.steps.map((st) => h("li", { text: st }))))));
   };
   q.addEventListener("input", draw); draw();
-  openSheet([h("h2", { text: "How to use Stockroom" }),
+  openSheet([h("h2", { text: "How to use ProCore Toolkit" }),
     h("p", { class: "note", text: `Showing the guide for ${ROLE_LABEL[S.me.role] || "your role"}.` }), q, box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Ask / report a problem"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
@@ -3384,6 +3397,115 @@ function exportAgreements(list) {
 }
 
 /* ================================================================
+   Home: the ProCore Toolkit main screen. A greeting, what needs
+   attention, and a grid of the tools this person can use (by role),
+   plus tools that are coming soon.
+   ================================================================ */
+const HOME_ICONS = {
+  stockroom: ICONS.items, checkout: ICONS.cart, history: ICONS.history, trucks: ICONS.trucks, tools: ICONS.tools, activity: ICONS.log,
+  orders: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2z"/><path d="M9 11h6M9 15h4"/>',
+  ppe: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M12 8v8M8 12h8"/>',
+  reports: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.3 6-5.3s5.4 1.9 6 5.3"/><path d="M16 4.6a3.2 3.2 0 0 1 0 6.2M18.5 14.9c1.4.8 2.3 2.4 2.5 5.1"/>',
+  useract: '<circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/>',
+  agreements: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  bugs: '<rect x="7" y="7" width="10" height="13" rx="5"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h3M17 12h3M4 18l3-2M20 18l-3-2M4 6l3 2M20 6l-3 2"/>',
+  safety: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M9 12l2 2 4-4"/>',
+  jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  timesheets: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
+};
+function homeIcon(key) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = HOME_ICONS[key] || ICONS.items; return s;
+}
+const openAdmin = (tab) => () => { S.adminTab = tab; go("admin"); };
+// Which tools each role gets on the main screen. Admin: everything.
+function homeTiles() {
+  const staff = isStaff(), admin = isAdmin();
+  const myTruck = S.trucks.find((t) => t.assignedUid === S.user.uid && t.active !== false);
+  const T = [];
+  T.push({ key: "stockroom", name: "Stockroom", desc: staff ? "Inventory, counts and items" : "Browse materials and take what you need", go: () => go("items") });
+  T.push({ key: "checkout", name: staff ? "Checkout & returns" : "Checkout", desc: staff ? "Sign materials out, record returns" : "Sign for the materials you picked", go: () => go("cart"), badge: cartCount() || null });
+  T.push({ key: "history", name: staff ? "History" : "My history", desc: staff ? "Signed checkouts and returns" : "What you've signed for", go: () => go("history") });
+  if (staff || S.trucks.length) T.push({ key: "trucks", name: staff ? "Trucks" : "My truck", desc: staff ? "Loadouts, shortages and service" : (myTruck ? myTruck.name : "Your truck's tools and materials"), go: () => go("trucks") });
+  T.push({ key: "tools", name: "Tools", desc: staff ? "Tool register, sign-outs, damage" : "Sign out, return, report damage", go: () => go("tools"), badge: staff && damagedCount() ? damagedCount() : null, warn: true });
+  if (staff) {
+    T.push({ key: "orders", name: "Orders", desc: "Reorder list and receiving", go: openAdmin("orders"), badge: reorderCandidates().length || null });
+    T.push({ key: "ppe", name: "PPE", desc: "Issue protective equipment", go: openAdmin("ppe") });
+    T.push({ key: "activity", name: "Activity", desc: "Every change and who made it", go: () => go("log") });
+    T.push({ key: "jobs", name: "Jobs / POs", desc: "Jobs crews check out to", go: openAdmin("jobs") });
+  }
+  if (admin) {
+    T.push({ key: "reports", name: "Reports", desc: "Monthly usage by crew and job", go: openAdmin("reports") });
+    T.push({ key: "people", name: "People & crews", desc: "Accounts, roles and crews", go: openAdmin("users") });
+    T.push({ key: "useract", name: "User activity", desc: "Sign-ins and actions by person", go: openAdmin("activity") });
+    T.push({ key: "agreements", name: "Agreements", desc: "License acceptances", go: openAdmin("agreements") });
+    T.push({ key: "bugs", name: "Bug reports", desc: "Problems people reported", go: openAdmin("bugs"), badge: newReports() || null, warn: true });
+  }
+  T.push({ key: "safety", name: "Safety", desc: staff ? "SDS (coming soon)" : "SDS (coming soon) and my PPE", go: openSafety });
+  return T;
+}
+const COMING_SOON = [
+  { key: "schedule", name: "Job Scheduling", desc: "Crews, jobs and dates" },
+  { key: "timesheets", name: "Timesheets", desc: "Hours by person and job" },
+  { key: "documents", name: "Documents & Forms", desc: "Forms, permits and photos" },
+];
+function attentionItems() {
+  const a = [];
+  if (isStaff()) {
+    const r = reorderCandidates().length; if (r) a.push({ text: `${r} item${r === 1 ? "" : "s"} to reorder`, cls: "low", go: openAdmin("orders") });
+    const due = S.trucks.filter((t) => t.active !== false && (() => { const st = truckServiceState(t); return st && (st.state === "overdue" || st.state === "due"); })()).length;
+    if (due) a.push({ text: `${due} truck${due === 1 ? " needs" : "s need"} service`, cls: "out", go: () => { S.truckId = null; go("trucks"); } });
+    const dmg = damagedCount(); if (dmg) a.push({ text: `${dmg} tool${dmg === 1 ? "" : "s"} damaged`, cls: "out", go: () => { S.toolFilter = "damaged"; go("tools"); } });
+    const od = S.tools.filter(isOverdue).length; if (od) a.push({ text: `${od} tool${od === 1 ? "" : "s"} overdue`, cls: "out", go: () => { S.toolFilter = "overdue"; go("tools"); } });
+  }
+  if (isAdmin() && newReports()) a.push({ text: `${newReports()} new bug report${newReports() === 1 ? "" : "s"}`, cls: "acc", go: openAdmin("bugs") });
+  if (!isStaff()) {
+    const mine = S.tools.filter((t) => t.status === "out" && t.loan && t.loan.uid === S.user.uid).length;
+    if (mine) a.push({ text: `${mine} tool${mine === 1 ? "" : "s"} signed out to you`, cls: "low", go: () => { S.toolFilter = "mine"; go("tools"); } });
+    const myTruck = S.trucks.find((t) => t.assignedUid === S.user.uid);
+    const st = myTruck && truckServiceState(myTruck);
+    if (st && (st.state === "overdue" || st.state === "due")) a.push({ text: `${myTruck.name} needs service`, cls: "out", go: () => go("trucks") });
+  }
+  if (cartCount()) a.push({ text: `${cartCount()} item${cartCount() === 1 ? "" : "s"} waiting in your checkout`, cls: "acc", go: () => go("cart") });
+  return a;
+}
+function renderHome(view) {
+  $("viewTitle").textContent = "ProCore Toolkit";
+  view.replaceChildren();
+  const hr = new Date().getHours();
+  const hello = hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening";
+  const crew = S.crews.find((c) => c.id === S.me.crewId);
+  view.append(h("section", { class: "home-hello" },
+    h("div", {}, el("div", "hh-greet", `${hello},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
+    h("div", { class: "hh-meta" }, el("span", "hh-title", [ROLE_LABEL[S.me.role], crew ? crew.name : ""].filter(Boolean).join(" · ")),
+      el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  const att = attentionItems();
+  if (att.length) {
+    view.append(el("div", "section-title", "Needs attention"),
+      h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
+  }
+  view.append(el("div", "section-title", isAdmin() ? "Your tools · full access" : "Your tools"));
+  const grid = h("div", { class: "tile-grid" });
+  for (const t of homeTiles()) {
+    grid.append(h("button", { class: "tile-app", type: "button", onclick: t.go },
+      h("span", { class: "ta-icon ic-" + t.key }, homeIcon(t.key)),
+      h("span", { class: "ta-text" }, el("span", "ta-name", t.name), el("span", "ta-desc", t.desc)),
+      t.badge ? el("span", "ta-badge" + (t.warn ? " warn" : ""), String(t.badge)) : null));
+  }
+  view.append(grid);
+  view.append(el("div", "section-title", "Coming soon"));
+  view.append(h("div", { class: "tile-grid soon" }, ...COMING_SOON.map((t) =>
+    h("div", { class: "tile-app disabled", "aria-disabled": "true" },
+      h("span", { class: "ta-icon" }, homeIcon(t.key)),
+      h("span", { class: "ta-text" }, el("span", "ta-name", t.name), el("span", "ta-desc", t.desc)),
+      el("span", "tag acc", "Coming soon")))));
+}
+
+/* ================================================================
    Account
    ================================================================ */
 $("meBtn").onclick = () => {
@@ -3412,7 +3534,7 @@ $("meBtn").onclick = () => {
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); await recordSession("signout", { noLocation: true, wait: true }); fb.signOut(auth); } }, "Sign out")),
     el("div", "section-title", "Help"),
     installButton(),
-    h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use Stockroom"),
+    h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use ProCore Toolkit"),
     h("button", { class: "linkish", type: "button", onclick: () => openEulaView() }, "Read the End User License Agreement / Contrat de licence ›"),
     h("div", { class: "btn-row" },
       h("button", { class: "secondary", type: "button", onclick: () => { const scr = currentScreen(); closeSheet(); openReportProblem(scr); } }, "Report a problem"),
@@ -3569,7 +3691,7 @@ function showSplash() {
   const box = h("div", { id: "splash", class: "splash", role: "status", "aria-live": "polite" },
     h("div", { class: "splash-inner" },
       h("img", { class: "splash-logo", src: "brand/procore-logo-white.png", alt: "ProCore Foundation Repair Systems", width: "480", height: "119" }),
-      el("div", "splash-app", "Stockroom"),
+      el("div", "splash-app", "Toolkit"),
       el("div", "splash-rule"),
       el("div", "splash-welcome", fr ? "Bienvenue," : "Welcome,"),
       el("div", "splash-name", S.me.name || ""),
@@ -3628,12 +3750,12 @@ document.addEventListener("keydown", (e) => {
 // Chrome and Edge (Windows, Mac, Android) offer "install"; we keep the offer for an Install button.
 let installPrompt = null;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
-window.addEventListener("appinstalled", () => { installPrompt = null; toast("Stockroom installed. Open it from your Start menu, taskbar or Dock."); });
+window.addEventListener("appinstalled", () => { installPrompt = null; toast("ProCore Toolkit installed. Open it from your Start menu, taskbar or Dock."); });
 const runningAsApp = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 function installButton() {
   if (runningAsApp()) return null;
-  if (installPrompt) return h("button", { class: "primary", type: "button", style: "width:100%", onclick: async () => { const p = installPrompt; installPrompt = null; p.prompt(); try { await p.userChoice; } catch (e) {} closeSheet(); } }, "Install Stockroom on this device");
-  return h("button", { class: "secondary", type: "button", style: "width:100%", onclick: () => openHelp("computer") }, "How to install Stockroom on this device");
+  if (installPrompt) return h("button", { class: "primary", type: "button", style: "width:100%", onclick: async () => { const p = installPrompt; installPrompt = null; p.prompt(); try { await p.userChoice; } catch (e) {} closeSheet(); } }, "Install ProCore Toolkit on this device");
+  return h("button", { class: "secondary", type: "button", style: "width:100%", onclick: () => openHelp("computer") }, "How to install ProCore Toolkit on this device");
 }
 
 /* ================================================================
@@ -3727,7 +3849,7 @@ async function runUpdater() {
   const bar = h("div", { class: "upd-bar" }, h("div", { class: "upd-fill" }));
   const btn = h("button", { class: "primary", type: "button", hidden: true });
   const close = h("button", { class: "secondary", type: "button", hidden: true, onclick: () => { screen.remove(); updating = false; } }, "Close");
-  const screen = h("div", { class: "updater", role: "dialog", "aria-modal": "true", "aria-label": "Update Stockroom" },
+  const screen = h("div", { class: "updater", role: "dialog", "aria-modal": "true", "aria-label": "Update ProCore Toolkit" },
     h("div", { class: "upd-card" }, h("img", { src: "icon-192.png", alt: "", class: "upd-icon" }), title, bar, list, msg, notes, h("div", { class: "actions" }, close, btn)));
   document.body.append(screen);
   const step = (k) => {
@@ -3758,8 +3880,8 @@ async function runUpdater() {
   } else { step("install"); await new Promise((r) => setTimeout(r, 600)); }
   [...pendingAdj.keys()].forEach(flushAdjust); flushAllTruck();
   step("ready");
-  finish(`Version ${v.version} is ready`, "Restart Stockroom to start using it. Items already in your checkout are kept.",
-    ["Restart Stockroom", () => { btn.disabled = true; location.reload(); }]);
+  finish(`Version ${v.version} is ready`, "Restart to start using it. Items already in your checkout are kept.",
+    ["Restart now", () => { btn.disabled = true; location.reload(); }]);
   close.hidden = true;
 }
 if (!firebaseConfig) gateNotConfigured();
