@@ -1,12 +1,24 @@
 {
-  "version": 35,
+  "version": 36,
   "date": "2026-12-01",
   "notes": [
-    "New: ProCore alerts. When the company posts an alert, it opens by itself and must be read and signed before using the app",
-    "Your signed copy is kept on your account. Tap the warning-triangle button at the top (beside the shield) to see all company alerts and your signed copies",
-    "Admins: post alerts (pick who must sign), see who has signed, open each signed copy, archive alerts, and download the sign-off"
+    "Tools: tap a tool and then Tool manual to open the manufacturer's operator's manual, right in the app",
+    "Manuals for 27 Milwaukee and Hilti models: drills, impacts, Sawzalls, circular saws, grinders, rotary hammers, breakers, nailers, the Quickcut, batteries and chargers",
+    "A manual you've opened once stays on your phone and opens without signal",
+    "Stockroom staff can pick a different manual for a tool (Edit tool › Manual)"
   ],
   "releases": [
+    {
+      "version": 36,
+      "date": "2026-12-02",
+      "title": "Tool manuals",
+      "notes": [
+        "Tools: tap a tool and then Tool manual to open the manufacturer's operator's manual, right in the app",
+        "Manuals for 27 Milwaukee and Hilti models: drills, impacts, Sawzalls, circular saws, grinders, rotary hammers, breakers, nailers, the Quickcut, batteries and chargers",
+        "A manual you've opened once stays on your phone and opens without signal",
+        "Stockroom staff can pick a different manual for a tool (Edit tool › Manual)"
+      ]
+    },
     {
       "version": 35,
       "date": "2026-12-02",

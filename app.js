@@ -1,6 +1,7 @@
 import * as fb from "./vendor/firebase.js";
 import { firebaseConfig } from "./config.js";
 import { SDS_LIBRARY } from "./sds/library.js";
+import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 
 /* ================================================================
    Stockroom: shared inventory with sign-in, activity log,
@@ -11,7 +12,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 35; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 36; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -2581,6 +2582,17 @@ function toolRow(t, onclick, onTruckPage) {
     h("div", { class: "grow" }, el("div", "t1", t.name || "Unnamed tool"), meta ? el("div", "t2 mono", meta) : null, tags.length ? h("div", { class: "tagline" }, ...tags) : null), right);
 }
 
+// ---- Tool manuals (manuals/): the manufacturer's operator's manual for the tool's model.
+const MANUAL_BY_ID = Object.fromEntries(TOOL_MANUALS.map((m) => [m.id, m]));
+function manualFor(t) {
+  if (!t || t.manualId === "none") return null;
+  if (t.manualId && MANUAL_BY_ID[t.manualId]) return MANUAL_BY_ID[t.manualId];
+  const n = (t.name || "").toLowerCase();
+  const brand = (t.make || "").toLowerCase() || (n.includes("milwaukee") ? "milwaukee" : n.includes("hilti") ? "hilti" : "");
+  for (const [rx, id] of MANUAL_RULES[brand] || []) if (rx.test(n)) return id ? MANUAL_BY_ID[id] : null;
+  return null;
+}
+const openManual = (m) => openPdf("manuals/" + m.file, `${m.maker} ${m.title}`);
 function openTool(id) {
   const t = S.tools.find((x) => x.id === id); if (!t) return;
   if (t.status === "available" && homeOf(t) === "shop" && !t.damaged && !isStaff()) return openSignOut(t);
@@ -2604,6 +2616,10 @@ function openTool(id) {
     nodes.push(h("div", { class: "damage-box" }, h("b", { text: "Reported damaged" }), h("p", { text: t.damaged.note }), el("div", "t2", `${t.damaged.name || ""} · ${fmtDateTime(t.damaged.at)}`),
       t.damaged.photo ? h("img", { class: "rp-full", src: t.damaged.photo, alt: "Damage photo" }) : null));
   }
+  const man = manualFor(t);
+  if (man) nodes.push(h("button", { class: "sds-item-btn manual-btn", type: "button", onclick: () => openManual(man) },
+    manualIcon(), h("span", { class: "sds-row-main" }, el("b", null, "Tool manual"), el("small", null, `${man.maker} ${man.title} · ${man.pages} pages · ${man.langs}`)), el("span", "chev", "›")));
+  else if (isStaff() && !isGone(t)) nodes.push(h("p", { class: "note", text: "No manual linked to this tool. Edit tool › Manual to pick one." }));
   const acts = el("div", "btn-row");
   if (t.status === "available" && homeOf(t) === "shop") acts.append(h("button", { class: "primary", type: "button", onclick: () => openSignOut(t) }, "Sign out"));
   if (t.status === "out" && t.loan && (isStaff() || t.loan.uid === S.user.uid)) acts.append(h("button", { class: "primary", type: "button", onclick: () => openToolReturn(t) }, "Return tool"));
@@ -2971,6 +2987,12 @@ async function importPhotosFile(f) {
   } catch (e) { toast("Couldn't add the photos. " + errText(e), 5000); }
 }
 
+function manualIcon() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3M8 7h8M8 11h6"/>';
+  return s;
+}
 function openToolForm(t, preset) {
   const err = h("div", { class: "error", hidden: true });
   const name = h("input", { value: t ? t.name : "", maxlength: "100", placeholder: "e.g. Hilti TE 30 hammer drill" });
@@ -2984,6 +3006,13 @@ function openToolForm(t, preset) {
   const costIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.cost != null ? t.cost : "", placeholder: "$" });
   const valueIn = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: t && t.value != null ? t.value : "", placeholder: "Same as cost if blank" });
   const bought = h("input", { type: "date", value: t && t.boughtAt ? dateInputValue(t.boughtAt) : "" });
+  const manSel = h("select", {}, h("option", { value: "auto" }, "Automatic (by brand and name)"),
+    ...["Milwaukee", "Hilti"].map((mk) => h("optgroup", { label: mk }, ...TOOL_MANUALS.filter((m) => m.maker === mk).map((m) => h("option", { value: m.id }, m.title)))),
+    h("option", { value: "none" }, "No manual for this tool"));
+  manSel.value = t && t.manualId ? t.manualId : "auto";
+  const manHint = el("span", "hint");
+  const manShow = () => { const probe = Object.assign({}, t || {}, { name: name.value, manualId: manSel.value === "auto" ? "" : manSel.value }); const m = manualFor(probe); manHint.textContent = manSel.value === "auto" ? (m ? "Matched: " + m.title : "No match. Pick one if there's a manual for it.") : ""; };
+  manSel.addEventListener("change", manShow); name.addEventListener("input", manShow); manShow();
   let tphoto = t ? t.photo || null : null;
   const tpv = h("div", { class: "emp-photo sq" });
   const tpBtn = h("button", { class: "secondary", type: "button" });
@@ -3005,7 +3034,8 @@ function openToolForm(t, preset) {
     const nm = name.value.trim(), code = tid.value.trim();
     if (!nm) { err.textContent = "Give the tool a name."; err.hidden = false; return; }
     if (code && S.tools.some((x) => x.id !== (t && t.id) && (x.toolId || "").toLowerCase() === code.toLowerCase())) { err.textContent = `Tool ID ${code} is already used.`; err.hidden = false; return; }
-    const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), kind: kind.value, photo: tphoto, photoSource: t && tphoto === t.photo ? t.photoSource || null : null, updatedAt: Date.now() };
+    const data = { name: nm, toolId: code, serial: serial.value.trim(), category: cat.value.trim(), notes: notes.value.trim(), kind: kind.value, photo: tphoto, photoSource: t && tphoto === t.photo ? t.photoSource || null : null, manualId: manSel.value === "auto" ? (t ? fb.deleteField() : null) : manSel.value, updatedAt: Date.now() };
+    if (!t && data.manualId == null) delete data.manualId;
     if (isAdmin()) { data.cost = optNum(costIn.value); data.value = optNum(valueIn.value); data.boughtAt = bought.value ? parseDateInput(bought.value) : null; }
     const b = fb.writeBatch(db);
     if (t) {
@@ -3030,6 +3060,7 @@ function openToolForm(t, preset) {
     h("div", { class: "fields" }, h("label", { class: "full" }, "Tool name", name), h("label", {}, "Tool ID", tid),
       h("label", {}, "Serial number", serial, h("button", { class: "linkish", type: "button", onclick: () => openScanner((c) => { serial.value = c; }) }, "Scan serial")),
       h("label", {}, "Category", cat, catList), h("label", {}, "On a truck, show under", kind),
+      h("label", { class: "full" }, "Manual", manSel, manHint),
       home ? h("label", { class: "full" }, "Where does it live?", home) : null,
       isAdmin() ? h("label", {}, "Purchase cost (CAD $)", costIn) : null, isAdmin() ? h("label", {}, "Current value (CAD $)", valueIn) : null,
       isAdmin() ? h("label", { class: "full" }, "Bought on", bought) : null,
@@ -3090,6 +3121,7 @@ const HELP = [
     "Tap the 🔧 Service button to see service due and update the truck's odometer (km).",
   ] },
   { id: "tools", title: "Tools: sign out, return, report damage", who: "all", steps: [
+    "Tool manual: tap any tool, then Tool manual to read the manufacturer's operator's manual (how to use it, safety, maintenance). Once you've opened a manual it also works without signal.",
     "Tools lists every tool and where it is: the shop, a truck, or a person. Signed-out tools show who has them and for which job.",
     "To sign out a shop tool: tap it, choose the job number, give a reason, optionally a return-by date, then Sign out.",
     "To return it: tap it › Return tool › Good or Needs repair.",
