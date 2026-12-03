@@ -170,6 +170,21 @@ service cloud.firestore {
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
     }
+    // Damage reports: anyone reports (status new, no cost); the reporter and the people named can read it;
+    // admins complete it with the cost. The reporter can only mark the office's answer as seen.
+    match /damageReports/{id} {
+      allow read: if isAdmin() || (active() && (resource.data.createdByUid == request.auth.uid || request.auth.uid in resource.data.blameUids));
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new'
+        && !('cost' in request.resource.data) && request.resource.data.blameUids is list;
+      allow update: if isAdmin() || seenByRequester('createdByUid');
+      allow delete: if false;
+    }
+    // Warranty callbacks: admins only; the people it's attributed to can read theirs.
+    match /warranties/{id} {
+      allow read: if isAdmin() || (active() && request.auth.uid in resource.data.blameUids);
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
     // Circle checks and E1 maintenance forms: anyone signed in files them for a truck and can read
     // the fleet's history; admins review (mark fixed / reviewed). Never deleted.
     match /circleChecks/{id} {

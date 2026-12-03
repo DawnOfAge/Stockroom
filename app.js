@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 48; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 49; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -251,6 +251,7 @@ function startData() {
   startIncidentData();
   startSchedData();
   startFleetData();
+  startDamageData();
   startJobBookData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
@@ -3202,6 +3203,13 @@ const HELP = [
     "Your requests stay in Onsite Tools with their status (New, In review, Approved, Declined) and the office's note.",
     "Admins: a new request pops up as Action required. Open it, look at the photos, then Approve or Decline with a note for the foreman.",
   ] },
+  { id: "damage", title: "Damage reports and warranty callbacks", who: "all", steps: [
+    "Damaged something at a job? Main screen › Onsite Tools › Report damage. Take at least one picture, choose the job, write what happened, say whether the client was made aware, and choose who caused it. The date and time are recorded automatically.",
+    "The office sees it right away. The damage goes on the profile of whoever was selected: tap your photo or initials (top right) › Damage & warranty to see your tally and cost.",
+    "Admins: open the report, and once it's repaired, enter the repair cost and Complete it (you can change who caused it). A cost shared by several people is split evenly.",
+    "Admins: Admin Tools › Damage & warranty: + New warranty callback (job, issue, at fault or not, who did the original work), then complete it with the labour hours and cost to fix it.",
+    "Admins: the same tab shows this month's cost, cost by month for the last 12 months, totals by person, and a CSV download. Each employee's page shows their damage and warranty cost too.",
+  ] },
   { id: "mytruck", title: "My Truck: circle checks and E1 forms", who: "all", steps: [
     "Main screen › My Truck shows your truck: photo, truck code, plate, odometer and how many km until the next oil change. Tap the odometer to update it.",
     "Circle check: before you drive, walk around the truck, enter the odometer, mark each item OK or Defect (say what's wrong), then Sign off. Tick Not safe to drive for a major defect; the office is told right away.",
@@ -4450,7 +4458,8 @@ function renderEmployee(view, e) {
     tile("Checklist", s.cl && s.cl.rate != null ? s.cl.rate + "%" : "–", s.cl ? `${s.cl.done} of ${s.cl.exp} days (30 days)` : e.userUid ? "No checklist days" : "No app account linked", clCls),
     tile("Sick days", String(s.sickYr), `this year · ${s.sickAll} total`),
     tile("Vacation days", String(s.vacYr), `this year · ${s.vacAll} total`),
-    tile("Bonuses", String(s.bonusN), `${money(s.bonusTotal)} total · ${money(s.bonusYr)} this year`));
+    tile("Bonuses", String(s.bonusN), `${money(s.bonusTotal)} total · ${money(s.bonusYr)} this year`),
+    (() => { if (!e.userUid) return tile("Damage & warranty", "–", "No app account linked"); const d = dmgStats(e.userUid); return tile("Damage & warranty", money(d.cost, 0), `${d.dN} damage · ${d.wN} warranty at fault`, d.n ? "out" : "ok"); })());
   // skills
   const skills = h("div", { class: "emp-skills" });
   hrSkills().forEach((k) => { const v = (e.skills || {})[k] || 0;
@@ -5162,9 +5171,10 @@ function renderAdminTools(view) {
   const tab = S.atTab || "timeoff";
   const pend = S.toReqs.filter((r) => r.status === "pending");
   const seg = h("div", { class: "seg" });
-  [["timeoff", `Time-off requests${pend.length ? " (" + pend.length + ")" : ""}`], ["writeups", "Write-ups"], ["trucks", "Trucks"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.atTab = k; render(); } }, l)));
+  [["timeoff", `Time-off requests${pend.length ? " (" + pend.length + ")" : ""}`], ["writeups", "Write-ups"], ["trucks", "Trucks"], ["damage", "Damage & warranty"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.atTab = k; render(); } }, l)));
   view.append(seg);
   if (tab === "trucks") { renderFleet(view); return; }
+  if (tab === "damage") { renderDamageAdmin(view); return; }
   if (tab === "timeoff") {
     view.append(el("div", "section-title", `Waiting for a decision (${pend.length})`));
     if (!pend.length) view.append(h("p", { class: "note", text: "No requests waiting." }));
@@ -5417,13 +5427,22 @@ function renderOnsite(view) {
     h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "Start ›"));
   view.append(h("div", { class: "onsite-tiles" },
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
-    tile("incident", "Report incident / near miss", "Someone hurt, a close call, or damage to a house, truck or tool? Report it the same day.", openIncidentForm)));
+    tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
+    tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm)));
   if (isAdmin()) {
-    const tab = S.onsiteTab === "ir" ? "ir" : "co";
-    const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length;
+    const tab = ["ir", "dr"].includes(S.onsiteTab) ? S.onsiteTab : "co";
+    const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
     view.append(h("div", { class: "seg onsite-tabs" },
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "co"), onclick: () => { S.onsiteTab = "co"; render(); } }, `Change orders${nCo ? ` (${nCo})` : ""}`),
-      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`)));
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "dr"), onclick: () => { S.onsiteTab = "dr"; render(); } }, `Damage${nDr ? ` (${nDr})` : ""}`)));
+    if (tab === "dr") {
+      const f = S.drFilter || "open"; const seg = h("div", { class: "seg" });
+      [["open", "To complete"], ["done", "Completed"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.drFilter = k; render(); } }, l)));
+      const list = S.damages.filter((x) => f === "all" || (f === "open" ? x.status !== "done" : x.status === "done"));
+      view.append(el("div", "section-title", "Damage reports"), seg, list.length ? h("div", { class: "rows" }, ...list.map((x) => drRow(x, true))) : h("p", { class: "note", text: "Nothing here." }),
+        h("button", { class: "linkish", type: "button", onclick: () => { S.atTab = "damage"; go("admintools"); } }, "Monthly costs and warranty callbacks › Admin Tools"));
+    } else
     if (tab === "co") {
       const f = S.coFilter || "open";
       const seg = h("div", { class: "seg" });
@@ -5450,7 +5469,9 @@ function renderOnsite(view) {
     view.append(el("div", "section-title", "My change order requests"),
       mine.length ? h("div", { class: "rows" }, ...mine.map((c) => coRow(c))) : h("p", { class: "note", text: "Requests you send show here with the office's answer." }),
       el("div", "section-title", "My incident reports"),
-      myIr.length ? h("div", { class: "rows" }, ...myIr.map((r) => irRow(r))) : h("p", { class: "note", text: "Reports you send show here with the office's follow-up." }));
+      myIr.length ? h("div", { class: "rows" }, ...myIr.map((r) => irRow(r))) : h("p", { class: "note", text: "Reports you send show here with the office's follow-up." }),
+      el("div", "section-title", "My damage reports"),
+      (() => { const myDr = S.damages.filter((x) => x.createdByUid === S.user.uid); return myDr.length ? h("div", { class: "rows" }, ...myDr.map((x) => drRow(x))) : h("p", { class: "note", text: "Damage you report shows here." }); })());
   }
   view.append(h("div", { class: "section-row disabled onsite-soon" }, h("span", { class: "sr-icon" }, homeIcon("documents")), h("span", { class: "sr-text" }, el("span", "sr-name", "More onsite tools"), el("span", "sr-desc", "Daily site reports, job photos and more")), el("span", "tag acc", "Coming soon")));
 }
@@ -5754,14 +5775,16 @@ function myNotices() {
     .forEach((c) => n.push({ col: "changeOrders", id: c.id, at: c.decidedAt, cls: c.status === "approved" ? "ok" : "no", title: `Change order ${c.status}: ${coJob(c)}`, by: c.decidedBy, note: c.decisionNote, open: () => openChangeOrder(c) }));
   S.incidents.filter((r) => r.createdByUid === me && r.status === "closed" && !r.requesterSeenAt && r.closedByUid !== me && recent(r.closedAt))
     .forEach((r) => n.push({ col: "incidents", id: r.id, at: r.closedAt, cls: "ok", title: `Incident report followed up: ${(IR_KIND[r.kind] || ["", r.kind])[1]} · ${irWhen(r)}`, by: r.closedByName, note: r.corrective || r.closeNote, open: () => openIncident(r) }));
+  S.damages.filter((x) => x.createdByUid === me && x.status === "done" && !x.requesterSeenAt && x.completedByUid !== me && recent(x.completedAt))
+    .forEach((x) => n.push({ col: "damageReports", id: x.id, at: x.completedAt, cls: "ok", title: `Damage repaired: ${coJob(x)}`, by: x.completedBy, note: x.repairNote, open: () => openDamageReport(x) }));
   return n.sort((a, b) => b.at - a.at);
 }
 function noticeSeen(x) {
-  const list = { timeOffRequests: S.toReqs, changeOrders: S.cos, incidents: S.incidents }[x.col]; const d = list && list.find((r) => r.id === x.id); if (d) d.requesterSeenAt = Date.now();
+  const list = { timeOffRequests: S.toReqs, changeOrders: S.cos, incidents: S.incidents, damageReports: S.damages }[x.col]; const d = list && list.find((r) => r.id === x.id); if (d) d.requesterSeenAt = Date.now();
   fb.updateDoc(ref(x.col, x.id), { requesterSeenAt: Date.now() }).catch(() => {});
 }
 function noticesCheck() {
-  if (!S.toLoaded || !S.cosLoaded || !S.irLoaded) return;
+  if (!S.toLoaded || !S.cosLoaded || !S.irLoaded || !S.drLoaded) return;
   const ns = myNotices();
   if (S.noticeKnown) { const f = ns.find((x) => !S.noticeKnown.has(x.col + "/" + x.id)); if (f) toast(`${f.title}. See your main screen.`, 4500); }
   S.noticeKnown = new Set(ns.map((x) => x.col + "/" + x.id));
@@ -6406,6 +6429,242 @@ function exportFleet() {
 }
 
 /* ================================================================
+   Damage reports (Onsite Tools) and warranty callbacks (Admin Tools).
+   Crews report damage on a job: photos, what happened, job number,
+   whether the client knows, and who caused it (people in the app).
+   It pops up for the office (Action required). When it's repaired the
+   admin completes it with the cost. Warranty callbacks are created by
+   admins as at fault / not at fault and completed with the labour cost.
+   Both count on each person's profile (tally and cost; a shared cost is
+   split evenly) and in the monthly metrics.
+   damageReports/{id}, warranties/{id}.
+   ================================================================ */
+const DR_STATUS = { new: ["out", "New"], review: ["low", "Being repaired"], done: ["ok", "Completed"] };
+const WR_STATUS = { open: ["low", "Open"], done: ["ok", "Completed"] };
+const drShare = (x, uid) => { const n = (x.blameUids || []).length; return n && (x.blameUids || []).includes(uid) && x.cost != null ? num(x.cost) / n : 0; };
+function startDamageData() {
+  const mergeInto = (key, loadedKey, coll) => { const parts = {}; return (part) => (s) => {
+    const before = new Set((S[key] || []).filter((x) => x.status === "new").map((x) => x.id));
+    parts[part] = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    const m = new Map(); Object.values(parts).flat().forEach((x) => m.set(x.id, x)); S[key] = [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
+    const fresh = coll === "damageReports" && S[loadedKey] && S[key].some((x) => x.status === "new" && !before.has(x.id) && x.createdByUid !== S.user.uid); S[loadedKey] = true;
+    if (["home", "onsite", "admintools", "employees"].includes(S.view)) render(); if (coll === "damageReports") { drMaybePrompt(fresh); noticesCheck(); } }; };
+  const dr = mergeInto("damages", "drLoaded", "damageReports"), wr = mergeInto("warranties", "wrLoaded", "warranties");
+  if (isAdmin()) { listen(fb.query(col("damageReports"), fb.orderBy("createdAt", "desc"), fb.limit(600)), dr("all")); listen(fb.query(col("warranties"), fb.orderBy("createdAt", "desc"), fb.limit(600)), wr("all")); return; }
+  listen(fb.query(col("damageReports"), fb.where("createdByUid", "==", S.user.uid)), dr("mine"));
+  listen(fb.query(col("damageReports"), fb.where("blameUids", "array-contains", S.user.uid)), dr("blamed"));
+  listen(fb.query(col("warranties"), fb.where("blameUids", "array-contains", S.user.uid)), wr("blamed"));
+}
+// A person's tally and cost (their share) from damage and at-fault warranty work.
+function dmgStats(uid, year) {
+  const inY = (x) => !year || new Date(x.createdAt).getFullYear() === +year;
+  const d = S.damages.filter((x) => (x.blameUids || []).includes(uid) && inY(x)), w = S.warranties.filter((x) => x.atFault && (x.blameUids || []).includes(uid) && inY(x));
+  const dc = d.reduce((n, x) => n + drShare(x, uid), 0), wc = w.reduce((n, x) => n + drShare(x, uid), 0);
+  return { dN: d.length, dCost: dc, wN: w.length, wCost: wc, n: d.length + w.length, cost: dc + wc, open: d.filter((x) => x.status !== "done").length + w.filter((x) => x.status !== "done").length };
+}
+const whoText = (x) => (x.blameNames || []).length ? x.blameNames.join(", ") : x.blameOther || "Not an employee / unknown";
+function drRow(x, showWho) {
+  const st = DR_STATUS[x.status] || ["", x.status];
+  return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openDamageReport(x) },
+    x.photos && x.photos[0] ? h("img", { class: "tool-thumb", src: x.photos[0], alt: "" }) : null,
+    h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${coJob(x)}`),
+      el("small", null, [showWho ? "By " + x.createdByName : "", fmtWhen(x.createdAt), "Caused by " + whoText(x), x.cost != null ? money(x.cost) : ""].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function drDetail(x) {
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
+  add("Job", coJob(x)); add("When", new Date(x.createdAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }));
+  add("Reported by", `${x.createdByName}${x.crewName ? " · " + x.crewName : ""}`); add("Client aware", CO_AWARE[x.clientAware] || x.clientAware); add("Caused by", whoText(x));
+  return [kv, el("div", "section-title", "What happened"), h("p", { class: "co-text", text: x.statement }),
+    x.photos && x.photos.length ? h("div", {}, el("div", "section-title", `Photos (${x.photos.length})`), h("div", { class: "co-photos" }, ...x.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(x.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
+}
+function peoplePicker(selected) {
+  const people = S.users.filter((u) => u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const box = h("div", { class: "co-aware dr-people" });
+  const draw = () => box.replaceChildren(...people.map((u) => h("button", { type: "button", class: "chip", "aria-pressed": String(selected.has(u.id)), onclick: () => { selected.has(u.id) ? selected.delete(u.id) : selected.add(u.id); draw(); } }, u.name)));
+  draw(); return { box, people };
+}
+function openDamageForm() {
+  const jobs = S.jobs.filter((j) => j.active !== false);
+  const job = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other" }, "Not listed: type the job number"));
+  const jobOther = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", hidden: "" });
+  job.addEventListener("change", () => { jobOther.hidden = job.value !== "__other"; });
+  const stmt = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What was damaged and how. e.g. Backed the skid steer into the garage door frame while moving the bin; frame cracked, door still closes." });
+  let aware = ""; const aw = h("div", { class: "co-aware" });
+  const drawAw = () => aw.replaceChildren(...Object.entries(CO_AWARE).map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(aware === k), onclick: () => { aware = k; drawAw(); } }, l))); drawAw();
+  const sel = new Set(); const pp = peoplePicker(sel);
+  let unknown = false; const unk = h("button", { type: "button", class: "chip", "aria-pressed": "false", onclick: () => { unknown = !unknown; unk.setAttribute("aria-pressed", String(unknown)); other.hidden = !unknown; } }, "Someone else / not sure");
+  const other = h("input", { type: "text", maxlength: "100", placeholder: "Who? (e.g. subcontractor, homeowner, don't know)", hidden: "" });
+  const photos = photoPicker(6); const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Report damage" }),
+    el("div", "section-title", "Pictures (at least one)"), ...photos.nodes,
+    h("label", { class: "cl-notes" }, "Job number", job, jobOther),
+    h("label", { class: "cl-notes" }, "What happened?", stmt),
+    el("div", "section-title", "Was the client made aware?"), aw,
+    el("div", "section-title", "Who caused the damage?"), pp.box, h("div", { class: "co-aware" }, unk), other,
+    h("p", { class: "note", text: "The date and time are recorded when you send it. The damage goes on the profile of whoever is selected." }),
+    err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+      if (!photos.photos.length) return fail("Take at least one picture of the damage.");
+      const j = jobs.find((x) => x.id === job.value);
+      if (!j && !(job.value === "__other" && jobOther.value.trim())) return fail("Choose the job (or type the job number).");
+      if (!stmt.value.trim()) return fail("Write what happened.");
+      if (!aware) return fail("Say whether the client was made aware.");
+      if (!sel.size && !(unknown && other.value.trim())) return fail("Choose who caused the damage (or Someone else / not sure, and say who).");
+      if (photos.photos.reduce((n, p) => n + p.length, 0) > 900000) return fail("The photos are too big together. Remove one or two.");
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+      const r = newRef("damageReports"); const now = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId); const ppl = pp.people.filter((u) => sel.has(u.id));
+      try {
+        await fb.setDoc(r, { number: "DR-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "", statement: stmt.value.trim(), clientAware: aware,
+          blameUids: ppl.map((u) => u.id), blameNames: ppl.map((u) => u.name), blameOther: unknown ? other.value.trim() : "", photos: photos.photos,
+          status: "new", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, crewName: crew ? crew.name : "" });
+        closeSheet(); toast("Damage report sent to the office."); S.onsiteTab = "dr"; S.view !== "onsite" ? go("onsite") : render();
+      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Send report"; }
+    } }, "Send report"))]);
+}
+function openDamageReport(x) {
+  const st = DR_STATUS[x.status] || ["", x.status];
+  if (isAdmin() && x.status === "new" && x.createdByUid !== S.user.uid) fb.updateDoc(ref("damageReports", x.id), { status: "review", seenAt: Date.now(), seenBy: S.me.name }).catch(() => {});
+  const cost = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", placeholder: "$", value: x.cost != null ? x.cost : "" });
+  const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What was repaired, by whom (optional)" }); note.value = x.repairNote || "";
+  const sel = new Set(x.blameUids || []); const pp = peoplePicker(sel);
+  const complete = async (ev) => {
+    const c = optNum(cost.value); if (c == null) { toast("Enter what the repair cost."); return; }
+    const btn = ev.currentTarget; btn.disabled = true; const ppl = pp.people.filter((u) => sel.has(u.id));
+    try { await fb.updateDoc(ref("damageReports", x.id), { status: "done", cost: c, repairNote: note.value.trim(), blameUids: ppl.map((u) => u.id), blameNames: ppl.map((u) => u.name), completedAt: Date.now(), completedBy: S.me.name, completedByUid: S.user.uid, requesterSeenAt: null }); toast("Damage completed"); closeSheet(); }
+    catch (e) { toast(errText(e)); btn.disabled = false; }
+  };
+  openSheet([h("div", { class: "sds-title" }, h("h2", { text: "Damage " + x.number }), el("span", "tag " + (isAdmin() && x.status === "new" ? "low" : st[0]), isAdmin() && x.status === "new" ? "Being repaired" : st[1])),
+    x.status === "done" ? h("div", { class: "co-decision approved" }, el("b", null, `Repaired · ${money(x.cost)} · ${x.completedBy} · ${fmtWhen(x.completedAt)}`), x.repairNote ? h("p", { text: x.repairNote }) : null,
+      (x.blameUids || []).length > 1 ? h("p", { class: "t2", text: `Split between ${x.blameUids.length} people: ${money(num(x.cost) / x.blameUids.length)} each.` }) : null) : null,
+    ...drDetail(x),
+    isAdmin() ? h("div", { class: "ir-admin" }, el("div", "section-title", x.status === "done" ? "Change the cost or who caused it" : "Complete once it's repaired"),
+      h("div", { class: "fields" }, h("label", {}, "Repair cost", cost)), h("label", { class: "cl-notes" }, "Repair note", note),
+      el("div", "section-title", "Who caused it (goes on their profile)"), pp.box,
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: complete }, x.status === "done" ? "Save" : "Complete"))) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+let drPromptedAt = 0;
+function drMaybePrompt(force) {
+  if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
+  const fresh = S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid);
+  if (!fresh.length) return;
+  if (!force && Date.now() - drPromptedAt < 20 * 60e3) return;
+  if ($("splash") || $("eula") || $("palert") || $("pwu") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => drMaybePrompt(force), 2900); return; }
+  drPromptedAt = Date.now(); const x = fresh[0];
+  openSheet([h("div", { class: "cl-alert" }, homeIcon("damage"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: fresh.length > 1 ? `${fresh.length} damage reports` : "Damage reported" }))),
+    h("p", { class: "co-who", text: `${x.createdByName}${x.crewName ? " (" + x.crewName + ")" : ""} · ${x.number} · ${fmtWhen(x.createdAt)}` }),
+    ...drDetail(x),
+    fresh.length > 1 ? h("p", { class: "note", text: `and ${fresh.length - 1} more waiting in Onsite Tools.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later"),
+      h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); S.onsiteTab = "dr"; go("onsite"); openDamageReport(x); } }, "Open report"))]);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => drMaybePrompt(), 4200); });
+
+// ---- Warranty callbacks (admin)
+function wrRow(x) {
+  const st = WR_STATUS[x.status] || ["", x.status];
+  return h("button", { class: "row cl-hrow", type: "button", onclick: () => openWarrantyForm(x) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${coJob(x)}`),
+      el("small", null, [x.atFault ? "At fault" : "Not at fault", fmtDay(x.date), x.atFault ? whoText(x) : "", x.cost != null ? `${money(x.cost)} labour${x.hours ? " · " + x.hours + " h" : ""}` : ""].filter(Boolean).join(" · "))),
+    el("span", "tag " + (x.atFault ? "out" : "acc"), x.atFault ? "At fault" : "Not at fault"), el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function openWarrantyForm(x) {
+  if (!isAdmin()) { openSheet([h("h2", { text: "Warranty " + x.number }), h("dl", { class: "kv" }, h("dt", { text: "Job" }), h("dd", { text: coJob(x) }), h("dt", { text: "Date" }), h("dd", { text: fmtDay(x.date) }), h("dt", { text: "Labour cost" }), h("dd", { text: x.cost != null ? money(x.cost) : "Not completed yet" })), h("p", { class: "co-text", text: x.issue }), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]); return; }
+  const books = S.jobBook.slice().sort((a, b) => String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
+  const jn = h("input", { type: "text", maxlength: "80", list: "wrJobs", placeholder: "e.g. 25-310", value: x ? x.po || "" : "" });
+  const dl = h("datalist", { id: "wrJobs" }, ...books.map((j) => h("option", { value: j.jobNumber }, [j.customer, j.address].filter(Boolean).join(" · "))));
+  const cust = h("input", { type: "text", maxlength: "120", placeholder: "Customer / address", value: x ? x.jobName || "" : "" });
+  jn.addEventListener("change", () => { const j = books.find((b) => String(b.jobNumber) === jn.value.trim()); if (j && !cust.value) cust.value = [j.customer, j.address].filter(Boolean).join(" · "); });
+  const date = h("input", { type: "date", value: x ? x.date : dayKey(), max: dayKey() });
+  const issue = h("textarea", { rows: "3", maxlength: "3000", placeholder: "What the client called about, e.g. crack injected in May is leaking again at the bottom" }); issue.value = x ? x.issue || "" : "";
+  let atFault = x ? !!x.atFault : null; const fb_ = h("div", { class: "seg e1-kind" });
+  const sel = new Set(x ? x.blameUids || [] : []); const pp = peoplePicker(sel); const who = h("div", {}, el("div", "section-title", "Who did the original work (goes on their profile)"), pp.box);
+  const drawF = () => { fb_.replaceChildren(...[[true, "At fault"], [false, "Not at fault"]].map(([v, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(atFault === v), onclick: () => { atFault = v; drawF(); } }, l))); who.hidden = atFault !== true; };
+  drawF();
+  const hours = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.25", placeholder: "h", value: x && x.hours != null ? x.hours : "" });
+  const cost = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", placeholder: "$", value: x && x.cost != null ? x.cost : "" });
+  const note = h("input", { type: "text", maxlength: "300", placeholder: "What was done to fix it", value: x ? x.fixNote || "" : "" });
+  const err = h("div", { class: "error", hidden: "" });
+  const save = (complete) => async (ev) => {
+    const fail = (m) => { err.textContent = m; err.hidden = false; };
+    if (!jn.value.trim()) return fail("Enter the job number."); if (!issue.value.trim()) return fail("Describe the warranty issue."); if (atFault == null) return fail("Choose at fault or not at fault.");
+    if (complete && optNum(cost.value) == null) return fail("Enter the labour cost to fix it.");
+    const btn = ev.currentTarget; btn.disabled = true; const ppl = atFault ? pp.people.filter((u) => sel.has(u.id)) : [];
+    const data = { po: jn.value.trim(), jobName: cust.value.trim(), date: date.value || dayKey(), issue: issue.value.trim(), atFault, blameUids: ppl.map((u) => u.id), blameNames: ppl.map((u) => u.name),
+      hours: optNum(hours.value), cost: optNum(cost.value), fixNote: note.value.trim(), updatedAt: Date.now() };
+    if (complete) Object.assign(data, { status: "done", completedAt: Date.now(), completedBy: S.me.name });
+    try {
+      if (x) await fb.updateDoc(ref("warranties", x.id), data);
+      else { const r = newRef("warranties"); await fb.setDoc(r, Object.assign({ number: "WC-" + new Date().toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(), status: complete ? "done" : "open", createdAt: Date.now(), createdByUid: S.user.uid, createdByName: S.me.name }, data)); }
+      toast(complete ? "Warranty completed" : "Saved"); closeSheet();
+    } catch (e) { fail(errText(e)); btn.disabled = false; }
+  };
+  openSheet([h("h2", { text: x ? "Warranty " + x.number : "New warranty callback" }),
+    h("div", { class: "fields" }, h("label", {}, "Job number", jn, dl), h("label", {}, "Date", date), h("label", { class: "full" }, "Customer / address", cust)),
+    h("label", { class: "cl-notes" }, "Warranty issue", issue),
+    el("div", "section-title", "Fault"), fb_, who,
+    el("div", "section-title", "Labour to fix it"), h("div", { class: "fields" }, h("label", {}, "Hours", hours), h("label", {}, "Labour cost", cost), h("label", { class: "full" }, "Note", note)),
+    err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      !x || x.status !== "done" ? h("button", { class: "secondary", type: "button", onclick: save(false) }, "Save as open") : null,
+      h("button", { class: "primary", type: "button", onclick: save(true) }, x && x.status === "done" ? "Save" : "Complete"))]);
+}
+// ---- Admin Tools › Damage & warranty: monthly cost and per-person totals.
+function renderDamageAdmin(view) {
+  const mk = (t) => monthKey(new Date(t));
+  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return monthKey(d); });
+  const sum = (arr) => arr.reduce((n, x) => n + num(x.cost), 0);
+  const row = (m) => { const d = S.damages.filter((x) => mk(x.createdAt) === m), wa = S.warranties.filter((x) => x.atFault && (x.date || "").slice(0, 7) === m), wn = S.warranties.filter((x) => !x.atFault && (x.date || "").slice(0, 7) === m);
+    return { m, d, wa, wn, total: sum(d) + sum(wa) + sum(wn) }; };
+  const all12 = months.map(row); let lastUsed = 0; all12.forEach((r, i) => { if (r.d.length || r.wa.length || r.wn.length) lastUsed = i; }); const rows = all12.slice(0, Math.max(6, lastUsed + 1)); const cur = rows[0]; const max = Math.max(1, ...rows.map((r) => r.total));
+  const mName = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleDateString("en-CA", { month: "short", year: "numeric" });
+  view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openWarrantyForm(null) }, "+ New warranty callback"), h("button", { class: "secondary", type: "button", onclick: exportDamage }, "Download (CSV)")),
+    el("div", "section-title", `This month (${mName(cur.m)})`),
+    h("div", { class: "ft-sum" }, ...[[money(sum(cur.d), 0), `Damage · ${cur.d.length}`], [money(sum(cur.wa), 0), `Warranty at fault · ${cur.wa.length}`], [money(sum(cur.wn), 0), `Not at fault · ${cur.wn.length}`], [money(cur.total, 0), "Total cost"]]
+      .map(([v, l]) => h("div", { class: "ir-stat" }, el("b", null, v), el("span", null, l)))),
+    el("div", "section-title", "Cost by month"),
+    h("div", { class: "dm-months" }, ...rows.map((r) => h("div", { class: "dm-m" }, el("span", "dm-ml", mName(r.m)),
+      h("span", { class: "dm-bar", title: `Damage ${money(sum(r.d))} · Warranty at fault ${money(sum(r.wa))} · Not at fault ${money(sum(r.wn))}` },
+        ...[[sum(r.d), "d"], [sum(r.wa), "wa"], [sum(r.wn), "wn"]].map(([v, c]) => v ? h("span", { class: "dm-seg " + c, style: `width:${(100 * v / max).toFixed(1)}%` }) : null)),
+      el("span", "dm-v", r.total ? money(r.total, 0) : "–"),
+      el("span", "dm-n", `${r.d.length} dmg · ${r.wa.length + r.wn.length} wty`)))),
+    h("div", { class: "dm-legend" }, h("span", {}, h("i", { class: "dm-seg d" }), "Damage"), h("span", {}, h("i", { class: "dm-seg wa" }), "Warranty at fault"), h("span", {}, h("i", { class: "dm-seg wn" }), "Not at fault")));
+  const yr = String(new Date().getFullYear());
+  const ppl = S.users.map((u) => ({ u, s: dmgStats(u.id, yr) })).filter((p) => p.s.n).sort((a, b) => b.s.cost - a.s.cost || b.s.n - a.s.n);
+  view.append(el("div", "section-title", `By person (${yr})`),
+    ppl.length ? h("div", { class: "rows" }, ...ppl.map(({ u, s }) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${s.dN} damage · ${s.wN} warranty at fault${s.open ? ` · ${s.open} not completed` : ""}`)), el("span", "emp-rv", money(s.cost))))) : h("p", { class: "note", text: "Nothing this year." }));
+  const openW = S.warranties.filter((x) => x.status !== "done");
+  view.append(el("div", "section-title", `Warranty callbacks${openW.length ? ` (${openW.length} open)` : ""}`),
+    S.warranties.length ? h("div", { class: "rows" }, ...S.warranties.slice(0, 60).map(wrRow)) : h("p", { class: "note", text: "None yet. Create one when a client calls back about work we did." }),
+    el("div", "section-title", "Damage reports"),
+    S.damages.length ? h("div", { class: "rows" }, ...S.damages.slice(0, 60).map((x) => drRow(x, true))) : h("p", { class: "note", text: "None yet." }));
+}
+function exportDamage() {
+  const rows = [["Type", "Number", "Date", "Job number", "Job", "Fault", "Caused by", "Status", "Cost", "Hours", "What happened", "Reported by", "Client aware"]];
+  S.damages.forEach((x) => rows.push(["Damage", x.number, dayKey(new Date(x.createdAt)), x.po, x.jobName, "", whoText(x), DR_STATUS[x.status][1], x.cost != null ? x.cost : "", "", x.statement, x.createdByName, CO_AWARE[x.clientAware] || ""]));
+  S.warranties.forEach((x) => rows.push(["Warranty", x.number, x.date, x.po, x.jobName, x.atFault ? "At fault" : "Not at fault", x.atFault ? whoText(x) : "", WR_STATUS[x.status][1], x.cost != null ? x.cost : "", x.hours != null ? x.hours : "", x.issue, x.createdByName, ""]));
+  shareFile(`damage-warranty-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+// ---- Profile: my damage and warranty record.
+function dmgBox(uid, title) {
+  const all = dmgStats(uid), yr = dmgStats(uid, new Date().getFullYear());
+  const items = S.damages.filter((x) => (x.blameUids || []).includes(uid)).map((x) => ({ x, t: "d", at: x.createdAt })).concat(S.warranties.filter((x) => x.atFault && (x.blameUids || []).includes(uid)).map((x) => ({ x, t: "w", at: keyDate(x.date).getTime() }))).sort((a, b) => b.at - a.at);
+  return h("div", { class: "dm-me" }, title ? el("div", "section-title", title) : null,
+    h("div", { class: "ft-sum dm-tiles" }, ...[[String(all.dN), "Damage reports"], [money(all.dCost, 0), "Damage cost"], [String(all.wN), "Warranty at fault"], [money(all.wCost, 0), "Warranty labour"]].map(([v, l]) => h("div", { class: "ir-stat" }, el("b", null, v), el("span", null, l)))),
+    h("p", { class: "note", text: `This year: ${yr.n} (${money(yr.cost)}). Costs shared between people are split evenly.` }),
+    items.length ? h("div", { class: "rows" }, ...items.map(({ x, t }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => (t === "d" ? openDamageReport(x) : openWarrantyForm(x)) },
+      h("span", { class: "sds-row-main" }, el("b", null, `${t === "d" ? "Damage" : "Warranty"} · ${coJob(x)}`), el("small", null, [t === "d" ? fmtWhen(x.createdAt) : fmtDay(x.date), (t === "d" ? x.statement : x.issue || "").slice(0, 60)].filter(Boolean).join(" · "))),
+      el("span", "emp-rv", x.cost != null ? money(drShare(x, uid)) : "Pending"), el("span", "chev", "›")))) : h("p", { class: "note", text: "Nothing on record." }));
+}
+function openMyDamage() {
+  openSheet([h("h2", { text: "Damage & warranty" }), dmgBox(S.user.uid),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => $("meBtn").click() }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -6429,6 +6688,7 @@ const HOME_ICONS = {
   onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
   joblist: '<path d="M8 4h11v16H5V7z"/><path d="M8 4v3H5M9 11h7M9 15h5"/><path d="M3 21l4-5 3 2 4-6"/>',
   changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
+  damage: '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M12 8l-1.5 3.5L13 13l-2 4"/>',
   incident: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/><path d="M7 7.5 5.5 6M17 7.5 18.5 6"/>',
   admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
@@ -6450,7 +6710,7 @@ function toolkitSections() {
     cl.push({ key: "checklist", name: "Daily Checklist", desc: !clMyItems().length ? "No checklist for your role" : need ? "Today's checklist isn't done yet" : done ? "Today's checklist is done" : "No checklist today", go: () => go("checklist"), tag: need ? ["out", "Action required"] : done ? ["ok", "Done"] : null });
   }
   if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length;
-    cl.push({ key: "admintools", name: "Admin Tools", desc: "Time-off requests, write-ups and the truck fleet", go: () => go("admintools"), tag: pn ? ["out", `${pn} request${pn === 1 ? "" : "s"}`] : null }); }
+    cl.push({ key: "admintools", name: "Admin Tools", desc: "Time off, write-ups, trucks, damage and warranty", go: () => go("admintools"), tag: pn ? ["out", `${pn} request${pn === 1 ? "" : "s"}`] : null }); }
   if (isAdmin()) { const op = S.jobBook.filter((j) => (j.status || "open") === "open"); const tv = op.reduce((n, j) => n + num(j.value), 0);
     cl.push({ key: "joblist", name: "Job List", desc: op.length ? `${op.length} open jobs · ${money(tv, 0)} · ${fmtDays(jbDays(tv))} of work` : "Jobs by type, value and days of work, with import", go: () => go("joblist") }); }
   if (isAdmin()) cl.push({ key: "checkadmin", name: "Checklists", desc: "Who did their checklist, completion by person, downloads", go: () => go("checkadmin") });
@@ -6460,9 +6720,9 @@ function toolkitSections() {
     cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
     cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
   }
-  { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length;
+  { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
-    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders and incident reports from the crews" : "Request a change order, report an incident or near miss", go: () => go("onsite"),
+    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   { const myC = S.me.crewId && S.crews.find((c) => c.id === S.me.crewId), t = myC && schedAt(dayKey(), myC.id);
     const wk = weekOf(dayKey()), ks = [0, 1, 2, 3, 4].map((i) => addDays(wk, i)), cr = schedCrews();
@@ -6488,6 +6748,9 @@ function attentionItems() {
   if (isAdmin()) { const nn = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid);
     if (nn.length === 1) a.push({ text: `Change order request from ${nn[0].createdByName} · ${coJob(nn[0])}`, cls: "out", go: () => { go("onsite"); openChangeOrder(nn[0]); } });
     else if (nn.length) a.push({ text: `${nn.length} change order requests to review`, cls: "out", go: () => go("onsite") }); }
+  if (isAdmin()) { const nd = S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid);
+    if (nd.length === 1) a.push({ text: `Damage reported by ${nd[0].createdByName} · ${coJob(nd[0])}`, cls: "out", go: () => { S.onsiteTab = "dr"; go("onsite"); openDamageReport(nd[0]); } });
+    else if (nd.length) a.push({ text: `${nd.length} damage reports to review`, cls: "out", go: () => { S.onsiteTab = "dr"; go("onsite"); } }); }
   if (isAdmin()) { const ni = S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid);
     if (ni.length === 1) a.push({ text: `${(IR_KIND[ni[0].kind] || ["", "Incident"])[1]} reported by ${ni[0].createdByName} · ${irWhere(ni[0])}`, cls: "out", go: () => { S.onsiteTab = "ir"; go("onsite"); openIncident(ni[0]); } });
     else if (ni.length) a.push({ text: `${ni.length} incident reports to review`, cls: "out", go: () => { S.onsiteTab = "ir"; go("onsite"); } });
@@ -6606,7 +6869,8 @@ $("meBtn").onclick = () => {
     (() => { const v = vacation(S.user.uid); const pn = v.pending; const lvl = wuCurrent(S.user.uid);
       return h("div", { class: "me-tiles" },
         h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${pn ? ` · ${pn} pending` : ""}`)),
-        h("button", { class: "me-tile", type: "button", onclick: openWriteUps }, el("b", null, "Write-ups"), wuBadge(lvl))); })(),
+        h("button", { class: "me-tile", type: "button", onclick: openWriteUps }, el("b", null, "Write-ups"), wuBadge(lvl)),
+        (() => { const d = dmgStats(S.user.uid); return h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record · ${money(d.cost, 0)}` : "Nothing on record")); })()); })(),
     el("div", "section-title", "Change password"),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)),
     err, h("div", { class: "actions" }, change),

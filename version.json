@@ -1,12 +1,22 @@
 {
-  "version": 48,
+  "version": 49,
   "date": "2026-12-03",
   "notes": [
-    "My Truck: your truck's photo, truck code, plate, odometer and km to the next oil change, with maintenance history",
-    "Circle check before you drive, and the E1 maintenance form to report a repair or log maintenance done. The office sees defects and repairs right away",
-    "Admins: Admin Tools › Trucks shows the whole fleet. Trucks now have a photo, truck code and model, and a crew's truck goes to its foreman"
+    "Report damage (Onsite Tools): pictures, what happened, job number, whether the client knows, and who caused it. The office gets it right away",
+    "Warranty callbacks (Admin Tools › Damage & warranty): at fault or not at fault, completed with the labour cost to fix it",
+    "Damage and at-fault warranty count and cost show on each person's profile, with monthly cost metrics for admins"
   ],
   "releases": [
+    {
+      "version": 49,
+      "date": "2026-12-03",
+      "title": "Damage reports and warranty callbacks",
+      "notes": [
+        "Report damage (Onsite Tools): pictures, what happened, job number, whether the client knows, and who caused it. The office gets it right away",
+        "Warranty callbacks (Admin Tools › Damage & warranty): at fault or not at fault, completed with the labour cost to fix it",
+        "Damage and at-fault warranty count and cost show on each person's profile, with monthly cost metrics for admins"
+      ]
+    },
     {
       "version": 48,
       "date": "2026-12-03",
