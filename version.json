@@ -1,13 +1,20 @@
 {
-  "version": 36,
+  "version": 37,
   "date": "2026-12-01",
   "notes": [
-    "Tools: tap a tool and then Tool manual to open the manufacturer's operator's manual, right in the app",
-    "Manuals for 27 Milwaukee and Hilti models: drills, impacts, Sawzalls, circular saws, grinders, rotary hammers, breakers, nailers, the Quickcut, batteries and chargers",
-    "A manual you've opened once stays on your phone and opens without signal",
-    "Stockroom staff can pick a different manual for a tool (Edit tool › Manual)"
+    "ProCore alerts now require a picture: Add picture sits right under the title when posting an alert",
+    "The picture shows at the top of the alert and in everyone's signed copy"
   ],
   "releases": [
+    {
+      "version": 37,
+      "date": "2026-12-02",
+      "title": "Pictures on ProCore alerts",
+      "notes": [
+        "ProCore alerts now require a picture: Add picture sits right under the title when posting an alert",
+        "The picture shows at the top of the alert and in everyone's signed copy"
+      ]
+    },
     {
       "version": 36,
       "date": "2026-12-02",

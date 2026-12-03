@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 36; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 37; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -4515,8 +4515,8 @@ function alertBody(a) {
     h("div", { class: "pa-meta" }, el("span", "tag " + (a.urgent ? "out" : "acc"), a.urgent ? "Urgent" : (a.category || "General")), a.urgent && a.category ? el("span", "tag", a.category) : null,
       el("span", "t2", `${a.number ? a.number + " · " : ""}Issued ${fmtWhen(a.createdAt)} by ${a.createdByName || "ProCore"}`)),
     h("h2", { class: "pa-title", text: a.title }),
-    ...String(a.body || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
-    a.photo ? h("img", { class: "pa-photo", src: a.photo, alt: "" }) : null);
+    a.photo ? h("img", { class: "pa-photo", src: a.photo, alt: "Picture for this alert" }) : null,
+    ...String(a.body || "").split(/\n{2,}/).map((p) => h("p", { text: p })));
 }
 
 // ---- Forced read-and-sign: shown on open (and on coming back) until every alert for you is signed.
@@ -4625,6 +4625,7 @@ async function openAlert(a) {
 function openSignedCopy(a, x) {
   openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => openAlert(a) }, "‹ Back"),
     h("div", { class: "pa-signed" }, el("div", "pa-k", "Signed copy"), h("h2", { text: x.title }),
+      a && a.photo ? h("img", { class: "pa-photo", src: a.photo, alt: "Picture for this alert" }) : null,
       ...String(x.body || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
       el("p", null, x.statement || ALERT_STATEMENT), x.signature ? h("img", { class: "pa-sig", src: x.signature, alt: "Signature of " + x.name }) : null,
       el("div", "t2", `${x.name} (${ROLE_LABEL[x.role] || x.role}) · signed ${fmtWhen(x.signedAt)}`), x.device ? el("div", "t2 pa-dev", "Device: " + (x.device.split(" | ").slice(1).join(" · ") || x.device).slice(0, 140)) : null),
@@ -4643,19 +4644,22 @@ function openAlertForm() {
   const roles = new Set(["admin", "staff", "foreman"]);
   const rc = h("div", { class: "cl-roles" });
   ["admin", "staff", "foreman"].forEach((r) => rc.append(h("button", { type: "button", class: "chip", "aria-pressed": "true", onclick: (e) => { roles.has(r) ? roles.delete(r) : roles.add(r); e.currentTarget.setAttribute("aria-pressed", String(roles.has(r))); } }, ROLE_LABEL[r])));
-  let photo = null; const pv = h("div", { class: "emp-photo sq" }, el("span", null, "No picture"));
+  let photo = null; const pv = h("div", { class: "emp-photo sq pa-pv" }, el("span", null, "No picture yet"));
+  const picBtn = h("button", { class: "secondary", type: "button", onclick: () => file.click() }, "📷  Add picture");
   const file = h("input", { type: "file", accept: "image/*", hidden: "" });
-  file.addEventListener("change", async () => { const f = file.files && file.files[0]; file.value = ""; if (!f) return; try { photo = await shrinkImage(f, 900); pv.replaceChildren(h("img", { src: photo, alt: "" })); } catch (e) { toast("Couldn't read that picture."); } });
+  file.addEventListener("change", async () => { const f = file.files && file.files[0]; file.value = ""; if (!f) return; try { photo = await shrinkImage(f, 900); pv.replaceChildren(h("img", { src: photo, alt: "" })); picBtn.textContent = "Change picture"; err.hidden = true; } catch (e) { toast("Couldn't read that picture."); } });
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "New ProCore alert" }),
-    h("div", { class: "fields" }, h("label", { class: "full" }, "Title", title), h("label", {}, "Category", cat), h("label", { class: "check" }, urgent, " Urgent"),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Title", title)),
+    el("div", "section-title", "Picture (required)"), h("div", { class: "emp-photo-row" }, pv, h("div", { class: "pa-picside" }, picBtn, el("span", "hint", "Take a photo or pick one: the hazard, the equipment, a sign, a diagram."))),
+    h("div", { class: "fields" }, h("label", {}, "Category", cat), h("label", { class: "check" }, urgent, " Urgent"),
       h("label", { class: "full" }, "Message", body)),
     el("div", "section-title", "Who must read and sign it"), rc,
-    el("div", "section-title", "Picture (optional)"), h("div", { class: "emp-photo-row" }, pv, h("button", { class: "secondary", type: "button", onclick: () => file.click() }, "Add picture")),
     h("p", { class: "note", text: "Everyone you picked must read it to the end and sign it the next time they open the app (right away if it's open). Their signed copy is kept on their account. Alerts can't be edited once posted, so check it first." }),
     err, file,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: openAlerts }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
       if (!title.value.trim() || !body.value.trim()) { err.textContent = "Write a title and a message."; err.hidden = false; return; }
+      if (!photo) { err.textContent = "Add a picture. Every ProCore alert needs one."; err.hidden = false; pv.scrollIntoView({ block: "center" }); return; }
       if (!roles.size) { err.textContent = "Pick at least one role."; err.hidden = false; return; }
       const btn = ev.currentTarget; btn.disabled = true;
       const r = newRef("alerts"); const now = Date.now();
