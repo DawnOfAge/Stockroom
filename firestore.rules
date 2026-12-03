@@ -170,6 +170,11 @@ service cloud.firestore {
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
     }
+    // Job schedule: one job per crew per day. Everyone signed in sees it; admins plan it.
+    match /schedule/{id} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
     // The reporter can only mark the office's answer as seen.
     match /incidents/{id} {

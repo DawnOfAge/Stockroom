@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 46; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 47; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -249,6 +249,7 @@ function startData() {
   startTimeOffData();
   startOnsiteData();
   startIncidentData();
+  startSchedData();
   startJobBookData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
@@ -302,11 +303,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders", "onsite"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools", "joblist"] : []);
-  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders", "onsite"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders", "onsite", "schedule"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools", "joblist"] : []);
+  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders", "onsite", "schedule"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -351,7 +352,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -3192,6 +3193,12 @@ const HELP = [
     "Your requests stay in Onsite Tools with their status (New, In review, Approved, Declined) and the office's note.",
     "Admins: a new request pops up as Action required. Open it, look at the photos, then Approve or Decline with a note for the foreman.",
   ] },
+  { id: "schedule", title: "Job Scheduling", who: "all", steps: [
+    "Main screen › Job Scheduling shows the week: each day lists every crew and the job it's on. Use ‹ › to change weeks.",
+    "On a crew? Your crew's job today (with a Maps link to the address) and what's coming up are at the top.",
+    "Admins: tap a crew's day, choose the job from the Job List, and set how many days. It fills that many working days (weekends skipped), using the Job List's estimate to start.",
+    "Admins: tap a scheduled day to change the job, address or note, clear that day, or clear the whole job for that crew. Show Saturday adds Saturdays to the board.",
+  ] },
   { id: "incidents", title: "Incident and near-miss reports", who: "all", steps: [
     "Someone hurt, a close call, or damage to a house, truck or tool? Main screen › Onsite Tools › Report incident / near miss (also on the shield, top right).",
     "Choose what kind it was, when and where, and describe what happened. For an injury, say who was hurt, the injury and the treatment. Add witnesses and photos if you have them.",
@@ -5967,6 +5974,159 @@ function previewJobImport(list, source) {
 }
 
 /* ================================================================
+   Job Scheduling (Home). A week board: each crew gets one job per day.
+   Admins tap a day to put a crew on a job from the Job List (it fills
+   as many working days as the job needs); everyone sees the board, and
+   a foreman sees their own crew's days at the top with the address.
+   schedule/{date_crewId}. No dollar values are stored here.
+   ================================================================ */
+const SCHED_BACK = 70; // days of history kept live; older weeks load on demand
+const weekOf = (k) => addDays(k, -((keyDate(k).getDay() + 6) % 7)); // Monday
+const isWeekend = (k) => [0, 6].includes(keyDate(k).getDay());
+const schedId = (date, crewId) => `${date}_${crewId}`;
+const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
+function startSchedData() {
+  listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
+    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); });
+}
+const schedCrews = () => S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+function schedAt(date, crewId) {
+  const live = S.sched.find((x) => x.date === date && x.crewId === crewId); if (live) return live;
+  const old = S.schedOld[weekOf(date)]; return old ? old.find((x) => x.date === date && x.crewId === crewId) : null;
+}
+async function schedLoadOld(wk) {
+  if (wk >= addDays(dayKey(), -SCHED_BACK) || S.schedOld[wk]) return;
+  S.schedOld[wk] = [];
+  try { const s = await fb.getDocs(fb.query(col("schedule"), fb.where("date", ">=", wk), fb.where("date", "<=", addDays(wk, 6))));
+    S.schedOld[wk] = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === "schedule") render(); } catch (e) { delete S.schedOld[wk]; }
+}
+const schedLabel = (x) => [x.jobNumber, x.customer].filter(Boolean).join(" · ") || "Job";
+// The run of days in a row (skipping weekends) a crew is on the same job.
+function schedRun(x) {
+  const same = (k) => { const y = schedAt(k, x.crewId); return y && y.jobNumber === x.jobNumber; };
+  const step = (k, d) => { let n = addDays(k, d); while (isWeekend(n) && !same(n)) n = addDays(n, d); return n; };
+  const out = [x.date]; let k = step(x.date, -1); while (same(k) && out.length < 120) { out.unshift(k); k = step(k, -1); }
+  k = step(x.date, 1); while (same(k) && out.length < 240) { out.push(k); k = step(k, 1); }
+  return out;
+}
+// Working days from a start day: weekends skipped (a Saturday start counts as its own day).
+function schedDays(start, n) { const out = [start]; let k = start; while (out.length < n) { k = addDays(k, 1); if (!isWeekend(k)) out.push(k); } return out; }
+const fmtRange = (ks) => ks.length === 1 ? fmtDay(ks[0]) : `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`;
+function renderSchedule(view) {
+  $("viewTitle").textContent = "Job Scheduling";
+  view.replaceChildren();
+  const today = dayKey(), wk = S.schedWeek || weekOf(today);
+  schedLoadOld(wk);
+  const showSat = prefs.get("schedSat", "0") === "1";
+  const days = Array.from({ length: 6 }, (_, i) => addDays(wk, i)).filter((k, i) => i < 5 || showSat || schedCrews().some((c) => schedAt(k, c.id)));
+  const crews = schedCrews();
+  // My crew first (foremen and anyone on a crew)
+  const myCrew = S.me.crewId && crews.find((c) => c.id === S.me.crewId);
+  if (myCrew && wk === weekOf(today)) {
+    const up = Array.from({ length: 14 }, (_, i) => addDays(today, i)).map((k) => schedAt(k, myCrew.id)).filter(Boolean);
+    const t = schedAt(today, myCrew.id);
+    view.append(h("section", { class: "sc-mine" }, el("div", "sc-mine-k", `${myCrew.name} · Today`),
+      t ? h("div", {}, el("div", "sc-mine-job", schedLabel(t)), t.address ? h("a", { class: "sc-addr", href: mapsUrl(t.address), target: "_blank", rel: "noopener" }, "📍 " + t.address) : null,
+        t.type ? el("div", "t2", t.type) : null, t.note ? h("p", { class: "sc-note", text: t.note }) : null)
+        : el("div", "sc-mine-job none", "Nothing scheduled today"),
+      up.filter((x) => x.date !== today).length ? h("div", { class: "sc-next" }, el("div", "sc-mine-k", "Coming up"),
+        ...up.filter((x) => x.date !== today).slice(0, 6).map((x) => h("button", { class: "sc-next-row", type: "button", onclick: () => openSchedSlot(x.date, myCrew) }, el("b", null, fmtDay(x.date)), el("span", null, schedLabel(x))))) : null));
+  }
+  // Week bar
+  view.append(h("div", { class: "sc-week" },
+    h("button", { class: "icon-btn", type: "button", "aria-label": "Previous week", onclick: () => { S.schedWeek = addDays(wk, -7); render(); } }, "‹"),
+    h("div", { class: "sc-week-t" }, el("b", null, `${fmtDay(wk, { month: "short", day: "numeric" })} – ${fmtDay(addDays(wk, 5), { month: "short", day: "numeric" })}`),
+      wk === weekOf(today) ? el("span", "t2", "This week") : h("button", { class: "linkish", type: "button", onclick: () => { S.schedWeek = null; render(); } }, "Back to this week")),
+    h("button", { class: "icon-btn", type: "button", "aria-label": "Next week", onclick: () => { S.schedWeek = addDays(wk, 7); render(); } }, "›")));
+  if (!crews.length) { view.append(h("p", { class: "note", text: isAdmin() ? "Add your crews first (Main screen › Crews); each crew gets a row here." : "No crews yet." })); return; }
+  const board = h("div", { class: "sc-board", style: `--sc-cols:${days.length}` });
+  for (const k of days) {
+    const card = h("section", { class: "sc-day" + (k === today ? " today" : "") + (k < today ? " past" : "") },
+      h("div", { class: "sc-day-h" }, el("b", null, fmtDay(k, { weekday: "long" })), el("span", null, fmtDay(k, { month: "short", day: "numeric" }))));
+    for (const c of crews) {
+      const x = schedAt(k, c.id);
+      card.append(h("button", { class: "sc-slot" + (x ? " on" : "") + (c.id === S.me.crewId ? " mine" : ""), type: "button", disabled: !x && !isAdmin() ? "" : null, onclick: () => openSchedSlot(k, c) },
+        el("span", "sc-crew", c.name), x ? h("span", { class: "sc-job" }, el("b", null, schedLabel(x)), x.address ? el("small", null, x.address) : null) : el("span", "sc-empty", isAdmin() ? "+ Assign" : "—")));
+    }
+    board.append(card);
+  }
+  view.append(board);
+  if (!days.some((k) => keyDate(k).getDay() === 6)) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: () => { prefs.set("schedSat", "1"); render(); } }, "Show Saturday"));
+  else if (showSat) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: () => { prefs.set("schedSat", "0"); render(); } }, "Hide Saturday"));
+  if (isAdmin()) { const filled = days.filter((k) => !isWeekend(k)).reduce((n, k) => n + crews.filter((c) => schedAt(k, c.id)).length, 0), total = days.filter((k) => !isWeekend(k)).length * crews.length;
+    view.append(h("p", { class: "note", text: `${filled} of ${total} crew-days filled this week. Tap a day to put a crew on a job.` })); }
+}
+function schedJobChoices() {
+  const open = S.jobBook.filter((j) => (j.status || "open") === "open").sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true }))
+    .map((j) => ({ key: "jb:" + j.id, jobNumber: String(j.jobNumber), customer: j.customer || "", address: j.address || "", type: j.type || "", est: j.value ? Math.max(1, Math.ceil(jbDays(j.value))) : 1 }));
+  const known = new Set(open.map((o) => o.jobNumber.toLowerCase()));
+  const jobs = S.jobs.filter((j) => j.active !== false && !known.has(String(j.po || j.name).toLowerCase()))
+    .map((j) => ({ key: "j:" + j.id, jobNumber: j.po || "", customer: j.name || "", address: "", type: "", est: 1 }));
+  return open.concat(jobs);
+}
+function openSchedSlot(date, crew) {
+  const x = schedAt(date, crew.id);
+  if (!isAdmin()) {
+    if (!x) return;
+    const run = schedRun(x);
+    openSheet([h("h2", { text: schedLabel(x) }),
+      h("dl", { class: "kv" }, h("dt", { text: "Crew" }), h("dd", { text: crew.name }), h("dt", { text: "Days" }), h("dd", { text: `${fmtRange(run)} (${run.length} day${run.length === 1 ? "" : "s"})` }),
+        x.type ? h("dt", { text: "Work" }) : null, x.type ? h("dd", { text: x.type }) : null),
+      x.address ? h("a", { class: "sc-addr big", href: mapsUrl(x.address), target: "_blank", rel: "noopener" }, "📍 " + x.address + " · Open in Maps") : null,
+      x.note ? h("div", {}, el("div", "section-title", "Note from the office"), h("p", { class: "co-text", text: x.note })) : null,
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+    return;
+  }
+  const choices = schedJobChoices();
+  const sel = h("select", {}, h("option", { value: "" }, "Choose a job"), ...choices.map((o) => h("option", { value: o.key }, [o.jobNumber, o.customer, o.type].filter(Boolean).join(" · ") + (o.est > 1 ? ` · ~${o.est} days` : ""))), h("option", { value: "__other" }, "Other: type it"));
+  const other = h("input", { type: "text", maxlength: "80", placeholder: "Job number and name", hidden: "" });
+  const addr = h("input", { type: "text", maxlength: "160", placeholder: "Address (crews get a Maps link)" });
+  const ndays = h("input", { type: "number", min: "1", max: "30", value: "1", inputmode: "numeric", class: "sc-n" });
+  const note = h("textarea", { rows: "2", maxlength: "500", placeholder: "Note for the crew (optional): start time, what to bring…" });
+  const preview = h("p", { class: "note" });
+  let run = [];
+  if (x) { run = schedRun(x); const m = choices.find((o) => o.jobNumber === x.jobNumber); sel.value = m ? m.key : "__other"; if (!m) { other.hidden = false; other.value = schedLabel(x); }
+    addr.value = x.address || ""; note.value = x.note || ""; ndays.value = String(run.length - run.indexOf(date)); }
+  const pick = () => choices.find((o) => o.key === sel.value);
+  sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; const o = pick(); if (o) { addr.value = o.address || addr.value; ndays.value = String(o.est); } upd(); });
+  const upd = () => {
+    const n = Math.max(1, Math.min(30, Math.round(num(ndays.value)) || 1)); const ks = schedDays(date, n);
+    const label = pick() ? pick().jobNumber : other.value.trim();
+    const clash = ks.map((k) => schedAt(k, crew.id)).filter((y) => y && y.jobNumber !== label);
+    preview.textContent = `${crew.name}: ${fmtRange(ks)} (${n} working day${n === 1 ? "" : "s"}, weekends skipped).` + (clash.length ? ` Replaces ${clash.map((y) => fmtDay(y.date, { weekday: "short" }) + " " + schedLabel(y)).join(", ")}.` : "");
+  };
+  ndays.addEventListener("input", upd); other.addEventListener("input", upd); upd();
+  const err = h("div", { class: "error", hidden: "" });
+  const save = async (ev) => {
+    const o = pick(); const typed = other.value.trim();
+    if (!o && !(sel.value === "__other" && typed)) { err.textContent = "Choose a job."; err.hidden = false; return; }
+    const n = Math.max(1, Math.min(30, Math.round(num(ndays.value)) || 1)); const ks = schedDays(date, n);
+    const btn = ev.currentTarget; btn.disabled = true;
+    const b = fb.writeBatch(db); const now = Date.now();
+    // Changing an existing run: clear the rest of the old run from this day on.
+    if (x) run.filter((k) => k >= date && !ks.includes(k)).forEach((k) => b.delete(ref("schedule", schedId(k, crew.id))));
+    const base = o ? { jobNumber: o.jobNumber, customer: o.customer, type: o.type } : { jobNumber: typed, customer: "", type: "" };
+    ks.forEach((k) => b.set(ref("schedule", schedId(k, crew.id)), Object.assign({ date: k, crewId: crew.id, crewName: crew.name, address: addr.value.trim(), note: note.value.trim(), updatedAt: now, updatedBy: S.me.name }, base)));
+    try { await b.commit(); toast(`${crew.name} scheduled: ${fmtRange(ks)}`); closeSheet(); }
+    catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+  };
+  const remove = (ks) => async () => { const b = fb.writeBatch(db); ks.forEach((k) => b.delete(ref("schedule", schedId(k, crew.id))));
+    try { await b.commit(); toast(ks.length === 1 ? "Day cleared" : `${ks.length} days cleared`); closeSheet(); } catch (e) { toast(errText(e)); } };
+  openSheet([h("h2", { text: `${crew.name} · ${fmtDay(date, { weekday: "long", month: "short", day: "numeric" })}` }),
+    h("label", { class: "cl-notes" }, "Job", sel, other),
+    h("label", { class: "cl-notes" }, "Address", addr),
+    h("label", { class: "cl-notes sc-nl" }, "How many days?", h("div", { class: "sc-step" },
+      h("button", { class: "icon-btn", type: "button", "aria-label": "One less day", onclick: () => { ndays.value = String(Math.max(1, num(ndays.value) - 1)); upd(); } }, "−"), ndays,
+      h("button", { class: "icon-btn", type: "button", "aria-label": "One more day", onclick: () => { ndays.value = String(Math.min(30, num(ndays.value) + 1)); upd(); } }, "+"))),
+    preview,
+    h("label", { class: "cl-notes" }, "Note", note),
+    err,
+    x ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove([date]) }, "Clear this day"),
+      run.length > 1 ? h("button", { class: "linkish danger-link", type: "button", onclick: remove(run) }, `Clear all ${run.length} days of this job`) : null) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -6025,6 +6185,11 @@ function toolkitSections() {
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
     cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders and incident reports from the crews" : "Request a change order, report an incident or near miss", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
+  { const myC = S.me.crewId && S.crews.find((c) => c.id === S.me.crewId), t = myC && schedAt(dayKey(), myC.id);
+    const wk = weekOf(dayKey()), ks = [0, 1, 2, 3, 4].map((i) => addDays(wk, i)), cr = schedCrews();
+    const filled = ks.reduce((n, k) => n + cr.filter((c) => schedAt(k, c.id)).length, 0);
+    cl.push({ key: "schedule", name: "Job Scheduling", desc: t ? `Today: ${schedLabel(t)}${t.address ? " · " + t.address : ""}` : myC ? "Nothing scheduled for your crew today" : isAdmin() ? `This week: ${filled} of ${ks.length * cr.length} crew-days filled` : "Which crew is on which job, by day",
+      go: () => { S.schedWeek = null; go("schedule"); }, tag: t ? ["acc", "Today"] : null }); }
   const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
   cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
@@ -6032,7 +6197,6 @@ function toolkitSections() {
     { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
 }
 const COMING_SOON = [
-  { key: "schedule", name: "Job Scheduling", desc: "Crews, jobs and dates" },
   { key: "timesheets", name: "Timesheets", desc: "Hours by person and job" },
   { key: "documents", name: "Documents & Forms", desc: "Forms, permits and photos" },
 ];

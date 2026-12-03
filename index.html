@@ -898,6 +898,33 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .notice.no .notice-ic { background: var(--out-soft); color: var(--out); }
 .notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .notice-text small { color: var(--muted); overflow-wrap: anywhere; }
 .notice-x { background: none; border: 0; border-left: 1px solid var(--line); width: 44px; flex: none; font-size: 1.3rem; color: var(--muted); padding: 0; }
+
+/* Job Scheduling (v47) */
+.sc-mine { background: var(--surface); border: 2px solid var(--accent); border-radius: 16px; padding: 14px 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+.sc-mine-k { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; }
+.sc-mine-job { font-family: var(--f-display); font-size: 1.3rem; font-weight: 700; margin: 4px 0 2px; } .sc-mine-job.none { color: var(--muted); font-size: 1.05rem; }
+.sc-addr { display: inline-block; font-weight: 600; color: var(--accent-ink); margin: 2px 0; text-decoration: none; } .sc-addr.big { display: block; padding: 12px; border: 1px solid var(--line); border-radius: 12px; margin-top: 10px; }
+.sc-note { margin: 6px 0 0; white-space: pre-wrap; }
+.sc-next { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 2px; }
+.sc-next-row { display: flex; gap: 12px; background: none; border: 0; padding: 6px 0; text-align: left; color: var(--fg); } .sc-next-row b { width: 92px; flex: none; }
+.sc-week { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 12px; }
+.sc-week-t { display: flex; flex-direction: column; align-items: center; } .sc-week-t b { font-size: 1.1rem; }
+.sc-board { display: grid; gap: 10px; }
+@media (min-width: 900px) { .sc-board { grid-template-columns: repeat(var(--sc-cols), minmax(0, 1fr)); gap: 8px; } }
+.sc-day { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 6px; align-content: start; }
+.sc-day.today { border: 2px solid var(--accent); } .sc-day.past { opacity: .7; }
+.sc-day-h { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 2px; } .sc-day-h span { color: var(--muted); font-size: .85rem; }
+.sc-slot { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--bg); border: 1px dashed var(--line); border-radius: 10px; padding: 9px 10px; color: var(--fg); min-height: 48px; }
+.sc-slot.on { background: var(--accent-soft, var(--bg)); border: 1px solid var(--accent); }
+.sc-slot.mine .sc-crew { color: var(--accent-ink); }
+.sc-slot:disabled { opacity: 1; }
+.sc-crew { width: 76px; flex: none; font-size: .8rem; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.sc-job { display: flex; flex-direction: column; min-width: 0; } .sc-job b { font-size: .92rem; overflow-wrap: anywhere; } .sc-job small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-empty { color: var(--muted); font-size: .88rem; }
+@media (min-width: 900px) { .sc-slot { flex-direction: column; align-items: flex-start; gap: 2px; } .sc-crew { width: auto; } }
+.sc-sat { margin-top: 10px; }
+.sc-step { display: flex; align-items: center; gap: 8px; } .sc-step .sc-n { width: 70px; text-align: center; font-weight: 700; } .sc-step .icon-btn { width: 44px; justify-content: center; font-size: 1.3rem; }
+.sc-remove { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; } .danger-link { color: var(--out); }
 </style>
 </head>
 <body>

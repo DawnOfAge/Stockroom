@@ -1,12 +1,20 @@
 {
-  "version": 46,
+  "version": 47,
   "date": "2026-12-03",
   "notes": [
-    "Report an incident or near miss from Onsite Tools or the Safety shield: kind, when, where, what happened, injury and treatment, witnesses, photos. The office gets it right away",
-    "Admins: follow up with the cause and corrective action, WSIB Form 7 reminders for injuries that needed care or time off, yearly counts, and an incident log download",
-    "Updates for you: when the office approves or declines your time off or change order, or follows up your incident report, it shows on your main screen"
+    "Job Scheduling: a simple week board of which crew is on which job each day. Admins tap a crew's day, pick a job from the Job List and how many days; it fills the working days",
+    "Crews see their job today with a Maps link to the address, and what's coming up, at the top of Job Scheduling and on the main screen"
   ],
   "releases": [
+    {
+      "version": 47,
+      "date": "2026-12-03",
+      "title": "Job Scheduling",
+      "notes": [
+        "Job Scheduling: a simple week board of which crew is on which job each day. Admins tap a crew's day, pick a job from the Job List and how many days; it fills the working days",
+        "Crews see their job today with a Maps link to the address, and what's coming up, at the top of Job Scheduling and on the main screen"
+      ]
+    },
     {
       "version": 46,
       "date": "2026-12-03",
