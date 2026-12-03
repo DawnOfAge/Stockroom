@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 39; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 40; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -1097,12 +1097,41 @@ function adminUsers(box) {
     const rows = el("div", "rows");
     list.forEach((u) => {
       const crew = S.crews.find((c) => c.id === u.crewId);
+      const emp = empForUser(u);
       rows.append(h("button", { class: "row", type: "button", onclick: () => openUserForm(u) },
         h("div", { class: "grow" }, el("div", "t1", u.name + (u.id === S.user.uid ? " (you)" : "")), el("div", "t2", `@${u.username}${crew ? " · " + crew.name : ""}`)),
+        emp && emp.payRate != null ? el("span", "tag acc", money(emp.payRate) + "/hr") : el("span", "tag", "No pay set"),
         u.active ? null : el("span", "tag out", "Off")));
     });
     box.append(rows);
   }
+}
+
+// ---- Pay for a person with an app account. Pay lives on their Employees record (admin-only),
+// never on the account itself, which every signed-in user can read.
+function empForUser(u) {
+  return S.employees.find((e) => e.userUid === u.id) || S.employees.find((e) => !e.userUid && normName(e.name) === normName(u.name)) || null;
+}
+function openPayFor(u) {
+  const emp = empForUser(u);
+  const pay = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", placeholder: "e.g. 28.50" });
+  if (emp && emp.payRate != null) pay.value = emp.payRate;
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Hourly pay" }), h("p", { class: "note", text: `${u.name}${emp ? "" : " (an Employees record will be created for them)"}. Only admins can see pay.` }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Hourly pay (CAD $)", pay)), err,
+    emp ? h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); S.empId = emp.id; go("employees"); } }, "Open their full employee profile ›") : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => openUserForm(u) }, "Back"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const v = pay.value.trim();
+      if (v === "" || !(num(v) >= 0)) { err.textContent = "Enter the hourly pay."; err.hidden = false; return; }
+      const btn = ev.currentTarget; btn.disabled = true;
+      const rate = Math.round(num(v) * 100) / 100;
+      try {
+        if (emp) await fb.updateDoc(ref("employees", emp.id), Object.assign({ payRate: rate, updatedAt: Date.now() }, emp.userUid ? {} : { userUid: u.id }));
+        else await fb.setDoc(newRef("employees"), { name: u.name, userUid: u.id, crewId: u.crewId || "", payRate: rate, active: true, skills: {}, certs: [], jobs: [], timeOff: [], bonuses: [], createdAt: Date.now(), updatedAt: Date.now() });
+        toast(`${u.name.split(" ")[0]}: ${money(rate)}/hr saved`); openUserForm(u);
+      } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+    } }, "Save pay"))]);
+  setTimeout(() => pay.focus(), 60);
 }
 function openUserForm(u) {
   const err = h("div", { class: "error", hidden: true });
@@ -1136,7 +1165,10 @@ function openUserForm(u) {
     try { await createPerson({ name, username, pass, role, crewId }); closeSheet(); toast(`Added ${name}. Username: ${username}`, 4000); }
     catch (e) { err.textContent = errText(e); err.hidden = false; save.disabled = false; save.textContent = "Add person"; }
   };
-  openSheet([h("h2", { text: u ? "Edit person" : "Add person" }), fields, roleHelp,
+  const payBox = u ? (() => { const emp = empForUser(u);
+    return h("div", { class: "pay-box" }, h("div", {}, el("div", "pay-k", "Hourly pay · private"), el("div", "pay-v", emp && emp.payRate != null ? money(emp.payRate) + " / hr" : "Not set")),
+      h("button", { class: "secondary", type: "button", onclick: () => openPayFor(u) }, emp && emp.payRate != null ? "Change pay" : "Set pay")); })() : null;
+  openSheet([h("h2", { text: u ? "Edit person" : "Add person" }), payBox, fields, roleHelp,
     u ? h("p", { class: "note", text: "To reset a forgotten password: turn off this account, then add them again with a new username (e.g. " + u.username + "2) and password. Their past activity stays on record." }) : null,
     err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
 }
@@ -3177,7 +3209,8 @@ const HELP = [
   ] },
   { id: "employees", title: "Employees and crews (admin)", who: "admin", steps: [
     "Employees (main screen): add each employee with photo, gender, cell, phone for clients, email, emergency contact, fuel tag ID, insured to drive, hire date, hourly pay and crew. Add everyone with an app account in one tap.",
-    "Import adds or updates a whole list at once from an import file (e.g. one made from your contact spreadsheet). You see what will change before anything is saved.",
+    "Import adds or updates a whole list at once: an import file, or a spreadsheet saved as CSV with a Name column plus any of Hourly pay, Cell, Email, Fuel tag, Hire date and so on. You see what will change before anything is saved.",
+    "Pay can also be set from Admin › People: tap the person, then Set pay. It's saved on their Employees record, which only admins can see.",
     "Open an employee for their stat sheet: lifetime job value, labour cost %, checklist completion, sick and vacation days, and bonuses.",
     "Rate skills 1 to 5 by tapping the dots. Change the list of job types under Skill types.",
     "Add certifications with expiry dates; expired ones and ones expiring within 30 days are flagged on the main screen.",
@@ -4151,7 +4184,7 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; lbPublishSoon(); if (["employees", "crews", "home", "leaders"].includes(S.view)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 function tenure(hire) {
@@ -4257,11 +4290,52 @@ function openSkillTypes() {
 // ---------- Import employees from a file prepared from a spreadsheet ----------
 const EMP_IMPORT_FIELDS = ["phone", "clientPhone", "email", "gasTag", "insuredToDrive", "gender", "address", "hireDate", "payRate", "emergencyName", "emergencyPhone", "notes"];
 const normName = (s) => (s || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+// A spreadsheet saved as CSV: a header row, then one person per row. Recognised columns:
+// Name (required), Hourly pay, Cell/Phone, Phone for clients, Email, Fuel tag/Gas tag, Insured to drive,
+// Gender, Address, Hire date, Emergency contact, Emergency phone, Notes. Other columns are ignored.
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) { const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"') q = true; else if (c === "," || c === ";" || c === "\t") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c; }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => String(x).trim() !== ""));
+}
+function employeesFromCsv(text) {
+  const rows = parseCsv(text.replace(/^\uFEFF/, "")); if (rows.length < 2) return null;
+  const head = rows[0].map((x) => String(x).toLowerCase().trim());
+  const col = (...pats) => head.findIndex((x) => pats.some((p) => p.test(x)));
+  const C = { name: col(/^(employee )?name$/, /^name/, /employee/), payRate: col(/pay|wage|rate|\$/), phone: col(/^cell/, /^phone( number)?$/, /mobile/), clientPhone: col(/client/),
+    email: col(/e-?mail/), gasTag: col(/fuel|gas tag|gas card/), insuredToDrive: col(/insur/), gender: col(/gender|sex/), address: col(/address/), hireDate: col(/hire|start date|employed since/),
+    emergencyName: col(/emergency( contact)?( name)?$/), emergencyPhone: col(/emergency.*(phone|number)/), notes: col(/note/) };
+  if (C.name < 0) return null;
+  const out = [];
+  for (const r of rows.slice(1)) {
+    const g = (k) => (C[k] >= 0 ? String(r[C[k]] ?? "").trim() : "");
+    const name = g("name"); if (!name) continue;
+    const e = { name };
+    const pay = g("payRate").replace(/[$,\s]|\/h(ou)?r/gi, ""); if (pay !== "" && !isNaN(+pay)) e.payRate = Math.round(+pay * 100) / 100;
+    ["phone", "clientPhone", "gasTag", "gender", "address", "emergencyName", "emergencyPhone", "notes"].forEach((k) => { const v = g(k); if (v) e[k] = v; });
+    const em = g("email"); if (em) e.email = em.toLowerCase();
+    const ins = g("insuredToDrive").toLowerCase(); if (/^(y|yes|true|oui)$/.test(ins)) e.insuredToDrive = true; else if (/^(n|no|false|non)$/.test(ins)) e.insuredToDrive = false;
+    const hd = g("hireDate"); if (hd) { const d = new Date(hd); if (/^\d{4}-\d{2}-\d{2}$/.test(hd)) e.hireDate = hd; else if (!isNaN(d)) e.hireDate = dayKey(d); }
+    out.push(e);
+  }
+  return out;
+}
 function pickEmployeeImport() {
-  const f = h("input", { type: "file", accept: ".json,application/json", hidden: "" });
+  const f = h("input", { type: "file", accept: ".json,.csv,text/csv,application/json", hidden: "" });
   f.addEventListener("change", async () => {
     const file = f.files && f.files[0]; if (!file) return;
-    let data; try { data = JSON.parse(await file.text()); } catch (x) { toast("That isn't an employee import file."); return; }
+    const text = await file.text();
+    if (/\.csv$/i.test(file.name) || !/^\s*\{/.test(text)) {
+      const list = employeesFromCsv(text);
+      if (!list || !list.length) { toast("Couldn't read that spreadsheet. It needs a Name column (and e.g. Hourly pay).", 5000); return; }
+      previewEmployeeImport({ kind: "employees", source: file.name, employees: list }); return;
+    }
+    let data; try { data = JSON.parse(text); } catch (x) { toast("That isn't an employee import file."); return; }
     if (!data || data.kind !== "employees" || !Array.isArray(data.employees)) { toast("That isn't an employee import file."); return; }
     previewEmployeeImport(data);
   });
@@ -4280,10 +4354,10 @@ function previewEmployeeImport(data) {
     plan.push({ name, ex, patch, changes: Object.keys(patch) });
   }
   const adds = plan.filter((p) => !p.ex), upd = plan.filter((p) => p.ex && p.changes.length), same = plan.filter((p) => p.ex && !p.changes.length);
-  const label = { phone: "cell", clientPhone: "client phone", email: "email", gasTag: "fuel tag", insuredToDrive: "insured to drive", userUid: "app account", crewId: "crew" };
+  const label = { phone: "cell", clientPhone: "client phone", email: "email", gasTag: "fuel tag", insuredToDrive: "insured to drive", userUid: "app account", crewId: "crew", payRate: "hourly pay", hireDate: "hire date", emergencyName: "emergency contact", emergencyPhone: "emergency phone" };
   const list = h("div", { class: "rows" });
   plan.forEach((p) => list.append(h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, p.name),
-    el("small", null, !p.ex ? [p.patch.email, p.patch.phone, p.patch.gasTag ? "fuel tag " + p.patch.gasTag : "", p.patch.userUid ? "linked to app account" : ""].filter(Boolean).join(" · ") || "Name only" : p.changes.length ? "Updates: " + p.changes.map((k) => label[k] || k).join(", ") : "Already up to date")),
+    el("small", null, !p.ex ? [p.patch.payRate != null ? money(p.patch.payRate) + "/hr" : "", p.patch.email, p.patch.phone, p.patch.gasTag ? "fuel tag " + p.patch.gasTag : "", p.patch.userUid ? "linked to app account" : ""].filter(Boolean).join(" · ") || "Name only" : p.changes.length ? "Updates: " + p.changes.map((k) => k === "payRate" ? `hourly pay ${p.ex.payRate != null ? money(p.ex.payRate) + " → " : ""}${money(p.patch.payRate)}` : label[k] || k).join(", ") : "Already up to date")),
     el("span", "tag " + (!p.ex ? "acc" : p.changes.length ? "low" : ""), !p.ex ? "New" : p.changes.length ? "Update" : "Same"))));
   openSheet([h("h2", { text: "Import employees" }), h("p", { class: "note", text: data.source ? "From " + data.source : "" }),
     h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "Same"), el("div", "v", String(same.length)))),

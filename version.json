@@ -1,12 +1,20 @@
 {
-  "version": 39,
+  "version": 40,
   "date": "2026-12-01",
   "notes": [
-    "New: Book time off (tap your initials). Pick days on a calendar and give a reason; requests show as Pending until approved or declined. 14 vacation days per year, reset January 1",
-    "New: Write-ups (tap your initials). See your current status (Good standing, Level 1, 2 or 3) and every write-up you've received",
-    "Admins: new Admin Tools on the main screen to approve or decline time-off requests and to issue write-ups"
+    "Admin › People now shows each person's hourly pay, with a Set pay button (saved privately on their Employees record)",
+    "Employees › Import also takes a spreadsheet saved as CSV (Name plus Hourly pay, phone, email and more), with a preview of every change"
   ],
   "releases": [
+    {
+      "version": 40,
+      "date": "2026-12-02",
+      "title": "Easier pay setup",
+      "notes": [
+        "Admin › People now shows each person's hourly pay, with a Set pay button (saved privately on their Employees record)",
+        "Employees › Import also takes a spreadsheet saved as CSV (Name plus Hourly pay, phone, email and more), with a preview of every change"
+      ]
+    },
     {
       "version": 39,
       "date": "2026-12-02",
