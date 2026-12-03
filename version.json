@@ -1,11 +1,22 @@
 {
-  "version": 47,
+  "version": 48,
   "date": "2026-12-03",
   "notes": [
-    "Job Scheduling: a simple week board of which crew is on which job each day. Admins tap a crew's day, pick a job from the Job List and how many days; it fills the working days",
-    "Crews see their job today with a Maps link to the address, and what's coming up, at the top of Job Scheduling and on the main screen"
+    "My Truck: your truck's photo, truck code, plate, odometer and km to the next oil change, with maintenance history",
+    "Circle check before you drive, and the E1 maintenance form to report a repair or log maintenance done. The office sees defects and repairs right away",
+    "Admins: Admin Tools › Trucks shows the whole fleet. Trucks now have a photo, truck code and model, and a crew's truck goes to its foreman"
   ],
   "releases": [
+    {
+      "version": 48,
+      "date": "2026-12-03",
+      "title": "My Truck, circle checks and E1 forms",
+      "notes": [
+        "My Truck: your truck's photo, truck code, plate, odometer and km to the next oil change, with maintenance history",
+        "Circle check before you drive, and the E1 maintenance form to report a repair or log maintenance done. The office sees defects and repairs right away",
+        "Admins: Admin Tools › Trucks shows the whole fleet. Trucks now have a photo, truck code and model, and a crew's truck goes to its foreman"
+      ]
+    },
     {
       "version": 47,
       "date": "2026-12-03",

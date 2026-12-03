@@ -925,6 +925,46 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .sc-sat { margin-top: 10px; }
 .sc-step { display: flex; align-items: center; gap: 8px; } .sc-step .sc-n { width: 70px; text-align: center; font-weight: 700; } .sc-step .icon-btn { width: 44px; justify-content: center; font-size: 1.3rem; }
 .sc-remove { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 6px; } .danger-link { color: var(--out); }
+
+/* My Truck & fleet (v48) */
+.mt-card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+.mt-photo-wrap { position: relative; }
+.mt-photo { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; background: var(--sunk); }
+.mt-photo.none { display: grid; place-items: center; color: var(--muted); } .mt-photo.none svg { width: 72px; height: 72px; opacity: .5; }
+.mt-edit { position: absolute; right: 10px; bottom: 10px; border: 0; border-radius: 999px; padding: 6px 12px; background: rgba(0,0,0,.6); color: #fff; font-weight: 600; }
+.mt-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px 4px; }
+.mt-name { font-family: var(--f-display); font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
+.mt-code { text-align: right; flex: none; } .mt-code small { display: block; font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; } .mt-code b { font-size: 1.3rem; }
+.mt-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 16px; }
+.mt-plate { border: 2px solid #1d3a8a; border-radius: 10px; background: #fff; color: #1d3a8a; text-align: center; padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; }
+.mt-plate small { font-size: .6rem; letter-spacing: .2em; font-weight: 700; } .mt-plate b { font-family: var(--f-display); font-size: 1.4rem; letter-spacing: .06em; color: #111; }
+.mt-odo { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); padding: 6px 10px; text-align: center; display: flex; flex-direction: column; }
+.mt-odo small { font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; } .mt-odo b { font-size: 1.25rem; } .mt-odo .t2 { font-size: .72rem; }
+.mt-oil { margin: 4px 16px 16px; padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); }
+.mt-oil.low { background: var(--low-soft); } .mt-oil.out { background: var(--out-soft); } .mt-oil:not(.ok):not(.low):not(.out) { background: var(--bg); }
+.mt-oil-top { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.mt-bar { height: 8px; border-radius: 4px; background: rgba(0,0,0,.08); margin-top: 8px; overflow: hidden; } .mt-bar span { display: block; height: 100%; border-radius: 4px; background: var(--ok); }
+.mt-oil.low .mt-bar span { background: var(--low); } .mt-oil.out .mt-bar span { background: var(--out-fill); }
+.mt-actions { display: grid; gap: 10px; margin-top: 14px; } @media (min-width: 700px) { .mt-actions { grid-template-columns: 1fr 1fr; } }
+.mt-btn { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--surface); border: 2px solid var(--accent); border-radius: 16px; padding: 16px; color: var(--fg); min-height: 78px; }
+.mt-btn.due { border-color: var(--out); } .mt-btn b { display: block; font-size: 1.08rem; } .mt-btn small { color: var(--muted); }
+.mt-btn-ic { width: 46px; height: 46px; border-radius: 12px; flex: none; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; font-size: 1.1rem; }
+.mt-btn.due .mt-btn-ic { background: var(--out-soft); color: var(--out); }
+.cc-all { width: 100%; margin: 8px 0; }
+.cc-list { display: grid; gap: 8px; }
+.cc-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--surface); display: grid; gap: 8px; } .cc-item.bad { border-color: var(--out); background: var(--out-soft); }
+.cc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .cc-l { min-width: 0; } .cc-l small { display: block; color: var(--muted); font-size: .78rem; }
+.cc-bs { display: flex; gap: 4px; flex: none; }
+.cc-b { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 8px; padding: 8px 9px; font-weight: 700; font-size: .85rem; min-width: 44px; }
+.cc-b.ok[aria-pressed=true] { background: var(--ok); border-color: var(--ok); color: #fff; } .cc-b.defect[aria-pressed=true] { background: var(--out-fill); border-color: var(--out-fill); color: #fff; } .cc-b.na[aria-pressed=true] { background: var(--muted); color: var(--surface); }
+.cc-unsafe { margin: 12px 0 4px; font-weight: 600; }
+.e1-kind .chip { flex: 1; font-weight: 700; }
+.tf-photo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .tf-photo img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 8px; }
+.ft-back { margin-bottom: 8px; }
+.ft-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; } .ft-sum .ir-stat.out b { color: var(--out); }
+.ft-row { align-items: flex-start; } .ft-thumb { width: 64px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; background: var(--sunk); }
+.ft-thumb.none { display: grid; place-items: center; color: var(--muted); } .ft-thumb.none svg { width: 26px; height: 26px; }
+.ft-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 </style>
 </head>
 <body>

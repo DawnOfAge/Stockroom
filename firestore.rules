@@ -170,6 +170,21 @@ service cloud.firestore {
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
     }
+    // Circle checks and E1 maintenance forms: anyone signed in files them for a truck and can read
+    // the fleet's history; admins review (mark fixed / reviewed). Never deleted.
+    match /circleChecks/{id} {
+      allow read: if active();
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && !('fixedAt' in request.resource.data);
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+    match /truckForms/{id} {
+      allow read: if active();
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid
+        && ((request.resource.data.kind == 'repair' && request.resource.data.status == 'open') || (request.resource.data.kind == 'done' && request.resource.data.status == 'done'));
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
     // Job schedule: one job per crew per day. Everyone signed in sees it; admins plan it.
     match /schedule/{id} {
       allow read: if active();
