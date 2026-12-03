@@ -149,6 +149,13 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Job List (sold work with values): admins only.
+    match /jobBook/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /jobBookMeta/{id} {
+      allow read, write: if isAdmin();
+    }
     // Change order requests from site: anyone sends their own (status new); admins see all and decide.
     match /changeOrders/{id} {
       allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);

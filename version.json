@@ -1,12 +1,24 @@
 {
-  "version": 43,
+  "version": 44,
   "date": "2026-12-01",
   "notes": [
-    "New: Onsite Tools on the main screen, starting with Request change order",
-    "Foremen send the job, the problem, whether the homeowner is aware, what needs to be done, photos and measurements; the request and the office's answer stay in Onsite Tools",
-    "Admins get each new request as an Action required pop-up right away, with everything in it and who sent it, and can approve or decline with a note"
+    "New for admins: Job List on the main screen. Every job by job number, with type, value, sold and completed dates",
+    "See days of work booked (value ÷ $4,000 a day, adjustable), open jobs, total value, and open work tallied by type of job",
+    "A day-by-day graph of the backlog shows whether it's increasing or declining (30 days, 90 days or a year, in days or dollars)",
+    "Import your job list from a spreadsheet (CSV); open jobs are also added to Jobs / POs for checkouts and change orders"
   ],
   "releases": [
+    {
+      "version": 44,
+      "date": "2026-12-02",
+      "title": "Job List",
+      "notes": [
+        "New for admins: Job List on the main screen. Every job by job number, with type, value, sold and completed dates",
+        "See days of work booked (value ÷ $4,000 a day, adjustable), open jobs, total value, and open work tallied by type of job",
+        "A day-by-day graph of the backlog shows whether it's increasing or declining (30 days, 90 days or a year, in days or dollars)",
+        "Import your job list from a spreadsheet (CSV); open jobs are also added to Jobs / POs for checkouts and change orders"
+      ]
+    },
     {
       "version": 43,
       "date": "2026-12-02",

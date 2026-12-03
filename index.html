@@ -846,6 +846,26 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .co-decision { border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: var(--bg); border: 1px solid var(--line); } .co-decision.approved { border-color: var(--ok); } .co-decision p { margin: 4px 0 0; }
 .co-who { font-weight: 600; margin: 4px 0 8px; }
 .co-viewer .pdf-pages img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* Job List */
+.jb-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.jb-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; min-width: 0; }
+.jb-tile .k { font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); } .jb-tile .v { font-family: var(--f-display); font-weight: 800; font-size: 1.2rem; overflow-wrap: anywhere; } .jb-tile .t2 { font-size: .78rem; color: var(--muted); }
+.jb-tile.hero { grid-column: 1 / -1; background: var(--fg); color: var(--bg); border-color: var(--fg); } .jb-tile.hero .k, .jb-tile.hero .t2 { color: inherit; opacity: .75; } .jb-tile.hero .v { font-size: 2.2rem; }
+.jb-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; display: grid; gap: 10px; }
+.jb-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.jb-ct { font-weight: 800; font-size: 1rem; } .jb-ctrl { display: flex; gap: 6px; flex-wrap: wrap; }
+.jb-trend { font-size: .86rem; margin-top: 2px; } .jb-trend span { color: var(--muted); } .jb-trend.up b { color: var(--ok); } .jb-trend.down b { color: var(--out); } .jb-trend.flat b { color: var(--muted); }
+.jb-chart { position: relative; width: 100%; overflow: hidden; } .jb-chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.jb-grid { stroke: var(--line); stroke-width: 1; } .jb-ax { fill: var(--muted); font-size: 11px; font-family: inherit; }
+.jb-line { fill: none; stroke: var(--accent-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .jb-area { fill: var(--accent-soft); opacity: .7; }
+.jb-dot { fill: var(--accent-ink); stroke: var(--surface); stroke-width: 2; } .jb-cross { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+.jb-tip { position: absolute; top: 4px; min-width: 140px; background: var(--fg); color: var(--bg); border-radius: 8px; padding: 6px 9px; font-size: .78rem; display: grid; gap: 1px; pointer-events: none; }
+.jb-table summary { cursor: pointer; font-size: .82rem; color: var(--accent-ink); font-weight: 600; } .jb-table table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: 6px; } .jb-table td, .jb-table th { padding: 4px 6px; border-bottom: 1px solid var(--line); text-align: left; } .jb-table .n { text-align: right; }
+.jb-types { display: grid; gap: 12px; } .jb-type { display: grid; gap: 4px; } .jb-type-top { display: flex; justify-content: space-between; gap: 8px; } .jb-type .t2 { color: var(--muted); font-size: .8rem; }
+.jb-bar { height: 10px; border-radius: 99px; background: var(--sunk); overflow: hidden; } .jb-bar span { display: block; height: 100%; background: var(--accent-ink); border-radius: 99px; }
+.jb-type-nums { display: flex; gap: 14px; font-size: .86rem; font-weight: 600; }
+.jb-listhead { margin-top: 6px; } .jb-row .jb-rv { display: flex; flex-direction: column; align-items: flex-end; flex: none; } .jb-row .jb-rv small { color: var(--muted); font-size: .76rem; } .jb-row .tag { flex: none; }
+@media (max-width: 430px) { .jb-tile { padding: 10px 8px; } .jb-tile .k { font-size: .62rem; letter-spacing: .02em; } .jb-tile .v { font-size: clamp(.9rem, 4.2vw, 1.1rem); } .jb-tile.hero .v { font-size: 1.9rem; } }
 </style>
 </head>
 <body>

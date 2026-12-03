@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 43; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 44; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  cos: [], cosLoaded: false, coFilter: "open", toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.cos = []; S.cosLoaded = false; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -248,6 +248,7 @@ function startData() {
   startLeaderData();
   startTimeOffData();
   startOnsiteData();
+  startJobBookData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -300,11 +301,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders", "onsite"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders", "onsite"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools", "joblist"] : []);
   return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders", "onsite"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -349,7 +350,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -3175,6 +3176,14 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "joblist", title: "Job List (admin)", who: "admin", steps: [
+    "Main screen › Job List. Each job is keyed by its job number, with customer, address, type of job, value, the date it was sold and, when finished, the date it was completed.",
+    "At the top: days of work booked (open job value ÷ $ per day, $4,000 by default; change it with the $ per day button), open jobs, total value and average job.",
+    "The graph shows the open backlog day by day for 30 days, 90 days or a year, in days or dollars, and whether it's increasing or declining. Tap or hover the graph to read any day.",
+    "Open work by type tallies the number of jobs, value and days for each type of job.",
+    "Import takes a spreadsheet saved as CSV with a Job number column plus any of Customer, Address, Type, Value, Date sold, Completed, Status, Notes. Jobs are matched by job number, so importing again updates them.",
+    "Open jobs are also added to Jobs / POs so crews can pick them at checkout and on change orders.",
+  ] },
   { id: "onsite", title: "Onsite Tools: change orders", who: "all", steps: [
     "Found something on site that changes the job? Main screen › Onsite Tools › Request change order.",
     "Choose the job (or type the job number), describe the problem, say whether the homeowner is aware, and what you think needs to be done.",
@@ -5496,6 +5505,220 @@ function coMaybePrompt(force) {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => coMaybePrompt(), 3400); });
 
 /* ================================================================
+   Job List (admin, Home). The book of sold work: one record per job,
+   keyed by job number (jobBook/{jobNumber}), with type, value, sold
+   date and completed date. Tallies by type, total value, days of work
+   (value ÷ $ per day, $4,000 by default) and a day-by-day graph of the
+   open backlog, rebuilt from sold/completed dates. Open jobs are also
+   kept in Jobs / POs so crews can pick them at checkout.
+   ================================================================ */
+const JB_TYPES = ["Crack injection", "Wall bracing / carbon fibre", "Underpinning / piers", "Waterproofing (exterior)", "Interior drainage / sump", "Window wells", "Concrete / parging", "Other"];
+const JB_STATUS = { open: ["acc", "Open"], completed: ["ok", "Completed"], cancelled: ["", "Cancelled"] };
+const jbId = (n) => String(n || "").trim().replace(/[\/#?\[\]\s]+/g, "-").slice(0, 100);
+const jbPerDay = () => num((S.jbMeta && S.jbMeta.perDay) || 4000) || 4000;
+const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
+const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
+function startJobBookData() {
+  if (!isAdmin()) return;
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; if (["joblist", "home"].includes(S.view)) render(); });
+  listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
+}
+const jbSold = (j) => j.soldDate || (j.createdAt ? dayKey(new Date(j.createdAt)) : dayKey());
+// Was this job sold and not yet finished (or cancelled) on day k?
+const jbOpenOn = (j, k) => jbSold(j) <= k && !(j.completedDate && j.completedDate <= k) && !(j.status === "completed" && !j.completedDate)
+  && !(j.status === "cancelled" && (!j.cancelledDate || j.cancelledDate <= k));
+function jbSeries(days) {
+  const out = []; const today = dayKey();
+  for (let i = days; i >= 0; i--) { const k = addDays(today, -i); const v = S.jobBook.filter((j) => jbOpenOn(j, k)).reduce((n, j) => n + num(j.value), 0); out.push({ k, v, d: jbDays(v) }); }
+  return out;
+}
+function renderJobList(view) {
+  $("viewTitle").textContent = "Job List";
+  view.replaceChildren();
+  const open = S.jobBook.filter((j) => (j.status || "open") === "open");
+  const total = open.reduce((n, j) => n + num(j.value), 0);
+  view.append(h("div", { class: "jb-tiles" },
+    h("div", { class: "jb-tile hero" }, el("div", "k", "Days of work booked"), el("div", "v", fmtDays(jbDays(total))), el("div", "t2", `at ${money(jbPerDay(), 0)} a day`)),
+    h("div", { class: "jb-tile" }, el("div", "k", "Open jobs"), el("div", "v", String(open.length))),
+    h("div", { class: "jb-tile" }, el("div", "k", "Total value"), el("div", "v", money(total, 0))),
+    h("div", { class: "jb-tile" }, el("div", "k", "Average job"), el("div", "v", open.length ? money(total / open.length, 0) : "–"))));
+  // History graph
+  const range = S.jbRange || 90, metric = S.jbMetric || "days";
+  const chips = h("div", { class: "jb-ctrl" },
+    h("div", { class: "seg" }, ...[[30, "30 days"], [90, "90 days"], [365, "1 year"]].map(([n, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(range === n), onclick: () => { S.jbRange = n; render(); } }, l))),
+    h("div", { class: "seg" }, ...[["days", "Days"], ["value", "$ value"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(metric === k), onclick: () => { S.jbMetric = k; render(); } }, l))));
+  const series = jbSeries(range);
+  const first = series[0], last = series[series.length - 1];
+  const dv = last.v - first.v, dd = Math.round(10 * (last.d - first.d)) / 10;
+  const trend = h("div", { class: "jb-trend " + (dv > 0 ? "up" : dv < 0 ? "down" : "flat") },
+    el("b", null, dv > 0 ? "▲ Increasing" : dv < 0 ? "▼ Declining" : "● No change"),
+    el("span", null, ` ${dd > 0 ? "+" : ""}${dd.toLocaleString("en-CA")} days (${dv >= 0 ? "+" : "−"}${money(Math.abs(dv), 0)}) since ${fmtDay(first.k, { month: "short", day: "numeric", year: range > 300 ? "numeric" : undefined })}`));
+  const chartBox = h("div", { class: "jb-chart" });
+  view.append(h("section", { class: "jb-card" }, h("div", { class: "jb-card-head" }, h("div", {}, el("div", "jb-ct", metric === "days" ? "Backlog: days of work" : "Backlog: value of open jobs"), trend), chips), chartBox,
+    h("details", { class: "jb-table" }, h("summary", { text: "Show as a table" }), h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Date" }), h("th", { class: "n", text: "Days" }), h("th", { class: "n", text: "Value" }))),
+      h("tbody", {}, ...series.slice().reverse().filter((_, i) => range <= 30 || i % 7 === 0).map((p) => h("tr", {}, h("td", { text: fmtDay(p.k, { month: "short", day: "numeric", year: "numeric" }) }), h("td", { class: "n", text: String(p.d) }), h("td", { class: "n", text: money(p.v, 0) }))))))));
+  requestAnimationFrame(() => jbDrawChart(chartBox, series, metric));
+  // By type
+  const types = new Map(); open.forEach((j) => { const t = j.type || "Not set"; const g = types.get(t) || { n: 0, v: 0 }; g.n++; g.v += num(j.value); types.set(t, g); });
+  const rows = [...types.entries()].sort((a, b) => b[1].v - a[1].v); const max = rows.length ? rows[0][1].v : 1;
+  view.append(h("section", { class: "jb-card" }, el("div", "jb-ct", "Open work by type of job"),
+    rows.length ? h("div", { class: "jb-types" }, ...rows.map(([t, g]) => h("div", { class: "jb-type" },
+      h("div", { class: "jb-type-top" }, el("b", null, t), el("span", "t2", `${g.n} job${g.n === 1 ? "" : "s"}`)),
+      h("div", { class: "jb-bar" }, h("span", { style: `width:${Math.max(2, 100 * g.v / max)}%` })),
+      h("div", { class: "jb-type-nums" }, el("span", null, money(g.v, 0)), el("span", null, fmtDays(jbDays(g.v))), el("span", "t2", total ? Math.round(100 * g.v / total) + "%" : "")))))
+      : h("p", { class: "note", text: "No open jobs yet. Add jobs or import your job list." })));
+  // List
+  const q = h("input", { type: "search", placeholder: "Search job number, customer, address, type", value: S.jbQ || "", "aria-label": "Search jobs" });
+  const f = S.jbFilter || "open";
+  const seg = h("div", { class: "seg" }, ...[["open", `Open (${open.length})`], ["completed", "Completed"], ["cancelled", "Cancelled"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.jbFilter = k; render(); } }, l)));
+  const list = h("div", { class: "rows" });
+  const draw = () => { const t = (S.jbQ = q.value).trim().toLowerCase(); list.replaceChildren();
+    const items = S.jobBook.filter((j) => f === "all" || (j.status || "open") === f).filter((j) => !t || [j.jobNumber, j.customer, j.address, j.type, j.notes].join(" ").toLowerCase().includes(t))
+      .sort((a, b) => jbSold(b).localeCompare(jbSold(a)) || String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
+    if (!items.length) list.append(h("p", { class: "note", text: S.jobBook.length ? "No jobs match." : "No jobs yet." }));
+    items.slice(0, 300).forEach((j) => { const st = JB_STATUS[j.status || "open"];
+      list.append(h("button", { class: "row cl-hrow jb-row", type: "button", onclick: () => openJobForm(j) },
+        h("span", { class: "sds-row-main" }, el("b", null, `${j.jobNumber}${j.customer ? " · " + j.customer : ""}`), el("small", null, [j.type || "Type not set", j.address, "Sold " + fmtDay(jbSold(j), { month: "short", day: "numeric", year: "numeric" }), j.completedDate ? "Done " + fmtDay(j.completedDate, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · "))),
+        h("span", { class: "jb-rv" }, el("b", null, money(num(j.value), 0)), el("small", null, fmtDays(jbDays(j.value)))), j.status && j.status !== "open" ? el("span", "tag " + st[0], st[1]) : null)); }); };
+  q.addEventListener("input", draw);
+  view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), q, seg, list,
+    h("div", { class: "btn-row emp-foot" }, h("button", { class: "secondary", type: "button", onclick: pickJobImport }, "Import"), h("button", { class: "secondary", type: "button", onclick: exportJobBook }, "Download (CSV)"),
+      h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`)));
+  draw();
+}
+// Single-series line chart: backlog per day. Crosshair + tooltip on hover/touch.
+function jbDrawChart(box, series, metric) {
+  const W = Math.max(280, box.clientWidth || 600), H = 220, pl = 46, pr = 12, pt = 12, pb = 26;
+  const vals = series.map((p) => (metric === "days" ? p.d : p.v));
+  // Round axis steps (1, 2, 2.5, 5 × 10ⁿ) so the grid reads 10 / 20 / 30 or $25k / $50k.
+  const raw = Math.max(1, ...vals) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);
+  const ticks = Math.max(1, Math.ceil(Math.max(1, ...vals) / step)), maxV = step * ticks;
+  const x = (i) => pl + (W - pl - pr) * (series.length > 1 ? i / (series.length - 1) : 0), y = (v) => pt + (H - pt - pb) * (1 - v / maxV);
+  const fmtV = (v) => (metric === "days" ? (Math.round(v * 10) / 10).toLocaleString("en-CA") : v >= 1e6 ? "$" + (v / 1e6).toFixed(1) + "M" : v >= 1e3 ? "$" + Math.round(v / 1e3) + "k" : "$" + Math.round(v));
+  const NS = "http://www.w3.org/2000/svg"; const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = mk("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": `Backlog ${metric === "days" ? "days of work" : "value"} over the last ${series.length - 1} days` });
+  for (let i = 0; i <= ticks; i++) { const v = step * i, yy = y(v);
+    svg.append(mk("line", { x1: pl, x2: W - pr, y1: yy, y2: yy, class: "jb-grid" })); const t = mk("text", { x: pl - 6, y: yy + 4, class: "jb-ax", "text-anchor": "end" }); t.textContent = fmtV(v); svg.append(t); }
+  const nLab = W < 420 ? 3 : 5; for (let i = 0; i < nLab; i++) { const idx = Math.round((series.length - 1) * i / (nLab - 1)); const t = mk("text", { x: x(idx), y: H - 6, class: "jb-ax", "text-anchor": i === 0 ? "start" : i === nLab - 1 ? "end" : "middle" }); t.textContent = fmtDay(series[idx].k, { month: "short", day: "numeric" }); svg.append(t); }
+  const pts = series.map((p, i) => `${x(i).toFixed(1)},${y(vals[i]).toFixed(1)}`);
+  svg.append(mk("path", { d: `M${x(0)},${y(0)} L${pts.join(" L")} L${x(series.length - 1)},${y(0)} Z`, class: "jb-area" }));
+  svg.append(mk("polyline", { points: pts.join(" "), class: "jb-line" }));
+  const end = mk("circle", { cx: x(series.length - 1), cy: y(vals[vals.length - 1]), r: 4.5, class: "jb-dot" }); svg.append(end);
+  const cross = mk("line", { y1: pt, y2: H - pb, class: "jb-cross", visibility: "hidden" }), dot = mk("circle", { r: 5, class: "jb-dot", visibility: "hidden" });
+  svg.append(cross, dot);
+  const tip = h("div", { class: "jb-tip", hidden: "" });
+  const move = (ev) => { const r = svg.getBoundingClientRect(); const px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left; const sx = px * W / r.width;
+    const i = Math.max(0, Math.min(series.length - 1, Math.round((sx - pl) / (W - pl - pr) * (series.length - 1)))); const p = series[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible"); dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(vals[i])); dot.setAttribute("visibility", "visible");
+    tip.hidden = false; tip.replaceChildren(el("b", null, fmtDay(p.k, { weekday: "short", month: "short", day: "numeric", year: "numeric" })), el("span", null, `${fmtDays(p.d)} · ${money(p.v, 0)}`));
+    const left = Math.min(Math.max(x(i) * r.width / W - 70, 0), r.width - 150); tip.style.left = left + "px"; };
+  const leave = () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); tip.hidden = true; };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerdown", move); svg.addEventListener("pointerleave", leave);
+  box.replaceChildren(svg, tip);
+}
+// Keep Jobs / POs (used at checkout and for change orders) in step with the book.
+function jbSyncJobs(b, j) {
+  const ex = S.jobs.find((x) => (x.po || "").trim().toLowerCase() === String(j.jobNumber).trim().toLowerCase());
+  const active = (j.status || "open") === "open"; const name = j.customer || j.address || j.jobNumber;
+  if (ex) { if (ex.active !== active || (!ex.name && name)) b.update(ref("jobs", ex.id), { active, name: ex.name || name }); }
+  else if (active) b.set(newRef("jobs"), { name, po: String(j.jobNumber), active: true, createdAt: Date.now(), fromJobList: true });
+}
+function openJobForm(j) {
+  const num_ = h("input", { type: "text", maxlength: "60", value: j ? j.jobNumber : "", disabled: j ? "" : null, placeholder: "e.g. 24-118" });
+  const cust = h("input", { type: "text", maxlength: "100", value: j ? j.customer || "" : "", placeholder: "Customer / homeowner" });
+  const addr = h("input", { type: "text", maxlength: "160", value: j ? j.address || "" : "" });
+  const types = [...new Set(JB_TYPES.concat(S.jobBook.map((x) => x.type).filter(Boolean)))];
+  const type = h("input", { type: "text", maxlength: "60", list: "jbTypes", value: j ? j.type || "" : "" }); const tl = h("datalist", { id: "jbTypes" }, ...types.map((t) => h("option", { value: t })));
+  const val = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: j && j.value != null ? j.value : "" });
+  const sold = h("input", { type: "date", value: j ? jbSold(j) : dayKey() });
+  const status = h("select", {}, ...Object.entries(JB_STATUS).map(([k, [, l]]) => h("option", { value: k, selected: (j ? j.status || "open" : "open") === k }, l)));
+  const done = h("input", { type: "date", value: j && (j.completedDate || j.cancelledDate) || dayKey() });
+  const doneL = h("label", {}, "Completed / cancelled on", done);
+  const notes = h("textarea", { rows: "2", maxlength: "1000" }); notes.value = j ? j.notes || "" : "";
+  const daysHint = el("span", "hint"); const upd = () => { daysHint.textContent = val.value ? fmtDays(jbDays(val.value)) + " of work" : ""; doneL.hidden = status.value === "open"; };
+  val.addEventListener("input", upd); status.addEventListener("change", upd); upd();
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: j ? "Job " + j.jobNumber : "Add job" }), tl,
+    h("div", { class: "fields" }, h("label", {}, "Job number", num_), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Customer", cust), h("label", { class: "full" }, "Address", addr),
+      h("label", {}, "Job value (CAD $)", val, daysHint), h("label", {}, "Sold on", sold), h("label", {}, "Status", status), doneL, h("label", { class: "full" }, "Notes", notes)), err,
+    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; await fb.deleteDoc(ref("jobBook", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+        const n = (j ? j.jobNumber : num_.value).trim();
+        if (!n) { err.textContent = "Enter the job number."; err.hidden = false; return; }
+        if (!j && S.jobBook.some((x) => x.id === jbId(n))) { err.textContent = `Job ${n} is already in the list.`; err.hidden = false; return; }
+        if (val.value === "" || !(num(val.value) >= 0)) { err.textContent = "Enter the job value."; err.hidden = false; return; }
+        const st = status.value;
+        const data = { jobNumber: n, customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(), value: Math.round(num(val.value) * 100) / 100, soldDate: sold.value || dayKey(),
+          status: st, completedDate: st === "completed" ? done.value || dayKey() : null, cancelledDate: st === "cancelled" ? done.value || dayKey() : null, notes: notes.value.trim(), updatedAt: Date.now() };
+        const b = fb.writeBatch(db); b.set(ref("jobBook", jbId(n)), Object.assign(j ? {} : { createdAt: Date.now() }, data), { merge: true }); jbSyncJobs(b, data);
+        try { await b.commit(); closeSheet(); toast(j ? "Saved" : "Added job " + n); } catch (e) { err.textContent = errText(e); err.hidden = false; }
+      } }, j ? "Save" : "Add job"))]);
+}
+function openJobBookSettings() {
+  const pd = h("input", { type: "number", min: "1", step: "1", value: jbPerDay() });
+  openSheet([h("h2", { text: "Days of work" }), h("p", { class: "note", text: "Days of work = job value ÷ this amount. It's what a day of crew work is worth." }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "$ per day", pd)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      if (!(num(pd.value) > 0)) return toast("Enter an amount."); await fb.setDoc(ref("jobBookMeta", "settings"), { perDay: num(pd.value), updatedAt: Date.now() }).catch((e) => toast(errText(e))); closeSheet(); toast("Saved"); } }, "Save"))]);
+}
+function exportJobBook() {
+  const rows = [["Job number", "Customer", "Address", "Type", "Value", "Days of work", "Sold", "Status", "Completed / cancelled", "Notes"]];
+  S.jobBook.slice().sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true })).forEach((j) => rows.push([j.jobNumber, j.customer || "", j.address || "", j.type || "", j.value ?? "", jbDays(j.value), jbSold(j), (JB_STATUS[j.status || "open"] || [, j.status])[1], j.completedDate || j.cancelledDate || "", j.notes || ""]));
+  shareFile(`job-list-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+// Import a spreadsheet (CSV) or a job list file: matched by job number.
+function pickJobImport() {
+  const f = h("input", { type: "file", accept: ".csv,.json,text/csv,application/json", hidden: "" });
+  f.addEventListener("change", async () => {
+    const file = f.files && f.files[0]; if (!file) return;
+    const text = await file.text(); let list = null;
+    if (/^\s*\{/.test(text)) { try { const d = JSON.parse(text); if (d.kind === "jobs" && Array.isArray(d.jobs)) list = d.jobs; } catch (e) {} }
+    else list = jobsFromCsv(text);
+    if (!list || !list.length) { toast("Couldn't read that file. It needs a Job number column (and e.g. Value, Type, Date).", 5000); return; }
+    previewJobImport(list, file.name);
+  });
+  document.body.append(f); f.click(); setTimeout(() => f.remove(), 60e3);
+}
+function jbDate(s) { s = String(s || "").trim(); if (!s) return ""; if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; } const d = new Date(s); return isNaN(d) ? "" : dayKey(d); }
+function jobsFromCsv(text) {
+  const rows = parseCsv(text.replace(/^﻿/, "")); if (rows.length < 2) return null;
+  const head = rows[0].map((x) => String(x).toLowerCase().trim());
+  const col = (...ps) => head.findIndex((x) => ps.some((p) => p.test(x)));
+  const C = { jobNumber: col(/job ?(#|no\.?|num|number|id)/, /^job$/, /^po\b/, /work ?order/, /^#$/), customer: col(/customer|client|homeowner|^name$/), address: col(/address|site|location/),
+    type: col(/type|service|category|scope|work/), value: col(/value|amount|price|total|contract|\$/), completedDate: col(/complet|finish|done|closed/), status: col(/status/), notes: col(/note|comment/) };
+  C.soldDate = head.findIndex((x, i) => i !== C.completedDate && /sold|signed|booked|date|start/.test(x));
+  if (C.jobNumber < 0) return null;
+  return rows.slice(1).map((r) => { const g = (k) => (C[k] >= 0 ? String(r[C[k]] ?? "").trim() : "");
+    const st = g("status").toLowerCase(); const comp = jbDate(g("completedDate"));
+    return { jobNumber: g("jobNumber"), customer: g("customer"), address: g("address"), type: g("type"), value: g("value") === "" ? null : num(g("value").replace(/[$,\s]/g, "")), soldDate: jbDate(g("soldDate")),
+      status: /cancel/.test(st) ? "cancelled" : /complet|done|closed|finish/.test(st) || comp ? "completed" : "open", completedDate: comp, notes: g("notes") }; }).filter((j) => j.jobNumber);
+}
+function previewJobImport(list, source) {
+  const seen = new Set(); const plan = [];
+  list.forEach((r) => { const id = jbId(r.jobNumber); if (seen.has(id)) return; seen.add(id); const ex = S.jobBook.find((x) => x.id === id);
+    const patch = {}; ["customer", "address", "type", "value", "soldDate", "status", "completedDate", "notes"].forEach((k) => { const v = r[k]; if (v === null || v === undefined || v === "") return; if (!ex || String(ex[k] ?? "") !== String(v)) patch[k] = v; });
+    plan.push({ r, id, ex, patch }); });
+  const adds = plan.filter((p) => !p.ex), upd = plan.filter((p) => p.ex && Object.keys(p.patch).length);
+  const val = adds.reduce((n, p) => n + num(p.r.value), 0);
+  openSheet([h("h2", { text: "Import jobs" }), h("p", { class: "note", text: "From " + source }),
+    h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "Same"), el("div", "v", String(plan.length - adds.length - upd.length))), h("div", {}, el("div", "k", "New value"), el("div", "v", money(val, 0)))),
+    h("p", { class: "note", text: "Matched by job number. Only filled-in cells change an existing job. Open jobs are also added to Jobs / POs so crews can pick them at checkout." }),
+    h("div", { class: "rows" }, ...plan.slice(0, 200).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.r.jobNumber}${p.r.customer ? " · " + p.r.customer : ""}`),
+      el("small", null, [p.r.type, p.r.value != null ? money(p.r.value, 0) : "", p.r.soldDate ? "sold " + p.r.soldDate : "", p.r.status !== "open" ? p.r.status : ""].filter(Boolean).join(" · "))), el("span", "tag " + (!p.ex ? "acc" : Object.keys(p.patch).length ? "low" : ""), !p.ex ? "New" : Object.keys(p.patch).length ? "Update" : "Same")))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", disabled: adds.length + upd.length ? null : "", onclick: async (ev) => {
+      const btn = ev.currentTarget; btn.disabled = true; const now = Date.now();
+      const ops = adds.concat(upd);
+      try {
+        for (let i = 0; i < ops.length; i += 200) { const b = fb.writeBatch(db);
+          ops.slice(i, i + 200).forEach((p) => { const data = p.ex ? Object.assign({ updatedAt: now }, p.patch) : { jobNumber: p.r.jobNumber, customer: p.r.customer || "", address: p.r.address || "", type: p.r.type || "", value: p.r.value != null ? p.r.value : 0, soldDate: p.r.soldDate || dayKey(), status: p.r.status || "open", completedDate: p.r.completedDate || null, notes: p.r.notes || "", createdAt: now, updatedAt: now };
+            b.set(ref("jobBook", p.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, p.ex || {}, data)); });
+          await b.commit(); }
+        closeSheet(); toast(`Imported: ${adds.length} new, ${upd.length} updated`, 3500);
+      } catch (e) { toast("Couldn't import. " + errText(e), 5000); btn.disabled = false; }
+    } }, `Import ${adds.length + upd.length}`))]);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -5517,6 +5740,7 @@ const HOME_ICONS = {
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
   onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
+  joblist: '<path d="M8 4h11v16H5V7z"/><path d="M8 4v3H5M9 11h7M9 15h5"/><path d="M3 21l4-5 3 2 4-6"/>',
   changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
   admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
@@ -5539,6 +5763,8 @@ function toolkitSections() {
   }
   if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length;
     cl.push({ key: "admintools", name: "Admin Tools", desc: "Approve time-off requests and issue write-ups", go: () => go("admintools"), tag: pn ? ["out", `${pn} request${pn === 1 ? "" : "s"}`] : null }); }
+  if (isAdmin()) { const op = S.jobBook.filter((j) => (j.status || "open") === "open"); const tv = op.reduce((n, j) => n + num(j.value), 0);
+    cl.push({ key: "joblist", name: "Job List", desc: op.length ? `${op.length} open jobs · ${money(tv, 0)} · ${fmtDays(jbDays(tv))} of work` : "Jobs by type, value and days of work, with import", go: () => go("joblist") }); }
   if (isAdmin()) cl.push({ key: "checkadmin", name: "Checklists", desc: "Who did their checklist, completion by person, downloads", go: () => go("checkadmin") });
   if (isAdmin()) {
     const act = S.employees.filter((e) => e.active !== false);
