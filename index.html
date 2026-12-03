@@ -866,6 +866,13 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .jb-type-nums { display: flex; gap: 14px; font-size: .86rem; font-weight: 600; }
 .jb-listhead { margin-top: 6px; } .jb-row .jb-rv { display: flex; flex-direction: column; align-items: flex-end; flex: none; } .jb-row .jb-rv small { color: var(--muted); font-size: .76rem; } .jb-row .tag { flex: none; }
 @media (max-width: 430px) { .jb-tile { padding: 10px 8px; } .jb-tile .k { font-size: .62rem; letter-spacing: .02em; } .jb-tile .v { font-size: clamp(.9rem, 4.2vw, 1.1rem); } .jb-tile.hero .v { font-size: 1.9rem; } }
+/* Profile photo */
+#meBtn.has-photo { padding: 0; overflow: hidden; background: var(--sunk); }
+#meBtn.has-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.me-photo { display: flex; align-items: center; gap: 14px; margin: 2px 0 12px; }
+.me-av { width: 72px; height: 72px; border-radius: 16px; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; font-size: 1.4rem; }
+.me-av img { width: 100%; height: 100%; object-fit: cover; }
+.me-photo-side { display: grid; gap: 4px; } .me-photo-side .hint { font-size: .78rem; color: var(--muted); }
 </style>
 </head>
 <body>

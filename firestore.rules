@@ -35,6 +35,10 @@ service cloud.firestore {
       allow update: if isAdmin()
         && (uid != request.auth.uid
             || (request.resource.data.role == 'admin' && request.resource.data.active == true));
+      // Everyone can set or remove their own profile photo (nothing else on their account).
+      allow update: if active() && uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoAt'])
+        && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 120000));
       allow delete: if false;
     }
 

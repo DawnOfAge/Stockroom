@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 44; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 45; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -270,7 +270,7 @@ function startData() {
 
 function showApp() {
   $("gate").hidden = true; $("app").hidden = false;
-  $("meBtn").textContent = initials(S.me.name);
+  setMeAvatar();
   if (!homeShown) { homeShown = true; S.view = "home"; autoSaveSheets(); } // the app opens on Home
   if (!allowedViews().includes(S.view)) S.view = "home";
   render();
@@ -5844,6 +5844,35 @@ function renderHome(view) {
 /* ================================================================
    Account
    ================================================================ */
+
+// ---- Profile photo: shown on the account button (top right) instead of initials.
+function setMeAvatar() {
+  const b = $("meBtn"); if (!b || !S.me) return;
+  b.classList.toggle("has-photo", !!S.me.photo);
+  if (S.me.photo) b.replaceChildren(h("img", { src: S.me.photo, alt: "" })); else b.textContent = initials(S.me.name);
+  b.setAttribute("aria-label", "My account: " + (S.me.name || ""));
+}
+// Centre-crop a picture to a small square (keeps the account record tiny).
+function squareImage(file, size) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => { const s = Math.min(img.naturalWidth, img.naturalHeight); const c = document.createElement("canvas"); c.width = c.height = size;
+      c.getContext("2d").drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, size, size); URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.8)); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
+    img.src = url;
+  });
+}
+function profilePhotoBox() {
+  const file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  const pic = h("span", { class: "me-av" });
+  const draw = () => { pic.replaceChildren(S.me.photo ? h("img", { src: S.me.photo, alt: "Your photo" }) : document.createTextNode(initials(S.me.name))); btn.textContent = S.me.photo ? "Change photo" : "Add a photo"; rm.hidden = !S.me.photo; };
+  const save = (photo) => fb.updateDoc(ref("users", S.user.uid), { photo, photoAt: Date.now() }).then(() => { S.me.photo = photo; setMeAvatar(); draw(); toast(photo ? "Photo saved" : "Photo removed"); }).catch((e) => toast(errText(e)));
+  file.addEventListener("change", async () => { const f = file.files && file.files[0]; file.value = ""; if (!f) return; try { await save(await squareImage(f, 256)); } catch (e) { toast("Couldn't read that photo."); } });
+  const btn = h("button", { class: "secondary", type: "button", onclick: () => file.click() });
+  const rm = h("button", { class: "linkish", type: "button", onclick: () => save(null) }, "Remove");
+  draw();
+  return h("div", { class: "me-photo" }, pic, h("div", { class: "me-photo-side" }, h("div", { class: "btn-row" }, btn, rm), el("span", "hint", "Shows on your account button, top right.")), file);
+}
 $("meBtn").onclick = () => {
   const err = h("div", { class: "error", hidden: true });
   const cur = h("input", { type: "password", autocomplete: "current-password" });
@@ -5860,7 +5889,7 @@ $("meBtn").onclick = () => {
       closeSheet(); toast("Password changed");
     } catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
   };
-  openSheet([h("h2", { text: S.me.name }),
+  openSheet([h("h2", { text: S.me.name }), profilePhotoBox(),
     h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL[S.me.role] }), crew ? h("dt", { text: "Crew" }) : null, crew ? h("dd", { text: crew.name }) : null),
     el("div", "section-title", "Time off & write-ups"),
     (() => { const v = vacation(S.user.uid); const pn = v.pending; const lvl = wuCurrent(S.user.uid);

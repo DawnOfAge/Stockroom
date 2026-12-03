@@ -1,13 +1,18 @@
 {
-  "version": 44,
+  "version": 45,
   "date": "2026-12-01",
   "notes": [
-    "New for admins: Job List on the main screen. Every job by job number, with type, value, sold and completed dates",
-    "See days of work booked (value ÷ $4,000 a day, adjustable), open jobs, total value, and open work tallied by type of job",
-    "A day-by-day graph of the backlog shows whether it's increasing or declining (30 days, 90 days or a year, in days or dollars)",
-    "Import your job list from a spreadsheet (CSV); open jobs are also added to Jobs / POs for checkouts and change orders"
+    "Add your own profile photo: tap your initials (top right) › Add a photo. It replaces your initials on that button"
   ],
   "releases": [
+    {
+      "version": 45,
+      "date": "2026-12-02",
+      "title": "Profile photos",
+      "notes": [
+        "Add your own profile photo: tap your initials (top right) › Add a photo. It replaces your initials on that button"
+      ]
+    },
     {
       "version": 44,
       "date": "2026-12-02",
