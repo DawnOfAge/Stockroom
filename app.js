@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 42; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 43; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  cos: [], cosLoaded: false, coFilter: "open", toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.cos = []; S.cosLoaded = false; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -247,6 +247,7 @@ function startData() {
   startAlertData();
   startLeaderData();
   startTimeOffData();
+  startOnsiteData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -281,6 +282,7 @@ function showApp() {
   setTimeout(alertsMaybeForce, 1200); alertBadge(); setTimeout(wuMaybeForce, 1600);
   setTimeout(lbMaybeCelebrate, 3000);
   setTimeout(() => toMaybePrompt(), 3600);
+  setTimeout(() => coMaybePrompt(), 3900);
   clScheduleMidnight();
 }
 
@@ -298,11 +300,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools"] : []);
-  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders", "onsite"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools"] : []);
+  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders", "onsite"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -347,7 +349,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -3173,6 +3175,13 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "onsite", title: "Onsite Tools: change orders", who: "all", steps: [
+    "Found something on site that changes the job? Main screen › Onsite Tools › Request change order.",
+    "Choose the job (or type the job number), describe the problem, say whether the homeowner is aware, and what you think needs to be done.",
+    "Add photos (up to 8) and measurements (what and how big, e.g. Crack length · 2.4 m), then Send request. The office sees it right away.",
+    "Your requests stay in Onsite Tools with their status (New, In review, Approved, Declined) and the office's note.",
+    "Admins: a new request pops up as Action required. Open it, look at the photos, then Approve or Decline with a note for the foreman.",
+  ] },
   { id: "timeoff", title: "Time off and write-ups", who: "all", steps: [
     "Tap your initials (top right), then Book time off. You get 14 vacation days per year; they reset on January 1.",
     "Tap Request time off, tap the day or days on the calendar, write the reason and tap Submit. You can't pick more days than you have left.",
@@ -5329,6 +5338,164 @@ function openWriteUpForm(person) {
 }
 
 /* ================================================================
+   Onsite Tools (Home). Request change order: a foreman describes a
+   problem found on site (job, what's wrong, whether the homeowner
+   knows, what they think needs doing, photos, measurements). It goes
+   to the office right away: admins get an Action required pop-up and
+   decide (In review / Approved / Declined) with a note the foreman sees.
+   changeOrders/{id}.
+   ================================================================ */
+const CO_STATUS = { new: ["out", "New"], review: ["low", "In review"], approved: ["ok", "Approved"], declined: ["", "Declined"] };
+const CO_AWARE = { yes: "Yes, they know", no: "No, not yet", unsure: "Not sure" };
+function startOnsiteData() {
+  listen(isAdmin() ? fb.query(col("changeOrders"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("changeOrders"), fb.where("createdByUid", "==", S.user.uid)),
+    (s) => { const before = new Set(S.cos.filter((c) => c.status === "new").map((c) => c.id));
+      S.cos = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
+      const fresh = S.cosLoaded && S.cos.some((c) => c.status === "new" && !before.has(c.id) && c.createdByUid !== S.user.uid); S.cosLoaded = true;
+      if (["home", "onsite"].includes(S.view)) render(); coMaybePrompt(fresh); });
+}
+const coJob = (c) => [c.po, c.jobName].filter(Boolean).join(" · ") || "No job given";
+function coRow(c, showWho) {
+  const st = CO_STATUS[c.status] || ["", c.status];
+  return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openChangeOrder(c) },
+    c.photos && c.photos[0] ? h("img", { class: "tool-thumb", src: c.photos[0], alt: "" }) : null,
+    h("span", { class: "sds-row-main" }, el("b", null, `${c.number} · ${coJob(c)}`), el("small", null, [showWho ? c.createdByName : "", fmtWhen(c.createdAt), (c.problem || "").slice(0, 70)].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function renderOnsite(view) {
+  $("viewTitle").textContent = "Onsite Tools";
+  view.replaceChildren();
+  view.append(h("button", { class: "onsite-tile", type: "button", onclick: openChangeOrderForm },
+    h("span", { class: "sr-icon" }, homeIcon("changeorder")), h("span", { class: "sr-text" }, el("span", "sr-name", "Request change order"), el("span", "sr-desc", "Found something on site that changes the job? Send it to the office with photos and measurements.")), el("span", "sr-go", "Start ›")));
+  const mine = S.cos.filter((c) => c.createdByUid === S.user.uid);
+  if (isAdmin()) {
+    const f = S.coFilter || "open";
+    const seg = h("div", { class: "seg" });
+    [["open", "To handle"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.coFilter = k; render(); } }, l)));
+    const list = S.cos.filter((c) => f === "all" || (f === "open" ? c.status === "new" || c.status === "review" : c.status === f));
+    view.append(el("div", "section-title", "Change order requests"), seg,
+      list.length ? h("div", { class: "rows" }, ...list.map((c) => coRow(c, true))) : h("p", { class: "note", text: "Nothing here." }));
+  } else {
+    view.append(el("div", "section-title", "My change order requests"),
+      mine.length ? h("div", { class: "rows" }, ...mine.map((c) => coRow(c))) : h("p", { class: "note", text: "Requests you send show here with the office's answer." }));
+  }
+  view.append(h("div", { class: "section-row disabled onsite-soon" }, h("span", { class: "sr-icon" }, homeIcon("documents")), h("span", { class: "sr-text" }, el("span", "sr-name", "More onsite tools"), el("span", "sr-desc", "Daily site reports, job photos and more")), el("span", "tag acc", "Coming soon")));
+}
+function coDetail(c) {
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
+  add("Job", coJob(c)); add("Requested by", `${c.createdByName}${c.crewName ? " · " + c.crewName : ""} (${ROLE_LABEL[c.createdByRole] || ""})`); add("Sent", fmtWhen(c.createdAt));
+  add("Homeowner aware", CO_AWARE[c.homeownerAware] || c.homeownerAware);
+  return [kv,
+    el("div", "section-title", "The problem"), h("p", { class: "co-text", text: c.problem }),
+    el("div", "section-title", "What needs to be done"), h("p", { class: "co-text", text: c.recommendation }),
+    c.measurements && c.measurements.length ? h("div", {}, el("div", "section-title", "Measurements"), h("table", { class: "co-meas" }, ...c.measurements.map((m) => h("tr", {}, h("td", { text: m.label }), h("td", { text: m.value }))))) : null,
+    c.measureNotes ? h("p", { class: "note", text: c.measureNotes }) : null,
+    c.photos && c.photos.length ? h("div", {}, el("div", "section-title", `Photos (${c.photos.length})`), h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
+}
+function openPhotoViewer(list, i) {
+  const img = h("img", { src: list[i], alt: "" });
+  const box = h("div", { class: "pdf-viewer co-viewer", role: "dialog" },
+    h("div", { class: "pdf-bar" }, h("button", { class: "secondary", type: "button", onclick: () => box.remove() }, "Close"), el("b", "pdf-title", `Photo ${i + 1} of ${list.length}`),
+      h("div", { class: "pdf-zbtns" }, h("button", { class: "icon-btn", type: "button", "aria-label": "Previous", disabled: i ? null : "", onclick: () => { box.remove(); openPhotoViewer(list, i - 1); } }, "‹"),
+        h("button", { class: "icon-btn", type: "button", "aria-label": "Next", disabled: i < list.length - 1 ? null : "", onclick: () => { box.remove(); openPhotoViewer(list, i + 1); } }, "›"))),
+    h("div", { class: "pdf-pages" }, img));
+  document.body.append(box);
+}
+function openChangeOrder(c) {
+  const st = CO_STATUS[c.status] || ["", c.status];
+  if (isAdmin() && c.status === "new") fb.updateDoc(ref("changeOrders", c.id), { status: "review", seenAt: Date.now(), seenBy: S.me.name }).catch(() => {});
+  const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "Note for the foreman (e.g. approved: go ahead, price to follow)" });
+  const decide = (status) => async (ev) => {
+    if (status === "declined" && !note.value.trim()) { toast("Say why it's declined."); return; }
+    const btn = ev.currentTarget; btn.disabled = true;
+    try { await fb.updateDoc(ref("changeOrders", c.id), { status, decidedAt: Date.now(), decidedBy: S.me.name, decisionNote: note.value.trim() }); toast(status === "approved" ? "Approved" : "Declined"); closeSheet(); }
+    catch (e) { toast(errText(e)); btn.disabled = false; }
+  };
+  openSheet([h("div", { class: "sds-title" }, h("h2", { text: "Change order " + c.number }), el("span", "tag " + (isAdmin() && c.status === "new" ? "low" : st[0]), isAdmin() && c.status === "new" ? "In review" : st[1])),
+    c.decidedAt ? h("div", { class: "co-decision " + c.status }, el("b", null, `${st[1]} by ${c.decidedBy} · ${fmtWhen(c.decidedAt)}`), c.decisionNote ? h("p", { text: c.decisionNote }) : null) : null,
+    ...coDetail(c),
+    isAdmin() && (c.status === "new" || c.status === "review") ? h("div", {}, el("div", "section-title", "Your answer"), note,
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: decide("declined") }, "Decline"), h("button", { class: "primary", type: "button", onclick: decide("approved") }, "Approve"))) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function openChangeOrderForm() {
+  const jobs = S.jobs.filter((j) => j.active !== false);
+  const job = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other" }, "Not listed: type the job number"));
+  const jobOther = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", hidden: "" });
+  job.addEventListener("change", () => { jobOther.hidden = job.value !== "__other"; if (!jobOther.hidden) jobOther.focus(); });
+  const problem = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What did you find? e.g. Second crack on the north wall, bigger than quoted, water coming in at the footing." });
+  let aware = "";
+  const aw = h("div", { class: "co-aware" });
+  const drawAw = () => aw.replaceChildren(...Object.entries(CO_AWARE).map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(aware === k), onclick: () => { aware = k; drawAw(); } }, l)));
+  drawAw();
+  const rec = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What you think needs to be done: extra piers, more injection, excavation, materials…" });
+  const photos = [];
+  const pv = h("div", { class: "co-photos edit" });
+  const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+  const drawPv = () => { pv.replaceChildren(...photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { photos.splice(i, 1); drawPv(); } }, "×"))),
+    photos.length < 8 ? h("button", { type: "button", class: "co-add", onclick: () => file.click() }, h("span", { text: "+" }), el("small", null, photos.length ? "Add more" : "Add photos")) : null); };
+  file.addEventListener("change", async () => { const fs = [...(file.files || [])]; file.value = "";
+    for (const f of fs) { if (photos.length >= 8) { toast("Up to 8 photos."); break; } try { photos.push(await shrinkImage(f, 900)); } catch (e) { toast("Couldn't read a photo."); } } drawPv(); });
+  drawPv();
+  const meas = [];
+  const mbox = h("div", { class: "co-mlist" });
+  const addMeas = (label = "", value = "") => { const r = { label, value }; meas.push(r);
+    const l = h("input", { type: "text", maxlength: "60", placeholder: "What (e.g. Crack length)", value: label }), v = h("input", { type: "text", maxlength: "40", placeholder: "Size (e.g. 2.4 m)", value: value });
+    l.addEventListener("input", () => { r.label = l.value; }); v.addEventListener("input", () => { r.value = v.value; });
+    const row = h("div", { class: "co-mrow" }, l, v, h("button", { type: "button", class: "icon-btn", "aria-label": "Remove", onclick: () => { meas.splice(meas.indexOf(r), 1); row.remove(); } }, "×"));
+    mbox.append(row); };
+  addMeas(); addMeas();
+  const mnotes = h("input", { type: "text", maxlength: "200", placeholder: "Notes on the measurements (optional)" });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Request change order" }),
+    h("label", { class: "cl-notes" }, "Job number", job, jobOther),
+    h("label", { class: "cl-notes" }, "What is the problem?", problem),
+    el("div", "section-title", "Is the homeowner aware?"), aw,
+    h("label", { class: "cl-notes" }, "What do you think needs to be done?", rec),
+    el("div", "section-title", "Pictures"), pv, file,
+    el("div", "section-title", "Measurements"), mbox, h("button", { class: "linkish", type: "button", onclick: () => addMeas() }, "+ Add a measurement"), mnotes,
+    err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+      const j = jobs.find((x) => x.id === job.value);
+      if (!j && !(job.value === "__other" && jobOther.value.trim())) return fail("Choose the job (or type the job number).");
+      if (!problem.value.trim()) return fail("Describe the problem.");
+      if (!aware) return fail("Say whether the homeowner is aware.");
+      if (!rec.value.trim()) return fail("Say what you think needs to be done.");
+      if (!photos.length) return fail("Add at least one photo.");
+      const size = photos.reduce((n, p) => n + p.length, 0); if (size > 900000) return fail("The photos are too big together. Remove one or two.");
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+      const r = newRef("changeOrders"); const now = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId);
+      try {
+        await fb.setDoc(r, { number: "CR-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "",
+          problem: problem.value.trim(), homeownerAware: aware, recommendation: rec.value.trim(), photos,
+          measurements: meas.filter((m) => (m.label || "").trim() || (m.value || "").trim()).map((m) => ({ label: m.label.trim(), value: m.value.trim() })), measureNotes: mnotes.value.trim(),
+          status: "new", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, createdByRole: S.me.role, crewName: crew ? crew.name : "" });
+        closeSheet(); toast("Change order request sent to the office."); S.view !== "onsite" && go("onsite");
+      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Send request"; }
+    } }, "Send request"))]);
+}
+// ---- Admin: new change order requests pop up right away (and when the app opens).
+let coPromptedAt = 0;
+function coMaybePrompt(force) {
+  if (!isAdmin() || !S.cosLoaded || $("app").hidden) return;
+  const fresh = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).sort((a, b) => b.createdAt - a.createdAt);
+  if (!fresh.length) return;
+  if (!force && Date.now() - coPromptedAt < 20 * 60e3) return;
+  if ($("splash") || $("eula") || $("palert") || $("pwu") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => coMaybePrompt(force), 2500); return; }
+  coPromptedAt = Date.now();
+  const c = fresh[0];
+  openSheet([h("div", { class: "cl-alert" }, homeIcon("changeorder"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: fresh.length > 1 ? `${fresh.length} change order requests` : "Change order request" }))),
+    h("p", { class: "co-who", text: `${c.createdByName}${c.crewName ? " (" + c.crewName + ")" : ""} · ${c.number} · ${fmtWhen(c.createdAt)}` }),
+    ...coDetail(c),
+    fresh.length > 1 ? h("p", { class: "note", text: `and ${fresh.length - 1} more waiting in Onsite Tools.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later"),
+      h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); go("onsite"); openChangeOrder(c); } }, "Review & answer"))]);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => coMaybePrompt(), 3400); });
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -5349,6 +5516,8 @@ const HOME_ICONS = {
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
+  onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
+  changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
   admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
@@ -5377,6 +5546,9 @@ function toolkitSections() {
     cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
     cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
   }
+  { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length; const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
+    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change order requests from the crews" : "Request a change order with photos and measurements", go: () => go("onsite"),
+      tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
   cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
@@ -5390,6 +5562,9 @@ const COMING_SOON = [
 ];
 function attentionItems() {
   const a = [];
+  if (isAdmin()) { const nn = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid);
+    if (nn.length === 1) a.push({ text: `Change order request from ${nn[0].createdByName} · ${coJob(nn[0])}`, cls: "out", go: () => { go("onsite"); openChangeOrder(nn[0]); } });
+    else if (nn.length) a.push({ text: `${nn.length} change order requests to review`, cls: "out", go: () => go("onsite") }); }
   if (isAdmin()) { const pend = S.toReqs.filter((r) => r.status === "pending");
     if (pend.length === 1) a.push({ text: `${pend[0].name}: vacation request · ${fmtDates(pend[0].dates)} · needs your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } });
     else if (pend.length) a.push({ text: `${pend.length} vacation requests need your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }

@@ -1,12 +1,22 @@
 {
-  "version": 42,
+  "version": 43,
   "date": "2026-12-01",
   "notes": [
-    "Write-ups are now a full form: type of action, level, violations, what happened, previous write-ups, corrective action, consequences, and the issuer's signature",
-    "A new write-up opens by itself for the employee: they read it, can add comments, and must sign before using the app. Signing confirms they received it, not that they agree",
-    "Admins see Signed or Waiting for signature on each write-up, can view the full signed copy, and can print or save it as a PDF"
+    "New: Onsite Tools on the main screen, starting with Request change order",
+    "Foremen send the job, the problem, whether the homeowner is aware, what needs to be done, photos and measurements; the request and the office's answer stay in Onsite Tools",
+    "Admins get each new request as an Action required pop-up right away, with everything in it and who sent it, and can approve or decline with a note"
   ],
   "releases": [
+    {
+      "version": 43,
+      "date": "2026-12-02",
+      "title": "Onsite Tools: change orders",
+      "notes": [
+        "New: Onsite Tools on the main screen, starting with Request change order",
+        "Foremen send the job, the problem, whether the homeowner is aware, what needs to be done, photos and measurements; the request and the office's answer stay in Onsite Tools",
+        "Admins get each new request as an Action required pop-up right away, with everything in it and who sent it, and can approve or decline with a note"
+      ]
+    },
     {
       "version": 42,
       "date": "2026-12-02",

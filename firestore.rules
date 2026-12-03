@@ -149,6 +149,13 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Change order requests from site: anyone sends their own (status new); admins see all and decide.
+    match /changeOrders/{id} {
+      allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
     // Time-off requests: people request for themselves (pending) and can cancel while pending;
     // admins approve or decline. Never deleted.
     match /timeOffRequests/{id} {
