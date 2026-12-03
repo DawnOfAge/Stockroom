@@ -149,6 +149,21 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // ProCore alerts: admins post them; everyone signed in reads them. Not deletable.
+    match /alerts/{id} {
+      allow read: if active();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+    // Signed copies of alerts, one per person per alert ({alertId}_{uid}). Permanent.
+    match /alertSigns/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.alertId + '_' + request.auth.uid
+        && exists(/databases/$(database)/documents/alerts/$(request.resource.data.alertId));
+      allow update, delete: if false;
+    }
+
     // Daily checklist: the admin writes the items; everyone reads them.
     match /checklistConfig/{id} {
       allow read: if active();

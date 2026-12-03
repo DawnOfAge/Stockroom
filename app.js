@@ -11,7 +11,7 @@ import { SDS_LIBRARY } from "./sds/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 34; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 35; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -76,7 +76,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -219,7 +219,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -243,6 +243,7 @@ function startData() {
   listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
   startChecklistData();
+  startAlertData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -274,6 +275,7 @@ function showApp() {
   setTimeout(showWhatsNewOnce, 1500);
   setTimeout(logAppOpen, 800);
   setTimeout(() => clMaybePrompt(), 2600);
+  setTimeout(alertsMaybeForce, 1200); alertBadge();
   clScheduleMidnight();
 }
 
@@ -594,6 +596,7 @@ function closeItemForm() { $("itemSheet").hidden = true; S.editing = null; }
 $("itemCancelBtn").onclick = closeItemForm;
 $("addBtn").onclick = () => openItemForm(null);
 $("safetyBtn").onclick = () => openSafety();
+$("alertBtn").onclick = () => openAlerts();
 $("homeBtn").onclick = () => go("home");
 $("itemSheet").addEventListener("click", (e) => { if (e.target === $("itemSheet")) closeItemForm(); });
 
@@ -3102,6 +3105,11 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "alerts", title: "ProCore alerts", who: "all", steps: [
+    "When the company posts a new ProCore alert, it opens by itself when you open the app. Read it to the end, tick the box, sign, and tap Sign & continue. You can't use the app until it's signed.",
+    "Tap the warning-triangle button at the top (beside the shield) to see every company alert, past and current, and your signed copies.",
+    "Admins: tap + New alert there, write it, pick who must sign it, and post. Open an alert to see who has signed, open anyone's signed copy, or download the sign-off.",
+  ] },
   { id: "checklist", title: "Daily checklist", who: "all", steps: [
     "If your role has a daily checklist, it pops up as Action required when you open the app, until you submit it. You'll also see it at the top of the main screen.",
     "Open Daily Checklist on the main screen. Answer every item Done, Issue or N/A. For Issue, say what's wrong. Your answers save as you go.",
@@ -3842,6 +3850,7 @@ function clMaybePrompt(force) {
   if (!S.me || $("app").hidden || !S.clLoaded || S.clConfig === undefined) return;
   if (!clNeedsMe() || S.view === "checklist") return;
   if (!force && Date.now() - clPromptedAt < 20 * 60e3) return;
+  if (alertsPending().length || document.getElementById("palert")) return; // alerts first; the checklist comes after
   if (document.getElementById("splash") || document.getElementById("eula") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => clMaybePrompt(force), 2500); return; }
   clPromptedAt = Date.now();
   const d = clDoc(S.user.uid, dayKey()); const items = clMyItems();
@@ -4443,6 +4452,188 @@ function openCrewForm(c) {
       await commit(b, "Couldn't save the crew."); closeSheet(); toast(c ? "Saved" : "Added " + data.name);
     } }, c ? "Save" : "Create crew"))]);
   if (!c) setTimeout(() => name.focus(), 60);
+}
+
+/* ================================================================
+   ProCore Alerts. Admins post company alerts (alerts/{id}). Everyone the
+   alert is for must read and sign it before they can keep using the app;
+   the signed copy is kept on their account (alertSigns/{alertId}_{uid}).
+   The bell at the top lists every alert and each person's signed copies.
+   ================================================================ */
+const ALERT_CATS = ["Safety", "Policy", "Operations", "Equipment", "Vehicles", "HR", "General"];
+const ALERT_STATEMENT = "I have read and understand this ProCore alert, and I will follow it.";
+const alertSignId = (alertId, uid) => `${alertId}_${uid}`;
+const alertForMe = (a) => a && a.active !== false && (!a.roles || !a.roles.length || a.roles.includes(S.me.role));
+const mySign = (a) => S.alertSigns.find((s) => s.alertId === a.id && s.uid === S.user.uid);
+const alertsPending = () => (S.me && S.alertsLoaded && S.alertSignsLoaded ? S.alerts.filter((a) => alertForMe(a) && a.createdByUid !== S.user.uid && !mySign(a)).sort((a, b) => a.createdAt - b.createdAt) : []);
+function startAlertData() {
+  listen(fb.query(col("alerts"), fb.orderBy("createdAt", "desc"), fb.limit(300)), (s) => { S.alerts = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.alertsLoaded = true; alertBadge(); alertsMaybeForce(); });
+  listen(fb.query(col("alertSigns"), fb.where("uid", "==", S.user.uid)), (s) => { S.alertSigns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.alertSignsLoaded = true; alertBadge(); alertsMaybeForce(); });
+}
+function alertBadge() {
+  const b = $("alertBtn"); if (!b) return;
+  const n = alertsPending().length;
+  let dot = b.querySelector(".badge"); if (dot) dot.remove();
+  if (n) b.append(el("span", "badge", String(n)));
+  b.classList.toggle("has-alert", !!n);
+}
+const fmtWhen = (ms) => new Date(ms).toLocaleString("en-CA", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+function alertBody(a) {
+  return h("div", { class: "pa-body" },
+    h("div", { class: "pa-meta" }, el("span", "tag " + (a.urgent ? "out" : "acc"), a.urgent ? "Urgent" : (a.category || "General")), a.urgent && a.category ? el("span", "tag", a.category) : null,
+      el("span", "t2", `${a.number ? a.number + " · " : ""}Issued ${fmtWhen(a.createdAt)} by ${a.createdByName || "ProCore"}`)),
+    h("h2", { class: "pa-title", text: a.title }),
+    ...String(a.body || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
+    a.photo ? h("img", { class: "pa-photo", src: a.photo, alt: "" }) : null);
+}
+
+// ---- Forced read-and-sign: shown on open (and on coming back) until every alert for you is signed.
+function alertsMaybeForce() {
+  if (!S.me || $("app").hidden || $("palert")) return;
+  const pending = alertsPending(); if (!pending.length) return;
+  if ($("eula") || $("splash")) { setTimeout(alertsMaybeForce, 1500); return; }
+  closeSheet(); showAlertGate(pending);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(alertsMaybeForce, 800); });
+function showAlertGate(pending) {
+  const a = pending[0];
+  const box = h("div", { id: "palert", class: "eula palert", role: "dialog", "aria-modal": "true", "aria-label": "ProCore alert" });
+  const scroll = h("div", { class: "eula-text pa-scroll" }, alertBody(a), h("div", { class: "pa-end", text: "— End of alert —" }));
+  const chk = h("input", { type: "checkbox", disabled: true });
+  const hint = h("p", { class: "eula-hint", text: "Read to the end of the alert to sign it." });
+  const sig = signaturePad();
+  const err = h("div", { class: "error", hidden: "" });
+  const sign = h("button", { class: "primary", type: "button", disabled: true }, pending.length > 1 ? "Sign & next alert" : "Sign & continue");
+  const ready = () => { sign.disabled = !chk.checked; };
+  chk.addEventListener("change", ready);
+  const toSign = h("button", { class: "primary", type: "button", disabled: true }, "I've read it · sign ›");
+  const reachedEnd = () => { if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 24) { toSign.disabled = false; chk.disabled = false; hint.textContent = "You've reached the end. Tap to sign."; } };
+  scroll.addEventListener("scroll", reachedEnd, { passive: true });
+  sign.onclick = () => {
+    if (sig.isEmpty()) { err.textContent = "Sign in the box first."; err.hidden = false; return; }
+    sign.disabled = true; sign.textContent = "Saving…";
+    const doc = { alertId: a.id, uid: S.user.uid, name: S.me.name || "", username: S.me.username || "", role: S.me.role,
+      title: a.title || "", body: a.body || "", category: a.category || "", urgent: !!a.urgent, number: a.number || "", alertCreatedAt: a.createdAt || null, alertBy: a.createdByName || "",
+      statement: ALERT_STATEMENT, signature: sig.toDataURL(), signedAt: Date.now(), serverAt: fb.serverTimestamp(), device: deviceInfo(), appVersion: APP_VERSION };
+    // Saves offline too (it syncs when back online); count it as signed right away.
+    fb.setDoc(ref("alertSigns", alertSignId(a.id, S.user.uid)), doc).catch((e) => toast("Your signature didn't save. " + errText(e), 5000));
+    S.alertSigns = S.alertSigns.concat(Object.assign({ id: alertSignId(a.id, S.user.uid) }, doc));
+    box.remove(); alertBadge();
+    const rest = alertsPending();
+    if (rest.length) showAlertGate(rest); else { toast("Signed. Thanks for reading it.", 3000); setTimeout(() => clMaybePrompt(), 1500); }
+  };
+  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, "Sign out");
+  // Step 1: read the whole alert. Step 2: tick, sign and submit.
+  const readFoot = h("div", { class: "eula-foot pa-foot" }, hint, h("div", { class: "actions" }, out, toSign));
+  const back = h("button", { class: "secondary", type: "button" }, "‹ Read again");
+  const signFoot = h("div", { class: "eula-foot pa-foot pa-signstep", hidden: "" }, h("div", { class: "pa-signtitle" }, el("div", "pa-k", "Sign this alert"), el("b", null, a.title)),
+    h("label", { class: "check" }, chk, ALERT_STATEMENT), sig.wrap,
+    h("div", { class: "btn-row pa-sigrow" }, h("button", { class: "linkish", type: "button", onclick: () => sig.clear() }, "Clear signature"), el("span", "t2", `Signing as ${S.me.name}`)),
+    err, h("div", { class: "actions" }, back, sign));
+  toSign.onclick = () => { scroll.hidden = true; readFoot.hidden = true; signFoot.hidden = false; requestAnimationFrame(() => sig.fit()); };
+  back.onclick = () => { scroll.hidden = false; readFoot.hidden = false; signFoot.hidden = true; };
+  box.append(h("div", { class: "eula-card pa-card" + (a.urgent ? " urgent" : "") },
+    h("div", { class: "pa-head" }, alertIcon(), h("div", {}, el("div", "pa-k", "ProCore alert · action required"), el("div", "t2", pending.length > 1 ? `${pending.length} alerts to read and sign` : "Read and sign to continue"))),
+    scroll,
+    readFoot, signFoot));
+  document.body.append(box);
+  requestAnimationFrame(reachedEnd);
+}
+function alertIcon() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>';
+  return s;
+}
+
+// ---- The alerts list (bell at the top)
+function openAlerts() {
+  const mine = S.alerts.filter((a) => !a.roles || !a.roles.length || a.roles.includes(S.me.role) || isAdmin());
+  const act = mine.filter((a) => a.active !== false), past = mine.filter((a) => a.active === false);
+  const row = (a) => { const s = mySign(a); const forMe = (!a.roles || !a.roles.length || a.roles.includes(S.me.role)) && a.createdByUid !== S.user.uid;
+    return h("button", { class: "row cl-hrow pa-row", type: "button", onclick: () => openAlert(a) },
+      h("span", { class: "sds-row-main" }, el("b", null, a.title), el("small", null, [a.category, fmtDay(dayKey(new Date(a.createdAt)), { month: "short", day: "numeric", year: "numeric" }), a.number].filter(Boolean).join(" · "))),
+      a.urgent ? el("span", "tag out", "Urgent") : null,
+      s ? el("span", "tag ok", "Signed") : forMe && a.active !== false ? el("span", "tag low", "To sign") : null, el("span", "chev", "›")); };
+  const nodes = [h("div", { class: "sds-title" }, h("h2", { text: "ProCore alerts" }), isAdmin() ? h("button", { class: "primary", type: "button", onclick: openAlertForm }, "+ New alert") : null),
+    h("p", { class: "note", text: "Company alerts and notices. New ones must be read and signed before using the app. Your signed copies are kept on your account." })];
+  nodes.push(act.length ? h("div", { class: "rows" }, ...act.map(row)) : h("p", { class: "note", text: "No current alerts." }));
+  if (past.length) nodes.push(el("div", "section-title", "Past alerts"), h("div", { class: "rows" }, ...past.map(row)));
+  const signedCount = S.alertSigns.length;
+  if (signedCount) nodes.push(h("p", { class: "note", text: `You've signed ${signedCount} alert${signedCount === 1 ? "" : "s"}.` }));
+  nodes.push(h("div", { class: "actions" }, h("button", { class: "primary", type: "button", style: "flex:1", onclick: closeSheet }, "Done")));
+  openSheet(nodes);
+}
+async function openAlert(a) {
+  const s = mySign(a);
+  const nodes = [h("button", { class: "linkish sds-back", type: "button", onclick: openAlerts }, "‹ All alerts"), alertBody(a)];
+  if (s) nodes.push(h("div", { class: "pa-signed" }, el("div", "section-title", "Your signed copy"), el("p", null, s.statement || ALERT_STATEMENT),
+    s.signature ? h("img", { class: "pa-sig", src: s.signature, alt: "Your signature" }) : null, el("div", "t2", `Signed by ${s.name} · ${fmtWhen(s.signedAt)}`)));
+  else if (alertForMe(a) && a.createdByUid !== S.user.uid) nodes.push(h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); showAlertGate([a]); } }, "Read and sign"));
+  let statusBox = null;
+  if (isAdmin()) { statusBox = h("div", {}, el("p", "status", "Loading signatures…")); nodes.push(el("div", "section-title", "Who has signed"), statusBox); }
+  nodes.push(h("div", { class: "actions" },
+    isAdmin() ? h("button", { class: "secondary", type: "button", onclick: async () => { await fb.updateDoc(ref("alerts", a.id), a.active === false ? { active: true, archivedAt: null } : { active: false, archivedAt: Date.now() }).catch((e) => toast(errText(e))); toast(a.active === false ? "Alert is current again" : "Moved to past alerts"); closeSheet(); } }, a.active === false ? "Make current again" : "Archive") : null,
+    h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done")));
+  openSheet(nodes);
+  if (!statusBox) return;
+  try {
+    const signs = (await fb.getDocs(fb.query(col("alertSigns"), fb.where("alertId", "==", a.id)))).docs.map((d) => d.data());
+    const who = S.users.filter((u) => u.active !== false && u.id !== a.createdByUid && (!a.roles || !a.roles.length || a.roles.includes(u.role)));
+    const by = new Map(signs.map((x) => [x.uid, x]));
+    const done = who.filter((u) => by.has(u.id)), todo = who.filter((u) => !by.has(u.id));
+    const r = h("div", { class: "rows" });
+    done.sort((x, y) => by.get(x.id).signedAt - by.get(y.id).signedAt).forEach((u) => { const x = by.get(u.id);
+      r.append(h("button", { class: "row cl-hrow", type: "button", onclick: () => openSignedCopy(a, x) }, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${ROLE_LABEL[u.role]} · ${fmtWhen(x.signedAt)}`)), el("span", "tag ok", "Signed"), el("span", "chev", "›"))); });
+    todo.forEach((u) => r.append(h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, ROLE_LABEL[u.role] + " · will be asked next time they open the app")), el("span", "tag low", "Not yet"))));
+    statusBox.replaceChildren(h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "Signed"), el("div", "v", `${done.length} / ${who.length}`)), h("div", {}, el("div", "k", "Waiting"), el("div", "v", String(todo.length)))),
+      r, h("button", { class: "secondary", type: "button", onclick: () => exportAlertSigns(a, who, by) }, "Download sign-off (CSV)"));
+  } catch (e) { statusBox.replaceChildren(h("p", { class: "note", text: "Couldn't load signatures. " + errText(e) })); }
+}
+function openSignedCopy(a, x) {
+  openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => openAlert(a) }, "‹ Back"),
+    h("div", { class: "pa-signed" }, el("div", "pa-k", "Signed copy"), h("h2", { text: x.title }),
+      ...String(x.body || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
+      el("p", null, x.statement || ALERT_STATEMENT), x.signature ? h("img", { class: "pa-sig", src: x.signature, alt: "Signature of " + x.name }) : null,
+      el("div", "t2", `${x.name} (${ROLE_LABEL[x.role] || x.role}) · signed ${fmtWhen(x.signedAt)}`), x.device ? el("div", "t2 pa-dev", "Device: " + (x.device.split(" | ").slice(1).join(" · ") || x.device).slice(0, 140)) : null),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function exportAlertSigns(a, who, by) {
+  const rows = [["Alert", "Number", "Issued", "Person", "Role", "Status", "Signed at", "Statement", "Device"]];
+  who.forEach((u) => { const x = by.get(u.id); rows.push([a.title, a.number || "", new Date(a.createdAt).toLocaleString("en-CA"), u.name, ROLE_LABEL[u.role] || u.role, x ? "Signed" : "Not signed", x ? new Date(x.signedAt).toLocaleString("en-CA") : "", x ? x.statement : "", x ? x.device || "" : ""]); });
+  shareFile(`alert-signoff-${(a.number || a.title).replace(/\W+/g, "-").slice(0, 40)}.csv`, toCsv(rows), "text/csv");
+}
+function openAlertForm() {
+  const title = h("input", { type: "text", maxlength: "120", placeholder: "e.g. New fall protection rule on all job sites" });
+  const cat = h("select", {}, ...ALERT_CATS.map((c) => h("option", { value: c }, c)));
+  const urgent = h("input", { type: "checkbox" });
+  const body = h("textarea", { rows: "8", maxlength: "6000", placeholder: "What everyone needs to know and do. Leave a blank line between paragraphs." });
+  const roles = new Set(["admin", "staff", "foreman"]);
+  const rc = h("div", { class: "cl-roles" });
+  ["admin", "staff", "foreman"].forEach((r) => rc.append(h("button", { type: "button", class: "chip", "aria-pressed": "true", onclick: (e) => { roles.has(r) ? roles.delete(r) : roles.add(r); e.currentTarget.setAttribute("aria-pressed", String(roles.has(r))); } }, ROLE_LABEL[r])));
+  let photo = null; const pv = h("div", { class: "emp-photo sq" }, el("span", null, "No picture"));
+  const file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  file.addEventListener("change", async () => { const f = file.files && file.files[0]; file.value = ""; if (!f) return; try { photo = await shrinkImage(f, 900); pv.replaceChildren(h("img", { src: photo, alt: "" })); } catch (e) { toast("Couldn't read that picture."); } });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "New ProCore alert" }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Title", title), h("label", {}, "Category", cat), h("label", { class: "check" }, urgent, " Urgent"),
+      h("label", { class: "full" }, "Message", body)),
+    el("div", "section-title", "Who must read and sign it"), rc,
+    el("div", "section-title", "Picture (optional)"), h("div", { class: "emp-photo-row" }, pv, h("button", { class: "secondary", type: "button", onclick: () => file.click() }, "Add picture")),
+    h("p", { class: "note", text: "Everyone you picked must read it to the end and sign it the next time they open the app (right away if it's open). Their signed copy is kept on their account. Alerts can't be edited once posted, so check it first." }),
+    err, file,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: openAlerts }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      if (!title.value.trim() || !body.value.trim()) { err.textContent = "Write a title and a message."; err.hidden = false; return; }
+      if (!roles.size) { err.textContent = "Pick at least one role."; err.hidden = false; return; }
+      const btn = ev.currentTarget; btn.disabled = true;
+      const r = newRef("alerts"); const now = Date.now();
+      const number = "PA-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase();
+      try {
+        await fb.setDoc(r, { number, title: title.value.trim(), body: body.value.trim(), category: cat.value, urgent: urgent.checked, roles: [...roles], photo, active: true, createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+        toast("Alert posted: " + number, 3000); openAlerts();
+      } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+    } }, "Post alert"))]);
+  setTimeout(() => title.focus(), 60);
 }
 
 /* ================================================================

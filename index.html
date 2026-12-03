@@ -331,6 +331,23 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 
 /* Help, safety, value, user activity */
 .icon-btn.safety { width: 44px; padding: 0; justify-content: center; color: var(--ok); }
+.icon-btn.alertbtn { width: 44px; padding: 0; justify-content: center; color: var(--low); position: relative; }
+.icon-btn.alertbtn.has-alert { color: #fff; background: var(--out-fill); border-color: var(--out-fill); }
+.icon-btn.alertbtn .badge { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--fg); color: var(--bg); font-size: .68rem; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.palert { z-index: 85; }
+.pa-card.urgent { border-top: 6px solid var(--out-fill); }
+.pa-head { display: flex; gap: 12px; align-items: center; padding: 14px 18px; background: var(--out-fill); color: #fff; }
+.pa-head > svg { width: 34px; height: 34px; flex: none; } .pa-head .t2 { color: rgba(255,255,255,.88); font-size: .82rem; }
+.pa-k { font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: .8rem; }
+.pa-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .pa-meta .t2 { color: var(--muted); font-size: .8rem; }
+.pa-title { margin: 8px 0 10px; font-size: 1.25rem; } .pa-body p { white-space: pre-wrap; }
+.pa-photo { width: 100%; border-radius: 10px; margin-top: 8px; }
+.pa-end { text-align: center; color: var(--muted); font-size: .78rem; margin: 18px 0 4px; }
+.pa-foot { padding: 12px 18px 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; max-height: 58vh; overflow-y: auto; }
+.pa-signstep { flex: 1; max-height: none; align-content: start; } .pa-signstep .sigwrap { height: 190px; } .pa-signtitle { display: grid; gap: 2px; } .pa-signtitle .pa-k { color: var(--out); } .pa-dev { font-size: .72rem; } .pa-sigrow { justify-content: space-between; align-items: center; } .pa-sigrow .t2 { color: var(--muted); font-size: .8rem; }
+.pa-signed { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; } .pa-signed p { white-space: pre-wrap; }
+.pa-sig { display: block; max-width: 320px; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; }
+.pa-signed .t2 { color: var(--muted); font-size: .8rem; }
 .help-list { display: grid; gap: 8px; margin-top: 12px; }
 .help-topic { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
 .help-topic summary { cursor: pointer; font-weight: 600; padding: 12px 0; list-style-position: inside; }
@@ -455,7 +472,7 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 @media (max-width: 430px) { #scanBtn .lbl { display: none; } #scanBtn { width: 44px; padding: 0; justify-content: center; } }
 .summary .v { font-size: clamp(.85rem, 3.4vw, 1.05rem); }
 .summary > div { padding-left: 8px; padding-right: 8px; }
-@media (max-width: 360px) { header.top h1#viewTitle { font-size: 1.1rem; } .icon-btn { height: 40px; } #scanBtn, .home-btn, .icon-btn.safety, .icon-btn.avatar { width: 40px; } .title-btns { gap: 5px; } .title-left { gap: 6px; } }
+@media (max-width: 360px) { header.top h1#viewTitle { font-size: 1.1rem; } .icon-btn { height: 40px; } #scanBtn, .home-btn, .icon-btn.safety, .icon-btn.alertbtn, .icon-btn.avatar { width: 40px; } .title-btns { gap: 5px; } .title-left { gap: 6px; } }
 .home-btn { width: 44px; padding: 0; justify-content: center; flex: none; }
 body.on-home .home-btn { display: none; }
 .home-mark { display: none; width: 36px; height: 36px; flex: none; }
@@ -690,6 +707,22 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   .print-only { display: block !important; }
 }
 .print-only { display: none; }
+
+/* Phone header: home, title and five buttons on one line */
+@media (max-width: 430px) {
+  header.top h1#viewTitle { font-size: 1.15rem; }
+  .title-btns { gap: 4px; } .title-left { gap: 6px; }
+  .icon-btn { height: 40px; }
+  #scanBtn, .home-btn, .icon-btn.safety, .icon-btn.alertbtn, .icon-btn.avatar { width: 38px; padding: 0; }
+  .icon-btn svg { width: 20px; height: 20px; }
+}
+@media (max-width: 360px) {
+  header.top h1#viewTitle { font-size: .98rem; letter-spacing: -.01em; }
+  .title-btns { gap: 3px; } .title-left { gap: 5px; }
+  #scanBtn, .home-btn, .icon-btn.safety, .icon-btn.alertbtn, .icon-btn.avatar { width: 33px; height: 36px; }
+  .icon-btn.avatar { font-size: .78rem; } .icon-btn svg { width: 18px; height: 18px; }
+  .home-mark { width: 28px; height: 28px; }
+}
 </style>
 </head>
 <body>
@@ -712,6 +745,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
       <div class="title-row">
         <div class="title-left"><button class="icon-btn home-btn" id="homeBtn" type="button" aria-label="Toolkit home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></button><img class="home-mark" src="brand/procore-mark.png" alt="ProCore" width="36" height="36"><h1 id="viewTitle">Stockroom</h1></div>
         <div class="title-btns">
+          <button class="icon-btn alertbtn" id="alertBtn" type="button" aria-label="ProCore alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></button>
           <button class="icon-btn safety" id="safetyBtn" type="button" aria-label="Safety: SDS and PPE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M9 12l2 2 4-4"/></svg></button>
           <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><span class="lbl">Scan</span></button>
           <button class="icon-btn avatar" id="meBtn" type="button" aria-label="My account"></button>

@@ -1,12 +1,22 @@
 {
-  "version": 34,
+  "version": 35,
   "date": "2026-12-01",
   "notes": [
-    "Photos needed: walk the shop and photograph every item and tool without a picture, one at a time (Items banner, or Tools › Photos needed)",
-    "Tools can now have a photo, shown in the list and when you open a tool",
-    "Admins can add manufacturer catalogue photos from a file; they only fill in missing pictures and are labelled as catalogue photos"
+    "New: ProCore alerts. When the company posts an alert, it opens by itself and must be read and signed before using the app",
+    "Your signed copy is kept on your account. Tap the warning-triangle button at the top (beside the shield) to see all company alerts and your signed copies",
+    "Admins: post alerts (pick who must sign), see who has signed, open each signed copy, archive alerts, and download the sign-off"
   ],
   "releases": [
+    {
+      "version": 35,
+      "date": "2026-12-02",
+      "title": "ProCore alerts",
+      "notes": [
+        "New: ProCore alerts. When the company posts an alert, it opens by itself and must be read and signed before using the app",
+        "Your signed copy is kept on your account. Tap the warning-triangle button at the top (beside the shield) to see all company alerts and your signed copies",
+        "Admins: post alerts (pick who must sign), see who has signed, open each signed copy, archive alerts, and download the sign-off"
+      ]
+    },
     {
       "version": 34,
       "date": "2026-12-02",
