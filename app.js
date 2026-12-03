@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 38; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 39; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -246,6 +246,7 @@ function startData() {
   startChecklistData();
   startAlertData();
   startLeaderData();
+  startTimeOffData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -296,11 +297,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders"].concat(isAdmin() ? ["checkadmin", "employees", "crews"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders"].concat(isAdmin() ? ["checkadmin", "employees", "crews", "admintools"] : []);
   return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders", "admintools"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -345,7 +346,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -3139,6 +3140,18 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "timeoff", title: "Time off and write-ups", who: "all", steps: [
+    "Tap your initials (top right), then Book time off. You get 14 vacation days per year; they reset on January 1.",
+    "Tap Request time off, tap the day or days on the calendar, write the reason and tap Submit. You can't pick more days than you have left.",
+    "Your request shows under Current requests as Pending. Once it's approved or declined it moves to Recent requests. You can cancel a request while it's still pending.",
+    "Write-ups (also under your initials) shows your current status at the top (Good standing, Level 1 yellow, Level 2 red or Level 3 deep red) and every write-up you've received.",
+  ] },
+  { id: "admintools", title: "Admin Tools (admin)", who: "admin", steps: [
+    "Admin Tools on the main screen. Time-off requests: each pending request shows the dates, reason and how many days the person has left. Tap Approve or Decline (a reason is needed to decline).",
+    "Approving takes the days off their 14 for the year and adds them to their Employees record. The list below shows everyone's vacation days for the year.",
+    "Write-ups: tap + New write-up, pick the employee, the level (1, 2 or 3), the reason, the date and the details. They see it right away under their write-ups.",
+    "A person's status is their highest write-up in the last 12 months. A write-up can be withdrawn but not edited or deleted.",
+  ] },
   { id: "leaders", title: "Leaderboards", who: "all", steps: [
     "Open Leaderboards on the main screen. Crews are ranked by labour % for the month: what the crew's hours cost compared with the value of the jobs they completed. Lower is better.",
     "1st place gets a gold crown, 2nd silver and 3rd bronze. Your crew is highlighted. Switch between This month and Last month.",
@@ -4846,6 +4859,251 @@ function confetti(canvas, place) {
 }
 
 /* ================================================================
+   Time off and write-ups (profile button), with Admin Tools on Home.
+   timeOffRequests/{id}: an employee picks dates on a calendar and gives
+   a reason; it waits as Pending until an admin approves or declines it.
+   Everyone gets 14 vacation days per calendar year (resets Jan 1).
+   writeUps/{id}: admins write people up at level 1, 2 or 3; people see
+   their own write-ups and their current level.
+   ================================================================ */
+const VAC_PER_YEAR = 14;
+const WU_LEVEL = { 1: { name: "Level 1", cls: "wu1", word: "Yellow" }, 2: { name: "Level 2", cls: "wu2", word: "Red" }, 3: { name: "Level 3", cls: "wu3", word: "Deep red" } };
+const WU_REASONS = ["Safety violation", "Attendance / lateness", "Conduct", "Equipment misuse or damage", "Quality of work", "Policy violation", "Other"];
+const TO_STATUS = { pending: ["low", "Pending"], approved: ["ok", "Approved"], declined: ["out", "Declined"], cancelled: ["", "Cancelled"] };
+function startTimeOffData() {
+  listen(isAdmin() ? fb.query(col("timeOffRequests"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("timeOffRequests"), fb.where("uid", "==", S.user.uid)),
+    (s) => { S.toReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.toLoaded = true; if (["home", "admintools"].includes(S.view)) render(); });
+  listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
+    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); });
+}
+// Vacation days for a person in a year: approved, waiting, and what's left.
+function vacation(uid, year) {
+  const y = String(year || new Date().getFullYear());
+  const count = (st) => S.toReqs.filter((r) => r.uid === uid && r.status === st).reduce((n, r) => n + (r.dates || []).filter((d) => d.startsWith(y)).length, 0);
+  const used = count("approved"), pending = count("pending");
+  return { year: y, used, pending, left: Math.max(0, VAC_PER_YEAR - used), canRequest: Math.max(0, VAC_PER_YEAR - used - pending) };
+}
+const takenDates = (uid) => new Set(S.toReqs.filter((r) => r.uid === uid && (r.status === "pending" || r.status === "approved")).flatMap((r) => r.dates || []));
+function fmtDates(dates) {
+  const ds = (dates || []).slice().sort(); if (!ds.length) return "";
+  const groups = []; let s = ds[0], p = ds[0];
+  for (const d of ds.slice(1)) { if (d === addDays(p, 1)) { p = d; continue; } groups.push([s, p]); s = p = d; }
+  groups.push([s, p]);
+  const f = (k) => fmtDay(k, { month: "short", day: "numeric" });
+  return groups.map(([a, b]) => (a === b ? f(a) : `${f(a)}–${f(b)}`)).join(", ") + (ds[0].slice(0, 4) !== String(new Date().getFullYear()) ? " " + ds[0].slice(0, 4) : "");
+}
+function toRow(r, onclick, showName) {
+  const st = TO_STATUS[r.status] || ["", r.status];
+  return h(onclick ? "button" : "div", { class: "row cl-hrow to-row", type: onclick ? "button" : null, onclick },
+    h("span", { class: "sds-row-main" }, el("b", null, (showName ? r.name + " · " : "") + fmtDates(r.dates)),
+      el("small", null, [`${r.days} day${r.days === 1 ? "" : "s"}`, r.reason, r.status !== "pending" && r.decidedByName ? `${st[1]} by ${r.decidedByName}` : "", r.decisionNote ? "“" + r.decisionNote + "”" : ""].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), onclick ? el("span", "chev", "›") : null);
+}
+
+// ---- Employee: Book time off
+function openTimeOff() {
+  const v = vacation(S.user.uid);
+  const mine = S.toReqs.filter((r) => r.uid === S.user.uid);
+  const pending = mine.filter((r) => r.status === "pending"), past = mine.filter((r) => r.status !== "pending").slice(0, 30);
+  openSheet([h("h2", { text: "Time off" }),
+    h("div", { class: "to-bal" }, h("div", {}, el("div", "to-left", String(v.left)), el("div", "t2", `vacation days left in ${v.year}`)),
+      h("div", { class: "to-meter" }, h("span", { style: `width:${Math.min(100, 100 * v.used / VAC_PER_YEAR)}%` }), h("span", { class: "pend", style: `width:${Math.min(100, 100 * v.pending / VAC_PER_YEAR)}%` })),
+      el("div", "t2", `${v.used} used · ${v.pending} pending · ${VAC_PER_YEAR} per year, resets January 1`),
+      (() => { const ny = String(new Date().getFullYear() + 1); if (!mine.some((r) => (r.status === "pending" || r.status === "approved") && (r.dates || []).some((d) => d.startsWith(ny)))) return null;
+        const n = vacation(S.user.uid, ny); return el("div", "to-next", `${ny}: ${n.left} of ${VAC_PER_YEAR} left · ${n.used} used · ${n.pending} pending`); })()),
+    h("button", { class: "primary to-req", type: "button", disabled: v.canRequest ? null : "", onclick: openTimeOffForm }, v.canRequest ? "Request time off" : "No days left to request"),
+    el("div", "section-title", "Current requests"),
+    pending.length ? h("div", { class: "rows" }, ...pending.map((r) => toRow(r, () => openMyRequest(r)))) : h("p", { class: "note", text: "No requests waiting for approval." }),
+    el("div", "section-title", "Recent requests"),
+    past.length ? h("div", { class: "rows" }, ...past.map((r) => toRow(r, () => openMyRequest(r)))) : h("p", { class: "note", text: "Approved and declined requests show here." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => $("meBtn").click() }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function openMyRequest(r) {
+  const st = TO_STATUS[r.status] || ["", r.status];
+  openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: openTimeOff }, "‹ Time off"),
+    h("div", { class: "sds-title" }, h("h2", { text: fmtDates(r.dates) }), el("span", "tag " + st[0], st[1])),
+    h("dl", { class: "kv" }, h("dt", { text: "Days" }), h("dd", { text: String(r.days) }), h("dt", { text: "Dates" }), h("dd", { text: (r.dates || []).map((d) => fmtDay(d, { weekday: "short", month: "short", day: "numeric" })).join(", ") }),
+      h("dt", { text: "Reason" }), h("dd", { text: r.reason || "" }), h("dt", { text: "Requested" }), h("dd", { text: fmtWhen(r.createdAt) }),
+      r.decidedAt ? h("dt", { text: st[1] }) : null, r.decidedAt ? h("dd", { text: `${fmtWhen(r.decidedAt)} by ${r.decidedByName || "admin"}` }) : null,
+      r.decisionNote ? h("dt", { text: "Note" }) : null, r.decisionNote ? h("dd", { text: r.decisionNote }) : null),
+    h("div", { class: "actions" }, r.status === "pending" && r.uid === S.user.uid ? h("button", { class: "danger", type: "button", onclick: async () => {
+      if (!confirm("Cancel this time-off request?")) return;
+      await fb.updateDoc(ref("timeOffRequests", r.id), { status: "cancelled", cancelledAt: Date.now() }).catch((e) => toast(errText(e))); toast("Request cancelled"); openTimeOff();
+    } }, "Cancel request") : null, h("button", { class: "primary", type: "button", onclick: openTimeOff }, "Done"))]);
+}
+function openTimeOffForm() {
+  const sel = new Set(); const taken = takenDates(S.user.uid); const today = dayKey();
+  let view = new Date(); view = new Date(view.getFullYear(), view.getMonth(), 1);
+  const cal = h("div", { class: "cal" }), info = h("div", { class: "cal-info" }), err = h("div", { class: "error", hidden: "" });
+  const reason = h("textarea", { rows: "3", maxlength: "500", placeholder: "e.g. Family vacation, appointment, wedding" });
+  const submit = h("button", { class: "primary", type: "button" }, "Submit request");
+  const leftFor = (y) => vacation(S.user.uid, y).canRequest;
+  const overBy = () => { const by = {}; sel.forEach((d) => { const y = d.slice(0, 4); by[y] = (by[y] || 0) + 1; }); return Object.entries(by).find(([y, n]) => n > leftFor(y)); };
+  const draw = () => {
+    const y = view.getFullYear(), m = view.getMonth();
+    const days = h("div", { class: "cal-grid" }, ...["S", "M", "T", "W", "T", "F", "S"].map((d) => el("span", "cal-dow", d)));
+    for (let i = 0; i < new Date(y, m, 1).getDay(); i++) days.append(el("span", "cal-pad"));
+    const n = new Date(y, m + 1, 0).getDate();
+    for (let d = 1; d <= n; d++) {
+      const k = dayKey(new Date(y, m, d)); const past = k < today, tk = taken.has(k), on = sel.has(k);
+      days.append(h("button", { type: "button", class: "cal-day" + (on ? " on" : "") + (tk ? " taken" : "") + (k === today ? " today" : "") + ([0, 6].includes(new Date(y, m, d).getDay()) ? " wkend" : ""), disabled: past || tk ? "" : null, "aria-pressed": String(on), "aria-label": fmtDay(k, { weekday: "long", month: "long", day: "numeric" }) + (tk ? " (already requested)" : ""),
+        onclick: () => {
+          if (on) sel.delete(k);
+          else { if ((sel.size ? [...sel].filter((x) => x.startsWith(k.slice(0, 4))).length : 0) + 1 > leftFor(k.slice(0, 4))) { err.textContent = `You only have ${leftFor(k.slice(0, 4))} day${leftFor(k.slice(0, 4)) === 1 ? "" : "s"} left to request in ${k.slice(0, 4)}.`; err.hidden = false; return; } sel.add(k); }
+          err.hidden = true; draw();
+        } }, String(d)));
+    }
+    const canPrev = new Date(y, m, 1) > new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    cal.replaceChildren(h("div", { class: "cal-head" }, h("button", { class: "icon-btn", type: "button", "aria-label": "Previous month", disabled: canPrev ? null : "", onclick: () => { view = new Date(y, m - 1, 1); draw(); } }, "‹"),
+      el("b", null, new Date(y, m, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" })),
+      h("button", { class: "icon-btn", type: "button", "aria-label": "Next month", onclick: () => { view = new Date(y, m + 1, 1); draw(); } }, "›")), days);
+    const yr = String(y);
+    info.replaceChildren(el("b", null, sel.size ? `${sel.size} day${sel.size === 1 ? "" : "s"} selected` : "Tap the days you want off"),
+      el("span", "t2", sel.size ? fmtDates([...sel]) : `${leftFor(yr)} day${leftFor(yr) === 1 ? "" : "s"} left to request in ${yr}`));
+    submit.disabled = !sel.size;
+  };
+  submit.onclick = async () => {
+    if (!sel.size) return;
+    if (!reason.value.trim()) { err.textContent = "Give a reason for the time off."; err.hidden = false; return; }
+    const ov = overBy(); if (ov) { err.textContent = `That's more days than you have left in ${ov[0]} (${leftFor(ov[0])}).`; err.hidden = false; return; }
+    submit.disabled = true;
+    const dates = [...sel].sort();
+    const r = newRef("timeOffRequests");
+    try {
+      await fb.setDoc(r, { uid: S.user.uid, name: S.me.name || "", role: S.me.role, crewId: S.me.crewId || "", dates, days: dates.length, start: dates[0], end: dates[dates.length - 1], year: dates[0].slice(0, 4),
+        reason: reason.value.trim(), type: "vacation", status: "pending", createdAt: Date.now(), serverAt: fb.serverTimestamp() });
+      toast("Request sent. It's pending until it's approved."); openTimeOff();
+    } catch (e) { err.textContent = errText(e); err.hidden = false; submit.disabled = false; }
+  };
+  draw();
+  openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: openTimeOff }, "‹ Time off"), h("h2", { text: "Request time off" }),
+    h("p", { class: "note", text: `Pick the day or days you want off. You have ${vacation(S.user.uid).canRequest} vacation day${vacation(S.user.uid).canRequest === 1 ? "" : "s"} left to request this year.` }),
+    cal, info, h("label", { class: "cl-notes" }, "Reason", reason), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: openTimeOff }, "Cancel"), submit)]);
+}
+
+// ---- Employee: Write-ups
+function wuCurrent(uid) {
+  const cutoff = addDays(dayKey(), -365);
+  const act = S.writeUps.filter((w) => w.uid === uid && w.status !== "void" && (w.incidentDate || "") >= cutoff);
+  return act.reduce((m, w) => Math.max(m, w.level || 0), 0);
+}
+function wuBadge(level) { return level ? el("span", "wu-badge " + WU_LEVEL[level].cls, WU_LEVEL[level].name) : el("span", "wu-badge wu0", "Good standing"); }
+function wuCard(w, admin) {
+  return h("div", { class: "wu-card " + WU_LEVEL[w.level].cls + (w.status === "void" ? " void" : "") },
+    h("div", { class: "wu-top" }, wuBadge(w.level), w.status === "void" ? el("span", "tag", "Withdrawn") : null, el("span", "t2", fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" }))),
+    h("b", { class: "wu-reason", text: (admin ? w.name + " · " : "") + w.reason }),
+    ...String(w.details || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
+    el("div", "t2", `Issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
+    admin && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); render(); } }, "Withdraw") : null);
+}
+function openWriteUps() {
+  const mine = S.writeUps.filter((w) => w.uid === S.user.uid);
+  const lvl = wuCurrent(S.user.uid);
+  openSheet([h("h2", { text: "Write-ups" }),
+    h("div", { class: "wu-status " + (lvl ? WU_LEVEL[lvl].cls : "wu0") }, el("div", "wu-k", "Current status"), el("div", "wu-big", lvl ? WU_LEVEL[lvl].name : "Good standing"),
+      el("div", "wu-sub", lvl ? `Your highest write-up in the last 12 months is ${WU_LEVEL[lvl].name}.` : "No write-ups in the last 12 months.")),
+    h("div", { class: "wu-legend" }, wuBadge(1), wuBadge(2), wuBadge(3)),
+    el("div", "section-title", `All write-ups (${mine.length})`),
+    mine.length ? h("div", { class: "wu-list" }, ...mine.map((w) => wuCard(w))) : h("p", { class: "note", text: "You have no write-ups." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => $("meBtn").click() }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+
+// ---- Admin Tools (Home): time-off approvals and write-ups
+function renderAdminTools(view) {
+  $("viewTitle").textContent = "Admin Tools";
+  view.replaceChildren();
+  const tab = S.atTab || "timeoff";
+  const pend = S.toReqs.filter((r) => r.status === "pending");
+  const seg = h("div", { class: "seg" });
+  [["timeoff", `Time-off requests${pend.length ? " (" + pend.length + ")" : ""}`], ["writeups", "Write-ups"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.atTab = k; render(); } }, l)));
+  view.append(seg);
+  if (tab === "timeoff") {
+    view.append(el("div", "section-title", `Waiting for a decision (${pend.length})`));
+    if (!pend.length) view.append(h("p", { class: "note", text: "No requests waiting." }));
+    pend.slice().sort((a, b) => a.start.localeCompare(b.start)).forEach((r) => { const v = vacation(r.uid, r.year); const over = r.days > v.left;
+      view.append(h("div", { class: "to-card" },
+        h("div", { class: "to-card-top" }, h("div", {}, el("b", null, r.name), el("div", "t2", `${ROLE_LABEL[r.role] || ""} · requested ${fmtWhen(r.createdAt)}`)), el("span", "tag low", "Pending")),
+        h("div", { class: "to-dates" }, el("b", null, fmtDates(r.dates)), el("span", "t2", `${r.days} day${r.days === 1 ? "" : "s"}`)),
+        h("p", { text: r.reason }),
+        el("div", "t2" + (over ? " warn" : ""), `${r.name.split(" ")[0]} has ${v.left} of ${VAC_PER_YEAR} days left in ${r.year}${over ? " (this is more than they have left)" : ""}.`),
+        h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => toDecide(r, "declined") }, "Decline"), h("button", { class: "primary", type: "button", onclick: () => toDecide(r, "approved") }, "Approve")))); });
+    const yr = String(new Date().getFullYear());
+    const people = S.users.filter((u) => u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const ny = String(+yr + 1), years = [yr].concat(S.toReqs.some((r) => (r.status === "pending" || r.status === "approved") && (r.dates || []).some((d) => d.startsWith(ny))) ? [ny] : []);
+    years.forEach((y) => view.append(el("div", "section-title", `Vacation days ${y}`), h("div", { class: "rows" }, ...people.map((u) => { const v = vacation(u.id, y);
+      return h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${v.used} used · ${v.pending} pending`)), h("span", { class: "to-leftpill" + (v.left <= 2 ? " low" : "") }, `${v.left} left`)); }))));
+    const hist = S.toReqs.filter((r) => r.status !== "pending").slice(0, 60);
+    view.append(el("div", "section-title", "Decided requests"), hist.length ? h("div", { class: "rows" }, ...hist.map((r) => toRow(r, null, true))) : h("p", { class: "note", text: "None yet." }),
+      h("button", { class: "secondary", type: "button", onclick: exportTimeOff }, "Download all requests (CSV)"));
+  } else {
+    view.append(h("div", { class: "emp-tools" }, h("div", { class: "cl-big" }, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")));
+    const people = S.users.filter((u) => u.active !== false).map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length }))
+      .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
+    view.append(h("div", { class: "rows" }, ...people.map(({ u, lvl, n }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => openPersonWriteUps(u) },
+      h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${ROLE_LABEL[u.role]} · ${n} write-up${n === 1 ? "" : "s"}`)), wuBadge(lvl), el("span", "chev", "›")))));
+    view.append(h("p", { class: "note", text: "A person's status is their highest active write-up in the last 12 months. Withdrawn write-ups stay on record but don't count." }));
+  }
+}
+async function toDecide(r, status) {
+  const note = h("textarea", { rows: "2", maxlength: "300", placeholder: status === "declined" ? "Why it's declined (they'll see this)" : "Optional note (they'll see this)" });
+  const v = vacation(r.uid, r.year);
+  openSheet([h("h2", { text: (status === "approved" ? "Approve" : "Decline") + " time off" }),
+    h("p", { text: `${r.name}: ${fmtDates(r.dates)} (${r.days} day${r.days === 1 ? "" : "s"})` }),
+    status === "approved" ? h("p", { class: "note", text: `After approving, ${r.name.split(" ")[0]} will have ${Math.max(0, v.left - r.days)} of ${VAC_PER_YEAR} vacation days left in ${r.year}.` }) : null,
+    h("label", { class: "cl-notes" }, "Note", note),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: status === "approved" ? "primary" : "danger confirm", type: "button", onclick: async (ev) => {
+      if (status === "declined" && !note.value.trim()) { toast("Say why it's declined."); return; }
+      const btn = ev.currentTarget; btn.disabled = true;
+      try {
+        await fb.updateDoc(ref("timeOffRequests", r.id), { status, decidedAt: Date.now(), decidedByUid: S.user.uid, decidedByName: S.me.name, decisionNote: note.value.trim() });
+        const emp = status === "approved" && S.employees.find((e) => e.userUid === r.uid);
+        if (emp) fb.updateDoc(ref("employees", emp.id), { timeOff: (emp.timeOff || []).concat({ id: "req-" + r.id, type: "vacation", start: r.start, days: r.days, note: "Approved request: " + fmtDates(r.dates) }), updatedAt: Date.now() }).catch(() => {});
+        closeSheet(); toast(status === "approved" ? "Approved" : "Declined");
+      } catch (e) { toast(errText(e)); btn.disabled = false; }
+    } }, status === "approved" ? "Approve" : "Decline"))]);
+}
+function exportTimeOff() {
+  const rows = [["Person", "Role", "Dates", "Days", "Year", "Reason", "Status", "Requested", "Decided", "Decided by", "Note"]];
+  S.toReqs.forEach((r) => rows.push([r.name, ROLE_LABEL[r.role] || r.role, (r.dates || []).join(" "), r.days, r.year, r.reason, (TO_STATUS[r.status] || [, r.status])[1], new Date(r.createdAt).toLocaleString("en-CA"), r.decidedAt ? new Date(r.decidedAt).toLocaleString("en-CA") : "", r.decidedByName || "", r.decisionNote || ""]));
+  shareFile(`time-off-requests-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+function openPersonWriteUps(u) {
+  const list = S.writeUps.filter((w) => w.uid === u.id); const lvl = wuCurrent(u.id);
+  openSheet([h("div", { class: "sds-title" }, h("h2", { text: u.name }), wuBadge(lvl)),
+    h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm(u) }, "+ New write-up for " + u.name.split(" ")[0]),
+    list.length ? h("div", { class: "wu-list" }, ...list.map((w) => wuCard(w, true))) : h("p", { class: "note", text: "No write-ups." }),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function openWriteUpForm(person) {
+  const who = h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.id !== S.user.uid).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: person && person.id === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
+  let level = 0;
+  const lv = h("div", { class: "wu-pick" });
+  const drawLv = () => { lv.replaceChildren(...[1, 2, 3].map((n) => h("button", { type: "button", class: "wu-opt " + WU_LEVEL[n].cls, "aria-pressed": String(level === n), onclick: () => { level = n; drawLv(); } }, WU_LEVEL[n].name))); };
+  drawLv();
+  const reason = h("select", {}, ...WU_REASONS.map((r) => h("option", { value: r }, r)));
+  const date = h("input", { type: "date", value: dayKey(), max: dayKey() });
+  const details = h("textarea", { rows: "6", maxlength: "4000", placeholder: "What happened, when and where, and what's expected from now on." });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "New write-up" }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Employee", who)),
+    el("div", "section-title", "Level"), lv,
+    h("div", { class: "fields" }, h("label", {}, "Reason", reason), h("label", {}, "Date of incident", date), h("label", { class: "full" }, "Details", details)),
+    h("p", { class: "note", text: "The employee sees this write-up under Profile › Write-ups. It can be withdrawn later but not edited or deleted." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const u = S.users.find((x) => x.id === who.value);
+      if (!u) { err.textContent = "Choose the employee."; err.hidden = false; return; }
+      if (!level) { err.textContent = "Choose the level."; err.hidden = false; return; }
+      if (!details.value.trim()) { err.textContent = "Write the details."; err.hidden = false; return; }
+      const btn = ev.currentTarget; btn.disabled = true;
+      try {
+        await fb.setDoc(newRef("writeUps"), { uid: u.id, name: u.name, role: u.role, level, reason: reason.value, details: details.value.trim(), incidentDate: date.value || dayKey(), status: "active", createdAt: Date.now(), serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+        toast(`${WU_LEVEL[level].name} write-up issued to ${u.name}`); S.atTab = "writeups"; closeSheet(); render();
+      } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+    } }, "Issue write-up"))]);
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -4866,6 +5124,7 @@ const HOME_ICONS = {
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
+  admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
   crews: '<circle cx="8" cy="9" r="2.8"/><circle cx="16" cy="9" r="2.8"/><path d="M2.5 19c.6-3 2.7-4.6 5.5-4.6s4.9 1.6 5.5 4.6M12.5 15c.9-.4 2.2-.6 3.5-.6 2.8 0 4.9 1.6 5.5 4.6"/>',
@@ -4884,6 +5143,8 @@ function toolkitSections() {
     const need = clNeedsMe(), done = S.me && clExpected(S.me, dayKey()) && !need;
     cl.push({ key: "checklist", name: "Daily Checklist", desc: !clMyItems().length ? "No checklist for your role" : need ? "Today's checklist isn't done yet" : done ? "Today's checklist is done" : "No checklist today", go: () => go("checklist"), tag: need ? ["out", "Action required"] : done ? ["ok", "Done"] : null });
   }
+  if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length;
+    cl.push({ key: "admintools", name: "Admin Tools", desc: "Approve time-off requests and issue write-ups", go: () => go("admintools"), tag: pn ? ["out", `${pn} request${pn === 1 ? "" : "s"}`] : null }); }
   if (isAdmin()) cl.push({ key: "checkadmin", name: "Checklists", desc: "Who did their checklist, completion by person, downloads", go: () => go("checkadmin") });
   if (isAdmin()) {
     const act = S.employees.filter((e) => e.active !== false);
@@ -4914,6 +5175,7 @@ function attentionItems() {
   }
   if (isAdmin()) { const bad = S.employees.filter((e) => e.active !== false).reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
     if (bad) a.push({ text: `${bad} certification${bad === 1 ? "" : "s"} expired or expiring soon`, cls: "low", go: () => { S.empId = null; go("employees"); } }); }
+  if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length; if (pn) a.push({ text: `${pn} time-off request${pn === 1 ? "" : "s"} to review`, cls: "low", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }
   if (isAdmin() && newReports()) a.push({ text: `${newReports()} new bug report${newReports() === 1 ? "" : "s"}`, cls: "acc", go: openAdmin("bugs") });
   if (!isStaff()) {
     const mine = S.tools.filter((t) => t.status === "out" && t.loan && t.loan.uid === S.user.uid).length;
@@ -4972,6 +5234,11 @@ $("meBtn").onclick = () => {
   };
   openSheet([h("h2", { text: S.me.name }),
     h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL[S.me.role] }), crew ? h("dt", { text: "Crew" }) : null, crew ? h("dd", { text: crew.name }) : null),
+    el("div", "section-title", "Time off & write-ups"),
+    (() => { const v = vacation(S.user.uid); const pn = v.pending; const lvl = wuCurrent(S.user.uid);
+      return h("div", { class: "me-tiles" },
+        h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${pn ? ` · ${pn} pending` : ""}`)),
+        h("button", { class: "me-tile", type: "button", onclick: openWriteUps }, el("b", null, "Write-ups"), wuBadge(lvl))); })(),
     el("div", "section-title", "Change password"),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)),
     err, h("div", { class: "actions" }, change),

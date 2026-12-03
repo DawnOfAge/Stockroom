@@ -149,6 +149,24 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // Time-off requests: people request for themselves (pending) and can cancel while pending;
+    // admins approve or decline. Never deleted.
+    match /timeOffRequests/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending'
+        && request.resource.data.days == request.resource.data.dates.size() && request.resource.data.days >= 1 && request.resource.data.days <= 14;
+      allow update: if isAdmin()
+        || (active() && resource.data.uid == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']));
+      allow delete: if false;
+    }
+    // Write-ups: admins issue (and can withdraw) them; people read their own. Never deleted.
+    match /writeUps/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
     // Crew leaderboard, one document per month. The admin's app publishes it (crew names,
     // labour % and job counts only); everyone reads it.
     match /leaderboard/{month} {
