@@ -1,11 +1,20 @@
 {
-  "version": 40,
+  "version": 41,
   "date": "2026-12-01",
   "notes": [
-    "Admin › People now shows each person's hourly pay, with a Set pay button (saved privately on their Employees record)",
-    "Employees › Import also takes a spreadsheet saved as CSV (Name plus Hourly pay, phone, email and more), with a preview of every change"
+    "Admins: pending vacation requests now pop up as Action required when you open the app, with Review now or Later",
+    "They also show in red at the top of Needs attention on the main screen until they're approved or declined"
   ],
   "releases": [
+    {
+      "version": 41,
+      "date": "2026-12-02",
+      "title": "Vacation requests need attention",
+      "notes": [
+        "Admins: pending vacation requests now pop up as Action required when you open the app, with Review now or Later",
+        "They also show in red at the top of Needs attention on the main screen until they're approved or declined"
+      ]
+    },
     {
       "version": 40,
       "date": "2026-12-02",

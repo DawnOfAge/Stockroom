@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 40; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 41; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -280,6 +280,7 @@ function showApp() {
   setTimeout(() => clMaybePrompt(), 2600);
   setTimeout(alertsMaybeForce, 1200); alertBadge();
   setTimeout(lbMaybeCelebrate, 3000);
+  setTimeout(() => toMaybePrompt(), 3600);
   clScheduleMidnight();
 }
 
@@ -4946,7 +4947,10 @@ const WU_REASONS = ["Safety violation", "Attendance / lateness", "Conduct", "Equ
 const TO_STATUS = { pending: ["low", "Pending"], approved: ["ok", "Approved"], declined: ["out", "Declined"], cancelled: ["", "Cancelled"] };
 function startTimeOffData() {
   listen(isAdmin() ? fb.query(col("timeOffRequests"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("timeOffRequests"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.toReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.toLoaded = true; if (["home", "admintools"].includes(S.view)) render(); });
+    (s) => { const before = new Set(S.toReqs.filter((r) => r.status === "pending").map((r) => r.id));
+      S.toReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
+      const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
+      if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); });
   listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); });
 }
@@ -5082,6 +5086,24 @@ function openWriteUps() {
     mine.length ? h("div", { class: "wu-list" }, ...mine.map((w) => wuCard(w))) : h("p", { class: "note", text: "You have no write-ups." }),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => $("meBtn").click() }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
+
+// ---- Admin: pop up pending vacation requests when the app opens (and on coming back) until they're decided.
+let toPromptedAt = 0;
+function toMaybePrompt(force) {
+  if (!isAdmin() || !S.toLoaded || $("app").hidden || S.view === "admintools") return;
+  const pend = S.toReqs.filter((r) => r.status === "pending").sort((x, y) => x.createdAt - y.createdAt);
+  if (!pend.length) return;
+  if (!force && Date.now() - toPromptedAt < 20 * 60e3) return;
+  if ($("splash") || $("eula") || $("palert") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => toMaybePrompt(force), 2500); return; }
+  toPromptedAt = Date.now();
+  openSheet([h("div", { class: "cl-alert" }, homeIcon("admintools"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: pend.length === 1 ? "Vacation request" : `${pend.length} vacation requests` }))),
+    h("div", { class: "rows" }, ...pend.slice(0, 4).map((r) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, r.name), el("small", null, `${fmtDates(r.dates)} · ${r.days} day${r.days === 1 ? "" : "s"} · ${r.reason}`)), el("span", "tag low", "Pending")))),
+    pend.length > 4 ? h("p", { class: "note", text: `and ${pend.length - 4} more.` }) : null,
+    h("p", { class: "note", text: "They're waiting to hear back. Approve or decline in Admin Tools." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later"),
+      h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); S.atTab = "timeoff"; go("admintools"); } }, "Review now"))]);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => toMaybePrompt(), 3200); });
 
 // ---- Admin Tools (Home): time-off approvals and write-ups
 function renderAdminTools(view) {
@@ -5239,6 +5261,9 @@ const COMING_SOON = [
 ];
 function attentionItems() {
   const a = [];
+  if (isAdmin()) { const pend = S.toReqs.filter((r) => r.status === "pending");
+    if (pend.length === 1) a.push({ text: `${pend[0].name}: vacation request · ${fmtDates(pend[0].dates)} · needs your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } });
+    else if (pend.length) a.push({ text: `${pend.length} vacation requests need your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }
   if (clNeedsMe()) a.push({ text: "Daily checklist: action required", cls: "out", go: () => go("checklist") });
   if (isStaff()) {
     const r = reorderCandidates().length; if (r) a.push({ text: `${r} item${r === 1 ? "" : "s"} to reorder`, cls: "low", go: openAdmin("orders") });
@@ -5249,7 +5274,6 @@ function attentionItems() {
   }
   if (isAdmin()) { const bad = S.employees.filter((e) => e.active !== false).reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
     if (bad) a.push({ text: `${bad} certification${bad === 1 ? "" : "s"} expired or expiring soon`, cls: "low", go: () => { S.empId = null; go("employees"); } }); }
-  if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length; if (pn) a.push({ text: `${pn} time-off request${pn === 1 ? "" : "s"} to review`, cls: "low", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }
   if (isAdmin() && newReports()) a.push({ text: `${newReports()} new bug report${newReports() === 1 ? "" : "s"}`, cls: "acc", go: openAdmin("bugs") });
   if (!isStaff()) {
     const mine = S.tools.filter((t) => t.status === "out" && t.loan && t.loan.uid === S.user.uid).length;
