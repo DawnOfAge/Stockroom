@@ -1,11 +1,22 @@
 {
-  "version": 41,
+  "version": 42,
   "date": "2026-12-01",
   "notes": [
-    "Admins: pending vacation requests now pop up as Action required when you open the app, with Review now or Later",
-    "They also show in red at the top of Needs attention on the main screen until they're approved or declined"
+    "Write-ups are now a full form: type of action, level, violations, what happened, previous write-ups, corrective action, consequences, and the issuer's signature",
+    "A new write-up opens by itself for the employee: they read it, can add comments, and must sign before using the app. Signing confirms they received it, not that they agree",
+    "Admins see Signed or Waiting for signature on each write-up, can view the full signed copy, and can print or save it as a PDF"
   ],
   "releases": [
+    {
+      "version": 42,
+      "date": "2026-12-02",
+      "title": "Write-ups: full form and signatures",
+      "notes": [
+        "Write-ups are now a full form: type of action, level, violations, what happened, previous write-ups, corrective action, consequences, and the issuer's signature",
+        "A new write-up opens by itself for the employee: they read it, can add comments, and must sign before using the app. Signing confirms they received it, not that they agree",
+        "Admins see Signed or Waiting for signature on each write-up, can view the full signed copy, and can print or save it as a PDF"
+      ]
+    },
     {
       "version": 41,
       "date": "2026-12-02",

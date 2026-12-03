@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 41; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 42; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -278,7 +278,7 @@ function showApp() {
   setTimeout(showWhatsNewOnce, 1500);
   setTimeout(logAppOpen, 800);
   setTimeout(() => clMaybePrompt(), 2600);
-  setTimeout(alertsMaybeForce, 1200); alertBadge();
+  setTimeout(alertsMaybeForce, 1200); alertBadge(); setTimeout(wuMaybeForce, 1600);
   setTimeout(lbMaybeCelebrate, 3000);
   setTimeout(() => toMaybePrompt(), 3600);
   clScheduleMidnight();
@@ -3178,11 +3178,13 @@ const HELP = [
     "Tap Request time off, tap the day or days on the calendar, write the reason and tap Submit. You can't pick more days than you have left.",
     "Your request shows under Current requests as Pending. Once it's approved or declined it moves to Recent requests. You can cancel a request while it's still pending.",
     "Write-ups (also under your initials) shows your current status at the top (Good standing, Level 1 yellow, Level 2 red or Level 3 deep red) and every write-up you've received.",
+    "When you're given a write-up, it opens by itself. Read it to the end, add your comments if you want, and sign. Signing confirms you received it, not that you agree.",
   ] },
   { id: "admintools", title: "Admin Tools (admin)", who: "admin", steps: [
     "Admin Tools on the main screen. Time-off requests: each pending request shows the dates, reason and how many days the person has left. Tap Approve or Decline (a reason is needed to decline).",
     "Approving takes the days off their 14 for the year and adds them to their Employees record. The list below shows everyone's vacation days for the year.",
-    "Write-ups: tap + New write-up, pick the employee, the level (1, 2 or 3), the reason, the date and the details. They see it right away under their write-ups.",
+    "Write-ups: tap + New write-up and fill in the form: employee, incident date, type of action, level (1, 2 or 3), violations, what happened, the corrective action expected and the consequences. Their previous write-ups are listed for you. Sign it and tap Issue write-up.",
+    "The employee must read the whole write-up and sign it (they can add comments) before they can keep using the app. Each write-up shows Signed or Waiting for signature; View full write-up shows both signatures, and Print / Save PDF gives you a paper copy.",
     "A person's status is their highest write-up in the last 12 months. A write-up can be withdrawn but not edited or deleted.",
   ] },
   { id: "leaders", title: "Leaderboards", who: "all", steps: [
@@ -3937,7 +3939,7 @@ function clMaybePrompt(force) {
   if (!S.me || $("app").hidden || !S.clLoaded || S.clConfig === undefined) return;
   if (!clNeedsMe() || S.view === "checklist") return;
   if (!force && Date.now() - clPromptedAt < 20 * 60e3) return;
-  if (alertsPending().length || document.getElementById("palert")) return; // alerts first; the checklist comes after
+  if (alertsPending().length || document.getElementById("palert") || wuPending().length || document.getElementById("pwu")) return; // alerts and write-ups first; the checklist comes after
   if (document.getElementById("celebrate")) { setTimeout(() => clMaybePrompt(force), 3000); return; }
   if (document.getElementById("splash") || document.getElementById("eula") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => clMaybePrompt(force), 2500); return; }
   clPromptedAt = Date.now();
@@ -4618,7 +4620,7 @@ function alertBody(a) {
 
 // ---- Forced read-and-sign: shown on open (and on coming back) until every alert for you is signed.
 function alertsMaybeForce() {
-  if (!S.me || $("app").hidden || $("palert")) return;
+  if (!S.me || $("app").hidden || $("palert") || $("pwu")) return;
   const pending = alertsPending(); if (!pending.length) return;
   if ($("eula") || $("splash")) { setTimeout(alertsMaybeForce, 1500); return; }
   closeSheet(); showAlertGate(pending);
@@ -4892,7 +4894,7 @@ function lbMaybeCelebrate() {
   const board = S.lb[pk]; if (!board) return;
   const mine = (board.crews || []).find((c) => c.crewId === S.me.crewId && c.rank && c.rank <= 3);
   if (!mine) return;
-  if ($("splash") || $("eula") || $("palert")) { setTimeout(lbMaybeCelebrate, 2500); return; }
+  if ($("splash") || $("eula") || $("palert") || $("pwu")) { setTimeout(lbMaybeCelebrate, 2500); return; }
   prefs.set(seenKey, "1");
   showCelebration(mine.rank, mine.name, pk, false, mine.labourPct);
 }
@@ -4952,7 +4954,7 @@ function startTimeOffData() {
       const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
       if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); });
   listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); });
+    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); wuMaybeForce(); });
 }
 // Vacation days for a person in a year: approved, waiting, and what's left.
 function vacation(uid, year) {
@@ -5067,14 +5069,6 @@ function wuCurrent(uid) {
   return act.reduce((m, w) => Math.max(m, w.level || 0), 0);
 }
 function wuBadge(level) { return level ? el("span", "wu-badge " + WU_LEVEL[level].cls, WU_LEVEL[level].name) : el("span", "wu-badge wu0", "Good standing"); }
-function wuCard(w, admin) {
-  return h("div", { class: "wu-card " + WU_LEVEL[w.level].cls + (w.status === "void" ? " void" : "") },
-    h("div", { class: "wu-top" }, wuBadge(w.level), w.status === "void" ? el("span", "tag", "Withdrawn") : null, el("span", "t2", fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" }))),
-    h("b", { class: "wu-reason", text: (admin ? w.name + " · " : "") + w.reason }),
-    ...String(w.details || "").split(/\n{2,}/).map((p) => h("p", { text: p })),
-    el("div", "t2", `Issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
-    admin && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); render(); } }, "Withdraw") : null);
-}
 function openWriteUps() {
   const mine = S.writeUps.filter((w) => w.uid === S.user.uid);
   const lvl = wuCurrent(S.user.uid);
@@ -5094,7 +5088,7 @@ function toMaybePrompt(force) {
   const pend = S.toReqs.filter((r) => r.status === "pending").sort((x, y) => x.createdAt - y.createdAt);
   if (!pend.length) return;
   if (!force && Date.now() - toPromptedAt < 20 * 60e3) return;
-  if ($("splash") || $("eula") || $("palert") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => toMaybePrompt(force), 2500); return; }
+  if ($("splash") || $("eula") || $("palert") || $("pwu") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => toMaybePrompt(force), 2500); return; }
   toPromptedAt = Date.now();
   openSheet([h("div", { class: "cl-alert" }, homeIcon("admintools"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: pend.length === 1 ? "Vacation request" : `${pend.length} vacation requests` }))),
     h("div", { class: "rows" }, ...pend.slice(0, 4).map((r) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, r.name), el("small", null, `${fmtDates(r.dates)} · ${r.days} day${r.days === 1 ? "" : "s"} · ${r.reason}`)), el("span", "tag low", "Pending")))),
@@ -5137,7 +5131,7 @@ function renderAdminTools(view) {
     const people = S.users.filter((u) => u.active !== false).map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length }))
       .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
     view.append(h("div", { class: "rows" }, ...people.map(({ u, lvl, n }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => openPersonWriteUps(u) },
-      h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${ROLE_LABEL[u.role]} · ${n} write-up${n === 1 ? "" : "s"}`)), wuBadge(lvl), el("span", "chev", "›")))));
+      h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${ROLE_LABEL[u.role]} · ${n} write-up${n === 1 ? "" : "s"}${(() => { const w = S.writeUps.filter((x) => x.uid === u.id && x.status !== "void" && !x.signedAt).length; return w ? ` · ${w} waiting for signature` : ""; })()}`)), wuBadge(lvl), el("span", "chev", "›")))));
     view.append(h("p", { class: "note", text: "A person's status is their highest active write-up in the last 12 months. Withdrawn write-ups stay on record but don't count." }));
   }
 }
@@ -5171,32 +5165,167 @@ function openPersonWriteUps(u) {
     list.length ? h("div", { class: "wu-list" }, ...list.map((w) => wuCard(w, true))) : h("p", { class: "note", text: "No write-ups." }),
     h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
+const WU_TYPES = ["Verbal warning (documented)", "Written warning", "Final written warning", "Suspension"];
+const WU_VIOLATIONS = ["Attendance / lateness", "Safety violation", "Conduct / behaviour", "Insubordination", "Work performance / quality", "Policy violation", "Equipment misuse or damage", "Other"];
+const WU_CONSEQ = {
+  1: "Further incidents of this kind may lead to a Level 2 write-up.",
+  2: "Any further incident may lead to a Level 3 (final) write-up, suspension or termination of employment.",
+  3: "This is a final warning. Any further incident may result in suspension or termination of employment.",
+};
+const WU_ACK = "My signature confirms that I have received and read this write-up and that it was explained to me. It does not mean that I agree with it.";
+const wuNumber = (w) => w.number || "WU-" + String(w.id || "").slice(0, 6).toUpperCase();
+function wuSignedTag(w) { return w.status === "void" ? null : w.signedAt ? el("span", "tag ok", "Signed") : el("span", "tag low", "Waiting for signature"); }
+function wuCard(w, admin) {
+  return h("div", { class: "wu-card " + WU_LEVEL[w.level].cls + (w.status === "void" ? " void" : "") },
+    h("div", { class: "wu-top" }, wuBadge(w.level), w.status === "void" ? el("span", "tag", "Withdrawn") : wuSignedTag(w), el("span", "t2", fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" }))),
+    h("b", { class: "wu-reason", text: (admin ? w.name + " · " : "") + (w.type ? w.type + " · " : "") + w.reason }),
+    ...String(w.details || "").split(/\n{2,}/).slice(0, 2).map((p) => h("p", { text: p })),
+    el("div", "t2", `${wuNumber(w)} · issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
+    h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "View full write-up ›"),
+      admin && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
+}
+// The write-up as a document: used on screen, in the sign screen and for printing.
+function wuDocument(w) {
+  const sec = (t, body) => body ? h("div", { class: "wd-sec" }, el("div", "wd-h", t), ...(Array.isArray(body) ? body : String(body).split(/\n{2,}/).map((p) => h("p", { text: p })))) : null;
+  const kv = (k, v) => [h("dt", { text: k }), h("dd", { text: v || "—" })];
+  return h("div", { class: "wd" },
+    h("div", { class: "wd-head" }, h("img", { src: "brand/procore-logo-dark.png", alt: "ProCore", class: "wd-logo" }), h("div", {}, el("div", "wd-title", "Employee write-up"), el("div", "t2", wuNumber(w)))),
+    h("div", { class: "wd-level" }, wuBadge(w.level), el("b", null, w.type || ""), w.status === "void" ? el("span", "tag", "Withdrawn") : null),
+    h("dl", { class: "kv wd-kv" }, ...kv("Employee", `${w.name} (${ROLE_LABEL[w.role] || w.role || ""})`), ...kv("Date of incident", fmtDay(w.incidentDate, { month: "long", day: "numeric", year: "numeric" })),
+      ...kv("Date issued", new Date(w.createdAt).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" })), ...kv("Issued by", w.createdByName)),
+    sec("Violation", (w.violations && w.violations.length ? w.violations : [w.reason]).map((v) => h("div", { class: "wd-check" }, "☑ " + v))),
+    sec("Description of the incident", w.details),
+    sec("Previous write-ups", w.prior && w.prior.length ? w.prior.map((p) => h("div", { class: "wd-prior" }, p)) : [h("p", { text: "None on record." })]),
+    sec("Corrective action expected", w.actionPlan),
+    sec("Consequences if not corrected", w.consequences),
+    h("div", { class: "wd-sigs" },
+      h("div", { class: "wd-sig" }, el("div", "wd-h", "Issued by"), w.issuerSignature ? h("img", { src: w.issuerSignature, alt: "Signature of " + (w.createdByName || "issuer") }) : el("div", "wd-blank", "—"), el("div", "t2", `${w.createdByName || ""} · ${fmtWhen(w.createdAt)}`)),
+      h("div", { class: "wd-sig" }, el("div", "wd-h", "Employee"), w.employeeSignature ? h("img", { src: w.employeeSignature, alt: "Signature of " + w.name }) : el("div", "wd-blank", w.status === "void" ? "Withdrawn before signing" : "Not signed yet"),
+        el("div", "t2", w.signedAt ? `${w.name} · ${fmtWhen(w.signedAt)}` : w.name))),
+    w.signedAt ? sec("Employee comments", w.employeeComment || "No comments.") : null,
+    w.signedAt ? h("p", { class: "wd-ack", text: WU_ACK }) : null);
+}
+function openWriteUpDoc(w, admin) {
+  openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => admin ? openPersonWriteUps(S.users.find((u) => u.id === w.uid) || { id: w.uid, name: w.name }) : openWriteUps() }, "‹ Back"),
+    wuDocument(w),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printWriteUp(w) }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function printWriteUp(w) {
+  const doc = wuDocument(w);
+  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${wuNumber(w)} · ${w.name}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
+    body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .wd{box-shadow:none;border:0} @page{margin:16mm}</style></head><body>${doc.outerHTML}</body></html>`;
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Couldn't open printing on this device."); } setTimeout(() => f.remove(), 60e3); }, 600);
+}
+
+// ---- The employee must sign a new write-up before using the app.
+const wuSignedHere = new Set(); // signed on this device; the database confirms a moment later
+const wuPending = () => (S.me ? S.writeUps.filter((w) => w.uid === S.user.uid && w.status !== "void" && !w.signedAt && !wuSignedHere.has(w.id)).sort((a, b) => a.createdAt - b.createdAt) : []);
+function wuMaybeForce() {
+  if (!S.me || $("app").hidden || $("pwu")) return;
+  const pending = wuPending(); if (!pending.length) return;
+  if ($("eula") || $("splash") || $("palert")) { setTimeout(wuMaybeForce, 1500); return; }
+  closeSheet(); showWriteUpGate(pending);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(wuMaybeForce, 1000); });
+function showWriteUpGate(pending) {
+  const w = pending[0];
+  const box = h("div", { id: "pwu", class: "eula palert pwu", role: "dialog", "aria-modal": "true", "aria-label": "Write-up to sign" });
+  const scroll = h("div", { class: "eula-text pa-scroll" }, wuDocument(w), h("div", { class: "pa-end", text: "— End of write-up —" }));
+  const toSign = h("button", { class: "primary", type: "button", disabled: true }, "I've read it · sign ›");
+  const hint = h("p", { class: "eula-hint", text: "Read the whole write-up to continue." });
+  const reachedEnd = () => { if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 24) { toSign.disabled = false; hint.textContent = "You've reached the end. Tap to sign."; } };
+  scroll.addEventListener("scroll", reachedEnd, { passive: true });
+  const chk = h("input", { type: "checkbox" });
+  const comment = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Optional: your side of what happened, or anything you want on record." });
+  const sig = signaturePad();
+  const err = h("div", { class: "error", hidden: "" });
+  const sign = h("button", { class: "primary", type: "button", disabled: true }, pending.length > 1 ? "Sign & next" : "Sign & continue");
+  chk.addEventListener("change", () => { sign.disabled = !chk.checked; });
+  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, "Sign out");
+  const readFoot = h("div", { class: "eula-foot pa-foot" }, hint, h("div", { class: "actions" }, out, toSign));
+  const back = h("button", { class: "secondary", type: "button" }, "‹ Read again");
+  const signFoot = h("div", { class: "eula-foot pa-foot pa-signstep", hidden: "" },
+    h("div", { class: "pa-signtitle" }, el("div", "pa-k", "Sign this write-up"), h("div", {}, wuBadge(w.level), " ", el("b", null, (w.type ? w.type + " · " : "") + w.reason))),
+    h("label", { class: "cl-notes" }, "Your comments (optional)", comment),
+    h("label", { class: "check" }, chk, WU_ACK), sig.wrap,
+    h("div", { class: "btn-row pa-sigrow" }, h("button", { class: "linkish", type: "button", onclick: () => sig.clear() }, "Clear signature"), el("span", "t2", `Signing as ${S.me.name}`)),
+    err, h("div", { class: "actions" }, back, sign));
+  toSign.onclick = () => { scroll.hidden = true; readFoot.hidden = true; signFoot.hidden = false; requestAnimationFrame(() => sig.fit()); };
+  back.onclick = () => { scroll.hidden = false; readFoot.hidden = false; signFoot.hidden = true; };
+  sign.onclick = () => {
+    if (sig.isEmpty()) { err.textContent = "Sign in the box first."; err.hidden = false; return; }
+    sign.disabled = true;
+    const upd = { employeeSignature: sig.toDataURL(), employeeComment: comment.value.trim(), signedAt: Date.now(), signedDevice: deviceInfo(), signedStatement: WU_ACK };
+    fb.updateDoc(ref("writeUps", w.id), upd).catch((e) => toast("Your signature didn't save. " + errText(e), 5000));
+    wuSignedHere.add(w.id); Object.assign(w, upd); box.remove();
+    const rest = wuPending(); if (rest.length) showWriteUpGate(rest); else { toast("Signed. A copy is under your write-ups.", 3000); setTimeout(() => clMaybePrompt(), 1500); }
+  };
+  box.append(h("div", { class: "eula-card pa-card pwu-card " + WU_LEVEL[w.level].cls },
+    h("div", { class: "pa-head pwu-head " + WU_LEVEL[w.level].cls }, alertIcon(), h("div", {}, el("div", "pa-k", "Write-up · action required"), el("div", "t2", "Read and sign to continue using the app"))),
+    scroll, readFoot, signFoot));
+  document.body.append(box);
+  requestAnimationFrame(reachedEnd);
+}
+
 function openWriteUpForm(person) {
   const who = h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.id !== S.user.uid).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: person && person.id === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
   let level = 0;
   const lv = h("div", { class: "wu-pick" });
-  const drawLv = () => { lv.replaceChildren(...[1, 2, 3].map((n) => h("button", { type: "button", class: "wu-opt " + WU_LEVEL[n].cls, "aria-pressed": String(level === n), onclick: () => { level = n; drawLv(); } }, WU_LEVEL[n].name))); };
+  const conseq = h("textarea", { rows: "2", maxlength: "1000" });
+  const type = h("select", {}, h("option", { value: "" }, "Choose…"), ...WU_TYPES.map((t) => h("option", { value: t }, t)));
+  let typeTouched = false; type.addEventListener("change", () => { typeTouched = true; });
+  const drawLv = () => { lv.replaceChildren(...[1, 2, 3].map((n) => h("button", { type: "button", class: "wu-opt " + WU_LEVEL[n].cls, "aria-pressed": String(level === n), onclick: () => {
+    level = n; drawLv();
+    if (!conseq.value.trim() || Object.values(WU_CONSEQ).includes(conseq.value.trim())) conseq.value = WU_CONSEQ[n];
+    if (!typeTouched) type.value = WU_TYPES[n - 1];
+  } }, WU_LEVEL[n].name))); };
   drawLv();
-  const reason = h("select", {}, ...WU_REASONS.map((r) => h("option", { value: r }, r)));
+  const viol = new Set();
+  const vbox = h("div", { class: "wu-viol" }, ...WU_VIOLATIONS.map((v) => h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => { e.target.checked ? viol.add(v) : viol.delete(v); } }), " " + v)));
   const date = h("input", { type: "date", value: dayKey(), max: dayKey() });
-  const details = h("textarea", { rows: "6", maxlength: "4000", placeholder: "What happened, when and where, and what's expected from now on." });
+  const details = h("textarea", { rows: "5", maxlength: "4000", placeholder: "What happened: when, where, who was involved, and what was said or done." });
+  const plan = h("textarea", { rows: "3", maxlength: "2000", placeholder: "What the employee must do from now on, and by when." });
+  const prior = h("div", { class: "wu-prior" });
+  const showPrior = () => { const u = S.users.find((x) => x.id === who.value); const list = u ? S.writeUps.filter((w) => w.uid === u.id && w.status !== "void") : [];
+    prior.replaceChildren(u ? (list.length ? h("div", { class: "rows" }, ...list.map((w) => h("div", { class: "row cl-hrow" }, wuBadge(w.level), h("span", { class: "sds-row-main" }, el("b", null, (w.type ? w.type + " · " : "") + w.reason), el("small", null, fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" })))))) : h("p", { class: "note", text: "None on record." })) : h("p", { class: "note", text: "Choose the employee to see their previous write-ups." })); };
+  who.addEventListener("change", showPrior); showPrior();
+  const isig = signaturePad();
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "New write-up" }),
-    h("div", { class: "fields" }, h("label", { class: "full" }, "Employee", who)),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Employee", who), h("label", {}, "Date of incident", date), h("label", {}, "Type of action", type)),
     el("div", "section-title", "Level"), lv,
-    h("div", { class: "fields" }, h("label", {}, "Reason", reason), h("label", {}, "Date of incident", date), h("label", { class: "full" }, "Details", details)),
-    h("p", { class: "note", text: "The employee sees this write-up under Profile › Write-ups. It can be withdrawn later but not edited or deleted." }), err,
+    el("div", "section-title", "Violation (tick all that apply)"), vbox,
+    h("label", { class: "cl-notes" }, "Description of the incident", details),
+    el("div", "section-title", "Previous write-ups"), prior,
+    h("label", { class: "cl-notes" }, "Corrective action expected", plan),
+    h("label", { class: "cl-notes" }, "Consequences if not corrected", conseq),
+    el("div", "section-title", "Your signature (issued by)"), isig.wrap,
+    h("button", { class: "linkish", type: "button", onclick: () => isig.clear() }, "Clear signature"),
+    h("p", { class: "note", text: "When you issue it, the employee must read and sign it the next time they open the app (right away if it's open). It can be withdrawn later but not edited or deleted." }), err,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
       const u = S.users.find((x) => x.id === who.value);
-      if (!u) { err.textContent = "Choose the employee."; err.hidden = false; return; }
-      if (!level) { err.textContent = "Choose the level."; err.hidden = false; return; }
-      if (!details.value.trim()) { err.textContent = "Write the details."; err.hidden = false; return; }
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      if (!u) return fail("Choose the employee.");
+      if (!level) return fail("Choose the level.");
+      if (!type.value) return fail("Choose the type of action.");
+      if (!viol.size) return fail("Tick at least one violation.");
+      if (!details.value.trim()) return fail("Describe the incident.");
+      if (!plan.value.trim()) return fail("Write the corrective action expected.");
+      if (isig.isEmpty()) return fail("Sign as the issuer.");
       const btn = ev.currentTarget; btn.disabled = true;
+      const r = newRef("writeUps"); const now = Date.now();
+      const priorList = S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").map((w) => `${WU_LEVEL[w.level].name} · ${w.type ? w.type + " · " : ""}${w.reason} · ${fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" })}`);
       try {
-        await fb.setDoc(newRef("writeUps"), { uid: u.id, name: u.name, role: u.role, level, reason: reason.value, details: details.value.trim(), incidentDate: date.value || dayKey(), status: "active", createdAt: Date.now(), serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
-        toast(`${WU_LEVEL[level].name} write-up issued to ${u.name}`); S.atTab = "writeups"; closeSheet(); render();
-      } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+        await fb.setDoc(r, { number: "WU-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+          uid: u.id, name: u.name, role: u.role, level, type: type.value, violations: [...viol], reason: [...viol].join(", "), details: details.value.trim(), actionPlan: plan.value.trim(), consequences: conseq.value.trim(),
+          prior: priorList, incidentDate: date.value || dayKey(), issuerSignature: isig.toDataURL(), status: "active", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+        toast(`${WU_LEVEL[level].name} write-up issued to ${u.name}. They'll be asked to sign it.`, 3500); S.atTab = "writeups"; closeSheet(); render();
+      } catch (e) { fail(errText(e)); btn.disabled = false; }
     } }, "Issue write-up"))]);
+  requestAnimationFrame(() => isig.fit());
 }
 
 /* ================================================================

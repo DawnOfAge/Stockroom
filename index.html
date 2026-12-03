@@ -345,7 +345,7 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .pa-pv { width: 120px; height: 120px; } .pa-picside { display: grid; gap: 6px; } .pa-picside .hint { font-size: .78rem; color: var(--muted); }
 .pa-end { text-align: center; color: var(--muted); font-size: .78rem; margin: 18px 0 4px; }
 .pa-foot { padding: 12px 18px 14px; border-top: 1px solid var(--line); display: grid; gap: 8px; max-height: 58vh; overflow-y: auto; }
-.pa-signstep { flex: 1; max-height: none; align-content: start; } .pa-signstep .sigwrap { height: 190px; } .pa-signtitle { display: grid; gap: 2px; } .pa-signtitle .pa-k { color: var(--out); } .pa-dev { font-size: .72rem; } .pa-sigrow { justify-content: space-between; align-items: center; } .pa-sigrow .t2 { color: var(--muted); font-size: .8rem; }
+.pa-signstep { flex: 1; min-height: 0; max-height: none; overflow-y: auto; -webkit-overflow-scrolling: touch; align-content: start; } .pa-signstep .sigwrap { height: 190px; } .pa-signtitle { display: grid; gap: 2px; } .pa-signtitle .pa-k { color: var(--out); } .pa-dev { font-size: .72rem; } .pa-sigrow { justify-content: space-between; align-items: center; } .pa-sigrow .t2 { color: var(--muted); font-size: .8rem; }
 .pa-signed { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; } .pa-signed p { white-space: pre-wrap; }
 .pa-sig { display: block; max-width: 320px; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0; }
 .pa-signed .t2 { color: var(--muted); font-size: .8rem; }
@@ -812,6 +812,24 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .wu-opt[aria-pressed="true"] { opacity: 1; border-color: var(--fg); box-shadow: 0 0 0 2px var(--bg) inset; }
 .pay-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; margin: 4px 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
 .pay-k { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); } .pay-v { font-family: var(--f-display); font-weight: 800; font-size: 1.3rem; }
+/* Write-up document and sign screen */
+.wd { background: var(--surface); border-radius: 12px; display: grid; gap: 12px; }
+.wd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--fg); padding-bottom: 8px; }
+.wd-logo { height: 30px; width: auto; } .wd-title { font-family: var(--f-display); font-weight: 800; font-size: 1.2rem; text-align: right; } .wd-head .t2 { text-align: right; color: var(--muted); font-size: .8rem; }
+.wd-level { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wd-kv { margin: 0; } .wd-sec { display: grid; gap: 4px; } .wd-sec p { margin: 0; white-space: pre-wrap; }
+.wd-h { font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.wd-check, .wd-prior { font-size: .92rem; }
+.wd-sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .wd-sig { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.wd-sig img { width: 100%; max-height: 90px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.wd-sig .t2, .wd-blank { color: var(--muted); font-size: .8rem; } .wd-blank { min-height: 50px; display: flex; align-items: center; }
+.wd-ack { font-size: .78rem; color: var(--muted); font-style: italic; margin: 0; }
+.wu-viol { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; } .wu-viol .check { font-size: .9rem; color: var(--fg); }
+@media (max-width: 400px) { .wu-viol { grid-template-columns: 1fr; } }
+.pwu-head.wu1 { background: #fab005; color: #3d2d00; } .pwu-head.wu1 .t2 { color: rgba(0,0,0,.7); }
+.pwu-head.wu2 { background: #e03131; } .pwu-head.wu3 { background: #7a0000; }
+.pwu .pa-signstep textarea { width: 100%; }
+@media print { .wd-sigs { break-inside: avoid; } }
 </style>
 </head>
 <body>

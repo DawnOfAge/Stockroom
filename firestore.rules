@@ -164,6 +164,9 @@ service cloud.firestore {
     match /writeUps/{id} {
       allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
       allow create, update: if isAdmin();
+      // The employee signs their own write-up once: signature, comment and time only.
+      allow update: if active() && resource.data.uid == request.auth.uid && !('signedAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeSignature', 'employeeComment', 'signedAt', 'signedDevice', 'signedStatement']);
       allow delete: if false;
     }
 
