@@ -13,6 +13,9 @@ service cloud.firestore {
     function active() { return signedIn() && exists(profilePath()) && me().active == true; }
     function isAdmin() { return active() && me().role == 'admin'; }
     function isStaff() { return active() && me().role in ['admin', 'staff']; }
+    // The person who sent a request marks the office's answer as seen (and nothing else).
+    function seenByRequester(field) { return active() && resource.data[field] == request.auth.uid
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requesterSeenAt']) && request.resource.data.requesterSeenAt is int; }
     function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
 
     // Marks that the first admin exists. Readable before sign-in so the app knows
@@ -164,7 +167,15 @@ service cloud.firestore {
     match /changeOrders/{id} {
       allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';
-      allow update: if isAdmin();
+      allow update: if isAdmin() || seenByRequester('createdByUid');
+      allow delete: if false;
+    }
+    // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
+    // The reporter can only mark the office's answer as seen.
+    match /incidents/{id} {
+      allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';
+      allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
     }
     // Time-off requests: people request for themselves (pending) and can cancel while pending;
@@ -175,7 +186,8 @@ service cloud.firestore {
         && request.resource.data.days == request.resource.data.dates.size() && request.resource.data.days >= 1 && request.resource.data.days <= 14;
       allow update: if isAdmin()
         || (active() && resource.data.uid == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']))
+        || seenByRequester('uid');
       allow delete: if false;
     }
     // Write-ups: admins issue (and can withdraw) them; people read their own. Never deleted.

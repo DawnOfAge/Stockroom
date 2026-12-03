@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 45; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 46; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -248,6 +248,7 @@ function startData() {
   startLeaderData();
   startTimeOffData();
   startOnsiteData();
+  startIncidentData();
   startJobBookData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
@@ -3191,6 +3192,17 @@ const HELP = [
     "Your requests stay in Onsite Tools with their status (New, In review, Approved, Declined) and the office's note.",
     "Admins: a new request pops up as Action required. Open it, look at the photos, then Approve or Decline with a note for the foreman.",
   ] },
+  { id: "incidents", title: "Incident and near-miss reports", who: "all", steps: [
+    "Someone hurt, a close call, or damage to a house, truck or tool? Main screen › Onsite Tools › Report incident / near miss (also on the shield, top right).",
+    "Choose what kind it was, when and where, and describe what happened. For an injury, say who was hurt, the injury and the treatment. Add witnesses and photos if you have them.",
+    "The office sees it right away. Your reports stay in Onsite Tools; when the office follows up, you see what's being changed on your main screen.",
+    "Admins: a new report pops up as Action required. Add the cause and corrective action, then Close report. Injuries that needed health care or time off are flagged for a WSIB Form 7 (within 3 business days); tick it off once filed.",
+    "Admins: Onsite Tools › Incidents shows this year's counts, days since the last injury, and Download incident log (CSV).",
+  ] },
+  { id: "notices", title: "Updates for you", who: "all", steps: [
+    "When the office answers something you sent (time off, a change order, an incident report), it shows under Updates for you at the top of the main screen.",
+    "Tap it to see the details, or × to dismiss it. If the app is open when the answer comes in, a short message pops up too.",
+  ] },
   { id: "timeoff", title: "Time off and write-ups", who: "all", steps: [
     "Tap your initials (top right), then Book time off. You get 14 vacation days per year; they reset on January 1.",
     "Tap Request time off, tap the day or days on the calendar, write the reason and tap Submit. You can't pick more days than you have left.",
@@ -3383,6 +3395,7 @@ function openSafety() {
   sheetsSavedCount().then((n) => { offline.textContent = n >= SDS_FILES().length ? `All ${n} sheets are saved on this device. They open without signal.` : `${n} of ${SDS_FILES().length} sheets saved on this device. Save them all so they open without signal.`; saveBtn.hidden = n >= SDS_FILES().length; });
 
   const nodes = [h("h2", { text: "Safety" }), emergencyCard(),
+    h("button", { class: "secondary ir-safety-btn", type: "button", onclick: () => { closeSheet(); openIncidentForm(); } }, homeIcon("incident"), "Report an incident or near miss"),
     el("div", "section-title", `Safety Data Sheets (${SDS_LIBRARY.length})`), q, list, offline, saveBtn];
   if (isStaff()) {
     const miss = sdsMissing();
@@ -4970,7 +4983,7 @@ function startTimeOffData() {
     (s) => { const before = new Set(S.toReqs.filter((r) => r.status === "pending").map((r) => r.id));
       S.toReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
-      if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); });
+      if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); noticesCheck(); });
   listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); wuMaybeForce(); });
 }
@@ -5164,7 +5177,7 @@ async function toDecide(r, status) {
       if (status === "declined" && !note.value.trim()) { toast("Say why it's declined."); return; }
       const btn = ev.currentTarget; btn.disabled = true;
       try {
-        await fb.updateDoc(ref("timeOffRequests", r.id), { status, decidedAt: Date.now(), decidedByUid: S.user.uid, decidedByName: S.me.name, decisionNote: note.value.trim() });
+        await fb.updateDoc(ref("timeOffRequests", r.id), { status, decidedAt: Date.now(), decidedByUid: S.user.uid, decidedByName: S.me.name, decisionNote: note.value.trim(), requesterSeenAt: null });
         const emp = status === "approved" && S.employees.find((e) => e.userUid === r.uid);
         if (emp) fb.updateDoc(ref("employees", emp.id), { timeOff: (emp.timeOff || []).concat({ id: "req-" + r.id, type: "vacation", start: r.start, days: r.days, note: "Approved request: " + fmtDates(r.dates) }), updatedAt: Date.now() }).catch(() => {});
         closeSheet(); toast(status === "approved" ? "Approved" : "Declined");
@@ -5361,7 +5374,7 @@ function startOnsiteData() {
     (s) => { const before = new Set(S.cos.filter((c) => c.status === "new").map((c) => c.id));
       S.cos = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.cosLoaded && S.cos.some((c) => c.status === "new" && !before.has(c.id) && c.createdByUid !== S.user.uid); S.cosLoaded = true;
-      if (["home", "onsite"].includes(S.view)) render(); coMaybePrompt(fresh); });
+      if (["home", "onsite"].includes(S.view)) render(); coMaybePrompt(fresh); noticesCheck(); });
 }
 const coJob = (c) => [c.po, c.jobName].filter(Boolean).join(" · ") || "No job given";
 function coRow(c, showWho) {
@@ -5374,19 +5387,44 @@ function coRow(c, showWho) {
 function renderOnsite(view) {
   $("viewTitle").textContent = "Onsite Tools";
   view.replaceChildren();
-  view.append(h("button", { class: "onsite-tile", type: "button", onclick: openChangeOrderForm },
-    h("span", { class: "sr-icon" }, homeIcon("changeorder")), h("span", { class: "sr-text" }, el("span", "sr-name", "Request change order"), el("span", "sr-desc", "Found something on site that changes the job? Send it to the office with photos and measurements.")), el("span", "sr-go", "Start ›")));
-  const mine = S.cos.filter((c) => c.createdByUid === S.user.uid);
+  const tile = (icon, name, desc, go) => h("button", { class: "onsite-tile", type: "button", onclick: go },
+    h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "Start ›"));
+  view.append(h("div", { class: "onsite-tiles" },
+    tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
+    tile("incident", "Report incident / near miss", "Someone hurt, a close call, or damage to a house, truck or tool? Report it the same day.", openIncidentForm)));
   if (isAdmin()) {
-    const f = S.coFilter || "open";
-    const seg = h("div", { class: "seg" });
-    [["open", "To handle"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.coFilter = k; render(); } }, l)));
-    const list = S.cos.filter((c) => f === "all" || (f === "open" ? c.status === "new" || c.status === "review" : c.status === f));
-    view.append(el("div", "section-title", "Change order requests"), seg,
-      list.length ? h("div", { class: "rows" }, ...list.map((c) => coRow(c, true))) : h("p", { class: "note", text: "Nothing here." }));
+    const tab = S.onsiteTab === "ir" ? "ir" : "co";
+    const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length;
+    view.append(h("div", { class: "seg onsite-tabs" },
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "co"), onclick: () => { S.onsiteTab = "co"; render(); } }, `Change orders${nCo ? ` (${nCo})` : ""}`),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`)));
+    if (tab === "co") {
+      const f = S.coFilter || "open";
+      const seg = h("div", { class: "seg" });
+      [["open", "To handle"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.coFilter = k; render(); } }, l)));
+      const list = S.cos.filter((c) => f === "all" || (f === "open" ? c.status === "new" || c.status === "review" : c.status === f));
+      view.append(el("div", "section-title", "Change order requests"), seg,
+        list.length ? h("div", { class: "rows" }, ...list.map((c) => coRow(c, true))) : h("p", { class: "note", text: "Nothing here." }));
+    } else {
+      const f = S.irFilter || "open";
+      const seg = h("div", { class: "seg" });
+      [["open", "To follow up"], ["closed", "Closed"], ["injury", "Injuries"], ["nearmiss", "Near misses"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.irFilter = k; render(); } }, l)));
+      const list = S.incidents.filter((r) => f === "all" || (f === "open" ? r.status !== "closed" : f === "closed" ? r.status === "closed" : r.kind === f));
+      const yr = String(new Date().getFullYear()), thisYear = S.incidents.filter((r) => (r.date || "").startsWith(yr));
+      const cnt = (k) => thisYear.filter((r) => r.kind === k).length;
+      view.append(el("div", "section-title", `This year (${yr})`),
+        h("div", { class: "ir-stats" }, ...[["injury", "Injuries"], ["nearmiss", "Near misses"], ["property", "Property"], ["vehicle", "Vehicle"]].map(([k, l]) => h("div", { class: "ir-stat" }, el("b", null, String(cnt(k))), el("span", null, l)))),
+        h("p", { class: "note", text: (() => { const last = S.incidents.filter((r) => r.kind === "injury").map((r) => r.date).sort().pop(); if (!last) return "No injuries reported yet."; const d = Math.round((keyDate(dayKey()) - keyDate(last)) / 864e5); return `${d} day${d === 1 ? "" : "s"} since the last reported injury.`; })() }),
+        el("div", "section-title", "Incident reports"), seg,
+        list.length ? h("div", { class: "rows" }, ...list.map((r) => irRow(r, true))) : h("p", { class: "note", text: "Nothing here." }),
+        S.incidents.length ? h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: exportIncidents }, "Download incident log (CSV)")) : null);
+    }
   } else {
+    const mine = S.cos.filter((c) => c.createdByUid === S.user.uid), myIr = S.incidents.filter((r) => r.createdByUid === S.user.uid);
     view.append(el("div", "section-title", "My change order requests"),
-      mine.length ? h("div", { class: "rows" }, ...mine.map((c) => coRow(c))) : h("p", { class: "note", text: "Requests you send show here with the office's answer." }));
+      mine.length ? h("div", { class: "rows" }, ...mine.map((c) => coRow(c))) : h("p", { class: "note", text: "Requests you send show here with the office's answer." }),
+      el("div", "section-title", "My incident reports"),
+      myIr.length ? h("div", { class: "rows" }, ...myIr.map((r) => irRow(r))) : h("p", { class: "note", text: "Reports you send show here with the office's follow-up." }));
   }
   view.append(h("div", { class: "section-row disabled onsite-soon" }, h("span", { class: "sr-icon" }, homeIcon("documents")), h("span", { class: "sr-text" }, el("span", "sr-name", "More onsite tools"), el("span", "sr-desc", "Daily site reports, job photos and more")), el("span", "tag acc", "Coming soon")));
 }
@@ -5417,7 +5455,7 @@ function openChangeOrder(c) {
   const decide = (status) => async (ev) => {
     if (status === "declined" && !note.value.trim()) { toast("Say why it's declined."); return; }
     const btn = ev.currentTarget; btn.disabled = true;
-    try { await fb.updateDoc(ref("changeOrders", c.id), { status, decidedAt: Date.now(), decidedBy: S.me.name, decisionNote: note.value.trim() }); toast(status === "approved" ? "Approved" : "Declined"); closeSheet(); }
+    try { await fb.updateDoc(ref("changeOrders", c.id), { status, decidedAt: Date.now(), decidedBy: S.me.name, decidedByUid: S.user.uid, decisionNote: note.value.trim(), requesterSeenAt: null }); toast(status === "approved" ? "Approved" : "Declined"); closeSheet(); }
     catch (e) { toast(errText(e)); btn.disabled = false; }
   };
   openSheet([h("div", { class: "sds-title" }, h("h2", { text: "Change order " + c.number }), el("span", "tag " + (isAdmin() && c.status === "new" ? "low" : st[0]), isAdmin() && c.status === "new" ? "In review" : st[1])),
@@ -5503,6 +5541,216 @@ function coMaybePrompt(force) {
       h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); go("onsite"); openChangeOrder(c); } }, "Review & answer"))]);
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => coMaybePrompt(), 3400); });
+
+/* ================================================================
+   Incident & near-miss reports (Onsite Tools, and the Safety shield).
+   Anyone reports what happened: kind, when, where, what happened, who
+   was hurt and how it was treated, witnesses, what was done right away,
+   photos. It goes to the office right away (Action required pop-up);
+   admins add the cause and corrective action, tick off a WSIB Form 7
+   when one is needed, and close it. incidents/{id}.
+   ================================================================ */
+const IR_KIND = { injury: ["out", "Injury"], nearmiss: ["low", "Near miss"], property: ["acc", "Property damage"], vehicle: ["acc", "Vehicle"], other: ["", "Other"] };
+const IR_TREAT = { none: "No treatment needed", firstaid: "First aid on site", medical: "Saw a doctor, clinic or hospital", losttime: "Missed work after the day it happened" };
+const IR_STATUS = { new: ["out", "New"], review: ["low", "In review"], closed: ["ok", "Closed"] };
+const irWsib = (r) => r.kind === "injury" && (r.treatment === "medical" || r.treatment === "losttime");
+const irWhere = (r) => [r.po, r.jobName].filter(Boolean).join(" · ") || r.location || "No place given";
+const irWhen = (r) => fmtDay(r.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + (r.time ? " · " + r.time : "");
+function startIncidentData() {
+  listen(isAdmin() ? fb.query(col("incidents"), fb.orderBy("createdAt", "desc"), fb.limit(400)) : fb.query(col("incidents"), fb.where("createdByUid", "==", S.user.uid)),
+    (s) => { const before = new Set(S.incidents.filter((r) => r.status === "new").map((r) => r.id));
+      S.incidents = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
+      const fresh = S.irLoaded && S.incidents.some((r) => r.status === "new" && !before.has(r.id) && r.createdByUid !== S.user.uid); S.irLoaded = true;
+      if (["home", "onsite"].includes(S.view)) render(); irMaybePrompt(fresh); noticesCheck(); });
+}
+function irRow(r, showWho) {
+  const st = IR_STATUS[r.status] || ["", r.status], k = IR_KIND[r.kind] || ["", r.kind];
+  return h("button", { class: "row cl-hrow co-row ir-row", type: "button", onclick: () => openIncident(r) },
+    r.photos && r.photos[0] ? h("img", { class: "tool-thumb", src: r.photos[0], alt: "" }) : h("span", { class: "ir-ic " + k[0] }, homeIcon("incident")),
+    h("span", { class: "sds-row-main" }, el("b", null, `${k[1]} · ${irWhere(r)}`), el("small", null, [r.number, showWho ? r.createdByName : "", irWhen(r), (r.description || "").slice(0, 60)].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function irDetail(r) {
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
+  add("What", (IR_KIND[r.kind] || ["", r.kind])[1]); add("When", irWhen(r)); add("Where", irWhere(r));
+  if (r.location && (r.po || r.jobName)) add("Exact spot", r.location);
+  add("Reported by", `${r.createdByName}${r.crewName ? " · " + r.crewName : ""} · ${fmtWhen(r.createdAt)}`);
+  if (r.kind === "injury") { add("Who was hurt", r.injured); add("Injury", r.injury); add("Treatment", IR_TREAT[r.treatment] || r.treatment); }
+  add("Witnesses", r.witnesses);
+  return [kv,
+    irWsib(r) ? h("div", { class: "ir-wsib" + (r.form7At ? " done" : "") }, el("b", null, r.form7At ? `WSIB Form 7 filed ${fmtDay(r.form7At)}` : "WSIB: this injury needed health care or time off"),
+      r.form7At ? null : h("p", { text: "The employer may need to file a Form 7 with WSIB within 3 business days of learning about it." })) : null,
+    el("div", "section-title", "What happened"), h("p", { class: "co-text", text: r.description }),
+    r.immediate ? h("div", {}, el("div", "section-title", "What was done right away"), h("p", { class: "co-text", text: r.immediate })) : null,
+    r.photos && r.photos.length ? h("div", {}, el("div", "section-title", `Photos (${r.photos.length})`), h("div", { class: "co-photos" }, ...r.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(r.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
+}
+function irClosure(r) {
+  if (r.status !== "closed") return null;
+  return h("div", { class: "co-decision approved" }, el("b", null, `Closed by ${r.closedByName} · ${fmtWhen(r.closedAt)}`),
+    r.cause ? h("p", {}, el("b", null, "Cause: "), document.createTextNode(r.cause)) : null,
+    r.corrective ? h("p", {}, el("b", null, "What we're changing: "), document.createTextNode(r.corrective)) : null,
+    r.closeNote ? h("p", { text: r.closeNote }) : null);
+}
+function openIncident(r) {
+  const st = IR_STATUS[r.status] || ["", r.status];
+  if (isAdmin() && r.status === "new" && r.createdByUid !== S.user.uid) fb.updateDoc(ref("incidents", r.id), { status: "review", seenAt: Date.now(), seenBy: S.me.name }).catch(() => {});
+  const open = r.status !== "closed";
+  const cause = h("textarea", { rows: "2", maxlength: "2000", placeholder: "Why did it happen? e.g. no spotter while backing up, wet plank, missing guard" }); cause.value = r.cause || "";
+  const fix = h("textarea", { rows: "2", maxlength: "2000", placeholder: "What we're changing so it doesn't happen again (crews see this)" }); fix.value = r.corrective || "";
+  const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "Note for the person who reported it (optional)" }); note.value = r.closeNote || "";
+  const f7 = h("input", { type: "checkbox" }); f7.checked = !!r.form7At;
+  const f7d = h("input", { type: "date", value: r.form7At || dayKey() });
+  const save = (close) => async (ev) => {
+    if (close && !fix.value.trim()) { toast("Say what's being changed before closing it."); return; }
+    const btn = ev.currentTarget; btn.disabled = true;
+    const up = { cause: cause.value.trim(), corrective: fix.value.trim(), closeNote: note.value.trim(), updatedAt: Date.now() };
+    if (irWsib(r)) up.form7At = f7.checked ? f7d.value || dayKey() : null;
+    if (close) Object.assign(up, { status: "closed", closedAt: Date.now(), closedByUid: S.user.uid, closedByName: S.me.name, requesterSeenAt: null });
+    else if (r.status === "new") up.status = "review";
+    try { await fb.updateDoc(ref("incidents", r.id), up); toast(close ? "Report closed" : "Saved"); closeSheet(); }
+    catch (e) { toast(errText(e)); btn.disabled = false; }
+  };
+  openSheet([h("div", { class: "sds-title" }, h("h2", { text: "Incident report " + r.number }), el("span", "tag " + (isAdmin() && r.status === "new" ? "low" : st[0]), isAdmin() && r.status === "new" ? "In review" : st[1])),
+    irClosure(r),
+    ...irDetail(r),
+    isAdmin() && open ? h("div", { class: "ir-admin" }, el("div", "section-title", "Follow-up (office)"),
+      h("label", { class: "cl-notes" }, "Cause", cause), h("label", { class: "cl-notes" }, "Corrective action", fix),
+      irWsib(r) ? h("label", { class: "check ir-f7" }, f7, el("span", null, "WSIB Form 7 filed on"), f7d) : null,
+      h("label", { class: "cl-notes" }, "Note for the reporter", note),
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: save(false) }, "Save"), h("button", { class: "primary", type: "button", onclick: save(true) }, "Close report"))) : null,
+    isAdmin() && !open ? h("div", { class: "actions" }, h("button", { class: "linkish", type: "button", onclick: async () => { try { await fb.updateDoc(ref("incidents", r.id), { status: "review", reopenedAt: Date.now() }); toast("Reopened"); closeSheet(); } catch (e) { toast(errText(e)); } } }, "Reopen")) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function openIncidentForm() {
+  const jobs = S.jobs.filter((j) => j.active !== false);
+  let kind = "";
+  const kinds = h("div", { class: "co-aware ir-kinds" });
+  const injBox = h("div", { class: "ir-inj", hidden: "" });
+  const drawK = () => { kinds.replaceChildren(...Object.entries(IR_KIND).map(([k, v]) => h("button", { type: "button", class: "chip", "aria-pressed": String(kind === k), onclick: () => { kind = k; drawK(); } }, v[1]))); injBox.hidden = kind !== "injury"; };
+  const now = new Date();
+  const date = h("input", { type: "date", value: dayKey(), max: dayKey() });
+  const time = h("input", { type: "time", value: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") });
+  const job = h("select", {}, h("option", { value: "" }, "Not at a job / not listed"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)));
+  const place = h("input", { type: "text", maxlength: "120", placeholder: "Where exactly? e.g. basement stairs, shop, Hwy 417 on-ramp" });
+  const desc = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What happened, step by step. e.g. Carrying a bag of mortar down the stairs, the bottom step was wet and I slipped." });
+  const injured = h("input", { type: "text", maxlength: "120", placeholder: "Name(s)", value: S.me.name });
+  const injury = h("input", { type: "text", maxlength: "200", placeholder: "e.g. Cut on left hand, sore lower back" });
+  let treat = "";
+  const tr = h("div", { class: "ir-treat" });
+  const drawT = () => tr.replaceChildren(...Object.entries(IR_TREAT).map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(treat === k), onclick: () => { treat = k; drawT(); } }, l)));
+  drawT();
+  injBox.append(h("label", { class: "cl-notes" }, "Who was hurt?", injured), h("label", { class: "cl-notes" }, "What's the injury?", injury), el("div", "section-title", "Treatment"), tr);
+  drawK();
+  const wit = h("input", { type: "text", maxlength: "300", placeholder: "Names (and phone if they're not with ProCore)" });
+  const imm = h("textarea", { rows: "2", maxlength: "2000", placeholder: "e.g. Cleaned and bandaged the cut, dried the stairs, put a mat down" });
+  const photos = [];
+  const pv = h("div", { class: "co-photos edit" });
+  const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+  const drawPv = () => { pv.replaceChildren(...photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { photos.splice(i, 1); drawPv(); } }, "×"))),
+    photos.length < 6 ? h("button", { type: "button", class: "co-add", onclick: () => file.click() }, h("span", { text: "+" }), el("small", null, photos.length ? "Add more" : "Add photos")) : null); };
+  file.addEventListener("change", async () => { const fs = [...(file.files || [])]; file.value = "";
+    for (const f of fs) { if (photos.length >= 6) { toast("Up to 6 photos."); break; } try { photos.push(await shrinkImage(f, 900)); } catch (e) { toast("Couldn't read a photo."); } } drawPv(); });
+  drawPv();
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Report an incident or near miss" }),
+    h("p", { class: "note ir-911" }, "Someone hurt badly? Call ", h("a", { href: "tel:911" }, "911"), " first. Report it here after."),
+    el("div", "section-title", "What kind?"), kinds,
+    h("div", { class: "fields" }, h("label", {}, "Date", date), h("label", {}, "Time", time)),
+    h("label", { class: "cl-notes" }, "Job", job), h("label", { class: "cl-notes" }, "Where exactly?", place),
+    h("label", { class: "cl-notes" }, "What happened?", desc),
+    injBox,
+    h("label", { class: "cl-notes" }, "Witnesses (optional)", wit),
+    h("label", { class: "cl-notes" }, "What was done right away? (optional)", imm),
+    el("div", "section-title", "Pictures (optional)"), pv, file,
+    err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+      const j = jobs.find((x) => x.id === job.value);
+      if (!kind) return fail("Choose what kind of incident it was.");
+      if (!date.value || date.value > dayKey()) return fail("Choose the date it happened.");
+      if (!j && !place.value.trim()) return fail("Choose the job or say where it happened.");
+      if (!desc.value.trim()) return fail("Describe what happened.");
+      if (kind === "injury" && !injured.value.trim()) return fail("Say who was hurt.");
+      if (kind === "injury" && !injury.value.trim()) return fail("Describe the injury.");
+      if (kind === "injury" && !treat) return fail("Choose the treatment.");
+      const size = photos.reduce((n, p) => n + p.length, 0); if (size > 900000) return fail("The photos are too big together. Remove one or two.");
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+      const r = newRef("incidents"); const t = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId);
+      try {
+        await fb.setDoc(r, { number: "IR-" + new Date(t).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+          kind, date: date.value, time: time.value, jobId: j ? j.id : "", jobName: j ? j.name : "", po: j ? j.po || "" : "", location: place.value.trim(),
+          description: desc.value.trim(), injured: kind === "injury" ? injured.value.trim() : "", injury: kind === "injury" ? injury.value.trim() : "", treatment: kind === "injury" ? treat : "",
+          witnesses: wit.value.trim(), immediate: imm.value.trim(), photos,
+          status: "new", createdAt: t, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, createdByRole: S.me.role, crewName: crew ? crew.name : "" });
+        closeSheet(); toast("Report sent to the office. Thank you for reporting it."); S.onsiteTab = "ir"; S.view !== "onsite" ? go("onsite") : render();
+      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Send report"; }
+    } }, "Send report"))]);
+}
+function exportIncidents() {
+  const rows = [["Number", "Kind", "Date", "Time", "Job number", "Job", "Location", "What happened", "Who was hurt", "Injury", "Treatment", "WSIB Form 7 needed", "Form 7 filed", "Witnesses", "Done right away", "Photos", "Reported by", "Crew", "Reported at", "Status", "Cause", "Corrective action", "Closed by", "Closed at"]];
+  for (const r of S.incidents) rows.push([r.number, (IR_KIND[r.kind] || ["", r.kind])[1], r.date, r.time, r.po, r.jobName, r.location, r.description, r.injured, r.injury, IR_TREAT[r.treatment] || "", irWsib(r) ? "Yes" : "", r.form7At || "", r.witnesses, r.immediate, (r.photos || []).length,
+    r.createdByName, r.crewName, new Date(r.createdAt).toLocaleString("en-CA"), (IR_STATUS[r.status] || ["", r.status])[1], r.cause, r.corrective, r.closedByName, r.closedAt ? new Date(r.closedAt).toLocaleString("en-CA") : ""]);
+  shareFile(`incident-log-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+// ---- Admin: new incident reports pop up right away (and when the app opens).
+let irPromptedAt = 0;
+function irMaybePrompt(force) {
+  if (!isAdmin() || !S.irLoaded || $("app").hidden) return;
+  const fresh = S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).sort((a, b) => (b.kind === "injury") - (a.kind === "injury") || b.createdAt - a.createdAt);
+  if (!fresh.length) return;
+  if (!force && Date.now() - irPromptedAt < 20 * 60e3) return;
+  if ($("splash") || $("eula") || $("palert") || $("pwu") || $("celebrate") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => irMaybePrompt(force), 2700); return; }
+  irPromptedAt = Date.now();
+  const r = fresh[0], k = IR_KIND[r.kind] || ["", r.kind];
+  openSheet([h("div", { class: "cl-alert" }, homeIcon("incident"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: fresh.length > 1 ? `${fresh.length} incident reports` : `${k[1]} reported` }))),
+    h("p", { class: "co-who", text: `${r.createdByName}${r.crewName ? " (" + r.crewName + ")" : ""} · ${r.number} · ${fmtWhen(r.createdAt)}` }),
+    ...irDetail(r),
+    fresh.length > 1 ? h("p", { class: "note", text: `and ${fresh.length - 1} more waiting in Onsite Tools.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later"),
+      h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); S.onsiteTab = "ir"; go("onsite"); openIncident(r); } }, "Review & follow up"))]);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => irMaybePrompt(), 3800); });
+
+/* ================================================================
+   Decision notices: when the office answers something you sent (time
+   off, a change order, an incident report), a line shows on your main
+   screen until you open or dismiss it (requesterSeenAt on the record),
+   plus a quick message if the app is open when it happens.
+   ================================================================ */
+const NOTICE_DAYS = 30;
+function myNotices() {
+  if (!S.user) return [];
+  const me = S.user.uid, recent = (t) => t && Date.now() - t < NOTICE_DAYS * 864e5;
+  const n = [];
+  S.toReqs.filter((r) => r.uid === me && (r.status === "approved" || r.status === "declined") && !r.requesterSeenAt && r.decidedByUid !== me && recent(r.decidedAt))
+    .forEach((r) => n.push({ col: "timeOffRequests", id: r.id, at: r.decidedAt, cls: r.status === "approved" ? "ok" : "no", title: `Time off ${r.status}: ${fmtDates(r.dates)}`, by: r.decidedByName, note: r.decisionNote, open: openTimeOff }));
+  S.cos.filter((c) => c.createdByUid === me && (c.status === "approved" || c.status === "declined") && !c.requesterSeenAt && c.decidedByUid !== me && recent(c.decidedAt))
+    .forEach((c) => n.push({ col: "changeOrders", id: c.id, at: c.decidedAt, cls: c.status === "approved" ? "ok" : "no", title: `Change order ${c.status}: ${coJob(c)}`, by: c.decidedBy, note: c.decisionNote, open: () => openChangeOrder(c) }));
+  S.incidents.filter((r) => r.createdByUid === me && r.status === "closed" && !r.requesterSeenAt && r.closedByUid !== me && recent(r.closedAt))
+    .forEach((r) => n.push({ col: "incidents", id: r.id, at: r.closedAt, cls: "ok", title: `Incident report followed up: ${(IR_KIND[r.kind] || ["", r.kind])[1]} · ${irWhen(r)}`, by: r.closedByName, note: r.corrective || r.closeNote, open: () => openIncident(r) }));
+  return n.sort((a, b) => b.at - a.at);
+}
+function noticeSeen(x) {
+  const list = { timeOffRequests: S.toReqs, changeOrders: S.cos, incidents: S.incidents }[x.col]; const d = list && list.find((r) => r.id === x.id); if (d) d.requesterSeenAt = Date.now();
+  fb.updateDoc(ref(x.col, x.id), { requesterSeenAt: Date.now() }).catch(() => {});
+}
+function noticesCheck() {
+  if (!S.toLoaded || !S.cosLoaded || !S.irLoaded) return;
+  const ns = myNotices();
+  if (S.noticeKnown) { const f = ns.find((x) => !S.noticeKnown.has(x.col + "/" + x.id)); if (f) toast(`${f.title}. See your main screen.`, 4500); }
+  S.noticeKnown = new Set(ns.map((x) => x.col + "/" + x.id));
+}
+function noticesBlock() {
+  const ns = myNotices(); if (!ns.length) return null;
+  const rows = ns.map((x) => h("div", { class: "notice " + x.cls },
+    h("button", { class: "notice-main", type: "button", onclick: () => { noticeSeen(x); x.open(); if (S.view === "home") render(); } },
+      el("span", "notice-ic", x.cls === "ok" ? "✓" : "✕"),
+      h("span", { class: "notice-text" }, el("b", null, x.title), el("small", null, [x.by ? "By " + x.by : "", fmtWhen(x.at), x.note ? "“" + x.note + "”" : ""].filter(Boolean).join(" · ")))),
+    h("button", { class: "notice-x", type: "button", "aria-label": "Dismiss", onclick: () => { noticeSeen(x); render(); } }, "×")));
+  return h("div", {}, h("div", { class: "section-title notice-head" }, el("span", null, "Updates for you"),
+      ns.length > 1 ? h("button", { class: "linkish", type: "button", onclick: () => { ns.forEach(noticeSeen); render(); } }, "Clear all") : null),
+    h("div", { class: "notices" }, ...rows));
+}
 
 /* ================================================================
    Job List (admin, Home). The book of sold work: one record per job,
@@ -5742,6 +5990,7 @@ const HOME_ICONS = {
   onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
   joblist: '<path d="M8 4h11v16H5V7z"/><path d="M8 4v3H5M9 11h7M9 15h5"/><path d="M3 21l4-5 3 2 4-6"/>',
   changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
+  incident: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/><path d="M7 7.5 5.5 6M17 7.5 18.5 6"/>',
   admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
@@ -5772,8 +6021,9 @@ function toolkitSections() {
     cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
     cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
   }
-  { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length; const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
-    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change order requests from the crews" : "Request a change order with photos and measurements", go: () => go("onsite"),
+  { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length;
+    const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
+    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders and incident reports from the crews" : "Request a change order, report an incident or near miss", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
@@ -5791,6 +6041,11 @@ function attentionItems() {
   if (isAdmin()) { const nn = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid);
     if (nn.length === 1) a.push({ text: `Change order request from ${nn[0].createdByName} · ${coJob(nn[0])}`, cls: "out", go: () => { go("onsite"); openChangeOrder(nn[0]); } });
     else if (nn.length) a.push({ text: `${nn.length} change order requests to review`, cls: "out", go: () => go("onsite") }); }
+  if (isAdmin()) { const ni = S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid);
+    if (ni.length === 1) a.push({ text: `${(IR_KIND[ni[0].kind] || ["", "Incident"])[1]} reported by ${ni[0].createdByName} · ${irWhere(ni[0])}`, cls: "out", go: () => { S.onsiteTab = "ir"; go("onsite"); openIncident(ni[0]); } });
+    else if (ni.length) a.push({ text: `${ni.length} incident reports to review`, cls: "out", go: () => { S.onsiteTab = "ir"; go("onsite"); } });
+    const f7 = S.incidents.filter((r) => irWsib(r) && !r.form7At && r.status !== "closed").length;
+    if (f7) a.push({ text: `${f7} injur${f7 === 1 ? "y" : "ies"} may need a WSIB Form 7`, cls: "out", go: () => { S.onsiteTab = "ir"; S.irFilter = "injury"; go("onsite"); } }); }
   if (isAdmin()) { const pend = S.toReqs.filter((r) => r.status === "pending");
     if (pend.length === 1) a.push({ text: `${pend[0].name}: vacation request · ${fmtDates(pend[0].dates)} · needs your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } });
     else if (pend.length) a.push({ text: `${pend.length} vacation requests need your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }
@@ -5825,6 +6080,7 @@ function renderHome(view) {
     h("div", {}, el("div", "hh-greet", `${hello},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", [ROLE_LABEL[S.me.role], crew ? crew.name : ""].filter(Boolean).join(" · ")),
       el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  const nb = noticesBlock(); if (nb) view.append(nb);
   const att = attentionItems();
   if (att.length) view.append(el("div", "section-title", "Needs attention"),
     h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));

@@ -873,6 +873,31 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .me-av { width: 72px; height: 72px; border-radius: 16px; flex: none; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-ink); font-weight: 800; font-size: 1.4rem; }
 .me-av img { width: 100%; height: 100%; object-fit: cover; }
 .me-photo-side { display: grid; gap: 4px; } .me-photo-side .hint { font-size: .78rem; color: var(--muted); }
+
+/* Incidents & decision notices (v46) */
+.onsite-tiles { display: grid; gap: 10px; } @media (min-width: 760px) { .onsite-tiles { grid-template-columns: 1fr 1fr; } }
+.onsite-tabs { margin-top: 18px; } .onsite-tabs .chip { font-weight: 700; }
+.ir-ic { width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--sunk); color: var(--muted); }
+.ir-ic svg { width: 24px; height: 24px; } .ir-ic.out { background: var(--out-soft); color: var(--out); } .ir-ic.low { background: var(--low-soft); color: var(--low); }
+.ir-treat { display: grid; gap: 6px; margin-bottom: 6px; } .ir-treat .chip { text-align: left; justify-content: flex-start; }
+.ir-inj { border-left: 3px solid var(--out); padding-left: 12px; margin: 4px 0 8px; }
+.ir-911 { background: var(--out-soft); border-radius: 10px; padding: 8px 12px; color: var(--fg); } .ir-911 a { font-weight: 800; color: var(--out); }
+.ir-wsib { border: 2px solid var(--out); border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: var(--out-soft); } .ir-wsib p { margin: 4px 0 0; }
+.ir-wsib.done { border-color: var(--ok); background: var(--ok-soft); }
+.ir-f7 { flex-wrap: wrap; margin: 8px 0; } .ir-f7 input[type=date] { width: auto; height: auto; padding: 6px 8px; }
+.ir-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ir-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.ir-stat b { font-family: var(--f-display); font-size: 1.5rem; line-height: 1.1; } .ir-stat span { font-size: .72rem; color: var(--muted); }
+.ir-safety-btn { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px; } .ir-safety-btn svg { width: 20px; height: 20px; color: var(--out); }
+.notice-head { display: flex; justify-content: space-between; align-items: center; } .notice-head .linkish { text-transform: none; letter-spacing: 0; font-size: .8rem; }
+.notices { display: grid; gap: 8px; }
+.notice { display: flex; align-items: stretch; background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--ok); border-radius: 12px; overflow: hidden; }
+.notice.no { border-left-color: var(--out); }
+.notice-main { flex: 1; display: flex; align-items: center; gap: 12px; text-align: left; background: none; border: 0; padding: 11px 12px; color: var(--fg); min-width: 0; }
+.notice-ic { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; background: var(--ok-soft); color: var(--ok); }
+.notice.no .notice-ic { background: var(--out-soft); color: var(--out); }
+.notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .notice-text small { color: var(--muted); overflow-wrap: anywhere; }
+.notice-x { background: none; border: 0; border-left: 1px solid var(--line); width: 44px; flex: none; font-size: 1.3rem; color: var(--muted); padding: 0; }
 </style>
 </head>
 <body>

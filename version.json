@@ -1,10 +1,22 @@
 {
-  "version": 45,
-  "date": "2026-12-01",
+  "version": 46,
+  "date": "2026-12-03",
   "notes": [
-    "Add your own profile photo: tap your initials (top right) › Add a photo. It replaces your initials on that button"
+    "Report an incident or near miss from Onsite Tools or the Safety shield: kind, when, where, what happened, injury and treatment, witnesses, photos. The office gets it right away",
+    "Admins: follow up with the cause and corrective action, WSIB Form 7 reminders for injuries that needed care or time off, yearly counts, and an incident log download",
+    "Updates for you: when the office approves or declines your time off or change order, or follows up your incident report, it shows on your main screen"
   ],
   "releases": [
+    {
+      "version": 46,
+      "date": "2026-12-03",
+      "title": "Incident reports and decision notices",
+      "notes": [
+        "Report an incident or near miss from Onsite Tools or the Safety shield: kind, when, where, what happened, injury and treatment, witnesses, photos. The office gets it right away",
+        "Admins: follow up with the cause and corrective action, WSIB Form 7 reminders for injuries that needed care or time off, yearly counts, and an incident log download",
+        "Updates for you: when the office approves or declines your time off or change order, or follows up your incident report, it shows on your main screen"
+      ]
+    },
     {
       "version": 45,
       "date": "2026-12-02",
