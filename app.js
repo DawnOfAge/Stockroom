@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 37; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 38; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clDays: [], clConfig: undefined, clLoaded: false, clPeriod: 30,
-  alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -220,7 +220,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clDays = []; S.clConfig = undefined; S.clLoaded = false; S.employees = []; S.hr = null; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -240,11 +240,12 @@ function startData() {
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
   listen(col("users"), (s) => { S.users = docs(s); render(); });
-  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
+  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) lbPublishSoon(); render(); });
   listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
   startChecklistData();
   startAlertData();
+  startLeaderData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -277,6 +278,7 @@ function showApp() {
   setTimeout(logAppOpen, 800);
   setTimeout(() => clMaybePrompt(), 2600);
   setTimeout(alertsMaybeForce, 1200); alertBadge();
+  setTimeout(lbMaybeCelebrate, 3000);
   clScheduleMidnight();
 }
 
@@ -294,11 +296,11 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist"].concat(isAdmin() ? ["checkadmin", "employees", "crews"] : []);
-  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "leaders"].concat(isAdmin() ? ["checkadmin", "employees", "crews"] : []);
+  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "leaders"]);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["checklist", "checkadmin", "employees", "crews", "leaders"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -343,7 +345,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews }[S.view] || renderItems)(view, extra);
+  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -952,7 +954,7 @@ function renderAdmin(view) {
 }
 
 // ---------- reports ----------
-function monthKey(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
+function monthKey(d) { d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); }
 function monthRange(key) { const [y, m] = key.split("-").map(Number); return [new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()]; }
 function monthLabel(key) { const [y, m] = key.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" }); }
 function adminReports(box) {
@@ -3137,6 +3139,12 @@ const HELP = [
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
+  { id: "leaders", title: "Leaderboards", who: "all", steps: [
+    "Open Leaderboards on the main screen. Crews are ranked by labour % for the month: what the crew's hours cost compared with the value of the jobs they completed. Lower is better.",
+    "1st place gets a gold crown, 2nd silver and 3rd bronze. Your crew is highlighted. Switch between This month and Last month.",
+    "On the first Monday of each month, everyone on last month's top three crews gets a celebration when they open the app.",
+    "Admins: standings come from the completed jobs recorded in Employees (job value and hours) and the crews in Crews. Only admins see dollar amounts.",
+  ] },
   { id: "alerts", title: "ProCore alerts", who: "all", steps: [
     "When the company posts a new ProCore alert, it opens by itself when you open the app. Read it to the end, tick the box, sign, and tap Sign & continue. You can't use the app until it's signed.",
     "Tap the warning-triangle button at the top (beside the shield) to see every company alert, past and current, and your signed copies.",
@@ -3883,6 +3891,7 @@ function clMaybePrompt(force) {
   if (!clNeedsMe() || S.view === "checklist") return;
   if (!force && Date.now() - clPromptedAt < 20 * 60e3) return;
   if (alertsPending().length || document.getElementById("palert")) return; // alerts first; the checklist comes after
+  if (document.getElementById("celebrate")) { setTimeout(() => clMaybePrompt(force), 3000); return; }
   if (document.getElementById("splash") || document.getElementById("eula") || !$("sheet").hidden || !$("itemSheet").hidden) { setTimeout(() => clMaybePrompt(force), 2500); return; }
   clPromptedAt = Date.now();
   const d = clDoc(S.user.uid, dayKey()); const items = clMyItems();
@@ -4129,7 +4138,7 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (["employees", "crews", "home"].includes(S.view)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; lbPublishSoon(); if (["employees", "crews", "home", "leaders"].includes(S.view)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 function tenure(hire) {
@@ -4673,6 +4682,170 @@ function openAlertForm() {
 }
 
 /* ================================================================
+   Leaderboards: crews ranked by labour % for the month (labour cost
+   divided by job value, lower is better). The numbers come from the
+   completed jobs recorded on each employee (admin-only, they include
+   pay), so the admin's app works out the standings and publishes only
+   the crew names, labour % and job counts to leaderboard/{YYYY-MM},
+   which everyone can read. On the first Monday of each month the top
+   three crews from last month get a celebration when they open the app.
+   ================================================================ */
+const prevMonthKey = (k) => { const [y, m] = (k || monthKey()).split("-").map(Number); return monthKey(new Date(y, m - 2, 1)); };
+const monthName = (k) => { const [y, m] = k.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" }); };
+const PLACE = ["gold", "silver", "bronze"];
+const ordinal = (n) => n + (["th", "st", "nd", "rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || "th");
+
+// Admin: work out a month's standings from the employee job records.
+function lbCompute(mk) {
+  const rows = S.crews.filter((c) => c.active !== false).map((c) => {
+    const members = S.employees.filter((e) => e.crewId === c.id);
+    const jobs = new Map(); let labour = 0, hours = 0;
+    members.forEach((e) => (e.jobs || []).filter((j) => (j.date || "").startsWith(mk) && num(j.value) > 0 && num(j.hours) > 0).forEach((j) => {
+      const key = (j.job || "").trim().toLowerCase() + "|" + j.date;   // a job worked by several members counts its value once
+      jobs.set(key, Math.max(jobs.get(key) || 0, num(j.value)));
+      labour += num(j.hours) * num(j.rate != null ? j.rate : e.payRate); hours += num(j.hours);
+    }));
+    const value = [...jobs.values()].reduce((a, b) => a + b, 0);
+    const fm = S.users.find((u) => u.id === c.foremanUid);
+    return { crewId: c.id, name: c.name, division: c.division || "", foreman: fm ? fm.name : (c.foremanName || ""), jobs: jobs.size,
+      labourPct: value > 0 && labour > 0 ? Math.round(1000 * labour / value) / 10 : null, _value: Math.round(value), _labour: Math.round(labour), _hours: hours };
+  });
+  const ranked = rows.filter((r) => r.labourPct != null).sort((a, b) => a.labourPct - b.labourPct || b.jobs - a.jobs);
+  ranked.forEach((r, i) => { r.rank = i + 1; });
+  return rows.sort((a, b) => (a.rank || 999) - (b.rank || 999) || a.name.localeCompare(b.name));
+}
+// Admin: publish this month's and last month's standings (only when they change).
+let lbTimer = null;
+function lbPublishSoon() {
+  if (!isAdmin()) return;
+  clearTimeout(lbTimer);
+  lbTimer = setTimeout(() => {
+    if (!S.employeesLoaded) return;
+    [monthKey(), prevMonthKey()].forEach((mk) => {
+      const crews = lbCompute(mk).map(({ _value, _labour, _hours, ...pub }) => pub);
+      const old = S.lb[mk];
+      if (old && JSON.stringify(old.crews) === JSON.stringify(crews)) return;
+      if (!old && !crews.some((c) => c.rank)) return;   // nothing to show yet
+      fb.setDoc(ref("leaderboard", mk), { month: mk, crews, updatedAt: Date.now(), updatedBy: S.me.name }).catch((e) => console.warn(e));
+    });
+  }, 2500);
+}
+function startLeaderData() {
+  S.lb = {};
+  [monthKey(), prevMonthKey()].forEach((mk) => listen(ref("leaderboard", mk), (s) => { S.lb[mk] = s.exists() ? s.data() : null; S.lbLoaded = true; if (S.view === "leaders" || S.view === "home") render(); lbMaybeCelebrate(); }));
+}
+
+function crownIcon(place) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 64 52"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "crown " + place);
+  s.innerHTML = '<path class="c-body" d="M6 18l12 12 14-22 14 22 12-12-5 26H11z"/><rect class="c-band" x="11" y="40" width="42" height="8" rx="2"/>' +
+    '<circle class="c-gem" cx="32" cy="6" r="4.5"/><circle class="c-gem" cx="5" cy="16" r="4"/><circle class="c-gem" cx="59" cy="16" r="4"/><circle class="c-jewel" cx="32" cy="44" r="2.6"/>';
+  return s;
+}
+function renderLeaders(view) {
+  $("viewTitle").textContent = "Leaderboards";
+  view.replaceChildren();
+  const cur = monthKey(), mk = S.lbMonth || cur;
+  const live = isAdmin() && S.employeesLoaded;
+  const data = live ? { crews: lbCompute(mk) } : S.lb[mk];
+  const seg = h("div", { class: "seg lb-seg" });
+  [[cur, "This month"], [prevMonthKey(), "Last month"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(mk === k), onclick: () => { S.lbMonth = k; render(); } }, l)));
+  view.append(h("div", { class: "lb-head" }, h("div", {}, el("div", "lb-k", "Crew leaderboard"), el("div", "lb-month", monthName(mk) + (mk === cur ? " · so far" : " · final"))), seg));
+  const crews = data && data.crews ? data.crews : [];
+  const ranked = crews.filter((c) => c.rank), unranked = crews.filter((c) => !c.rank);
+  if (!ranked.length) {
+    view.append(h("div", { class: "empty" }, h("h2", { text: "No standings yet" }),
+      h("p", { text: isAdmin() ? "Standings come from the completed jobs you record on each employee (job value and hours, in Employees › Records). Put people on crews in Crews and record jobs this month to start the leaderboard." : "The leaderboard fills in as completed jobs are recorded this month. Check back soon." })));
+  }
+  const mine = S.me && S.me.crewId;
+  if (ranked.length) {
+    const top = h("div", { class: "lb-podium" });
+    [1, 0, 2].map((i) => ranked[i]).forEach((c) => { if (!c) return;
+      top.append(h("button", { class: "lb-pod p" + c.rank + (c.crewId === mine ? " mine" : ""), type: "button", onclick: () => lbOpenCrew(c, mk) },
+        crownIcon(PLACE[c.rank - 1]), el("div", "lb-pod-name", c.name), el("div", "lb-pod-pct", c.labourPct + "%"), el("div", "lb-pod-place", ordinal(c.rank)))); });
+    view.append(top);
+  }
+  const list = h("div", { class: "rows lb-list" });
+  ranked.forEach((c) => list.append(h("button", { class: "row lb-row" + (c.crewId === mine ? " mine" : ""), type: "button", onclick: () => lbOpenCrew(c, mk) },
+    c.rank <= 3 ? h("span", { class: "lb-rank crowned" }, crownIcon(PLACE[c.rank - 1])) : el("span", "lb-rank", String(c.rank)),
+    h("span", { class: "sds-row-main" }, el("b", null, c.name + (c.crewId === mine ? " (your crew)" : "")), el("small", null, [c.division, c.foreman ? "Foreman " + c.foreman : "", `${c.jobs} job${c.jobs === 1 ? "" : "s"}`].filter(Boolean).join(" · "))),
+    el("span", "lb-pct" + (c.rank === 1 ? " gold" : ""), c.labourPct + "%"))));
+  unranked.forEach((c) => list.append(h("div", { class: "row lb-row dim" }, el("span", "lb-rank", "–"),
+    h("span", { class: "sds-row-main" }, el("b", null, c.name), el("small", null, [c.division, "No completed jobs recorded yet"].filter(Boolean).join(" · "))), el("span", "lb-pct", "–"))));
+  if (crews.length) view.append(list);
+  view.append(h("p", { class: "note lb-note", text: "Ranked by labour %: what the crew's hours cost compared with the value of the jobs they completed this month. Lower is better. The top three crews at the end of the month are celebrated on the first Monday of the next month." }));
+  if (isAdmin()) view.append(h("div", { class: "btn-row" },
+    h("button", { class: "secondary", type: "button", onclick: () => { lbPublishSoon(); toast("Standings updated for everyone"); } }, "Update standings now"),
+    h("button", { class: "secondary", type: "button", onclick: () => { const c = ranked[0]; showCelebration(c ? 1 : 1, c ? c.name : (S.crews[0] || {}).name || "Your crew", prevMonthKey(), true); } }, "Preview celebration")),
+    h("p", { class: "note", text: "Only you see dollar amounts. Everyone else sees crew names, labour % and number of jobs. Standings update when your app is open." }));
+}
+function lbOpenCrew(c, mk) {
+  const nodes = [h("div", { class: "lb-detail" }, c.rank <= 3 ? crownIcon(PLACE[c.rank - 1]) : el("div", "lb-big-rank", "#" + c.rank),
+    h("div", {}, h("h2", { text: c.name }), el("div", "t2", `${ordinal(c.rank)} place · ${monthName(mk)}`)))];
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v !== "" && v != null) kv.append(h("dt", { text: k }), h("dd", { text: String(v) })); };
+  add("Labour %", c.labourPct + "%"); add("Jobs completed", c.jobs); add("Division", c.division); add("Foreman", c.foreman);
+  if (isAdmin() && S.employeesLoaded) { const full = lbCompute(mk).find((x) => x.crewId === c.crewId); if (full) { add("Job value", money(full._value, 0)); add("Labour cost", money(full._labour, 0)); add("Hours", Math.round(full._hours)); } }
+  const members = isAdmin() ? S.employees.filter((e) => e.crewId === c.crewId && e.active !== false).map((e) => e.name) : S.users.filter((u) => u.crewId === c.crewId && u.active !== false).map((u) => u.name);
+  add("Members", members.join(", "));
+  nodes.push(kv, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done")));
+  openSheet(nodes);
+}
+
+// ---- First Monday of the month: celebrate last month's top three crews.
+function firstMonday(d) { const x = new Date(d.getFullYear(), d.getMonth(), 1); while (x.getDay() !== 1) x.setDate(x.getDate() + 1); return x; }
+function lbMaybeCelebrate() {
+  if (!S.me || !S.me.crewId || $("app").hidden || $("celebrate")) return;
+  const fake = EMU && new URLSearchParams(location.search).get("today"); // test servers only
+  const now = fake ? new Date(fake + "T10:00:00") : new Date(), fm = firstMonday(now);
+  const start = new Date(fm.getFullYear(), fm.getMonth(), fm.getDate()), end = new Date(start); end.setDate(end.getDate() + 7);
+  if (now < start || now >= end) return;   // the week starting on the first Monday (in case they don't open the app that day)
+  const pk = prevMonthKey(monthKey(now)), seenKey = "celebrated-" + pk;
+  if (prefs.get(seenKey, "")) return;
+  const board = S.lb[pk]; if (!board) return;
+  const mine = (board.crews || []).find((c) => c.crewId === S.me.crewId && c.rank && c.rank <= 3);
+  if (!mine) return;
+  if ($("splash") || $("eula") || $("palert")) { setTimeout(lbMaybeCelebrate, 2500); return; }
+  prefs.set(seenKey, "1");
+  showCelebration(mine.rank, mine.name, pk, false, mine.labourPct);
+}
+function showCelebration(rank, crewName, mk, preview, pct) {
+  const place = PLACE[rank - 1];
+  const words = ["Congratulations!", "Great work!", "Well done!"][rank - 1];
+  const from = (S.users.find((u) => u.role === "admin" && /andre/i.test(u.name || "")) || S.users.find((u) => u.role === "admin") || {}).name || "the office";
+  const canvas = h("canvas", { class: "confetti" });
+  const box = h("div", { id: "celebrate", class: "celebrate " + place, role: "dialog", "aria-label": "Leaderboard celebration" }, canvas,
+    h("div", { class: "cel-inner" }, crownIcon(place), el("div", "cel-place", `${ordinal(rank)} place · ${monthName(mk)}`), el("div", "cel-crew", crewName),
+      el("div", "cel-words", words), el("p", "cel-msg", rank === 1 ? `Your crew had the best labour % of every crew${pct != null ? " (" + pct + "%)" : ""}. Thank you for the hard work and smart work this month.` : `Your crew finished ${ordinal(rank)} on the leaderboard${pct != null ? " with " + pct + "% labour" : ""}. Keep it up!`),
+      el("div", "cel-from", "From " + from.split(" ")[0] + " and everyone at ProCore"),
+      h("button", { class: "primary cel-btn", type: "button", onclick: () => { stop(); box.remove(); } }, preview ? "Close preview" : "Thanks!")));
+  document.body.append(box);
+  const stop = confetti(canvas, place);
+}
+function confetti(canvas, place) {
+  const ctx = canvas.getContext("2d"); let W, H, raf, t0 = performance.now();
+  const resize = () => { const d = Math.min(window.devicePixelRatio || 1, 2); W = canvas.width = innerWidth * d; H = canvas.height = innerHeight * d; };
+  resize(); window.addEventListener("resize", resize);
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const base = { gold: ["#f7c948", "#f7941e", "#fff3c4"], silver: ["#d9dee3", "#aab4be", "#ffffff"], bronze: ["#d08a4e", "#a85d2a", "#f3c9a1"] }[place];
+  const colors = base.concat(["#f7941e", "#2f9e44", "#1c7ed6", "#e03131", "#ffffff"]);
+  const parts = [];
+  const burst = (x, dir) => { for (let i = 0; i < (reduce ? 30 : 110); i++) { const a = (-Math.PI / 2) + dir * (0.25 + Math.random() * 0.6); const v = (0.9 + Math.random() * 1.1) * H / 55;
+    parts.push({ x, y: H, vx: Math.cos(a) * v, vy: Math.sin(a) * v, w: 6 + Math.random() * 8, h: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: colors[(Math.random() * colors.length) | 0], life: 1 }); } };
+  burst(W * 0.08, 1); burst(W * 0.92, -1);
+  let wave = 0;
+  const step = (t) => {
+    ctx.clearRect(0, 0, W, H);
+    if (!reduce && t - t0 > 1100 * (wave + 1) && wave < 3) { wave++; burst(W * (0.08 + Math.random() * 0.1), 1); burst(W * (0.82 + Math.random() * 0.1), -1); }
+    for (const p of parts) { p.vy += H / 4200; p.vx *= 0.992; p.x += p.vx; p.y += p.vy; p.r += p.vr; if (p.y > H + 40) p.life = 0;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.r * 2))); ctx.restore(); }
+    for (let i = parts.length - 1; i >= 0; i--) if (!parts[i].life) parts.splice(i, 1);
+    if (parts.length || wave < 3) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+}
+
+/* ================================================================
    Home: the ProCore Toolkit main screen. A greeting, what needs
    attention, and a grid of the tools this person can use (by role),
    plus tools that are coming soon.
@@ -4693,6 +4866,7 @@ const HOME_ICONS = {
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
+  leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
   crews: '<circle cx="8" cy="9" r="2.8"/><circle cx="16" cy="9" r="2.8"/><path d="M2.5 19c.6-3 2.7-4.6 5.5-4.6s4.9 1.6 5.5 4.6M12.5 15c.9-.4 2.2-.6 3.5-.6 2.8 0 4.9 1.6 5.5 4.6"/>',
 };
@@ -4717,6 +4891,9 @@ function toolkitSections() {
     cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
     cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
   }
+  const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
+  const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
+  cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
   return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
     { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
 }

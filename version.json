@@ -1,11 +1,22 @@
 {
-  "version": 37,
+  "version": 38,
   "date": "2026-12-01",
   "notes": [
-    "ProCore alerts now require a picture: Add picture sits right under the title when posting an alert",
-    "The picture shows at the top of the alert and in everyone's signed copy"
+    "New: Leaderboards on the main screen. Every crew ranked by labour % for the month (lower is better)",
+    "1st place gets a gold crown, 2nd silver, 3rd bronze; your crew is highlighted. See this month and last month",
+    "On the first Monday of each month, last month's top three crews get a confetti celebration when they open the app"
   ],
   "releases": [
+    {
+      "version": 38,
+      "date": "2026-12-02",
+      "title": "Leaderboards",
+      "notes": [
+        "New: Leaderboards on the main screen. Every crew ranked by labour % for the month (lower is better)",
+        "1st place gets a gold crown, 2nd silver, 3rd bronze; your crew is highlighted. See this month and last month",
+        "On the first Monday of each month, last month's top three crews get a confetti celebration when they open the app"
+      ]
+    },
     {
       "version": 37,
       "date": "2026-12-02",
