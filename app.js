@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 53; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 54; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -4704,7 +4704,12 @@ function renderCkEditor(view) {
     const g = groups[gi]; const at = g.fields.length ? g.fields[g.fields.length - 1].idx + 1 : g.head ? c.items.indexOf(g.head) + 1 : 0;
     c.items.splice(at, 0, it); E.open = it.id; dirty(); rerender(); focusLater("ckq-" + it.id); }, ["heading"], `Add a field${g_name(groups[gi]) ? " to " + g_name(groups[gi]) : ""}`);
   function g_name(g) { return g && g.head ? (g.head.label || "").trim() : ""; }
-  const addCard = (name) => { const hd = ckQ("heading", name || "", { required: false }); c.items.push(hd); dirty(); rerender(); focusLater("ckg-" + hd.id, ".ck-gname"); };
+  const addCard = (name) => { const hd = ckQ("heading", name || "", { required: false }); c.items.push(hd); E.cardId = hd.id; E.adding = false; dirty(); rerender(); window.scrollTo(0, 0); focusLater("ckg-" + hd.id, ".ck-gname"); };
+  // Step-by-step builder: one card at a time, picked from the tabs (or All cards for the overview).
+  const gid = (g) => (g.head ? g.head.id : "none");
+  let si = groups.findIndex((g) => gid(g) === E.cardId); if (si < 0) si = 0;
+  const pick = (i) => { E.cardId = groups[i] ? gid(groups[i]) : null; E.adding = false; E.open = null; rerender(); const t = document.querySelector(".ck-gtabbar"); const hd = document.querySelector("header.top"); if (t) window.scrollTo(0, Math.max(0, t.getBoundingClientRect().top + window.scrollY - (hd ? hd.offsetHeight : 0) - 10)); };
+  if (!groups.length) E.adding = true;
   const nQ = ckQuestions(c.items).length, nCards = groups.length;
   view.append(h("div", { class: "ck-qhead" }, el("div", "section-title", `${term}s (${nCards}) · Fields (${nQ})`), c.items.length ? h("button", { class: "linkish", type: "button", onclick: () => { E.open = null; rerender(); } }, "Collapse all") : null));
   if ((c.layout || "list") !== "list") view.append(h("p", { class: "note ck-cardsnote", text: (c.layout === "single" ? "Each field shows on its own card; the card name shows above its fields." : "Each card is one step for the crew, like Excavation or Wall prep. Add the fields they fill in on that card.") }));
@@ -4713,7 +4718,7 @@ function renderCkEditor(view) {
     const box = h("div", { class: "ck-gcard", id: g.head ? "ckg-" + g.head.id : "ckg-none" });
     // Card header: number, name, actions
     const nameIn = h("input", { class: "ck-gname", type: "text", maxlength: "80", placeholder: `${term} name, e.g. Excavation`, value: g.head ? g.head.label || "" : "" });
-    nameIn.addEventListener("input", () => { if (!g.head) { g.head = ckQ("heading", nameIn.value, { required: false }); c.items.unshift(g.head); dirty(); rerender(); focusLater("ckg-" + g.head.id, ".ck-gname"); return; } g.head.label = nameIn.value; dirty(); });
+    nameIn.addEventListener("input", () => { if (!g.head) { g.head = ckQ("heading", nameIn.value, { required: false }); c.items.unshift(g.head); E.cardId = g.head.id; dirty(); rerender(); focusLater("ckg-" + g.head.id, ".ck-gname"); return; } g.head.label = nameIn.value; dirty(); });
     const helpIn = g.head ? h("input", { class: "ck-ghelp", type: "text", maxlength: "200", placeholder: "Instructions for this " + termL + " (optional)", value: g.head.help || "" }) : null;
     if (helpIn) helpIn.addEventListener("input", () => { g.head.help = helpIn.value; dirty(); });
     const canUp = gi > 0 && !(gi === 1 && !groups[0].head) && !!g.head, canDown = gi < groups.length - 1 && !!g.head;
@@ -4721,9 +4726,9 @@ function renderCkEditor(view) {
     const dupG = () => { const map = {}; const copy = (it) => { const x = JSON.parse(JSON.stringify(it)); x.id = ckNewId(); map[it.id] = x.id; return x; };
       const ng = { head: g.head ? Object.assign(copy(g.head), { label: (g.head.label || termL) + " (copy)" }) : ckQ("heading", "Copy", { required: false }), fields: g.fields.map((f) => ({ it: copy(f.it) })) };
       ng.fields.forEach((f) => { if (f.it.showIf && map[f.it.showIf.item]) f.it.showIf.item = map[f.it.showIf.item]; });
-      const gs = groups.slice(); gs.splice(gi + 1, 0, ng); setGroups(gs); };
+      const gs = groups.slice(); gs.splice(gi + 1, 0, ng); E.cardId = ng.head.id; setGroups(gs); };
     const delG = () => { const n = g.fields.length; if (n && !confirm(`Delete the ${termL} "${g_name(g) || "with no name"}" and its ${n} field${n === 1 ? "" : "s"}?`)) return;
-      const ids = g.fields.map((f) => f.it.id); const gs = groups.filter((x) => x !== g); c.items = flat(gs); dropRefs(ids); dirty(); rerender(); };
+      const ids = g.fields.map((f) => f.it.id); const gs = groups.filter((x) => x !== g); E.cardId = gs[Math.max(0, gi - 1)] ? gid(gs[Math.max(0, gi - 1)]) : null; c.items = flat(gs); dropRefs(ids); dirty(); rerender(); };
     box.append(h("div", { class: "ck-ghead" }, el("span", "ck-gnum", String(gi + 1)), h("div", { class: "ck-gtitle" }, nameIn, helpIn),
       h("div", { class: "ck-gacts" }, h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} up`, disabled: canUp ? null : "", onclick: () => mvG(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} down`, disabled: canDown ? null : "", onclick: () => mvG(1) }, "↓"))));
     // Fields inside the card
@@ -4740,7 +4745,7 @@ function renderCkEditor(view) {
     if (!g.fields.length) fl.append(h("p", { class: "note ck-gempty", text: `No fields on this ${termL} yet.` }));
     box.append(fl, h("div", { class: "ck-gfoot" }, h("button", { class: "secondary ck-addfield", type: "button", onclick: () => addField(gi) }, "+ Add field"),
       h("button", { class: "linkish", type: "button", onclick: dupG }, "Copy " + termL), h("button", { class: "linkish danger-link", type: "button", onclick: delG }, "Delete " + termL)));
-    qbox.append(box);
+    if (E.allView || (!E.adding && gi === si)) qbox.append(box);
   });
   // Add a card: quick names or your own
   const own = h("input", { type: "text", maxlength: "80", placeholder: `Or type a ${termL} name` });
@@ -4751,7 +4756,18 @@ function renderCkEditor(view) {
     h("div", { class: "ck-num" }, own, h("button", { class: "primary", type: "button", onclick: () => { const v = own.value.trim(); if (!v) { own.focus(); return; } addCard(v); } }, "Add")));
   own.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const v = own.value.trim(); if (v) addCard(v); } });
   if (!groups.length) qbox.append(h("p", { class: "note", text: `Start with a ${termL}: pick a name below, then add its fields.` }));
-  view.append(qbox, adder);
+  // Tabs: one per card, then + to add one, and All cards for the overview.
+  const tabs = h("div", { class: "ck-gtabs", role: "tablist" },
+    ...groups.map((g, i) => h("button", { type: "button", role: "tab", class: "ck-gtab" + (!g.fields.length ? " empty" : ""), "aria-selected": String(!E.allView && !E.adding && i === si), onclick: () => { E.allView = false; pick(i); } },
+      el("span", "ck-gtab-n", String(i + 1)), el("span", "ck-gtab-l", g_name(g) || "(no name)"), el("small", null, String(g.fields.length)))),
+    h("button", { type: "button", role: "tab", class: "ck-gtab add", "aria-selected": String(!E.allView && !!E.adding), onclick: () => { E.allView = false; E.adding = true; rerender(); setTimeout(() => { const i = document.querySelector(".ck-gadd input"); if (i) i.focus(); }, 60); } }, "+ " + term));
+  const allBtn = groups.length > 1 ? h("button", { class: "linkish", type: "button", onclick: () => { E.allView = !E.allView; E.adding = false; rerender(); } }, E.allView ? "One " + termL + " at a time" : "See all " + termL + "s") : null;
+  const stepNav = !E.allView && !E.adding && groups.length ? h("div", { class: "ck-gnav" },
+    h("button", { class: "secondary", type: "button", disabled: si === 0 ? "" : null, onclick: () => pick(si - 1) }, si > 0 ? "‹ " + (g_name(groups[si - 1]) || "Back") : "‹ Back"),
+    el("span", "t2", `${term} ${si + 1} of ${groups.length}`),
+    si < groups.length - 1 ? h("button", { class: "primary", type: "button", onclick: () => pick(si + 1) }, (g_name(groups[si + 1]) || "Next") + " ›")
+      : h("button", { class: "primary", type: "button", onclick: () => { E.adding = true; rerender(); setTimeout(() => { const i = document.querySelector(".ck-gadd input"); if (i) i.focus(); }, 60); } }, "+ Add a " + termL)) : null;
+  view.append(...[groups.length ? h("div", { class: "ck-gtabbar" }, tabs, allBtn) : null, qbox, stepNav, E.adding || E.allView || !groups.length ? adder : null].filter(Boolean));
   // Bottom bar
   const err = h("div", { class: "error", hidden: "" });
   const save = async (ev) => {
@@ -4759,10 +4775,11 @@ function renderCkEditor(view) {
     c.name = (c.name || "").trim();
     if (!c.name) return fail("Give the checklist a name.");
     if (!ckQuestions(c.items).length && !c.items.some((i) => i.type === "info")) return fail("Add at least one question.");
-    const noName = c.items.find((i) => i.type === "heading" && !(i.label || "").trim()); if (noName) { const n = document.getElementById("ckg-" + noName.id); if (n) { n.scrollIntoView({ block: "center" }); n.querySelector(".ck-gname").focus(); } return fail("Give every card a name."); }
-    const emptyCard = c.items.find((i, k) => i.type === "heading" && (!c.items[k + 1] || c.items[k + 1].type === "heading")); if (emptyCard) return fail(`"${emptyCard.label}" has no fields. Add one or delete it.`);
-    const noLabel = c.items.find((i) => !(i.label || "").trim()); if (noLabel) { E.open = noLabel.id; rerender(); return; }
-    const badOpt = c.items.find((i) => ["choice", "multi"].includes(i.type) && (i.options || []).filter((o) => (o || "").trim()).length < 2); if (badOpt) { toast(`"${badOpt.label}" needs at least 2 choices.`); E.open = badOpt.id; rerender(); return; }
+    const cardOf = (it) => { const k = c.items.indexOf(it); for (let x = k; x >= 0; x--) if (c.items[x].type === "heading") return c.items[x].id; return "none"; };
+    const noName = c.items.find((i) => i.type === "heading" && !(i.label || "").trim()); if (noName) { E.cardId = noName.id; E.adding = false; E.allView = false; rerender(); const n = document.getElementById("ckg-" + noName.id); if (n) { n.scrollIntoView({ block: "center" }); n.querySelector(".ck-gname").focus(); } return fail("Give every card a name."); }
+    const emptyCard = c.items.find((i, k) => i.type === "heading" && (!c.items[k + 1] || c.items[k + 1].type === "heading")); if (emptyCard) { E.cardId = emptyCard.id; E.adding = false; rerender(); return fail(`"${emptyCard.label}" has no fields. Add one or delete it.`); }
+    const noLabel = c.items.find((i) => !(i.label || "").trim()); if (noLabel) { E.open = noLabel.id; E.cardId = cardOf(noLabel); E.adding = false; rerender(); const n = document.getElementById("ckq-" + noLabel.id); if (n) n.scrollIntoView({ block: "center" }); toast("Give this field a question."); return; }
+    const badOpt = c.items.find((i) => ["choice", "multi"].includes(i.type) && (i.options || []).filter((o) => (o || "").trim()).length < 2); if (badOpt) { toast(`"${badOpt.label}" needs at least 2 choices.`); E.open = badOpt.id; E.cardId = cardOf(badOpt); E.adding = false; rerender(); return; }
     const a = c.audience; if (!(a.roles || []).length && !(a.crewIds || []).length && !(a.uids || []).length) return fail("Choose who fills it in (a role, a crew or specific people).");
     if (c.freq === "days" && !(c.days || []).length) return fail("Pick at least one day.");
     const btn = ev.currentTarget; btn.disabled = true;
@@ -4840,9 +4857,9 @@ function ckItemEditor(it, idx, c, dirty, rerender, G) {
     box.append(...[el("div", "section-title", "Show this question"), s1, s2].filter(Boolean));
   }
   if (G) { const ms = h("select", {}, ...G.groups.map((g, i) => h("option", { value: i, selected: i === G.gi }, `${G.term} ${i + 1}: ${(g.head && g.head.label) || "(no name)"}`)));
-    ms.addEventListener("change", () => { const to = +ms.value; const gs = G.groups.map((g) => ({ head: g.head, fields: g.fields.filter((f) => f.it !== it) })); gs[to].fields.push({ it }); S.ckEdit.open = it.id; G.setGroups(gs); });
+    ms.addEventListener("change", () => { const to = +ms.value; const gs = G.groups.map((g) => ({ head: g.head, fields: g.fields.filter((f) => f.it !== it) })); gs[to].fields.push({ it }); S.ckEdit.open = it.id; S.ckEdit.cardId = gs[to].head ? gs[to].head.id : "none"; G.setGroups(gs); });
     box.append(h("label", { class: "cl-notes" }, "On " + G.term.toLowerCase(), ms)); }
-  const mv = (dir) => { const j = idx + dir; if (j < 0 || j >= c.items.length) return; [c.items[idx], c.items[j]] = [c.items[j], c.items[idx]]; dirty(); rerender(); };
+  const mv = (dir) => { const j = idx + dir; if (j < 0 || j >= c.items.length) return; if (G && c.items[j].type === "heading") { toast(`It's at the ${dir < 0 ? "top" : "bottom"} of this ${G.term.toLowerCase()}. Use "On ${G.term.toLowerCase()}" to move it to another one.`); return; } [c.items[idx], c.items[j]] = [c.items[j], c.items[idx]]; dirty(); rerender(); };
   box.append(h("div", { class: "ck-qacts" },
     h("button", { class: "icon-btn", type: "button", "aria-label": "Move up", onclick: () => mv(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": "Move down", onclick: () => mv(1) }, "↓"),
     h("button", { class: "linkish", type: "button", onclick: () => { const cp = Object.assign(JSON.parse(JSON.stringify(it)), { id: ckNewId() }); c.items.splice(idx + 1, 0, cp); S.ckEdit.open = cp.id; dirty(); rerender(); } }, "Duplicate"),
