@@ -4268,10 +4268,9 @@ function renderCkFill(view) {
       body.append(ex);
     } else if (flagged) body.append(el("div", "ck-flagline", "⚑ Flagged"));
     const num_ = qnum[it.id];
-    return h("div", { class: "cl-item ck-item" + (flagged ? " flagged" : "") }, h("div", { class: "cl-q" }, el("span", "cl-n", T === "info" ? "i" : String(num_)), h("span", {}, el("span", null, it.label || CK_TYPES[T].name), it.required === false || T === "info" ? el("span", "ck-opt", " (optional)") : null, it.help ? el("small", "ck-help", it.help) : null)), body);
+    return h("div", { class: "cl-item ck-item" + (flagged ? " flagged" : "") }, h("div", { class: "cl-q" }, el("span", "cl-n", T === "info" ? "i" : String(num_)), h("span", {}, el("span", null, it.label || CK_TYPES[T].name), (T === "info" ? !it.ack : it.required === false) ? el("span", "ck-opt", " (optional)") : null, it.help ? el("small", "ck-help", it.help) : null)), body);
   };
   items.forEach((it) => { cards[it.id] = ckCard(it); list.append(cards[it.id]); });
-  if (items.find((x) => x.type === "info" && !x.ack)) items.filter((x) => x.type === "info" && !x.ack).forEach((x) => { const n = cards[x.id].querySelector(".ck-opt"); if (n) n.remove(); });
   const notes = h("textarea", { rows: "3", maxlength: "1000", placeholder: "Anything else to report? (optional)" }); notes.value = d.notes || ""; notes.addEventListener("input", () => { d.notes = notes.value; queue(); });
   let sig = null; const confirmBox = h("input", { type: "checkbox" });
   const signoff = c.signoff ? (() => { sig = signaturePad(); requestAnimationFrame(() => sig.fit()); return h("div", { class: "ck-signoff" }, el("div", "section-title", "Sign-off"), sig.wrap, h("label", { class: "check" }, confirmBox, el("span", null, "I confirm this checklist is accurate."))); })() : null;
