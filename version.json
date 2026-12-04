@@ -1,13 +1,18 @@
 {
-  "version": 50,
+  "version": 51,
   "date": "2026-12-04",
   "notes": [
-    "New checklist builder (Admin Tools › Checklists): build as many checklists as you want, with 16 question types: checkbox, yes/no, pass/fail, text, numbers, choices, photos, signatures, date/time, star ratings, pick a job/truck/person, location and instructions",
-    "Choose who fills each one (roles, crews or people), how often (workdays, daily, certain days, weekly, monthly, one time or when needed), a due time, pop-up and sign-off",
-    "Flag answers to alert the office, ask for a note or photo when something fails, and show questions only after a certain answer",
-    "Checklist Results: flagged answers to review, completion and late by person, most flagged questions, print/PDF and CSV. Your current daily checklist and its history moved over automatically"
+    "Checklist preview now walks you through it as a crew member: how it reaches them (pop-up or their Checklists screen), filling it out for real, then what you'd get in the office (the flag alert and their copy in Checklist Results). Nothing is saved"
   ],
   "releases": [
+    {
+      "version": 51,
+      "date": "2026-12-04",
+      "title": "Checklist preview walk-through",
+      "notes": [
+        "Checklist preview now walks you through it as a crew member: how it reaches them (pop-up or their Checklists screen), filling it out for real, then what you'd get in the office (the flag alert and their copy in Checklist Results). Nothing is saved"
+      ]
+    },
     {
       "version": 50,
       "date": "2026-12-04",

@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 50; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 51; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -4194,14 +4194,53 @@ function ckOpenFill(cid, period) {
   if (!period) { if (c.freq === "ondemand") period = "od-" + Date.now().toString(36); else { const w = ckExpected(S.me, c, dayKey()); if (!w) { toast("This checklist isn't due for you today."); return; } period = w.period; } }
   S.ckFill = { cid, period }; go("clfill");
 }
-function ckPreview(def) { S.ckFill = { preview: JSON.parse(JSON.stringify(def)), back: S.view }; go("clfill"); }
+// Preview: walk through it exactly as a crew member would (nothing is saved).
+// Stages: "open" (how it reaches them) → "fill" (the real form) → "sent" (what happens after).
+function ckPreview(def) { S.ckFill = { preview: JSON.parse(JSON.stringify(def)), back: S.view, stage: "open", d: null }; go("clfill"); }
+function ckPreviewAgain() { const F = S.ckFill; F.d = null; F.run = null; F.stage = "open"; renderCkFill($("view")); window.scrollTo(0, 0); }
+function ckPreviewBar(F) {
+  return h("div", { class: "ck-pvbar" }, h("span", { class: "ck-pvtxt" }, el("b", null, "Preview"), el("small", null, "You're seeing it as a crew member. Nothing is saved.")),
+    F.stage !== "open" ? h("button", { class: "linkish", type: "button", onclick: ckPreviewAgain }, "Start over") : null,
+    h("button", { class: "secondary", type: "button", onclick: () => go(F.back || "cledit") }, "‹ Builder"));
+}
+function ckPreviewOpen(view, c, F) {
+  const go2 = () => { F.stage = "fill"; renderCkFill($("view")); window.scrollTo(0, 0); };
+  const n = ckQuestions(c.items).length;
+  const due = c.freq === "ondemand" ? "Started when needed" : CK_DAILY.includes(c.freq) ? (c.dueTime ? "Due by " + fmtTime(c.dueTime) : "Today") : c.freq === "weekly" ? "Due by Sunday" : c.freq === "monthly" ? "Due by the end of the month" : "Due within 7 days";
+  const how = c.freq === "ondemand" ? "They start it themselves from Checklists › Fill in when needed, as often as they need to."
+    : c.force ? "It pops up by itself as Action required when they open the app, and keeps coming back until it's sent. It's also listed under Checklists on Home."
+    : "It's listed under Checklists on Home with a To do tag. It doesn't pop up by itself.";
+  view.append(el("div", "section-title", "1 · How it reaches them"), h("p", { class: "note", text: `${how} ${ckFreqText(c)}${CK_DAILY.includes(c.freq) && c.dueTime ? ", due by " + fmtTime(c.dueTime) : ""}. For: ${ckAudienceText(c)}.`.replace(/\.\./g, ".") }));
+  if (c.force && c.freq !== "ondemand") view.append(h("div", { class: "ck-mock" }, el("div", "ck-mock-k", "The pop-up"),
+    h("div", { class: "cl-alert" }, homeIcon("checklist"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: c.name || "Untitled checklist" }))),
+    h("div", { class: "rows" }, h("button", { class: "row cl-hrow", type: "button", onclick: go2 }, h("span", { class: "sds-row-main" }, el("b", null, c.name || "Untitled checklist"), el("small", null, due)), el("span", "tag", "To do"), el("span", "chev", "›"))),
+    h("p", { class: "note", text: "A checklist that isn't submitted by the end of its day (or week, or month) is recorded as incomplete." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => toast("Later hides it for 20 minutes, then it comes back.") }, "Later"), h("button", { class: "primary", type: "button", onclick: go2 }, "Start"))));
+  view.append(h("div", { class: "ck-mock" }, el("div", "ck-mock-k", "Their Checklists screen"), el("div", "section-title", c.freq === "ondemand" ? "Fill in when needed" : "To do now"),
+    h("button", { class: "ck-card", type: "button", onclick: go2 }, h("span", { class: "ck-card-ic" }, c.freq === "ondemand" ? "+" : String(n)), h("span", { class: "sds-row-main" }, el("b", null, c.name || "Untitled checklist"), el("small", null, c.freq === "ondemand" ? c.description || `${n} questions` : due)),
+      c.freq === "ondemand" ? el("span", "sr-go", "Start ›") : el("span", "tag", "To do"), el("span", "chev", "›"))));
+  view.append(h("button", { class: "primary ck-pvgo", type: "button", onclick: go2 }, "Open it and fill it out ›"));
+}
+function ckPreviewSent(view, c, F) {
+  const r = F.run;
+  view.append(h("div", { class: "ck-sent" }, el("div", "ck-sent-ic", "✓"), h("div", {}, el("b", null, "Checklist sent. Thanks!"), el("small", null, "That's what they see when they submit. It's locked after this."))));
+  const alerts = (r.flagList || []).filter((f) => f.alert);
+  view.append(el("div", "section-title", "2 · What the office gets"));
+  if (alerts.length) view.append(h("div", { class: "ck-mock" }, el("div", "ck-mock-k", "Admins get this pop-up"),
+    h("div", { class: "cl-alert" }, homeIcon("checklist"), h("div", {}, el("div", "cl-alert-k", "Action required"), h("h2", { text: `Flagged on ${r.name}` }))),
+    h("div", { class: "rows" }, ...r.flagList.map((f) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, f.label), el("small", null, [f.value, f.note].filter(Boolean).join(" · "))), el("span", "tag out", "Flagged"))))));
+  else view.append(h("p", { class: "note", text: r.flags ? `${r.flags} flagged answer${r.flags === 1 ? "" : "s"}. None are set to alert you, so they show in Checklist Results without a pop-up.` : "Nothing was flagged, so there's no pop-up. It shows in Checklist Results." }));
+  view.append(h("div", { class: "ck-mock" }, el("div", "ck-mock-k", "Their copy in Checklist Results"), ckRunDoc(r)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: ckPreviewAgain }, "Try it again"), h("button", { class: "primary", type: "button", onclick: () => go(F.back || "cledit") }, "Back to the builder")));
+}
 let ckSaveTimer = null;
 function renderCkFill(view) {
   const F = S.ckFill || {}; const preview = !!F.preview;
   const c = preview ? F.preview : ckById(F.cid);
   view.replaceChildren();
   if (!c) { $("viewTitle").textContent = "Checklist"; view.append(h("p", { class: "note", text: "This checklist isn't available any more." })); return; }
-  $("viewTitle").textContent = preview ? "Preview" : c.name;
+  $("viewTitle").textContent = c.name || "Checklist";
+  if (preview) { view.append(ckPreviewBar(F)); if (F.stage === "open") return ckPreviewOpen(view, c, F); if (F.stage === "sent" && F.run) return ckPreviewSent(view, c, F); }
   const runId = preview ? null : ckRunId(c.id, S.user.uid, F.period);
   const saved = preview ? null : S.ckRuns.find((r) => r.id === runId);
   const locked = saved && saved.status !== "draft";
@@ -4209,10 +4248,9 @@ function renderCkFill(view) {
   const w = preview ? null : c.freq === "ondemand" ? { period: F.period, start: dayKey(), end: null } : ckExpected(S.me, c, dayKey());
   if (!preview && c.freq !== "ondemand" && (!w || w.period !== F.period)) { view.append(h("p", { class: "note", text: "That checklist's time has passed." }), h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "‹ My checklists")); return; }
   const items = saved && saved.items && saved.items.length && saved.status === "draft" ? c.items : c.items; // drafts follow the current version
-  const d = saved ? JSON.parse(JSON.stringify({ answers: saved.answers || {}, notes: saved.notes || "", startedAt: saved.startedAt })) : { answers: {}, notes: "", startedAt: Date.now() };
-  const top = h("section", { class: "cl-head" }, h("div", {}, el("div", "cl-date", c.name), el("div", "t2", preview ? "Preview: nothing is saved" : [ckPeriodText({ period: F.period, date: dayKey() }), S.me.name].join(" · "))),
-    preview ? el("span", "tag acc", "Preview") : el("span", "tag out", "To do"));
-  if (preview) view.append(h("button", { class: "linkish sds-back", type: "button", onclick: () => go(F.back || "cledit") }, "‹ Back to the builder"));
+  const d = preview ? (F.d = F.d || { answers: {}, notes: "", startedAt: Date.now() }) : saved ? JSON.parse(JSON.stringify({ answers: saved.answers || {}, notes: saved.notes || "", startedAt: saved.startedAt })) : { answers: {}, notes: "", startedAt: Date.now() };
+  const top = h("section", { class: "cl-head" }, h("div", {}, el("div", "cl-date", c.name), el("div", "t2", [preview ? fmtDay(dayKey()) : ckPeriodText({ period: F.period, date: dayKey() }), S.me.name].join(" · "))),
+    el("span", "tag out", "To do"));
   view.append(top);
   if (c.description) view.append(h("p", { class: "note", text: c.description }));
   const prog = h("div", { class: "cl-prog" }, h("div", { class: "cl-bar" }, el("span")), el("span", "cl-count"));
@@ -4285,13 +4323,18 @@ function renderCkFill(view) {
     const noNote = visQ.find((it) => it.noteOnFlag && ckIsFlag(it, d.answers[it.id]) && !String(d.answers[it.id].note || "").trim()); if (noNote) return fail(`Say what's wrong for "${noNote.label}".`, noNote);
     const noPh = visQ.find((it) => it.photoOnFlag && ckIsFlag(it, d.answers[it.id]) && !(d.answers[it.id].flagPhotos || []).length); if (noPh) return fail(`Add a photo for "${noPh.label}".`, noPh);
     if (c.signoff && (sig.isEmpty() || !confirmBox.checked)) return fail("Sign at the bottom and tick the confirmation.");
-    if (preview) { toast("Preview: everything checks out. Nothing was saved."); return; }
+    if (preview) {
+      Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
+      const flagList = ckQuestions(items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
+      F.run = { name: c.name || "Untitled checklist", userName: S.me.name, role: S.me.role, period: dayKey(), date: dayKey(), status: "complete", answers: d.answers, notes: d.notes, items: ckSnap(items), flags: flagList.length, flagList, completedAt: Date.now(), signature: c.signoff ? sig.toDataURL() : null };
+      F.stage = "sent"; renderCkFill($("view")); window.scrollTo(0, 0); return;
+    }
     clearTimeout(ckSaveTimer); sub.disabled = true; sub.textContent = "Sending…";
     // Drop answers to questions that ended up hidden.
     Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
     if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { toast("Checklist sent. Thanks!"); go("checklist"); }
     else { sub.disabled = false; sub.textContent = "Submit checklist"; }
-  } }, preview ? "Test submit" : "Submit checklist");
+  } }, "Submit checklist");
   view.append(...[prog, list, h("label", { class: "cl-notes" }, "Notes", notes), signoff, err, sub].filter(Boolean));
   upd();
 }

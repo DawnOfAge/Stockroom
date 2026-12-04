@@ -1052,6 +1052,18 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .ck-del { margin-top: 16px; text-align: center; }
 .ck-bar { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); display: flex; gap: 10px; margin-top: 18px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 4; }
 .ck-bar .primary { flex: 1; }
+
+/* v51: checklist preview walk-through */
+.ck-pvbar { display: flex; align-items: center; gap: 10px; margin: 10px 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); border: 1px dashed var(--accent-ink); }
+.ck-pvtxt { flex: 1; min-width: 0; } .ck-pvtxt b { display: block; color: var(--accent-ink); } .ck-pvtxt small { display: block; font-size: .8rem; color: var(--fg); }
+.ck-pvbar .secondary { flex: none; padding: 9px 12px; } .ck-pvbar .linkish { flex: none; }
+.ck-mock { position: relative; margin: 14px 0; padding: 26px 14px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 6px 22px rgba(0,0,0,.08); }
+.ck-mock-k { position: absolute; top: -10px; left: 12px; font-size: .7rem; text-transform: uppercase; letter-spacing: .07em; font-weight: 700; color: var(--muted); background: var(--bg); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+.ck-mock .section-title { margin-top: 4px; }
+.ck-pvgo { width: 100%; margin-top: 6px; }
+.ck-sent { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; background: var(--ok-soft); }
+.ck-sent b { display: block; color: var(--ok); } .ck-sent small { display: block; font-size: .84rem; color: var(--fg); }
+.ck-sent-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--ok); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.2rem; }
 </style>
 </head>
 <body>
