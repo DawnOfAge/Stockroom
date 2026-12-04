@@ -275,6 +275,29 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Checklists built in the checklist builder: everyone reads them, admins write them.
+    match /checklists/{id} {
+      allow read: if active();
+      allow write: if isAdmin();
+    }
+    // One fill-in of a checklist: {checklistId}__{uid}__{period}. People fill in their own
+    // while it's a draft; once sent (or closed as incomplete) it's locked. Admins read all
+    // and mark flagged ones reviewed.
+    match /checklistRuns/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (active() && request.resource.data.uid == request.auth.uid
+        && id == request.resource.data.checklistId + '__' + request.auth.uid + '__' + request.resource.data.period
+        && exists(/databases/$(database)/documents/checklists/$(request.resource.data.checklistId))
+        && request.resource.data.status in ['draft', 'complete']
+        && !('reviewedAt' in request.resource.data));
+      allow update: if isAdmin() || (active() && resource.data.uid == request.auth.uid && resource.data.status == 'draft'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.checklistId == resource.data.checklistId && request.resource.data.period == resource.data.period
+        && request.resource.data.status in ['draft', 'complete', 'incomplete']
+        && !('reviewedAt' in request.resource.data));
+      allow delete: if false;
+    }
+
     match /orders/{id} {
       allow read, create, update: if isStaff();
       allow delete: if false;

@@ -1,12 +1,24 @@
 {
-  "version": 49,
-  "date": "2026-12-03",
+  "version": 50,
+  "date": "2026-12-04",
   "notes": [
-    "Report damage (Onsite Tools): pictures, what happened, job number, whether the client knows, and who caused it. The office gets it right away",
-    "Warranty callbacks (Admin Tools › Damage & warranty): at fault or not at fault, completed with the labour cost to fix it",
-    "Damage and at-fault warranty count and cost show on each person's profile, with monthly cost metrics for admins"
+    "New checklist builder (Admin Tools › Checklists): build as many checklists as you want, with 16 question types: checkbox, yes/no, pass/fail, text, numbers, choices, photos, signatures, date/time, star ratings, pick a job/truck/person, location and instructions",
+    "Choose who fills each one (roles, crews or people), how often (workdays, daily, certain days, weekly, monthly, one time or when needed), a due time, pop-up and sign-off",
+    "Flag answers to alert the office, ask for a note or photo when something fails, and show questions only after a certain answer",
+    "Checklist Results: flagged answers to review, completion and late by person, most flagged questions, print/PDF and CSV. Your current daily checklist and its history moved over automatically"
   ],
   "releases": [
+    {
+      "version": 50,
+      "date": "2026-12-04",
+      "title": "Checklist builder",
+      "notes": [
+        "New checklist builder (Admin Tools › Checklists): build as many checklists as you want, with 16 question types: checkbox, yes/no, pass/fail, text, numbers, choices, photos, signatures, date/time, star ratings, pick a job/truck/person, location and instructions",
+        "Choose who fills each one (roles, crews or people), how often (workdays, daily, certain days, weekly, monthly, one time or when needed), a due time, pop-up and sign-off",
+        "Flag answers to alert the office, ask for a note or photo when something fails, and show questions only after a certain answer",
+        "Checklist Results: flagged answers to review, completion and late by person, most flagged questions, print/PDF and CSV. Your current daily checklist and its history moved over automatically"
+      ]
+    },
     {
       "version": 49,
       "date": "2026-12-03",

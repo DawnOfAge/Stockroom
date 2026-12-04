@@ -976,6 +976,82 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .dm-seg { display: inline-block; height: 100%; } .dm-seg.d { background: var(--out-fill); } .dm-seg.wa { background: var(--accent); } .dm-seg.wn { background: #6b8cae; }
 .dm-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: .8rem; color: var(--muted); } .dm-legend span { display: inline-flex; align-items: center; gap: 6px; } .dm-legend i { width: 12px; height: 12px; border-radius: 3px; }
 .dm-tiles b { font-size: 1.2rem; }
+
+/* v50: checklists (builder, fill-in, results) */
+.ck-cards { display: grid; gap: 8px; }
+.ck-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; color: var(--fg); }
+.ck-card.done { opacity: .75; }
+.ck-card-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.05rem; }
+.ck-card.done .ck-card-ic { background: var(--ok-soft); color: var(--ok); }
+.ck-heading { margin: 14px 2px 0; } .ck-heading h3 { margin: 0; font-size: 1.05rem; } .ck-heading p { margin: 2px 0 0; font-size: .85rem; }
+.ck-item.flagged { border-color: var(--out); }
+.ck-help { display: block; font-weight: 400; color: var(--muted); font-size: .84rem; margin-top: 2px; }
+.ck-opt { font-weight: 400; color: var(--muted); font-size: .84rem; }
+.ck-body { display: grid; gap: 8px; min-width: 0; }
+.ck-body input[type=text], .ck-body input[type=number], .ck-body input[type=date], .ck-body input[type=time], .ck-body input[type=datetime-local], .ck-body textarea, .ck-body select { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; min-width: 0; }
+.ck-seg.wrap { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.ck-seg .cl-opt:not(.done):not(.issue):not(.na)[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.ck-check { display: flex; align-items: center; gap: 12px; min-height: 52px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); padding: 8px 14px; font-weight: 600; font-size: 1rem; text-align: left; }
+.ck-check.on { background: var(--ok-soft); border-color: var(--ok); }
+.ck-box { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 800; background: var(--surface); }
+.ck-check.on .ck-box { background: var(--ok); border-color: var(--ok); color: #fff; }
+.ck-num { display: flex; gap: 8px; align-items: center; } .ck-num input { flex: 1; } .ck-num button { flex: none; }
+.ck-unit { flex: none; font-weight: 600; color: var(--muted); }
+.ck-stars { display: flex; gap: 6px; }
+.ck-star { width: 48px; height: 48px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); font-size: 1.5rem; color: var(--line); }
+.ck-star.on { color: var(--accent); border-color: var(--accent); }
+.ck-sig img, .ck-doc-sig { max-width: 280px; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 10px; display: block; }
+.ck-info-text { white-space: pre-wrap; margin: 0; }
+.ck-info-img { max-width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+.ck-flagbox { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: var(--out-soft); }
+.ck-flagbox b { color: var(--out); font-size: .88rem; }
+.ck-flagline { color: var(--out); font-weight: 600; font-size: .85rem; }
+.ck-signoff { margin-top: 10px; }
+.ck-doc { display: grid; gap: 4px; }
+.ck-doc-h { margin: 14px 0 2px; font-size: 1rem; }
+.ck-doc-row { padding: 10px 0; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.ck-doc-row.flagged { background: var(--out-soft); border-radius: 8px; padding: 10px; }
+.ck-doc-q { display: flex; gap: 8px; align-items: center; font-weight: 600; } .ck-doc-q > span:nth-child(2) { flex: 1; }
+.ck-doc-a { padding-left: 34px; display: grid; gap: 6px; } .ck-bad { color: var(--out); }
+.ck-doc-note { font-size: .9rem; color: var(--fg); background: var(--sunk); border-radius: 8px; padding: 6px 10px; }
+.ck-blhead { display: flex; gap: 12px; align-items: center; margin-top: 14px; } .ck-blhead > div { flex: 1; min-width: 0; } .ck-blhead .primary { flex: none; }
+.ck-blist { display: grid; gap: 10px; }
+.ck-bcard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.ck-bcard.off { opacity: .6; }
+.ck-bmain { display: flex; align-items: center; gap: 12px; width: 100%; background: none; border: 0; padding: 14px; text-align: left; color: var(--fg); }
+.ck-bmain small { display: block; color: var(--muted); font-size: .84rem; }
+.ck-bacts { display: flex; gap: 18px; padding: 8px 14px 12px; border-top: 1px solid var(--line); }
+.ck-tpls, .ck-types { display: grid; gap: 8px; }
+.ck-types { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.ck-tpl, .ck-type { display: flex; gap: 12px; align-items: center; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px; color: var(--fg); }
+.ck-type small, .ck-tpl small { display: block; color: var(--muted); font-size: .8rem; }
+.ck-tpl-ic, .ck-tic { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .9rem; }
+.ck-namebox { display: grid; gap: 8px; margin: 10px 0 14px; }
+.ck-namebox input { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 16px; }
+.ck-name { font-size: 1.2rem !important; font-weight: 700; }
+.ck-settings { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 14px; }
+.ck-settings summary { display: flex; gap: 10px; align-items: baseline; padding: 10px 0; cursor: pointer; flex-wrap: wrap; } .ck-settings summary .t2 { color: var(--muted); font-size: .84rem; }
+.ck-settings select, .ck-qedit select, .ck-qedit input[type=text], .ck-qedit input[type=number], .ck-qedit textarea { width: 100%; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); font-size: 16px; }
+.ck-settings .co-aware, .ck-qedit .co-aware { margin: 6px 0 4px; }
+.ck-switch { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--fg); font-size: .95rem; }
+.ck-switch b { display: block; font-weight: 600; } .ck-switch small { display: block; color: var(--muted); font-weight: 400; font-size: .8rem; }
+.ck-switch input { flex: none; width: 22px; height: 22px; accent-color: var(--accent-ink); }
+.ck-qhead { display: flex; justify-content: space-between; align-items: baseline; }
+.ck-qs { display: grid; gap: 8px; }
+.ck-qcard { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.ck-qcard.open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ck-qcard.heading { background: var(--sunk); }
+.ck-qcard-h { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; background: none; border: 0; text-align: left; color: var(--fg); }
+.ck-qcard-h small { display: block; color: var(--muted); font-size: .8rem; }
+.ck-qedit { display: grid; gap: 10px; padding: 4px 12px 14px; border-top: 1px solid var(--line); }
+.ck-qedit .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.ck-opts { display: grid; gap: 6px; } .ck-opt-row { display: flex; gap: 6px; } .ck-opt-row input { flex: 1; } .ck-opt-row .icon-btn { width: 44px; justify-content: center; }
+.ck-flagcfg { border: 1px dashed var(--line); border-radius: 10px; padding: 0 10px 6px; } .ck-flagcfg .section-title { margin-top: 10px; }
+.ck-qacts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; } .ck-qacts .icon-btn { width: 44px; justify-content: center; } .ck-qacts .primary { flex: none; margin-left: auto; padding: 10px 20px; }
+.ck-add { width: 100%; margin-top: 10px; border: 2px dashed var(--line); background: var(--bg); }
+.ck-del { margin-top: 16px; text-align: center; }
+.ck-bar { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); display: flex; gap: 10px; margin-top: 18px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 4; }
+.ck-bar .primary { flex: 1; }
 </style>
 </head>
 <body>
