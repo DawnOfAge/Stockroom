@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 55; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 56; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -315,7 +315,55 @@ const SECTION_VIEWS = ["checklist", "clfill", "cledit", "checkadmin", "employees
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
+// Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
+const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
+DESK_MQ.addEventListener("change", () => render());
+const SECTION_OF = { checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+function curSection() {
+  if (S.view === "home") return "home";
+  if (S.view === "mytruck" && S.fleetTruck) return "admintools";
+  if (S.view === "clfill" && S.ckFill && S.ckFill.preview) return "admintools";
+  return SECTION_OF[S.view] || "stockroom";
+}
+function atToolActive(x) {
+  if (["employees", "crews", "joblist", "checkadmin"].includes(x.key)) return S.view === x.key;
+  if (x.key === "checklists") return (S.view === "admintools" && S.atTab === "checklists") || S.view === "cledit" || (S.view === "clfill" && S.ckFill && S.ckFill.preview);
+  if (x.key === "trucks") return (S.view === "admintools" && S.atTab === "trucks") || (S.view === "mytruck" && !!S.fleetTruck);
+  return S.view === "admintools" && S.atTab === x.key;
+}
+function renderDeskNav() {
+  const box = $("deskNav"); if (!box) return;
+  if (!DESK_MQ.matches || !S.me) { box.replaceChildren(); return; }
+  const cur = curSection();
+  const tagEl = (t) => t ? el("span", "dn-tag " + t[0], t[1]) : null;
+  const top = (key, label, onclick, tag) => h("button", { type: "button", class: "dn-item", "aria-current": cur === key ? "page" : null, onclick },
+    h("span", { class: "dn-ic" }, homeIcon(key)), el("span", "dn-l", label), tagEl(tag));
+  const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
+  const out = [top("home", "Home", () => go("home"))];
+  for (const sct of toolkitSections()) {
+    out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
+    if (sct.key === "stockroom" && cur === "stockroom") {
+      out.push(h("div", { class: "dn-subs" }, ...navViews().map((v) => {
+        const label = v === "admin" ? (isAdmin() ? "Admin" : "Manage") : v === "cart" && S.cartMode === "return" && isStaff() ? "Return" : VIEW_LABEL[v];
+        const n = v === "cart" ? cartCount() : v === "tools" && isStaff() ? damagedCount() : 0;
+        return sub(label, () => go(v), S.view === v, n ? ["acc", String(n)] : null);
+      })));
+    }
+    if (sct.key === "admintools" && cur === "admintools") {
+      const subs = h("div", { class: "dn-subs" });
+      atToolGroups().filter(([g]) => g !== "Stockroom").forEach(([g, tools]) => {
+        subs.append(el("div", "dn-group", g), ...tools.map((x) => sub(x.name, x.open, atToolActive(x), x.tag)));
+      });
+      out.push(subs);
+    }
+    if (sct.key === "mytruck" && cur === "mytruck") {
+      out.push(h("div", { class: "dn-subs" }, ...MT_TABS.map(([k, l]) => sub(l, () => { S.mtTab = k; S.mtQ = ""; go("mytruck"); }, (MT_TABS.some(([kk]) => kk === S.mtTab) ? S.mtTab : "truck") === k))));
+    }
+  }
+  box.replaceChildren(...out);
+}
 function renderTabs() {
+  renderDeskNav();
   const foot = $("sideFoot");
   if (foot) foot.replaceChildren(h("b", { text: S.me.name }), el("span", null, ROLE_LABEL[S.me.role] || ""), h("div", { style: "margin-top:6px" }, "Press ", h("kbd", { text: "/" }), " to search, ", h("kbd", { text: "Esc" }), " to close"));
   const tabs = $("tabs"); tabs.replaceChildren();
@@ -355,6 +403,7 @@ function render() {
   lastView = S.view;
   document.body.classList.toggle("on-home", S.view === "home");
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
+  document.body.dataset.view = S.view;
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
@@ -5843,7 +5892,7 @@ function atToolGroups() {
   const act = S.employees.filter((e) => e.active !== false), certBad = act.reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
   const op = S.jobBook.filter((j) => (j.status || "open") === "open");
   const rep_ = e1Open().length, dmg = S.damages.filter((x) => x.status !== "done").length;
-  const T = (key, name, desc, tag, open) => ({ key, name, desc, tag, open: open || (() => { S.atTab = key; render(); window.scrollTo(0, 0); }) });
+  const T = (key, name, desc, tag, open) => ({ key, name, desc, tag, open: open || (() => { S.atTab = key; if (S.view !== "admintools") go("admintools"); else { render(); window.scrollTo(0, 0); } }) });
   const V = (view, key, name, desc, tag, pre) => T(key, name, desc, tag, () => { if (pre) pre(); go(view); });
   return [
     ["People", [
@@ -6960,7 +7009,8 @@ function renderMyTruck(view) {
   if (tab === "tools") return mtTools(view, t, toolLines);
   if (tab === "maint") return mtMaint(view, t);
   // ---- Truck: photo, plate, odometer, oil, circle check, and a summary of the other tabs.
-  view.append(h("section", { class: "mt-card" },
+  const mtSide = h("div", { class: "mt-side" });
+  view.append(h("div", { class: "mt-top" }, h("section", { class: "mt-card" },
     h("div", { class: "mt-photo-wrap" }, truckPhotoEl(t, "mt-photo"),
       isStaff() ? h("button", { class: "mt-edit", type: "button", onclick: () => openTruckForm(t) }, t.photo ? "Edit" : "Add photo") : null),
     h("div", { class: "mt-head" }, h("div", {}, el("div", "mt-name", t.name), t.vehicle ? el("div", "t2", t.vehicle) : null),
@@ -6969,14 +7019,14 @@ function renderMyTruck(view) {
       h("div", { class: "mt-plate" }, el("small", null, "ONTARIO"), el("b", null, t.plate || "—")),
       h("button", { class: "mt-odo", type: "button", onclick: () => openOdoForm(t) }, el("small", null, "Odometer"), el("b", null, t.odometer != null ? fmtKm(t.odometer) : "Not set"), el("span", "t2", "Tap to update"))),
     h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), o.known ? el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`) : null),
-      o.known ? h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` })) : null)));
-  view.append(h("div", { class: "mt-actions" },
+      o.known ? h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` })) : null)), mtSide));
+  mtSide.append(h("div", { class: "mt-actions" },
     h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"),
       el("small", null, cc ? `Done today by ${cc.createdByName}${cc.defects ? ` · ${cc.defects} defect${cc.defects === 1 ? "" : "s"}` : ""}` : "Not done today"))),
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "E1 maintenance form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance")))));
   const loaded = S.truckLinesFor === t.id && S.truckLinesLoaded;
   const tile = (k, ic, title, sub, warn) => h("button", { class: "mt-sum" + (warn ? " warn" : ""), type: "button", onclick: () => { S.mtTab = k; render(); window.scrollTo(0, 0); } }, el("span", "mt-sum-ic", ic), h("span", {}, el("b", null, title), el("small", null, sub)), el("span", "chev", "›"));
-  view.append(h("div", { class: "mt-sums" },
+  mtSide.append(h("div", { class: "mt-sums" },
     tile("inventory", "▦", "Inventory", !loaded ? "Loading…" : inv.length ? `${inv.length} item${inv.length === 1 ? "" : "s"}${invShort ? ` · ${invShort} short` : " · stocked"}` : "Nothing on the truck yet", invShort),
     tile("tools", "🔧", "Tools", !loaded ? "Loading…" : `${reg.length + toolLines.length} tool${reg.length + toolLines.length === 1 ? "" : "s"}${toolShort ? ` · ${toolShort} missing or damaged` : ""}`, toolShort),
     tile("maint", "E1", "Maintenance", [open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "No open repairs", o.known ? oilText(o) : ""].filter(Boolean).join(" · "), open.length || (o.known && o.left <= 0))));
@@ -7477,6 +7527,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   stockroom: ICONS.items, checkout: ICONS.cart, history: ICONS.history, trucks: ICONS.trucks, tools: ICONS.tools, activity: ICONS.log,
   orders: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2z"/><path d="M9 11h6M9 15h4"/>',
   ppe: '<path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M12 8v8M8 12h8"/>',

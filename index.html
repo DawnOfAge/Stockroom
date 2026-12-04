@@ -1134,6 +1134,53 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .mt-sum small { display: block; color: var(--muted); font-size: .84rem; } .mt-sum.warn { border-color: var(--low); }
 .mt-sum-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 800; }
 .mt-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } .mt-sec .section-title { margin-bottom: 4px; }
+
+/* v56 desktop: one sidebar for the whole Toolkit, wider sections. */
+.desk-nav { display: none; }
+.emp-tools input { padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 16px; }
+.emp-tools { margin-top: 10px; }
+.mt-top { display: block; }
+@media (min-width: 1100px) and (pointer: fine) {
+  body.on-home nav.tabs, body.in-section nav.tabs { display: flex; }
+  body.on-home #app, body.in-section #app { padding-left: var(--side-w); }
+  body.on-home .toast, body.in-section .toast { left: calc(50% + var(--side-w) / 2); }
+  :root { --side-w: 256px; }
+  nav.tabs { gap: 14px; }
+  nav.tabs .inner { display: none; }
+  .desk-nav { display: flex; flex-direction: column; gap: 2px; }
+  nav.tabs .dn-item, nav.tabs .dn-sub { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; color: var(--fg); border-radius: 10px; font-family: inherit; }
+  nav.tabs .dn-item { padding: 9px 10px; font-size: .96rem; font-weight: 600; }
+  .dn-ic { width: 30px; height: 30px; border-radius: 8px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--sunk); color: var(--muted); }
+  nav.tabs .dn-ic svg { width: 18px; height: 18px; color: inherit; }
+  nav.tabs .dn-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink); }
+  nav.tabs .dn-item[aria-current="page"] .dn-ic { background: var(--accent); color: #fff; }
+  nav.tabs .dn-item[aria-current="page"] .dn-ic svg { color: #fff; }
+  .dn-l { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dn-tag { flex: none; font-size: .66rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: var(--sunk); color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+  .dn-tag.out { background: var(--out-fill); color: #fff; } .dn-tag.low { background: var(--low-soft); color: var(--low); } .dn-tag.acc { background: var(--accent); color: #fff; } .dn-tag.ok { display: none; }
+  nav.tabs .dn-subs { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 8px 25px; padding-left: 12px; border-left: 2px solid var(--line); }
+  nav.tabs .dn-sub { padding: 7px 10px; font-size: .9rem; color: var(--muted); font-weight: 500; }
+  nav.tabs .dn-sub[aria-current="page"] { background: var(--sunk); color: var(--fg); font-weight: 700; }
+  .dn-group { font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); padding: 10px 10px 3px; }
+  .dn-group:first-child { padding-top: 4px; }
+  /* The sidebar replaces Home buttons and back links. */
+  .home-btn, body.on-home .home-mark, .at-back { display: none !important; }
+  body.on-home main.wrap, body.in-section main.wrap { max-width: 1240px; }
+  body.in-section main.wrap { padding-top: 14px; }
+  body[data-view="cledit"] main.wrap, body[data-view="clfill"] main.wrap, body[data-view="checklist"] main.wrap { max-width: 920px; }
+  nav.tabs .dn-sub { padding: 6px 10px; }
+  body[data-view="mytruck"] #view .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 10px; align-items: stretch; }
+  body[data-view="mytruck"] #view .list > .empty { grid-column: 1 / -1; }
+  .section-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attn { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .at-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .mt-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .mt-side .mt-actions { margin-top: 0; grid-template-columns: 1fr; }
+  .mt-tabs { max-width: 640px; }
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1100px) {
+  nav.tabs .dn-item:hover:not([aria-current="page"]), nav.tabs .dn-sub:hover:not([aria-current="page"]) { background: var(--sunk); color: var(--fg); }
+}
 </style>
 </head>
 <body>
@@ -1171,6 +1218,7 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   <nav class="tabs" aria-label="Sections">
     <div class="side-brand"><picture><source srcset="brand/procore-logo-white.png" media="(prefers-color-scheme: dark)"><img src="brand/procore-logo-dark.png" alt="ProCore" width="480" height="119"></picture><span>Toolkit</span></div>
     <div class="inner" id="tabs"></div>
+    <div class="desk-nav" id="deskNav"></div>
     <div class="side-foot" id="sideFoot"></div>
   </nav>
 </div>

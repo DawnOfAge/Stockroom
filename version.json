@@ -1,12 +1,22 @@
 {
-  "version": 55,
+  "version": 56,
   "date": "2026-12-04",
   "notes": [
-    "Admin Tools is now the one place for every admin tool, grouped: People (employees, crews, app accounts, time off, write-ups, user activity, agreements, company alerts), Jobs and checklists, Trucks and site, Stockroom, and Bug reports. The Home screen keeps just one Admin Tools row with what needs you",
-    "My Truck is now the whole truck in four tabs: Truck (photo, plate, odometer, oil, circle check), Inventory (laid out like the Stockroom with search, filters and + / −), Tools, and Maintenance (E1 forms, open repairs, service coming up, maintenance done, circle checks)",
-    "Foremen manage their truck's inventory in My Truck; the Trucks tab in the Stockroom is now for the stockroom team"
+    "On a computer, the sidebar now stays on every screen and lists every Toolkit section. The section you're in opens up to show its pages: the Stockroom tabs, every admin tool, or your truck's tabs. One click to get anywhere, no going back to Home",
+    "Wider desktop layouts: Home and Admin Tools in columns, My Truck shows the truck beside its checks, and checklists stay at a comfortable reading width",
+    "Phones and tablets are unchanged"
   ],
   "releases": [
+    {
+      "version": 56,
+      "date": "2026-12-04",
+      "title": "Easier to use on a computer",
+      "notes": [
+        "On a computer, the sidebar now stays on every screen and lists every Toolkit section. The section you're in opens up to show its pages: the Stockroom tabs, every admin tool, or your truck's tabs. One click to get anywhere, no going back to Home",
+        "Wider desktop layouts: Home and Admin Tools in columns, My Truck shows the truck beside its checks, and checklists stay at a comfortable reading width",
+        "Phones and tablets are unchanged"
+      ]
+    },
     {
       "version": 55,
       "date": "2026-12-04",
