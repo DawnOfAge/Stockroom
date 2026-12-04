@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 54; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 55; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -266,7 +266,7 @@ function startData() {
     listen(fb.query(col("returns"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.returns = docs(s); render(); });
     listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); if (S.view === "admin") render(); });
     if (isAdmin()) listen(fb.query(col("reports"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.reports = docs(s); render(); });
-    if (isAdmin()) listen(fb.query(col("sessions"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.sessions = docs(s); if (S.view === "admin" && S.adminTab === "activity") render(); });
+    if (isAdmin()) listen(fb.query(col("sessions"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.sessions = docs(s); if (S.view === "admintools" && S.atTab === "activity") render(); });
   } else {
     listen(fb.query(col("checkouts"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.checkouts = docs(s).sort((a, b) => b.at - a.at); render(); });
   }
@@ -308,7 +308,7 @@ const ICONS = {
 };
 function allowedViews() {
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
-  return ["home", "items", "cart", "history"].concat(S.trucks.length ? ["trucks"] : [], ["tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"]);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
 const SECTION_VIEWS = ["checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
@@ -325,13 +325,13 @@ function renderTabs() {
     b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[v]}</svg>`;
     b.append(el("span", null, label));
     if (v === "cart" && cartCount()) b.append(el("span", "badge", String(cartCount())));
-    if (v === "admin" && isAdmin() && newReports()) b.append(el("span", "badge", String(newReports())));
     if (v === "tools" && isStaff() && damagedCount()) b.append(el("span", "badge", String(damagedCount())));
     tabs.append(b);
   }
 }
 let lastView = null, sigBusy = false;
 function go(v) {
+  if (v === "trucks" && S.me && !isStaff()) { v = "mytruck"; S.mtTab = S.mtTab || "inventory"; S.fleetTruck = null; } // foremen manage their truck in My Truck
   if (S.view === "cledit" && v !== "cledit" && v !== "clfill" && S.ckEdit && S.ckEdit.dirty && !confirm("Leave the checklist builder without saving your changes?")) return;
   if (S.view === "cledit" && v !== "clfill") S.ckEdit = null;
   if (v === "trucks" && S.view === "trucks") S.truckId = null; S.view = v; prefs.set("view", v); window.scrollTo(0, 0); render(); }
@@ -361,6 +361,7 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
+  if (isAdmin() && ["employees", "crews", "joblist", "checkadmin"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
   ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
@@ -958,13 +959,15 @@ function drawLog() {
 function renderAdmin(view) {
   $("viewTitle").textContent = isAdmin() ? "Admin" : "Manage";
   view.replaceChildren();
-  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["users", "People"], ["crews", "Crews"], ["jobs", "Jobs / POs"], ["data", "Data"], ["activity", "User activity"], ["agreements", "Agreements"], ["bugs", newReports() ? `Bug reports (${newReports()})` : "Bug reports"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
+  const tabs = isAdmin() ? [["reports", "Reports"], ["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"], ["data", "Data"]] : [["orders", "Orders"], ["ppe", "PPE"], ["jobs", "Jobs / POs"]];
   if (!tabs.some(([k]) => k === S.adminTab)) S.adminTab = tabs[0][0];
   if (tabs.length > 1) {
     const seg = h("div", { class: "seg no-print" });
     tabs.forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(S.adminTab === k), onclick: () => { S.adminTab = k; render(); } }, l)));
     view.append(seg);
   }
+  if (isAdmin()) view.append(h("button", { class: "reorder-banner at-link", type: "button", onclick: () => { S.atTab = null; go("admintools"); } },
+    h("span", {}, h("b", { text: "People, accounts, activity and bug reports" }), el("span", "t2", "Moved to Admin Tools")), el("span", "chev", "›")));
   const box = el("div"); view.append(box);
   ({ reports: adminReports, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports, orders: adminOrders, ppe: adminPPE, users: adminUsers, crews: adminCrews, jobs: adminJobs, data: adminData }[S.adminTab])(box);
 }
@@ -3196,7 +3199,7 @@ const HELP = [
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
   ] },
   { id: "joblist", title: "Job List (admin)", who: "admin", steps: [
-    "Main screen › Job List. Each job is keyed by its job number, with customer, address, type of job, value, the date it was sold and, when finished, the date it was completed.",
+    "Admin Tools › Job List. Each job is keyed by its job number, with customer, address, type of job, value, the date it was sold and, when finished, the date it was completed.",
     "At the top: days of work booked (open job value ÷ $ per day, $4,000 by default; change it with the $ per day button), open jobs, total value and average job.",
     "The graph shows the open backlog day by day for 30 days, 90 days or a year, in days or dollars, and whether it's increasing or declining. Tap or hover the graph to read any day.",
     "Open work by type tallies the number of jobs, value and days for each type of job.",
@@ -3217,12 +3220,14 @@ const HELP = [
     "Admins: Admin Tools › Damage & warranty: + New warranty callback (job, issue, at fault or not, who did the original work), then complete it with the labour hours and cost to fix it.",
     "Admins: the same tab shows this month's cost, cost by month for the last 12 months, totals by person, and a CSV download. Each employee's page shows their damage and warranty cost too.",
   ] },
-  { id: "mytruck", title: "My Truck: circle checks and E1 forms", who: "all", steps: [
-    "Main screen › My Truck shows your truck: photo, truck code, plate, odometer and how many km until the next oil change. Tap the odometer to update it.",
+  { id: "mytruck", title: "My Truck: inventory, tools and maintenance", who: "all", steps: [
+    "Main screen › My Truck is everything about your truck, in four tabs: Truck, Inventory, Tools and Maintenance.",
+    "Truck: photo, truck code, plate, odometer and how many km until the next oil change. Tap the odometer to update it. Do today's circle check from here.",
+    "Inventory: what's on the truck, laid out like the Stockroom. Search, filter by type or Short, and tap − when you use something or + when you add it. Materials you check out to your truck in the Stockroom are added here automatically.",
+    "Tools: the power tools and hand tools on your truck. Tap a tool for its details or to report it damaged or missing.",
+    "Maintenance: fill in an E1 form (Repair needed, or Maintenance done with date, cost and receipt photo; an oil change resets the oil count), open repairs, service coming up, maintenance done and recent circle checks.",
     "Circle check: before you drive, walk around the truck, enter the odometer, mark each item OK or Defect (say what's wrong), then Sign off. Tick Not safe to drive for a major defect; the office is told right away.",
-    "E1 maintenance form: choose Repair needed (what's wrong and whether it can be driven) or Maintenance done (date, who did it, cost, receipt photo). Logging an oil change resets the oil change count.",
-    "Maintenance history and recent circle checks are at the bottom.",
-    "Admins: Admin Tools › Trucks lists the whole fleet with odometer, oil change, today's circle check and open repairs. Tap a truck for its page; mark repairs Being fixed or Fixed, defects fixed, and logged maintenance reviewed. Set the photo, truck code and model in the truck's settings. A crew's truck is assigned to its foreman.",
+    "Admins: Admin Tools › Trucks lists the whole fleet. Tap a truck to open the same four tabs; mark repairs Being fixed or Fixed, defects fixed, and logged maintenance reviewed. A crew's truck is assigned to its foreman.",
   ] },
   { id: "schedule", title: "Job Scheduling", who: "all", steps: [
     "Main screen › Job Scheduling shows the week: each day lists every crew and the job it's on. Use ‹ › to change weeks.",
@@ -3249,7 +3254,7 @@ const HELP = [
     "When you're given a write-up, it opens by itself. Read it to the end, add your comments if you want, and sign. Signing confirms you received it, not that you agree.",
   ] },
   { id: "admintools", title: "Admin Tools (admin)", who: "admin", steps: [
-    "Admin Tools on the main screen. Time-off requests: each pending request shows the dates, reason and how many days the person has left. Tap Approve or Decline (a reason is needed to decline).",
+    "Admin Tools on the main screen holds every admin tool, grouped: People, Jobs and checklists, Trucks and site, Stockroom, App. Time-off requests: each pending request shows the dates, reason and how many days the person has left. Tap Approve or Decline (a reason is needed to decline).",
     "Approving takes the days off their 14 for the year and adds them to their Employees record. The list below shows everyone's vacation days for the year.",
     "Write-ups: tap + New write-up and fill in the form: employee, incident date, type of action, level (1, 2 or 3), violations, what happened, the corrective action expected and the consequences. Their previous write-ups are listed for you. Sign it and tap Issue write-up.",
     "The employee must read the whole write-up and sign it (they can add comments) before they can keep using the app. Each write-up shows Signed or Waiting for signature; View full write-up shows both signatures, and Print / Save PDF gives you a paper copy.",
@@ -3279,13 +3284,13 @@ const HELP = [
     "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, a sign-off, and how it's shown: Cards by section (each Section heading starts a new card), One question at a time, or One list. Turn it off to stop it without deleting it. Job types are saved now for later.",
     "Questions are grouped in cards (or sections in a list), like Investigation, Excavation, Wall prep or Site close out. Add a card from the quick names or type your own, then tap + Add field on that card. Use the arrows to reorder cards, or Copy and Delete. A field can be moved to another card from its settings.",
     "Tap + Add field and pick a type. Tap a field to change it: required, help text, flag rules (alert the office, require a note or photo when flagged), and Show this question only if an earlier answer matches. Use the arrows to reorder. Preview shows it exactly as the crew will see it.",
-    "Checklist Results (main screen) shows flagged answers to review, who's done what's open now, completion, late and flags by person for 7, 30 or 90 days, the most flagged questions, and recent checklists. Open one to see every answer, mark it reviewed, print a PDF, or download a CSV.",
+    "Admin Tools › Checklist results shows flagged answers to review, who's done what's open now, completion, late and flags by person for 7, 30 or 90 days, the most flagged questions, and recent checklists. Open one to see every answer, mark it reviewed, print a PDF, or download a CSV.",
     "Flagged answers set to alert pop up for admins as Action required.",
   ] },
   { id: "employees", title: "Employees and crews (admin)", who: "admin", steps: [
-    "Employees (main screen): add each employee with photo, gender, cell, phone for clients, email, emergency contact, fuel tag ID, insured to drive, hire date, hourly pay and crew. Add everyone with an app account in one tap.",
+    "Admin Tools › Employees: add each employee with photo, gender, cell, phone for clients, email, emergency contact, fuel tag ID, insured to drive, hire date, hourly pay and crew. Add everyone with an app account in one tap.",
     "Import adds or updates a whole list at once: an import file, or a spreadsheet saved as CSV with a Name column plus any of Hourly pay, Cell, Email, Fuel tag, Hire date and so on. You see what will change before anything is saved.",
-    "Pay can also be set from Admin › People: tap the person, then Set pay. It's saved on their Employees record, which only admins can see.",
+    "Pay can also be set from Admin Tools › App accounts: tap the person, then Set pay. It's saved on their Employees record, which only admins can see.",
     "Open an employee for their stat sheet: lifetime job value, labour cost %, checklist completion, sick and vacation days, and bonuses.",
     "Rate skills 1 to 5 by tapping the dots. Change the list of job types under Skill types.",
     "Add certifications with expiry dates; expired ones and ones expiring within 30 days are flagged on the main screen.",
@@ -3344,21 +3349,21 @@ const HELP = [
     "Activity lists every change with who did it. Use the filters and search to narrow it down.",
   ] },
   { id: "admin-people", title: "People, crews and jobs", who: "admin", steps: [
-    "Admin › People › Add person: name, username, starting password, role and crew.",
+    "Admin Tools › App accounts › Add person: name, username, starting password, role and crew.",
     "To lock someone out, open them and untick Can sign in. Their history is kept.",
     "Forgotten password: turn off their account and add them again with a new username.",
     "Crews and Jobs / POs are what people choose at checkout.",
   ] },
   { id: "admin-reports", title: "Reports and tool value", who: "admin", steps: [
-    "Admin › Reports: pick a month for usage by crew, job, person and item, net of returns. Download spreadsheet or Save as PDF.",
+    "Stockroom › Admin › Reports (also in Admin Tools › Stockroom): pick a month for usage by crew, job, person and item, net of returns. Download spreadsheet or Save as PDF.",
     "Tools › Tool value: what your tools are worth, where that value is, and what's been lost (missing or stolen) or retired.",
     "Enter a tool's purchase cost and current value when adding or editing it.",
   ] },
   { id: "admin-activity", title: "User activity", who: "admin", steps: [
-    "Admin › User activity lists everyone with when and where they last used the app.",
+    "Admin Tools › User activity lists everyone with when and where they last used the app.",
     "Tap a person to see their sign-ins (with date, time and location) and everything they've done. Search and filter by action or date.",
-    "Admin › Bug reports shows problems people have reported.",
-    "Admin › Agreements shows who has accepted the End User License Agreement and when. Export gives you the full record as a spreadsheet.",
+    "Admin Tools › Bug reports shows problems people have reported.",
+    "Admin Tools › Agreements shows who has accepted the End User License Agreement and when. Export gives you the full record as a spreadsheet.",
   ] },
 ];
 function helpTopicsForMe() { return HELP.filter((t) => t.who === "all" || (t.who === "staff" && isStaff()) || (t.who === "admin" && isAdmin())); }
@@ -3917,7 +3922,7 @@ async function adminAgreements(box) {
   let list = [];
   try { list = (await fb.getDocs(col("agreements"))).docs.map((d) => Object.assign({ id: d.id }, d.data())); }
   catch (e) { status.textContent = "Couldn't load agreements. " + errText(e); return; }
-  if (S.view !== "admin" || S.adminTab !== "agreements") return;
+  if (S.view !== "admintools" || S.atTab !== "agreements") return;
   status.remove();
   const current = new Map(list.filter((a) => a.version === EULA_VERSION).map((a) => [a.uid, a]));
   const people = S.users.slice().sort((a, b) => (current.has(a.id) ? 1 : 0) - (current.has(b.id) ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
@@ -5832,12 +5837,56 @@ function toMaybePrompt(force) {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(() => toMaybePrompt(), 3200); });
 
 // ---- Admin Tools (Home): time-off approvals and write-ups
+// Every admin tool in one place, grouped. Tools that are their own screens open there with a way back.
+function atToolGroups() {
+  const pend = S.toReqs.filter((r) => r.status === "pending").length, rv = S.ckRuns.filter(ckNeedsReview).length, bugs = newReports();
+  const act = S.employees.filter((e) => e.active !== false), certBad = act.reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
+  const op = S.jobBook.filter((j) => (j.status || "open") === "open");
+  const rep_ = e1Open().length, dmg = S.damages.filter((x) => x.status !== "done").length;
+  const T = (key, name, desc, tag, open) => ({ key, name, desc, tag, open: open || (() => { S.atTab = key; render(); window.scrollTo(0, 0); }) });
+  const V = (view, key, name, desc, tag, pre) => T(key, name, desc, tag, () => { if (pre) pre(); go(view); });
+  return [
+    ["People", [
+      V("employees", "employees", "Employees", act.length ? `${act.length} employees · contact, pay, certifications, skills` : "Contact info, pay, certifications, skills and stats", certBad ? ["low", `${certBad} cert${certBad === 1 ? "" : "s"}`] : null, () => { S.empId = null; }),
+      V("crews", "crews", "Crews", `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`),
+      T("users", "App accounts", `${S.users.filter((u) => u.active).length} people can sign in · roles, crews, passwords`),
+      T("timeoff", "Time-off requests", pend ? `${pend} waiting for a decision` : "Requests and vacation days left", pend ? ["out", `${pend} new`] : null),
+      T("writeups", "Write-ups", "Written warnings and signatures"),
+      T("activity", "User activity", "Sign-ins, devices and locations"),
+      T("agreements", "Agreements", "Who has accepted the user agreement"),
+      T("alerts", "Company alerts", "Post a ProCore alert everyone must read and sign", null, () => openAlerts())]],
+    ["Jobs and checklists", [
+      V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
+      T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
+      V("checkadmin", "checkadmin", "Checklist results", "Completion by person, flagged answers, downloads", rv ? ["out", `${rv} to review`] : null)]],
+    ["Trucks and site", [
+      T("trucks", "Trucks", `${S.trucks.filter((t) => t.active !== false).length} trucks · circle checks, E1 forms, oil`, rep_ ? ["low", `${rep_} repair${rep_ === 1 ? "" : "s"}`] : null),
+      T("damage", "Damage and warranty", "Damage reports, warranty callbacks and costs", dmg ? ["low", `${dmg} open`] : null)]],
+    ["Stockroom", [
+      V("admin", "s-reports", "Monthly reports", "Materials used by crew and job", null, () => { S.adminTab = "reports"; }),
+      V("admin", "s-orders", "Orders", reorderCandidates().length ? `${reorderCandidates().length} items to reorder` : "Reorder list and supplier orders", null, () => { S.adminTab = "orders"; }),
+      V("admin", "s-ppe", "PPE", "Who was given what", null, () => { S.adminTab = "ppe"; }),
+      V("admin", "s-jobs", "Jobs / POs", "Jobs that checkouts are charged to", null, () => { S.adminTab = "jobs"; }),
+      V("admin", "s-data", "Data", "Import, export and backups", null, () => { S.adminTab = "data"; })]],
+    ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
+  ];
+}
+const AT_INLINE = { users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 function renderAdminTools(view) {
-  $("viewTitle").textContent = "Admin Tools";
   view.replaceChildren();
-  const tab = S.atTab || "timeoff";
+  const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);
+  if (!S.atTab || !all.some((x) => x.key === S.atTab)) {
+    S.atTab = null; $("viewTitle").textContent = "Admin Tools";
+    groups.forEach(([g, tools]) => view.append(el("div", "section-title", g), h("div", { class: "at-grid" }, ...tools.map((x) => h("button", { class: "at-tile", type: "button", onclick: x.open },
+      h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.desc)), x.tag ? el("span", "tag " + x.tag[0], x.tag[1]) : null, el("span", "chev", "›"))))));
+    return;
+  }
+  const tab = S.atTab, cur = all.find((x) => x.key === tab);
+  $("viewTitle").textContent = cur.name;
+  view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; render(); window.scrollTo(0, 0); } }, "‹ Admin Tools"));
+  if (AT_INLINE[tab]) { const box = el("div"); view.append(box); AT_INLINE[tab](box); return; }
   const pend = S.toReqs.filter((r) => r.status === "pending");
-  const seg = h("div", { class: "seg" });
+  const seg = h("div", { class: "seg", hidden: "" });
   [["timeoff", `Time-off requests${pend.length ? " (" + pend.length + ")" : ""}`], ["writeups", "Write-ups"], ["checklists", "Checklists"], ["trucks", "Trucks"], ["damage", "Damage & warranty"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.atTab = k; render(); } }, l)));
   view.append(seg);
   if (tab === "checklists") { ckRenderBuilderList(view); return; }
@@ -6748,7 +6797,7 @@ function renderSchedule(view) {
     h("div", { class: "sc-week-t" }, el("b", null, `${fmtDay(wk, { month: "short", day: "numeric" })} – ${fmtDay(addDays(wk, 5), { month: "short", day: "numeric" })}`),
       wk === weekOf(today) ? el("span", "t2", "This week") : h("button", { class: "linkish", type: "button", onclick: () => { S.schedWeek = null; render(); } }, "Back to this week")),
     h("button", { class: "icon-btn", type: "button", "aria-label": "Next week", onclick: () => { S.schedWeek = addDays(wk, 7); render(); } }, "›")));
-  if (!crews.length) { view.append(h("p", { class: "note", text: isAdmin() ? "Add your crews first (Main screen › Crews); each crew gets a row here." : "No crews yet." })); return; }
+  if (!crews.length) { view.append(h("p", { class: "note", text: isAdmin() ? "Add your crews first (Admin Tools › Crews); each crew gets a row here." : "No crews yet." })); return; }
   const board = h("div", { class: "sc-board", style: `--sc-cols:${days.length}` });
   for (const k of days) {
     const card = h("section", { class: "sc-day" + (k === today ? " today" : "") + (k < today ? " past" : "") },
@@ -6886,6 +6935,9 @@ const oilText = (o) => !o.known ? (o.lastKm == null ? "No oil change on record" 
 function bumpOdo(b, t, km) { if (km != null && (t.odometer == null || km > num(t.odometer))) { b.update(ref("trucks", t.id), { odometer: km, odometerAt: Date.now(), odometerBy: S.me.name }); t.odometer = km; } }
 function truckPhotoEl(t, cls) { return t.photo ? h("img", { class: cls, src: t.photo, alt: t.name }) : h("div", { class: cls + " none" }, truckIcon()); }
 
+// My Truck: the whole truck in one place. Tabs: Truck (photo and info), Inventory (what's on it,
+// laid out like the Stockroom), Tools, and Maintenance (E1 forms, service, history, circle checks).
+const MT_TABS = [["truck", "Truck"], ["inventory", "Inventory"], ["tools", "Tools"], ["maint", "Maintenance"]];
 function renderMyTruck(view) {
   const list = S.fleetTruck ? S.trucks.filter((t) => t.id === S.fleetTruck) : myTrucks();
   const t = list.find((x) => x.id === S.myTruckId) || list[0];
@@ -6894,7 +6946,20 @@ function renderMyTruck(view) {
   if (S.fleetTruck) view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => { S.fleetTruck = null; S.atTab = "trucks"; go("admintools"); } }, "‹ All trucks"));
   if (!t) { view.append(h("div", { class: "empty" }, h("h2", { text: "No truck assigned to you" }), h("p", { text: "When the office assigns you a truck (or your crew's truck), it shows here." }))); return; }
   if (list.length > 1) view.append(h("div", { class: "chips" }, ...list.map((x) => h("button", { class: "chip", type: "button", "aria-pressed": String(x.id === t.id), onclick: () => { S.myTruckId = x.id; render(); } }, x.name))));
-  const o = oilStatus(t), cc = ccToday(t), open = e1Open(t);
+  watchTruckLines(t.id);
+  const tab = MT_TABS.some(([k]) => k === S.mtTab) ? S.mtTab : "truck";
+  const lines = S.truckLinesFor === t.id ? S.truckLines : [];
+  const inv = lines.filter((l) => linePage(l) === "consumable"), toolLines = lines.filter((l) => linePage(l) !== "consumable");
+  const reg = [...truckRegTools(t, "tools"), ...truckRegTools(t, "hand")];
+  const invShort = inv.filter((l) => lineShort(l) > 0).length, toolShort = toolLines.filter((l) => lineShort(l) > 0).length + reg.filter((x) => x.damaged).length;
+  const open = e1Open(t), o = oilStatus(t), cc = ccToday(t);
+  const badge = { inventory: invShort, tools: toolShort, maint: open.length + (o.known && o.left <= 0 ? 1 : 0) };
+  view.append(h("div", { class: "mt-tabs", role: "tablist" }, ...MT_TABS.map(([k, l]) => h("button", { class: "mt-tab", type: "button", role: "tab", "aria-selected": String(tab === k), onclick: () => { S.mtTab = k; S.mtQ = ""; render(); window.scrollTo(0, 0); } },
+    l, badge[k] ? el("span", "mt-tab-n", String(badge[k])) : null))));
+  if (tab === "inventory") return mtInventory(view, t, inv);
+  if (tab === "tools") return mtTools(view, t, toolLines);
+  if (tab === "maint") return mtMaint(view, t);
+  // ---- Truck: photo, plate, odometer, oil, circle check, and a summary of the other tabs.
   view.append(h("section", { class: "mt-card" },
     h("div", { class: "mt-photo-wrap" }, truckPhotoEl(t, "mt-photo"),
       isStaff() ? h("button", { class: "mt-edit", type: "button", onclick: () => openTruckForm(t) }, t.photo ? "Edit" : "Add photo") : null),
@@ -6909,18 +6974,92 @@ function renderMyTruck(view) {
     h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"),
       el("small", null, cc ? `Done today by ${cc.createdByName}${cc.defects ? ` · ${cc.defects} defect${cc.defects === 1 ? "" : "s"}` : ""}` : "Not done today"))),
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "E1 maintenance form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance")))));
+  const loaded = S.truckLinesFor === t.id && S.truckLinesLoaded;
+  const tile = (k, ic, title, sub, warn) => h("button", { class: "mt-sum" + (warn ? " warn" : ""), type: "button", onclick: () => { S.mtTab = k; render(); window.scrollTo(0, 0); } }, el("span", "mt-sum-ic", ic), h("span", {}, el("b", null, title), el("small", null, sub)), el("span", "chev", "›"));
+  view.append(h("div", { class: "mt-sums" },
+    tile("inventory", "▦", "Inventory", !loaded ? "Loading…" : inv.length ? `${inv.length} item${inv.length === 1 ? "" : "s"}${invShort ? ` · ${invShort} short` : " · stocked"}` : "Nothing on the truck yet", invShort),
+    tile("tools", "🔧", "Tools", !loaded ? "Loading…" : `${reg.length + toolLines.length} tool${reg.length + toolLines.length === 1 ? "" : "s"}${toolShort ? ` · ${toolShort} missing or damaged` : ""}`, toolShort),
+    tile("maint", "E1", "Maintenance", [open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "No open repairs", o.known ? oilText(o) : ""].filter(Boolean).join(" · "), open.length || (o.known && o.left <= 0))));
+}
+// Inventory: the truck's materials, shown like the Stockroom (search, filters, photo cards, +/−).
+function mtInventory(view, t, inv) {
+  const cats = [...new Set(inv.map((l) => mtCat(l)))].sort();
+  const f = S.mtFilter && (S.mtFilter === "short" || cats.includes(S.mtFilter)) ? S.mtFilter : "all";
+  const search = h("input", { type: "search", placeholder: "Search this truck", value: S.mtQ || "", autocomplete: "off", "aria-label": "Search this truck" });
+  const chips = el("div", "chips");
+  const mk = (k, l, n) => chips.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.mtFilter = f === k ? "all" : k; render(); } }, l, el("span", "n", String(n))));
+  mk("all", "All", inv.length); mk("short", "Short", inv.filter((l) => lineShort(l) > 0).length); if (cats.length > 1) cats.forEach((c) => mk(c, c, inv.filter((l) => mtCat(l) === c).length));
+  view.append(h("div", { class: "toolbar" }, search), chips);
+  if (isStaff()) { const restock = inv.filter((l) => l.itemId && lineShort(l) > 0);
+    view.append(h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => openTruckLineForm(t, null, "consumable") }, "+ Add an item"),
+      restock.length ? h("button", { class: "primary", type: "button", onclick: () => restockTruck(t, restock) }, `Restock ${restock.length} short`) : null)); }
+  const status = h("p", { class: "status" }), box = h("div", { class: "list" });
+  const draw = () => { box.replaceChildren(); const q = S.mtQ || "";
+    if (S.truckLinesFor !== t.id || !S.truckLinesLoaded) { status.textContent = "Loading the truck…"; return; }
+    const show = inv.filter((l) => (f === "all" || (f === "short" ? lineShort(l) > 0 : mtCat(l) === f)) && matches([l.name, l.toolId, l.serial, l.notes, mtCat(l)], q))
+      .sort((a, b) => (lineShort(b) > 0) - (lineShort(a) > 0) || (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+    status.textContent = show.length === inv.length ? "" : `Showing ${show.length} of ${inv.length}`;
+    if (!inv.length) { box.append(h("div", { class: "empty" }, h("h2", { text: "Nothing on this truck yet" }), h("p", { text: "Materials checked out to this truck in the Stockroom show up here automatically." + (isStaff() ? " You can also add what it should carry." : "") }))); return; }
+    if (!show.length) { box.append(h("div", { class: "empty" }, h("p", { text: "Nothing matches that search or filter." }))); return; }
+    show.forEach((l) => box.append(mtLineCard(t, l))); };
+  search.addEventListener("input", () => { S.mtQ = search.value; draw(); });
+  view.append(status, box, h("p", { class: "note", text: canUseTruck(t) ? "Tap − when you use something and + when you add it. Changes save by themselves." : "Only the truck's driver and the stockroom can change these counts." }));
+  draw();
+}
+const mtCat = (l) => { const it = l.itemId && itemById(l.itemId); return (it && (it.category || "").trim()) || "Other"; };
+function mtLineCard(t, l) {
+  const it = l.itemId && itemById(l.itemId), photo = it && it.photo, short = lineShort(l), pg = linePage(l), isTool = pg !== "consumable";
+  const lv = short ? (num(l.qty) <= 0 ? "out" : "low") : "ok";
+  const card = el("div", "card" + (lv === "ok" ? "" : " " + lv) + (photo ? "" : " nophoto"));
+  if (photo) card.append(h("button", { class: "thumb", type: "button", "aria-label": "Open " + (l.name || "item"), onclick: () => openTruckLine(t, l) }, h("img", { class: "thumb", src: photo, alt: "", loading: "lazy" })));
+  const meta = el("div", "meta");
+  if (short) meta.append(el("span", "tag " + lv, isTool && num(l.qty) <= 0 ? "Missing" : `Short ${fmtQty(short)}`));
+  if (l.par != null && l.par !== "") meta.append(el("span", null, `should have ${fmtQty(l.par)}`));
+  if (l.toolId) meta.append(el("span", "sku", "ID " + l.toolId)); if (l.serial) meta.append(el("span", null, "SN " + l.serial));
+  if (it && it.category && !isTool) meta.append(el("span", null, it.category));
+  card.append(h("button", { class: "info", type: "button", onclick: () => openTruckLine(t, l) }, el("div", "name", l.name || "Untitled"), meta));
+  if (canUseTruck(t) && (pg === "consumable" || isStaff())) card.append(h("div", { class: "stepper" },
+    h("button", { type: "button", "aria-label": "One less on truck", onclick: () => truckAdjust(t, l, -1) }, "−"),
+    h("div", { class: "qty" }, fmtQty(num(l.qty)), el("small", null, l.unit || "pcs")),
+    h("button", { type: "button", "aria-label": "One more on truck", onclick: () => truckAdjust(t, l, 1) }, "+")));
+  else card.append(h("div", { class: "take" }, h("div", { class: "qty" }, fmtQty(num(l.qty)), el("small", null, l.unit || (isTool ? "on truck" : "pcs")))));
+  return card;
+}
+// Tools: tracked tools assigned to the truck plus counted tools, for power tools and hand tools.
+function mtTools(view, t, toolLines) {
+  if (S.truckLinesFor !== t.id || !S.truckLinesLoaded) { view.append(h("p", { class: "status", text: "Loading the truck…" })); return; }
+  [["tools", "Power tools"], ["hand", "Hand tools"]].forEach(([k, label]) => {
+    const reg = truckRegTools(t, k).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+    const ls = toolLines.filter((l) => linePage(l) === k).sort((a, b) => (lineShort(b) > 0) - (lineShort(a) > 0) || (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+    const bad = reg.filter((x) => x.damaged).length + ls.filter((l) => lineShort(l) > 0).length;
+    view.append(h("div", { class: "mt-sec" }, el("div", "section-title", `${label} (${reg.length + ls.length})`), bad ? el("span", "tag low", `${bad} missing or damaged`) : null));
+    if (isStaff()) view.append(h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => openAssignToTruck(t, k) }, "+ Assign a tracked tool"), h("button", { class: "linkish", type: "button", onclick: () => openTruckLineForm(t, null, k) }, "or add a counted tool")));
+    if (!reg.length && !ls.length) { view.append(h("p", { class: "note", text: `No ${label.toLowerCase()} on this truck yet.` })); return; }
+    if (reg.length) view.append(h("div", { class: "rows reg-rows" }, ...reg.map((x) => toolRow(x, () => openTool(x.id), true))));
+    if (ls.length) view.append(h("div", { class: "list" }, ...ls.map((l) => mtLineCard(t, l))));
+  });
+  view.append(h("p", { class: "note", text: "Tap a tool to see its details, report it damaged or missing, or see its service." }));
+}
+// Maintenance: E1 form, service coming up, history and circle checks.
+function mtMaint(view, t) {
+  const open = e1Open(t), cc = ccToday(t), o = oilStatus(t);
+  view.append(h("div", { class: "mt-actions" },
+    h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "Fill in an E1 form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance done"))),
+    h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"), el("small", null, cc ? `Done today by ${cc.createdByName}` : "Not done today")))));
+  if (o.known) view.append(h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`)), h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` }))));
+  if (open.length) view.append(el("div", "section-title", `Open repairs (${open.length})`), h("div", { class: "rows" }, ...open.map(e1Row)));
   const st = (t.service || []).filter((x) => !/oil/i.test(x.name || "")).map((x) => ({ x, s: taskState(x, t.odometer) })).filter((y) => y.s !== "ok");
   if (st.length) view.append(el("div", "section-title", "Service coming up"), h("div", { class: "rows" }, ...st.map(({ x, s }) => h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", dueText(x, t.odometer))), el("span", "tag " + STATE_TAG[s][0], STATE_TAG[s][1])))));
   // History
-  const hist = S.e1s.filter((f) => f.truckId === t.id).map((f) => ({ at: f.kind === "done" && f.doneDate ? keyDate(f.doneDate).getTime() : f.createdAt, f }))
+  const hist = S.e1s.filter((f) => f.truckId === t.id && !(f.kind === "repair" && f.status !== "fixed")).map((f) => ({ at: f.kind === "done" && f.doneDate ? keyDate(f.doneDate).getTime() : f.createdAt, f }))
     .concat((t.service || []).filter((x) => x.lastAt && !S.e1s.some((f) => f.appliedTask === x.id && f.truckId === t.id && Math.abs((f.appliedAt || 0) - x.lastAt) < 864e5)).map((x) => ({ at: x.lastAt, svc: x })))
     .sort((a, b) => b.at - a.at).slice(0, 25);
-  view.append(el("div", "section-title", "Maintenance history"),
+  view.append(el("div", "section-title", "Maintenance done"),
     hist.length ? h("div", { class: "rows" }, ...hist.map((y) => y.f ? e1Row(y.f) : h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, y.svc.name), el("small", null, [fmtDate(y.svc.lastAt), y.svc.lastKm != null ? fmtKm(y.svc.lastKm) : "", y.svc.lastBy, y.svc.lastNote].filter(Boolean).join(" · "))), el("span", "tag ok", "Done")))) : h("p", { class: "note", text: "Nothing yet. Maintenance logged on E1 forms shows here." }));
   const ccs = S.ccs.filter((c) => c.truckId === t.id).slice(0, 10);
   view.append(el("div", "section-title", "Recent circle checks"),
     ccs.length ? h("div", { class: "rows" }, ...ccs.map(ccRow)) : h("p", { class: "note", text: "No circle checks yet." }));
-  if (isStaff()) view.append(h("button", { class: "linkish", type: "button", onclick: () => { S.truckId = t.id; go("trucks"); } }, "Open this truck's inventory and service schedule ›"));
+  if (isStaff()) view.append(h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => openTruckService(t.id) }, "Service schedule"), h("button", { class: "secondary", type: "button", onclick: () => openTruckForm(t) }, "Truck settings")));
 }
 function ccRow(c) {
   return h("button", { class: "row cl-hrow", type: "button", onclick: () => openCircleCheckDoc(c) },
@@ -7368,7 +7507,7 @@ function homeIcon(key) {
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.8"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
   s.innerHTML = HOME_ICONS[key] || ICONS.items; return s;
 }
-const openAdmin = (tab) => () => { S.adminTab = tab; go("admin"); };
+const openAdmin = (tab) => () => { if (["users", "activity", "agreements", "bugs"].includes(tab)) { S.atTab = tab; go("admintools"); return; } S.adminTab = tab; go("admin"); };
 // Sections of the Toolkit. Each opens its own area; the Stockroom opens exactly as it always has.
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
@@ -7376,18 +7515,10 @@ function toolkitSections() {
   { const mine = ckMine(), need = mine.filter((x) => x.st !== "complete"), od = ckOnDemand();
     if (mine.length || od.length || isAdmin()) cl.push({ key: "checklist", name: "Checklists", desc: need.length ? need.map((x) => x.c.name).slice(0, 2).join(", ") + (need.length > 2 ? "…" : "") : mine.length ? "All done for now" : od.length ? `${od.length} to fill in when needed` : "Nothing scheduled for you", go: () => go("checklist"),
       tag: need.length ? ["out", `${need.length} to do`] : mine.length ? ["ok", "Done"] : null }); }
-  if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length;
-    cl.push({ key: "admintools", name: "Admin Tools", desc: "Checklist builder, time off, write-ups, trucks, damage and warranty", go: () => go("admintools"), tag: pn ? ["out", `${pn} request${pn === 1 ? "" : "s"}`] : null }); }
-  if (isAdmin()) { const op = S.jobBook.filter((j) => (j.status || "open") === "open"); const tv = op.reduce((n, j) => n + num(j.value), 0);
-    cl.push({ key: "joblist", name: "Job List", desc: op.length ? `${op.length} open jobs · ${money(tv, 0)} · ${fmtDays(jbDays(tv))} of work` : "Jobs by type, value and days of work, with import", go: () => go("joblist") }); }
-  if (isAdmin()) { const rv = S.ckRuns.filter(ckNeedsReview).length;
-    cl.push({ key: "checkadmin", name: "Checklist Results", desc: "Who did what, flagged answers, completion by person, downloads", go: () => go("checkadmin"), tag: rv ? ["out", `${rv} to review`] : null }); }
-  if (isAdmin()) {
-    const act = S.employees.filter((e) => e.active !== false);
-    const bad = act.reduce((n, e) => n + (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length, 0);
-    cl.push({ key: "employees", name: "Employees", desc: act.length ? `${act.length} employees · contact, pay, certifications, skills and stats` : "Contact info, pay, certifications, skills and stats", go: () => { S.empId = null; go("employees"); }, tag: bad ? ["out", `${bad} cert${bad === 1 ? "" : "s"} expiring`] : null });
-    cl.push({ key: "crews", name: "Crews", desc: `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`, go: () => go("crews") });
-  }
+  if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length, rv = S.ckRuns.filter(ckNeedsReview).length, bg = newReports();
+    const bits = [pn ? `${pn} time-off request${pn === 1 ? "" : "s"}` : "", rv ? `${rv} checklist${rv === 1 ? "" : "s"} to review` : "", bg ? `${bg} bug report${bg === 1 ? "" : "s"}` : ""].filter(Boolean);
+    cl.push({ key: "admintools", name: "Admin Tools", desc: bits.length ? bits.join(" · ") : "Employees, crews, accounts, job list, checklists, trucks, damage, stockroom reports", go: () => { S.atTab = null; go("admintools"); },
+      tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
     cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
@@ -7452,7 +7583,7 @@ function attentionItems() {
     if (mine) a.push({ text: `${mine} tool${mine === 1 ? "" : "s"} signed out to you`, cls: "low", go: () => { S.toolFilter = "mine"; go("tools"); } });
     const myTruck = S.trucks.find((t) => t.assignedUid === S.user.uid);
     const st = myTruck && truckServiceState(myTruck);
-    if (st && (st.state === "overdue" || st.state === "due")) a.push({ text: `${myTruck.name} needs service`, cls: "out", go: () => go("trucks") });
+    if (st && (st.state === "overdue" || st.state === "due")) a.push({ text: `${myTruck.name} needs service`, cls: "out", go: () => { S.mtTab = "maint"; S.fleetTruck = null; go("mytruck"); } });
   }
   if (cartCount()) a.push({ text: `${cartCount()} item${cartCount() === 1 ? "" : "s"} waiting in your checkout`, cls: "acc", go: () => go("cart") });
   return a;

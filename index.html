@@ -1118,6 +1118,22 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .ck-gtab.add { border-style: dashed; color: var(--accent-ink); }
 .ck-gnav { display: flex; align-items: center; gap: 10px; margin-top: 12px; } .ck-gnav .t2 { flex: none; font-size: .8rem; color: var(--muted); }
 .ck-gnav button { flex: 1; min-width: 0; padding: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ck-gnav button:disabled { opacity: .4; }
+
+/* v55: Admin Tools hub, My Truck tabs */
+.at-grid { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.at-tile { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-height: 68px; }
+.at-tile small { display: block; color: var(--muted); font-size: .82rem; margin-top: 2px; }
+.at-back { display: inline-block; margin: 8px 0 4px; font-weight: 600; }
+.at-link { margin-bottom: 10px; }
+.mt-tabs { display: flex; gap: 2px; padding: 4px; margin: 8px 0 14px; background: var(--sunk); border-radius: 14px; position: sticky; top: calc(env(safe-area-inset-top) + 60px); z-index: 3; box-shadow: 0 -8px 0 var(--bg); }
+.mt-tab { flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 0; border-radius: 10px; background: none; padding: 10px 4px; font-weight: 600; font-size: .82rem; color: var(--muted); white-space: nowrap; min-width: 0; }
+.mt-tab[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.mt-tab-n { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--out-fill); color: #fff; font-size: .66rem; line-height: 17px; flex: none; }
+.mt-sums { display: grid; gap: 8px; margin-top: 14px; }
+.mt-sum { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.mt-sum small { display: block; color: var(--muted); font-size: .84rem; } .mt-sum.warn { border-color: var(--low); }
+.mt-sum-ic { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.mt-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } .mt-sec .section-title { margin-bottom: 4px; }
 </style>
 </head>
 <body>

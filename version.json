@@ -1,11 +1,22 @@
 {
-  "version": 54,
+  "version": 55,
   "date": "2026-12-04",
   "notes": [
-    "The checklist builder now goes card by card: tabs across the top for each card (Investigation, Excavation, Wall prep…), edit one card at a time, and Next/Back to move through them like the crew does",
-    "Tap + Card to add a card, or See all cards for the whole checklist at once"
+    "Admin Tools is now the one place for every admin tool, grouped: People (employees, crews, app accounts, time off, write-ups, user activity, agreements, company alerts), Jobs and checklists, Trucks and site, Stockroom, and Bug reports. The Home screen keeps just one Admin Tools row with what needs you",
+    "My Truck is now the whole truck in four tabs: Truck (photo, plate, odometer, oil, circle check), Inventory (laid out like the Stockroom with search, filters and + / −), Tools, and Maintenance (E1 forms, open repairs, service coming up, maintenance done, circle checks)",
+    "Foremen manage their truck's inventory in My Truck; the Trucks tab in the Stockroom is now for the stockroom team"
   ],
   "releases": [
+    {
+      "version": 55,
+      "date": "2026-12-04",
+      "title": "Admin Tools hub and My Truck",
+      "notes": [
+        "Admin Tools is now the one place for every admin tool, grouped: People (employees, crews, app accounts, time off, write-ups, user activity, agreements, company alerts), Jobs and checklists, Trucks and site, Stockroom, and Bug reports. The Home screen keeps just one Admin Tools row with what needs you",
+        "My Truck is now the whole truck in four tabs: Truck (photo, plate, odometer, oil, circle check), Inventory (laid out like the Stockroom with search, filters and + / −), Tools, and Maintenance (E1 forms, open repairs, service coming up, maintenance done, circle checks)",
+        "Foremen manage their truck's inventory in My Truck; the Trucks tab in the Stockroom is now for the stockroom team"
+      ]
+    },
     {
       "version": 54,
       "date": "2026-12-04",
