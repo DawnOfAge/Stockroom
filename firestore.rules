@@ -2,7 +2,8 @@ rules_version = '2';
 
 // Stockroom access rules.
 // Roles: admin (everything), staff (manage items, check out for anyone, see log),
-// foreman (view items, check out for themselves, see their own checkouts).
+// foreman (view items, check out for themselves, see their own checkouts),
+// sub (subcontractor: only their own subJobs and subInvoices).
 // Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -10,7 +11,11 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function profilePath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
     function me() { return get(profilePath()).data; }
-    function active() { return signedIn() && exists(profilePath()) && me().active == true; }
+    // inApp: any signed-in, turned-on account. active: everyone except subcontractors, who only
+    // see their own subcontractor jobs and invoices (and their own profile).
+    function inApp() { return signedIn() && exists(profilePath()) && me().active == true; }
+    function active() { return inApp() && me().role != 'sub'; }
+    function isSub() { return inApp() && me().role == 'sub'; }
     function isAdmin() { return active() && me().role == 'admin'; }
     function isStaff() { return active() && me().role in ['admin', 'staff']; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
@@ -135,7 +140,7 @@ service cloud.firestore {
     // Supplier orders and deliveries: stockroom staff and admins.
     // Sign-in records with time, device and location. Each person writes their own; only admins read them.
     match /sessions/{id} {
-      allow create: if active() && request.resource.data.uid == request.auth.uid;
+      allow create: if inApp() && request.resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow update, delete: if false;
     }
@@ -143,7 +148,7 @@ service cloud.firestore {
     // License agreement acceptances: one per person per version, permanent.
     match /agreements/{id} {
       allow read: if isAdmin() || (signedIn() && id.matches(request.auth.uid + '_.*'));
-      allow create: if active() && request.resource.data.uid == request.auth.uid
+      allow create: if inApp() && request.resource.data.uid == request.auth.uid
         && id == request.auth.uid + '_' + request.resource.data.version;
       allow update, delete: if false;
     }
@@ -315,6 +320,34 @@ service cloud.firestore {
     function assignedTo(t) {
       return active() && get(/databases/$(database)/documents/trucks/$(t)).data.assignedUid == request.auth.uid;
     }
+    // Subcontractors: jobs the office gives them, and the invoices they send.
+    match /subJobs/{id} {
+      allow read: if isAdmin() || (isSub() && resource.data.subUid == request.auth.uid);
+      allow create, delete: if isAdmin();
+      // The subcontractor may start / finish their own job and leave a note, nothing else.
+      allow update: if isAdmin()
+        || (isSub() && resource.data.subUid == request.auth.uid && resource.data.status in ['assigned', 'started']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'subNote', 'updatedAt'])
+            && request.resource.data.status in ['assigned', 'started', 'done']);
+    }
+    match /subInvoices/{id} {
+      allow read: if isAdmin() || (isSub() && resource.data.subUid == request.auth.uid);
+      allow create: if isAdmin()
+        || (isSub() && request.resource.data.subUid == request.auth.uid && request.resource.data.status == 'submitted'
+            && request.resource.data.total is number && request.resource.data.total > 0
+            && (request.resource.data.jobId == ''
+                || get(/databases/$(database)/documents/subJobs/$(request.resource.data.jobId)).data.subUid == request.auth.uid));
+      // Subcontractors can edit an invoice until the office approves it (fixing one that was sent back resubmits it).
+      allow update: if isAdmin()
+        || (isSub() && resource.data.subUid == request.auth.uid && resource.data.status in ['submitted', 'rejected']
+            && request.resource.data.status == 'submitted'
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subUid', 'subName', 'createdAt', 'approvedAt', 'paidAt', 'decidedAt', 'decidedBy'])
+            && request.resource.data.total is number && request.resource.data.total > 0
+            && (request.resource.data.jobId == ''
+                || get(/databases/$(database)/documents/subJobs/$(request.resource.data.jobId)).data.subUid == request.auth.uid));
+      allow delete: if false;
+    }
+
     match /trucks/{t} {
       allow read: if isStaff() || (active() && resource.data.assignedUid == request.auth.uid);
       allow create, delete: if isStaff();

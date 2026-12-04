@@ -12,9 +12,9 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 56; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 57; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -81,6 +81,7 @@ const S = {
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
+const isSub = () => !!(S.me && S.me.role === "sub");
 const saveCart = () => prefs.set("cart", JSON.stringify(S.cart));
 const cartCount = () => Object.keys(S.cart).filter((id) => S.cart[id] > 0).length;
 const itemById = (id) => S.items.find((i) => i.id === id);
@@ -220,7 +221,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -237,6 +238,8 @@ function listen(q, fn) {
 }
 function startData() {
   stopData();
+  if (isSub()) { startSubData(); return; } // subcontractors only get their own jobs and invoices
+  if (isAdmin()) startSubData();
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
   listen(col("users"), (s) => { S.users = docs(s); render(); });
@@ -280,6 +283,7 @@ function showApp() {
   if (S.view === "clfill" && !S.ckFill) S.view = "checklist";
   if (S.view === "cledit" && !S.ckEdit) S.view = "admintools";
   render();
+  if (isSub()) { ensureAgreement(); setTimeout(logAppOpen, 800); return; }
   if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
   ensureAgreement();
   offerOldImport();
@@ -307,11 +311,12 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
+  if (isSub()) return ["home", "subjobs", "subinv"];
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -340,6 +345,7 @@ function renderDeskNav() {
     h("span", { class: "dn-ic" }, homeIcon(key)), el("span", "dn-l", label), tagEl(tag));
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
+  if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
     out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
     if (sct.key === "stockroom" && cur === "stockroom") {
@@ -404,6 +410,7 @@ function render() {
   document.body.classList.toggle("on-home", S.view === "home");
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
   document.body.dataset.view = S.view;
+  document.body.classList.toggle("is-sub", isSub());
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
@@ -411,7 +418,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render); window.addEventListener("offline", render);
@@ -1156,7 +1163,7 @@ async function shareFile(filename, text, type) {
 // ---------- people ----------
 function adminUsers(box) {
   box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openUserForm(null) }, "Add person")));
-  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["foreman", "Foremen"]];
+  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["foreman", "Foremen"], ["sub", "Subcontractors"]];
   for (const [role, label] of groups) {
     const list = S.users.filter((u) => u.role === role).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
     if (!list.length) continue;
@@ -1212,11 +1219,11 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null);
-  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them." });
+  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
     err.hidden = true;
-    const name = $("u-name").value.trim(); const role = $("u-role").value; const crewId = $("u-crew").value;
+    const name = $("u-name").value.trim(); const role = $("u-role").value; const crewId = role === "sub" ? "" : $("u-crew").value;
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
@@ -5917,10 +5924,13 @@ function atToolGroups() {
       V("admin", "s-ppe", "PPE", "Who was given what", null, () => { S.adminTab = "ppe"; }),
       V("admin", "s-jobs", "Jobs / POs", "Jobs that checkouts are charged to", null, () => { S.adminTab = "jobs"; }),
       V("admin", "s-data", "Data", "Import, export and backups", null, () => { S.adminTab = "data"; })]],
+    ["Subcontractors", [
+      T("subjobs", "Subcontractor jobs", (() => { const o = S.subJobs.filter(sjOpen).length; return o ? `${o} open · assign work to subcontractors` : "Assign work to subcontractors"; })()),
+      T("subinv", "Subcontractor invoices", (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? `${n} waiting for review` : "Review, approve and mark paid"; })(), (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? ["out", `${n} to review`] : null; })())]],
     ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 function renderAdminTools(view) {
   view.replaceChildren();
   const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);
@@ -7527,6 +7537,8 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  subjobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+  subinv: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
   stockroom: ICONS.items, checkout: ICONS.cart, history: ICONS.history, trucks: ICONS.trucks, tools: ICONS.tools, activity: ICONS.log,
   orders: '<path d="M9 3h6l1 2h3v16H5V5h3l1-2z"/><path d="M9 11h6M9 15h4"/>',
@@ -7640,6 +7652,7 @@ function attentionItems() {
   return a;
 }
 function renderHome(view) {
+  if (isSub()) return renderSubHome(view);
   $("viewTitle").textContent = "ProCore Toolkit";
   view.replaceChildren();
   const hr = new Date().getHours();
@@ -7664,6 +7677,286 @@ function renderHome(view) {
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
     el("span", "tag acc", "Coming soon")));
   view.append(list);
+}
+
+/* ================================================================
+   Subcontractors: their own simple app (Jobs, Invoices) and the office side.
+   ================================================================ */
+const SJ_STATUS = { assigned: ["acc", "New"], started: ["low", "In progress"], done: ["ok", "Done"], cancelled: ["", "Cancelled"] };
+const SI_STATUS = { submitted: ["low", "Submitted"], approved: ["acc", "Approved"], paid: ["ok", "Paid"], rejected: ["out", "Sent back"] };
+const SUB_HST = 13;
+const sjOpen = (j) => j.status === "assigned" || j.status === "started";
+const sjLabel = (j) => [j.title || "Job", j.jobNumber ? "#" + j.jobNumber : ""].filter(Boolean).join(" · ");
+const sjWhere = (j) => [j.customer, j.address].filter(Boolean).join(" · ");
+const sjDates = (j) => [j.startDate ? "Starts " + fmtDay(j.startDate) : "", j.dueDate ? "Due " + fmtDay(j.dueDate) : ""].filter(Boolean).join(" · ");
+const siTotals = (lines, taxRate) => { const sub = Math.round(lines.reduce((n, l) => n + num(l.q) * num(l.r), 0) * 100) / 100; const tax = Math.round(sub * num(taxRate)) / 100; return { subtotal: sub, tax, total: Math.round((sub + tax) * 100) / 100 }; };
+const subUsers = () => S.users.filter((u) => u.role === "sub");
+
+function startSubData() {
+  const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const q = (c) => isSub() ? fb.query(col(c), fb.where("subUid", "==", S.user.uid)) : col(c);
+  listen(q("subJobs"), (s) => { S.subJobs = docs(s).sort((a, b) => (a.startDate || "9").localeCompare(b.startDate || "9") || num(b.createdAt) - num(a.createdAt)); S.subJobsLoaded = true; render(); });
+  listen(q("subInvoices"), (s) => { S.subInv = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); S.subInvLoaded = true; render(); });
+}
+
+// ---- The subcontractor's Home: two sections, like the Toolkit Home.
+function subSections() {
+  const open = S.subJobs.filter(sjOpen), nw = open.filter((j) => j.status === "assigned").length;
+  const waiting = S.subInv.filter((i) => i.status === "submitted" || i.status === "approved").length, back = S.subInv.filter((i) => i.status === "rejected").length;
+  const next = open.find((j) => j.startDate);
+  return [
+    { key: "subjobs", name: "Jobs", desc: !S.subJobsLoaded ? "Loading…" : open.length ? `${open.length} open job${open.length === 1 ? "" : "s"}${next ? ` · next: ${next.title || "job"} ${fmtDay(next.startDate)}` : ""}` : "No open jobs right now", go: () => go("subjobs"), tag: nw ? ["out", `${nw} new`] : null },
+    { key: "subinv", name: "Invoices", desc: !S.subInvLoaded ? "Loading…" : S.subInv.length ? `${S.subInv.length} sent${waiting ? ` · ${waiting} waiting for payment` : ""}` : "Send an invoice for work you've done", go: () => go("subinv"), tag: back ? ["out", `${back} sent back`] : null },
+  ];
+}
+function renderSubHome(view) {
+  $("viewTitle").textContent = "ProCore Toolkit";
+  view.replaceChildren();
+  const hr = new Date().getHours();
+  view.append(h("section", { class: "home-hello" },
+    h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
+    h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.sub), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  const nw = S.subJobs.filter((j) => j.status === "assigned"), back = S.subInv.filter((i) => i.status === "rejected");
+  const att = [...nw.map((j) => ({ cls: "out", text: `New job: ${sjLabel(j)}`, go: () => openSubJob(j) })), ...back.map((i) => ({ cls: "out", text: `Invoice ${i.number} was sent back`, go: () => openSubInvoice(i) }))];
+  if (att.length) view.append(el("div", "section-title", "Needs attention"),
+    h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
+  view.append(el("div", "section-title", "Sections"), h("div", { class: "section-list" }, ...subSections().map((sct) => h("button", { class: "section-row", type: "button", onclick: sct.go },
+    h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
+    h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
+    sct.tag ? el("span", "tag " + sct.tag[0], sct.tag[1]) : el("span", "sr-go", "Open ›")))));
+}
+
+// ---- Jobs (the subcontractor's list)
+function sjRow(j, onclick, showSub) {
+  const st = SJ_STATUS[j.status] || ["", j.status];
+  return h("button", { class: "row cl-hrow sj-row", type: "button", onclick },
+    h("span", { class: "sds-row-main" }, el("b", null, sjLabel(j) + (showSub ? " · " + (j.subName || "") : "")),
+      el("small", null, [sjWhere(j), sjDates(j)].filter(Boolean).join(" · ") || "No details yet")),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function renderSubJobs(view) {
+  $("viewTitle").textContent = "Jobs";
+  view.replaceChildren();
+  const f = S.sjFilter || "open";
+  const sets = { open: S.subJobs.filter(sjOpen), done: S.subJobs.filter((j) => j.status === "done"), all: S.subJobs };
+  view.append(h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.sjFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
+  if (!S.subJobsLoaded) { view.append(h("p", { class: "status", text: "Loading your jobs…" })); return; }
+  const list = sets[f];
+  if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: f === "open" ? "No open jobs" : "Nothing here yet" }), h("p", { text: "When the ProCore office gives you a job, it shows up here." }))); return; }
+  view.append(h("div", { class: "rows sj-list" }, ...list.map((j) => sjRow(j, () => openSubJob(j)))));
+}
+function openSubJob(j0) {
+  const j = S.subJobs.find((x) => x.id === j0.id) || j0;
+  const st = SJ_STATUS[j.status] || ["", j.status];
+  const kv = (k, v) => v ? [h("dt", { text: k }), h("dd", {}, v)] : [];
+  const note = h("textarea", { class: "sub-ta", rows: "3", maxlength: "1000", placeholder: "Anything the office should know" }); note.value = j.subNote || "";
+  const setStatus = async (status, extra) => {
+    try { await fb.updateDoc(ref("subJobs", j.id), Object.assign({ status, updatedAt: Date.now() }, extra)); toast(status === "started" ? "Marked as started" : "Marked as done"); closeSheet(); }
+    catch (e) { toast(errText(e)); }
+  };
+  const invs = S.subInv.filter((i) => i.jobId === j.id);
+  openSheet([h("h2", { text: sjLabel(j) }), h("div", {}, el("span", "tag " + st[0], st[1])),
+    h("dl", { class: "kv sj-kv" }, ...kv("Customer", j.customer), ...kv("Address", j.address ? h("a", { href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : ""),
+      ...kv("Type of job", j.type), ...kv("Start", j.startDate ? fmtDay(j.startDate, { weekday: "long", month: "long", day: "numeric" }) : ""), ...kv("Due", j.dueDate ? fmtDay(j.dueDate, { weekday: "long", month: "long", day: "numeric" }) : ""),
+      ...kv("Agreed price", j.amount != null && j.amount !== "" ? money(j.amount) + " + HST" : ""),
+      ...kv("Contact", j.contactName || j.contactPhone ? h("span", {}, j.contactName || "", j.contactPhone ? h("a", { href: "tel:" + j.contactPhone.replace(/[^\d+]/g, ""), style: "margin-left:6px" }, j.contactPhone) : null) : "")),
+    j.scope ? h("div", {}, el("div", "section-title", "Scope of work"), h("p", { class: "sj-scope", text: j.scope })) : null,
+    el("div", "section-title", "Note to the office"), note,
+    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: async () => {
+      try { await fb.updateDoc(ref("subJobs", j.id), { subNote: note.value.trim(), updatedAt: Date.now() }); toast("Note saved"); } catch (e) { toast(errText(e)); } } }, "Save note")),
+    invs.length ? h("div", {}, el("div", "section-title", "Invoices for this job"), h("div", { class: "rows" }, ...invs.map((i) => siRow(i, () => openSubInvoice(i))))) : null,
+    h("div", { class: "actions" },
+      j.status === "assigned" ? h("button", { class: "primary", type: "button", onclick: () => setStatus("started", { startedAt: Date.now() }) }, "Start job") : null,
+      j.status === "started" ? h("button", { class: "primary", type: "button", onclick: () => { if (confirm("Mark this job as done?")) setStatus("done", { doneAt: Date.now() }); } }, "Mark job done") : null,
+      j.status !== "cancelled" ? h("button", { class: j.status === "done" ? "primary" : "secondary", type: "button", onclick: () => { closeSheet(); openSubInvoiceForm(null, j); } }, "Create invoice") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+
+// ---- Invoices (the subcontractor's list and form)
+function siRow(i, onclick, showSub) {
+  const st = SI_STATUS[i.status] || ["", i.status];
+  return h("button", { class: "row cl-hrow", type: "button", onclick },
+    h("span", { class: "sds-row-main" }, el("b", null, `Invoice ${i.number || ""}${showSub ? " · " + (i.subName || "") : ""}`),
+      el("small", null, [i.jobLabel || "No job", i.date ? fmtDay(i.date) : "", money(i.total)].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+function renderSubInvoices(view) {
+  $("viewTitle").textContent = "Invoices";
+  view.replaceChildren();
+  view.append(h("div", { class: "emp-tools" }, h("div", { class: "cl-big" }, `${S.subInv.length} invoice${S.subInv.length === 1 ? "" : "s"}`),
+    h("button", { class: "primary", type: "button", onclick: () => openSubInvoiceForm(null, null) }, "+ New invoice")));
+  if (!S.subInvLoaded) { view.append(h("p", { class: "status", text: "Loading your invoices…" })); return; }
+  const owed = S.subInv.filter((i) => i.status === "submitted" || i.status === "approved").reduce((n, i) => n + num(i.total), 0);
+  const paid = S.subInv.filter((i) => i.status === "paid").reduce((n, i) => n + num(i.total), 0);
+  if (S.subInv.length) view.append(h("div", { class: "si-sum" }, h("div", {}, el("small", null, "Waiting for payment"), el("b", null, money(owed))), h("div", {}, el("small", null, "Paid"), el("b", null, money(paid)))));
+  if (!S.subInv.length) { view.append(h("div", { class: "empty" }, h("h2", { text: "No invoices yet" }), h("p", { text: "Tap + New invoice when you've done work. You can also start one from a job." }))); return; }
+  view.append(h("div", { class: "rows" }, ...S.subInv.map((i) => siRow(i, () => openSubInvoice(i)))));
+}
+function siTable(i) {
+  return h("table", { class: "si-table" }, h("thead", {}, h("tr", {}, h("th", { text: "Description" }), h("th", { text: "Qty" }), h("th", { text: "Rate" }), h("th", { text: "Amount" }))),
+    h("tbody", {}, ...(i.lines || []).map((l) => h("tr", {}, h("td", { text: l.d }), h("td", { text: fmtQty(num(l.q)) }), h("td", { text: money(l.r) }), h("td", { text: money(num(l.q) * num(l.r)) })))),
+    h("tfoot", {}, h("tr", {}, h("td", { colspan: "3", text: "Subtotal" }), h("td", { text: money(i.subtotal) })),
+      i.tax ? h("tr", {}, h("td", { colspan: "3", text: `HST ${i.taxRate}%` }), h("td", { text: money(i.tax) })) : null,
+      h("tr", { class: "si-total" }, h("td", { colspan: "3", text: "Total" }), h("td", { text: money(i.total) }))));
+}
+function openSubInvoice(i0, office) {
+  const i = (office ? S.subInv : S.subInv).find((x) => x.id === i0.id) || i0;
+  const st = SI_STATUS[i.status] || ["", i.status];
+  const kv = (k, v) => v ? [h("dt", { text: k }), h("dd", {}, v)] : [];
+  const reason = h("textarea", { class: "sub-ta", rows: "2", maxlength: "500", placeholder: "Why it's being sent back (the subcontractor sees this)" });
+  const act = async (data, msg) => { try { await fb.updateDoc(ref("subInvoices", i.id), Object.assign({ updatedAt: Date.now() }, data)); toast(msg); closeSheet(); } catch (e) { toast(errText(e)); } };
+  openSheet([h("h2", { text: `Invoice ${i.number}` }), h("div", {}, el("span", "tag " + st[0], st[1])),
+    h("dl", { class: "kv" }, ...kv("From", office ? i.subName : ""), ...kv("Job", i.jobLabel || "Not for a specific job"), ...kv("Invoice date", i.date ? fmtDay(i.date, { month: "long", day: "numeric", year: "numeric" }) : ""),
+      ...kv("Sent", fmtWhen(i.createdAt)), ...kv("Approved", i.approvedAt ? fmtWhen(i.approvedAt) : ""), ...kv("Paid", i.paidAt ? fmtWhen(i.paidAt) : ""), ...kv("Sent back because", i.status === "rejected" ? i.reason || "No reason given" : "")),
+    siTable(i),
+    i.notes ? h("p", { class: "note", text: i.notes }) : null,
+    i.photo ? h("button", { class: "si-photo", type: "button", onclick: () => openPhotoViewer([i.photo], 0) }, h("img", { src: i.photo, alt: "Attached invoice" }), el("span", "t2", "Attached copy · tap to enlarge")) : null,
+    office && i.status === "submitted" ? h("div", {}, el("div", "section-title", "Send back"), reason) : null,
+    h("div", { class: "actions" },
+      !office && (i.status === "submitted" || i.status === "rejected") ? h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); openSubInvoiceForm(i, null); } }, i.status === "rejected" ? "Fix and resend" : "Edit") : null,
+      office && i.status === "submitted" ? h("button", { class: "danger", type: "button", onclick: () => { if (!reason.value.trim()) { reason.focus(); toast("Say why it's being sent back"); return; } act({ status: "rejected", reason: reason.value.trim(), decidedAt: Date.now(), decidedBy: S.me.name }, "Sent back"); } }, "Send back") : null,
+      office && i.status === "submitted" ? h("button", { class: "primary", type: "button", onclick: () => act({ status: "approved", approvedAt: Date.now(), decidedAt: Date.now(), decidedBy: S.me.name }, "Approved") }, "Approve") : null,
+      office && i.status === "approved" ? h("button", { class: "primary", type: "button", onclick: () => act({ status: "paid", paidAt: Date.now() }, "Marked paid") }, "Mark paid") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+function openSubInvoiceForm(i, job) {
+  const jobs = S.subJobs.filter((j) => j.status !== "cancelled" || (i && i.jobId === j.id));
+  const number = inp("text", i ? i.number : "", { maxlength: "40", placeholder: "Your invoice number" });
+  const date = inp("date", i ? i.date : dayKey());
+  const jobSel = h("select", {}, h("option", { value: "" }, "Not for a specific job"), ...jobs.map((j) => h("option", { value: j.id, selected: (i ? i.jobId : job && job.id) === j.id }, sjLabel(j) + (j.customer ? " · " + j.customer : ""))));
+  const lines = (i ? i.lines : [{ d: job ? job.title || "" : "", q: 1, r: job && job.amount ? job.amount : "" }]).map((l) => Object.assign({}, l));
+  const hst = h("input", { type: "checkbox" }); hst.checked = i ? num(i.taxRate) > 0 : true;
+  const notes = h("textarea", { class: "sub-ta", rows: "2", maxlength: "1000", placeholder: "Notes (optional)" }); notes.value = i ? i.notes || "" : "";
+  let photo = i ? i.photo || null : null;
+  const box = h("div", { class: "si-lines" }), tot = h("div", { class: "si-tot" }), phBox = h("div", { class: "co-photos edit si-ph" });
+  const file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  const drawTot = () => { const t = siTotals(lines, hst.checked ? SUB_HST : 0); tot.replaceChildren(h("div", {}, el("span", null, "Subtotal"), el("b", null, money(t.subtotal))), hst.checked ? h("div", {}, el("span", null, `HST ${SUB_HST}%`), el("b", null, money(t.tax))) : null, h("div", { class: "si-total" }, el("span", null, "Total"), el("b", null, money(t.total)))); };
+  const drawLines = () => { box.replaceChildren(...lines.map((l, k) => {
+      const d = inp("text", l.d, { maxlength: "200", placeholder: "Work done or material", "aria-label": "Description" }); d.addEventListener("input", () => { l.d = d.value; });
+      const q = inp("number", l.q, { inputmode: "decimal", min: "0", step: "any", "aria-label": "Quantity" }); q.addEventListener("input", () => { l.q = q.value; drawTot(); });
+      const r = inp("number", l.r, { inputmode: "decimal", min: "0", step: "0.01", placeholder: "$", "aria-label": "Rate" }); r.addEventListener("input", () => { l.r = r.value; drawTot(); });
+      return h("div", { class: "si-line" }, d, h("label", {}, el("small", null, "Qty"), q), h("label", {}, el("small", null, "Rate $"), r),
+        lines.length > 1 ? h("button", { type: "button", class: "icon-btn si-x", "aria-label": "Remove line", onclick: () => { lines.splice(k, 1); drawLines(); } }, "×") : el("span", "si-x"));
+    }), h("button", { type: "button", class: "linkish", onclick: () => { lines.push({ d: "", q: 1, r: "" }); drawLines(); box.querySelectorAll(".si-line input")[(lines.length - 1) * 3].focus(); } }, "+ Add a line")); drawTot(); };
+  const drawPh = () => phBox.replaceChildren(photo ? h("div", { class: "co-ph" }, h("img", { src: photo, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { photo = null; drawPh(); } }, "×"))
+    : h("button", { type: "button", class: "co-add", onclick: () => file.click() }, h("span", { text: "+" }), el("small", null, "Photo of your invoice")));
+  file.addEventListener("change", async () => { const f = file.files[0]; file.value = ""; if (!f) return; try { photo = await shrinkImage(f, 1400); drawPh(); } catch (e) { toast("Couldn't read that picture"); } });
+  hst.addEventListener("change", drawTot);
+  const err = h("div", { class: "error", hidden: "" });
+  drawLines(); drawPh();
+  openSheet([h("h2", { text: i ? `Invoice ${i.number}` : "New invoice" }),
+    i && i.status === "rejected" ? h("p", { class: "note", text: "Sent back: " + (i.reason || "") }) : null,
+    h("div", { class: "fields" }, h("label", {}, "Invoice number", number), h("label", {}, "Invoice date", date), h("label", { class: "full" }, "Job", jobSel)),
+    el("div", "section-title", "What you're charging for"), box,
+    h("label", { class: "check-row" }, hst, " Add HST (13%)"), tot,
+    el("div", "section-title", "Attach your invoice (optional)"), phBox, file, notes, err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      err.hidden = true;
+      const ls = lines.map((l) => ({ d: String(l.d || "").trim(), q: num(l.q), r: Math.round(num(l.r) * 100) / 100 })).filter((l) => l.d || l.r);
+      if (!number.value.trim()) { err.textContent = "Enter your invoice number."; err.hidden = false; return; }
+      if (!ls.length || ls.some((l) => !l.d || !(l.q > 0) || !(l.r >= 0))) { err.textContent = "Each line needs a description, a quantity and a rate."; err.hidden = false; return; }
+      const t = siTotals(ls, hst.checked ? SUB_HST : 0);
+      if (!(t.total > 0)) { err.textContent = "The total has to be more than $0."; err.hidden = false; return; }
+      const j = S.subJobs.find((x) => x.id === jobSel.value);
+      const data = { number: number.value.trim(), date: date.value || dayKey(), jobId: j ? j.id : "", jobLabel: j ? sjLabel(j) + (j.customer ? " · " + j.customer : "") : "", lines: ls, taxRate: hst.checked ? SUB_HST : 0, subtotal: t.subtotal, tax: t.tax, total: t.total,
+        notes: notes.value.trim(), photo: photo || null, status: "submitted", updatedAt: Date.now() };
+      ev.currentTarget.disabled = true;
+      try {
+        if (i) await fb.updateDoc(ref("subInvoices", i.id), Object.assign(data, { reason: "" }));
+        else await fb.setDoc(newRef("subInvoices"), Object.assign(data, { subUid: S.user.uid, subName: S.me.name, createdAt: Date.now(), reason: "" }));
+        closeSheet(); toast(i ? "Invoice resent" : "Invoice sent to the office"); if (S.view !== "subinv") go("subinv");
+      } catch (e) { err.textContent = errText(e); err.hidden = false; ev.currentTarget.disabled = false; }
+    } }, i ? "Send again" : "Send invoice"))]);
+}
+function openSubMe() {
+  const err = h("div", { class: "error", hidden: true });
+  const cur = h("input", { type: "password", autocomplete: "current-password" }), nw = h("input", { type: "password", autocomplete: "new-password" });
+  const change = h("button", { class: "secondary", type: "button" }, "Change password");
+  change.onclick = async () => {
+    err.hidden = true; if (nw.value.length < 6) { err.textContent = "Use a new password with at least 6 characters."; err.hidden = false; return; }
+    change.disabled = true;
+    try { await fb.reauthenticateWithCredential(auth.currentUser, fb.EmailAuthProvider.credential(auth.currentUser.email, cur.value)); await fb.updatePassword(auth.currentUser, nw.value); closeSheet(); toast("Password changed"); }
+    catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
+  };
+  openSheet([h("h2", { text: S.me.name }),
+    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })),
+    el("div", "section-title", "Change password"),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)), err, h("div", { class: "actions" }, change),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await recordSession("signout").catch(() => {}); await fb.signOut(auth); } }, "Sign out")),
+    installButton(),
+    h("button", { class: "linkish", type: "button", onclick: () => openEulaView() }, "Read the End User License Agreement / Contrat de licence ›"),
+    h("div", { class: "version-row" }, h("div", {}, el("div", "t1", `Version ${APP_VERSION}`), el("div", "t2", `Released ${APP_DATE}`)),
+      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates"))]);
+}
+
+// ---- Office side (Admin Tools › Subcontractors)
+function adminSubJobs(box) {
+  const subs = subUsers().filter((u) => u.active);
+  box.append(h("p", { class: "note", text: "Give subcontractors jobs. They see only their own jobs here and in their app, and send their invoices against them." }));
+  if (!subs.length) box.append(h("p", { class: "note", text: "No subcontractors yet. Add one in App accounts with the role Subcontractor." }));
+  box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", disabled: subs.length ? null : "", onclick: () => openSubJobForm(null) }, "+ Assign a job")));
+  const f = S.sjAdminFilter || "open", who = S.sjAdminSub || "";
+  const base = S.subJobs.filter((j) => !who || j.subUid === who);
+  const sets = { open: base.filter(sjOpen), done: base.filter((j) => j.status === "done"), all: base };
+  const subSel = h("select", { "aria-label": "Subcontractor" }, h("option", { value: "" }, "All subcontractors"), ...subUsers().map((u) => h("option", { value: u.id, selected: who === u.id }, u.name)));
+  subSel.addEventListener("change", () => { S.sjAdminSub = subSel.value; render(); });
+  box.append(h("div", { class: "toolbar" }, subSel), h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.sjAdminFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
+  const list = sets[f];
+  box.append(list.length ? h("div", { class: "rows" }, ...list.map((j) => sjRow(j, () => openSubJobForm(j), true))) : h("p", { class: "note", text: S.subJobsLoaded ? "No jobs here." : "Loading…" }));
+}
+function openSubJobForm(j) {
+  const subs = subUsers().filter((u) => u.active || (j && j.subUid === u.id));
+  const sub = h("select", {}, h("option", { value: "" }, "Choose a subcontractor"), ...subs.map((u) => h("option", { value: u.id, selected: j && j.subUid === u.id }, u.name)));
+  const fromList = h("select", {}, h("option", { value: "" }, "Fill in from the Job List…"), ...S.jobBook.filter((x) => (x.status || "open") === "open").map((x) => h("option", { value: x.id }, `${x.jobNumber} · ${x.customer || ""}`)));
+  const title = inp("text", j ? j.title : "", { maxlength: "80", placeholder: "e.g. Excavation, Waterproofing, Concrete" });
+  const jn = inp("text", j ? j.jobNumber : "", { maxlength: "40" }), cust = inp("text", j ? j.customer : "", { maxlength: "100" }), addr = inp("text", j ? j.address : "", { maxlength: "160" });
+  const type = inp("text", j ? j.type : "", { maxlength: "60" });
+  const start = inp("date", j ? j.startDate : ""), due = inp("date", j ? j.dueDate : "");
+  const amt = inp("number", j && j.amount != null ? j.amount : "", { inputmode: "decimal", min: "0", step: "0.01", placeholder: "Optional" });
+  const cn = inp("text", j ? j.contactName : S.me.name, { maxlength: "80" }), cp = inp("tel", j ? j.contactPhone : "", { maxlength: "30" });
+  const scope = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What they're doing, materials, access, anything they need to know" }); scope.value = j ? j.scope || "" : "";
+  const status = h("select", {}, ...Object.entries(SJ_STATUS).map(([k, [, l]]) => h("option", { value: k, selected: (j ? j.status : "assigned") === k }, l)));
+  fromList.addEventListener("change", () => { const x = S.jobBook.find((y) => y.id === fromList.value); if (!x) return; jn.value = x.jobNumber || ""; cust.value = x.customer || ""; addr.value = x.address || ""; type.value = x.type || ""; });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: j ? sjLabel(j) : "Assign a job" }),
+    j && j.subNote ? h("p", { class: "note", text: "Note from " + (j.subName || "the subcontractor") + ": " + j.subNote }) : null,
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Subcontractor", sub), S.jobBook.length ? h("label", { class: "full" }, "Job List", fromList) : null,
+      h("label", { class: "full" }, "What they're doing", title), h("label", {}, "Job number", jn), h("label", {}, "Type of job", type),
+      h("label", { class: "full" }, "Customer", cust), h("label", { class: "full" }, "Address", addr),
+      h("label", {}, "Start", start), h("label", {}, "Due", due), h("label", {}, "Agreed price (before HST)", amt), j ? h("label", {}, "Status", status) : null,
+      h("label", {}, "Office contact", cn), h("label", {}, "Contact phone", cp), h("label", { class: "full" }, "Scope of work", scope)), err,
+    h("div", { class: "actions" },
+      j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm("Delete this job? The subcontractor will no longer see it.")) return; await fb.deleteDoc(ref("subJobs", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+        const u = subs.find((x) => x.id === sub.value);
+        if (!u) { err.textContent = "Choose the subcontractor."; err.hidden = false; return; }
+        if (!title.value.trim()) { err.textContent = "Say what they're doing."; err.hidden = false; return; }
+        const data = { subUid: u.id, subName: u.name, title: title.value.trim(), jobNumber: jn.value.trim(), customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(),
+          startDate: start.value || "", dueDate: due.value || "", amount: amt.value === "" ? null : Math.round(num(amt.value) * 100) / 100, contactName: cn.value.trim(), contactPhone: cp.value.trim(), scope: scope.value.trim(), updatedAt: Date.now() };
+        if (j) data.status = status.value;
+        try {
+          if (j) await fb.updateDoc(ref("subJobs", j.id), data);
+          else await fb.setDoc(newRef("subJobs"), Object.assign(data, { status: "assigned", subNote: "", createdAt: Date.now(), createdBy: S.me.name }));
+          closeSheet(); toast(j ? "Saved" : `Sent to ${u.name}`);
+        } catch (e) { err.textContent = errText(e); err.hidden = false; }
+      } }, j ? "Save" : "Assign job"))]);
+}
+function adminSubInvoices(box) {
+  const f = S.siAdminFilter || "submitted";
+  const sets = { submitted: S.subInv.filter((i) => i.status === "submitted"), approved: S.subInv.filter((i) => i.status === "approved"), paid: S.subInv.filter((i) => i.status === "paid"), rejected: S.subInv.filter((i) => i.status === "rejected"), all: S.subInv };
+  const owed = S.subInv.filter((i) => i.status === "approved").reduce((n, i) => n + num(i.total), 0);
+  box.append(h("p", { class: "note", text: "Invoices subcontractors send from their app. Approve them, send them back with a reason, and mark them paid." }),
+    h("div", { class: "si-sum" }, h("div", {}, el("small", null, "To review"), el("b", null, String(sets.submitted.length))), h("div", {}, el("small", null, "Approved, not paid"), el("b", null, money(owed)))),
+    h("div", { class: "chips" }, ...[["submitted", "To review"], ["approved", "Approved"], ["paid", "Paid"], ["rejected", "Sent back"], ["all", "All"]].map(([k, l]) =>
+      h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.siAdminFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
+  const list = sets[f];
+  box.append(list.length ? h("div", { class: "rows" }, ...list.map((i) => siRow(i, () => openSubInvoice(i, true), true))) : h("p", { class: "note", text: S.subInvLoaded ? "No invoices here." : "Loading…" }),
+    S.subInv.length ? h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => {
+      const rows = [["Subcontractor", "Invoice", "Date", "Job", "Subtotal", "HST", "Total", "Status", "Sent", "Paid"]].concat(S.subInv.map((i) => [i.subName, i.number, i.date, i.jobLabel, i.subtotal, i.tax, i.total, (SI_STATUS[i.status] || [, i.status])[1], new Date(i.createdAt).toLocaleDateString("en-CA"), i.paidAt ? new Date(i.paidAt).toLocaleDateString("en-CA") : ""]));
+      shareFile(`subcontractor-invoices-${dayKey()}.csv`, toCsv(rows), "text/csv");
+    } }, "Download (CSV)")) : null);
 }
 
 /* ================================================================
@@ -7699,6 +7992,7 @@ function profilePhotoBox() {
   return h("div", { class: "me-photo" }, pic, h("div", { class: "me-photo-side" }, h("div", { class: "btn-row" }, btn, rm), el("span", "hint", "Shows on your account button, top right.")), file);
 }
 $("meBtn").onclick = () => {
+  if (isSub()) return openSubMe();
   const err = h("div", { class: "error", hidden: true });
   const cur = h("input", { type: "password", autocomplete: "current-password" });
   const nw = h("input", { type: "password", autocomplete: "new-password" });

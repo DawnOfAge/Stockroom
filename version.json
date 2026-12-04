@@ -1,12 +1,24 @@
 {
-  "version": 56,
+  "version": 57,
   "date": "2026-12-04",
   "notes": [
-    "On a computer, the sidebar now stays on every screen and lists every Toolkit section. The section you're in opens up to show its pages: the Stockroom tabs, every admin tool, or your truck's tabs. One click to get anywhere, no going back to Home",
-    "Wider desktop layouts: Home and Admin Tools in columns, My Truck shows the truck beside its checks, and checklists stay at a comfortable reading width",
-    "Phones and tablets are unchanged"
+    "New account type: Subcontractor. Subcontractors get their own simple app with just Jobs and Invoices, and can't see anything else in the Toolkit",
+    "Jobs: each subcontractor sees only the jobs the office gives them, with the address (tap for maps), dates, agreed price, contact and scope of work. They can start a job, mark it done and leave a note for the office",
+    "Invoices: subcontractors send invoices from the app (lines, HST, a photo of their own invoice) and see when they're approved, sent back or paid",
+    "Office: Admin Tools has a new Subcontractors group to assign jobs (or fill one in from the Job List) and review, approve, send back and mark invoices paid"
   ],
   "releases": [
+    {
+      "version": 57,
+      "date": "2026-12-04",
+      "title": "Subcontractors",
+      "notes": [
+        "New account type: Subcontractor. Subcontractors get their own simple app with just Jobs and Invoices, and can't see anything else in the Toolkit",
+        "Jobs: each subcontractor sees only the jobs the office gives them, with the address (tap for maps), dates, agreed price, contact and scope of work. They can start a job, mark it done and leave a note for the office",
+        "Invoices: subcontractors send invoices from the app (lines, HST, a photo of their own invoice) and see when they're approved, sent back or paid",
+        "Office: Admin Tools has a new Subcontractors group to assign jobs (or fill one in from the Job List) and review, approve, send back and mark invoices paid"
+      ]
+    },
     {
       "version": 56,
       "date": "2026-12-04",

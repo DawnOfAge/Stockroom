@@ -1181,6 +1181,31 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 @media (hover: hover) and (pointer: fine) and (min-width: 1100px) {
   nav.tabs .dn-item:hover:not([aria-current="page"]), nav.tabs .dn-sub:hover:not([aria-current="page"]) { background: var(--sunk); color: var(--fg); }
 }
+
+/* v57 subcontractors */
+body.is-sub #alertBtn, body.is-sub #safetyBtn, body.is-sub #scanBtn, body.is-sub nav.tabs .inner { display: none !important; }
+.sj-kv { margin: 12px 0 4px; }
+.sj-scope { white-space: pre-wrap; margin: 4px 0 0; line-height: 1.45; }
+.si-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.si-sum > div { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.si-sum small { color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.si-sum b { font-family: var(--f-display); font-size: 1.3rem; }
+.si-lines { display: grid; gap: 10px; }
+.si-line { display: grid; grid-template-columns: 1fr 1fr 34px; gap: 6px 8px; align-items: end; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.si-line > input { grid-column: 1 / -1; }
+.si-line label { display: flex; flex-direction: column; gap: 3px; } .si-line label small { color: var(--muted); font-size: .74rem; }
+.si-line input { width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 16px; }
+.si-x { width: 34px; height: 40px; padding: 0; justify-content: center; font-size: 1.3rem; }
+.si-tot { display: grid; gap: 4px; margin: 10px 0 6px; padding: 12px 14px; border-radius: 12px; background: var(--sunk); }
+.si-tot > div { display: flex; justify-content: space-between; } .si-tot .si-total { font-size: 1.1rem; border-top: 1px solid var(--line); padding-top: 6px; margin-top: 2px; }
+label.check-row { flex-direction: row; align-items: center; gap: 10px; margin-top: 12px; font-size: .95rem; font-weight: 600; color: var(--fg); } .check-row input { width: 20px; height: 20px; flex: none; margin: 0; }
+.sub-ta { width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; resize: vertical; }
+.si-table { width: 100%; border-collapse: collapse; margin: 14px 0 8px; font-size: .92rem; }
+.si-table th, .si-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); text-align: right; } .si-table th:first-child, .si-table td:first-child { text-align: left; }
+.si-table th { color: var(--muted); font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; }
+.si-table tfoot td { border-bottom: 0; color: var(--muted); } .si-table tfoot .si-total td { color: var(--fg); font-weight: 800; font-size: 1.05rem; }
+.si-photo { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; border: 0; background: none; padding: 0; margin: 8px 0; } .si-photo img { max-width: 220px; max-height: 220px; border-radius: 10px; border: 1px solid var(--line); object-fit: cover; }
+@media (min-width: 560px) { .si-line { grid-template-columns: minmax(0, 3fr) 90px 120px 34px; } .si-line > input { grid-column: auto; } }
 </style>
 </head>
 <body>
