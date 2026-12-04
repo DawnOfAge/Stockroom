@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 51; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 52; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -3270,12 +3270,13 @@ const HELP = [
     "Open Checklists on the main screen. To do now lists the checklists you have today (or this week or month) with their due time. Fill in when needed lists ones you start yourself, like an inspection.",
     "Some checklists pop up as Action required until they're sent. Answers save as you go, so you can leave and come back.",
     "Questions can be ticks, Yes/No, Pass/Fail, text, numbers, choices, photos, a signature, date and time, stars, a job or truck to pick, your location, or instructions to read. Some only appear after a certain answer.",
+    "Some checklists show as cards: answer the card, tap Next (one-tap answers move on by themselves), and check everything on the Review card before you send. Tap any answer on Review to change it. Mark the rest OK answers every unanswered Pass/Fail in that section at once.",
     "A flagged answer (like a Fail) may ask you to say what's wrong or add a photo. Some checklists end with a signature.",
     "A checklist not sent by the end of its day, week or month is recorded as Incomplete. Sent after its due time shows as Late. Your recent checklists are at the bottom.",
   ] },
   { id: "checkadmin", title: "Checklist builder and results (admin)", who: "admin", steps: [
     "Admin Tools › Checklists is the checklist builder. It lists your current checklists. Tap + New checklist to start blank or from a template, or tap a checklist to edit it. Copy makes a duplicate.",
-    "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, and a sign-off. Turn it off to stop it without deleting it. Job types are saved now for later.",
+    "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, a sign-off, and how it's shown: Cards by section (each Section heading starts a new card), One question at a time, or One list. Turn it off to stop it without deleting it. Job types are saved now for later.",
     "Tap + Add question and pick a type. Tap a question to change it: required, help text, flag rules (alert the office, require a note or photo when flagged), and Show this question only if an earlier answer matches. Use the arrows to reorder. Preview shows it exactly as the crew will see it.",
     "Checklist Results (main screen) shows flagged answers to review, who's done what's open now, completion, late and flags by person for 7, 30 or 90 days, the most flagged questions, and recent checklists. Open one to see every answer, mark it reviewed, print a PDF, or download a CSV.",
     "Flagged answers set to alert pop up for admins as Action required.",
@@ -3997,6 +3998,7 @@ const PF_KEYS = ["pass", "fail", "na"];
 const PF_CLS = { pass: "done", fail: "issue", na: "na" };
 const CK_FREQ = { workdays: "Every workday (Mon–Fri)", daily: "Every day", days: "On certain days", weekly: "Once a week", monthly: "Once a month", once: "One time", ondemand: "When needed (on demand)" };
 const CK_DAILY = ["workdays", "daily", "days"];
+const CK_LAYOUTS = { sections: ["Cards by section", "One card per section heading, with Next and Back"], single: ["One question at a time", "Each question on its own card; one-tap answers move on by themselves"], list: ["One list", "Everything on one scrolling page"] };
 const CK_PICK = { job: "Job", truck: "Truck", person: "Person", crew: "Crew", tool: "Tool" };
 const ckNewId = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const ckById = (id) => S.ckDefs.find((c) => c.id === id);
@@ -4196,8 +4198,8 @@ function ckOpenFill(cid, period) {
 }
 // Preview: walk through it exactly as a crew member would (nothing is saved).
 // Stages: "open" (how it reaches them) → "fill" (the real form) → "sent" (what happens after).
-function ckPreview(def) { S.ckFill = { preview: JSON.parse(JSON.stringify(def)), back: S.view, stage: "open", d: null }; go("clfill"); }
-function ckPreviewAgain() { const F = S.ckFill; F.d = null; F.run = null; F.stage = "open"; renderCkFill($("view")); window.scrollTo(0, 0); }
+function ckPreview(def) { S.ckFill = { preview: JSON.parse(JSON.stringify(def)), back: S.view, stage: "open", d: null, page: null }; go("clfill"); }
+function ckPreviewAgain() { const F = S.ckFill; F.d = null; F.run = null; F.stage = "open"; F.page = null; renderCkFill($("view")); window.scrollTo(0, 0); }
 function ckPreviewBar(F) {
   return h("div", { class: "ck-pvbar" }, h("span", { class: "ck-pvtxt" }, el("b", null, "Preview"), el("small", null, "You're seeing it as a crew member. Nothing is saved.")),
     F.stage !== "open" ? h("button", { class: "linkish", type: "button", onclick: ckPreviewAgain }, "Start over") : null,
@@ -4258,11 +4260,14 @@ function renderCkFill(view) {
   const cards = {};
   const vis = (it) => ckVisible(it, items, d.answers);
   const qs = () => ckQuestions(items).filter(vis);
+  const layout = CK_LAYOUTS[c.layout] ? c.layout : "list", paged = layout !== "list";
   const upd = () => { items.forEach((it) => { if (cards[it.id]) cards[it.id].hidden = !vis(it); });
     const Q = qs(), n = Q.filter((it) => ckAnswered(it, d.answers[it.id])).length;
-    prog.querySelector(".cl-bar span").style.width = (Q.length ? 100 * n / Q.length : 100) + "%"; prog.querySelector(".cl-count").textContent = `${n} of ${Q.length}`; };
+    if (paged) { const P = pagesVis().length; const at = Math.min(F.page, P); prog.querySelector(".cl-bar span").style.width = (P ? 100 * at / P : 100) + "%";
+      prog.querySelector(".cl-count").textContent = at >= P ? "Review" : `Step ${at + 1} of ${P}`; }
+    else { prog.querySelector(".cl-bar span").style.width = (Q.length ? 100 * n / Q.length : 100) + "%"; prog.querySelector(".cl-count").textContent = `${n} of ${Q.length}`; } };
   const queue = () => { if (preview) return; clearTimeout(ckSaveTimer); ckSaveTimer = setTimeout(() => ckSaveRun(c, w, d, "draft"), 900); };
-  const set = (it, patch, rebuild) => { d.answers[it.id] = Object.assign({}, d.answers[it.id], patch); if (rebuild) { const nc = ckCard(it); cards[it.id].replaceWith(nc); cards[it.id] = nc; } upd(); queue(); };
+  const set = (it, patch, rebuild) => { d.answers[it.id] = Object.assign({}, d.answers[it.id], patch); if (rebuild && cards[it.id]) { const nc = ckCard(it); cards[it.id].replaceWith(nc); cards[it.id] = nc; } upd(); queue(); if (rebuild) afterAnswer(it); };
   const qnum = {}; let qn = 0; items.forEach((it) => { if (it.type !== "heading" && it.type !== "info") qnum[it.id] = ++qn; });
   const ckCard = (it) => {
     const a = d.answers[it.id] || {}; const T = it.type;
@@ -4308,26 +4313,45 @@ function renderCkFill(view) {
     const num_ = qnum[it.id];
     return h("div", { class: "cl-item ck-item" + (flagged ? " flagged" : "") }, h("div", { class: "cl-q" }, el("span", "cl-n", T === "info" ? "i" : String(num_)), h("span", {}, el("span", null, it.label || CK_TYPES[T].name), (T === "info" ? !it.ack : it.required === false) ? el("span", "ck-opt", " (optional)") : null, it.help ? el("small", "ck-help", it.help) : null)), body);
   };
-  items.forEach((it) => { cards[it.id] = ckCard(it); list.append(cards[it.id]); });
+  // Pages for the card layouts: one per section (split at headings) or one per question.
+  const pagesAll = () => { const out = []; let cur = null, head = null;
+    items.forEach((it) => {
+      if (layout === "single") { if (it.type === "heading") { head = it; return; } out.push({ head, items: [it] }); head = null; return; }
+      if (it.type === "heading") { cur = { head: it, items: [] }; out.push(cur); return; }
+      if (!cur) { cur = { head: null, items: [] }; out.push(cur); } cur.items.push(it); });
+    return out; };
+  const pagesVis = () => pagesAll().filter((pg) => pg.items.some(vis));
+  // Problems that stop someone moving on (or sending), in order.
+  const problem = (list) => {
+    const visQ = list.filter((it) => vis(it) && ckQuestions([it]).length);
+    const miss = visQ.filter((it) => it.required !== false && !ckAnswered(it, d.answers[it.id]));
+    if (miss.length) return { m: miss.length === 1 ? `Answer "${miss[0].label}" first.` : `Answer every required question first (${miss.length} left: ${miss.slice(0, 2).map((i) => i.label).join(", ")}${miss.length > 2 ? "…" : ""}).`, it: miss[0] };
+    const ph = visQ.find((it) => it.type === "photo" && ((d.answers[it.id] || {}).photos || []).length && d.answers[it.id].photos.length < (num(it.minPhotos) || 1));
+    if (ph) return { m: `"${ph.label}" needs at least ${ph.minPhotos} photos.`, it: ph };
+    const noNote = visQ.find((it) => it.noteOnFlag && ckIsFlag(it, d.answers[it.id]) && !String(d.answers[it.id].note || "").trim()); if (noNote) return { m: `Say what's wrong for "${noNote.label}".`, it: noNote };
+    const noPh = visQ.find((it) => it.photoOnFlag && ckIsFlag(it, d.answers[it.id]) && !(d.answers[it.id].flagPhotos || []).length); if (noPh) return { m: `Add a photo for "${noPh.label}".`, it: noPh };
+    return null;
+  };
+  // "Mark all OK" for a group with two or more Pass/Fail questions.
+  const markAll = (group, redraw) => { const pf = group.filter((it) => it.type === "passfail" && vis(it)); if (pf.length < 2) return null;
+    const L = PF_LABELS[pf[0].labels || "pass"];
+    return h("button", { class: "secondary ck-markall", type: "button", onclick: () => { let n = 0; pf.forEach((it) => { if (!(d.answers[it.id] || {}).v) { d.answers[it.id] = Object.assign({}, d.answers[it.id], { v: "pass" }); n++; } });
+      if (!n) { toast("They're all answered already."); return; } toast(`${n} marked ${L[0]}. Change any that aren't.`); redraw(); upd(); queue(); } }, `✓ Mark the rest ${L[0]}`); };
   const notes = h("textarea", { rows: "3", maxlength: "1000", placeholder: "Anything else to report? (optional)" }); notes.value = d.notes || ""; notes.addEventListener("input", () => { d.notes = notes.value; queue(); });
   let sig = null; const confirmBox = h("input", { type: "checkbox" });
   const signoff = c.signoff ? (() => { sig = signaturePad(); requestAnimationFrame(() => sig.fit()); return h("div", { class: "ck-signoff" }, el("div", "section-title", "Sign-off"), sig.wrap, h("label", { class: "check" }, confirmBox, el("span", null, "I confirm this checklist is accurate."))); })() : null;
   const err = h("div", { class: "error", hidden: "" });
+  const stage = h("div", { class: "ck-stage" });
+  const showErr = (pr) => { if (paged && pr.it) { const P = pagesVis(); const i = P.findIndex((pg) => pg.items.includes(pr.it)); if (i >= 0 && i !== F.page) { F.page = i; drawPage(); } }
+    err.textContent = pr.m; err.hidden = false; (pr.it && cards[pr.it.id] ? cards[pr.it.id] : err).scrollIntoView({ block: "center", behavior: "smooth" }); };
   const sub = h("button", { class: "primary cl-submit", type: "button", onclick: async () => {
-    const fail = (m, it) => { err.textContent = m; err.hidden = false; (it && cards[it.id] ? cards[it.id] : err).scrollIntoView({ block: "center", behavior: "smooth" }); };
-    const visQ = qs();
-    const miss = visQ.filter((it) => it.required !== false && !ckAnswered(it, d.answers[it.id]));
-    if (miss.length) return fail(`Answer every required question first (${miss.length} left: ${miss.slice(0, 2).map((i) => i.label).join(", ")}${miss.length > 2 ? "…" : ""}).`, miss[0]);
-    const ph = visQ.find((it) => it.type === "photo" && (d.answers[it.id] || {}).photos && d.answers[it.id].photos.length && d.answers[it.id].photos.length < (num(it.minPhotos) || 1));
-    if (ph) return fail(`"${ph.label}" needs at least ${ph.minPhotos} photos.`, ph);
-    const noNote = visQ.find((it) => it.noteOnFlag && ckIsFlag(it, d.answers[it.id]) && !String(d.answers[it.id].note || "").trim()); if (noNote) return fail(`Say what's wrong for "${noNote.label}".`, noNote);
-    const noPh = visQ.find((it) => it.photoOnFlag && ckIsFlag(it, d.answers[it.id]) && !(d.answers[it.id].flagPhotos || []).length); if (noPh) return fail(`Add a photo for "${noPh.label}".`, noPh);
-    if (c.signoff && (sig.isEmpty() || !confirmBox.checked)) return fail("Sign at the bottom and tick the confirmation.");
+    const pr = problem(items); if (pr) return showErr(pr);
+    if (c.signoff && (sig.isEmpty() || !confirmBox.checked)) return showErr({ m: "Sign at the bottom and tick the confirmation." });
     if (preview) {
       Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
       const flagList = ckQuestions(items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
       F.run = { name: c.name || "Untitled checklist", userName: S.me.name, role: S.me.role, period: dayKey(), date: dayKey(), status: "complete", answers: d.answers, notes: d.notes, items: ckSnap(items), flags: flagList.length, flagList, completedAt: Date.now(), signature: c.signoff ? sig.toDataURL() : null };
-      F.stage = "sent"; renderCkFill($("view")); window.scrollTo(0, 0); return;
+      F.stage = "sent"; F.page = 0; renderCkFill($("view")); window.scrollTo(0, 0); return;
     }
     clearTimeout(ckSaveTimer); sub.disabled = true; sub.textContent = "Sending…";
     // Drop answers to questions that ended up hidden.
@@ -4335,7 +4359,52 @@ function renderCkFill(view) {
     if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { toast("Checklist sent. Thanks!"); go("checklist"); }
     else { sub.disabled = false; sub.textContent = "Submit checklist"; }
   } }, "Submit checklist");
-  view.append(...[prog, list, h("label", { class: "cl-notes" }, "Notes", notes), signoff, err, sub].filter(Boolean));
+  const notesBox = h("label", { class: "cl-notes" }, "Notes", notes);
+  // Auto-advance: a card with one tap-to-answer question moves on once it's answered.
+  let advT = null;
+  function afterAnswer(it) {
+    if (!paged) return; const P = pagesVis(), pg = P[F.page]; if (!pg) return;
+    const vq = pg.items.filter((x) => vis(x) && ckQuestions([x]).length);
+    if (vq.length !== 1 || vq[0] !== it || !["yesno", "passfail", "choice", "rating", "check", "info"].includes(it.type)) return;
+    const a = d.answers[it.id]; if (!ckAnswered(it, a)) return;
+    if (ckIsFlag(it, a) && (it.noteOnFlag || it.photoOnFlag)) return; // they still need to say what's wrong
+    clearTimeout(advT); advT = setTimeout(() => { const pg2 = pagesVis()[F.page]; if (S.view === "clfill" && pg2 && pg2.items.includes(it)) next(); }, 450);
+  }
+  function next() { const P = pagesVis(); const pr = problem(P[F.page] ? P[F.page].items : []); if (pr) return showErr(pr); F.page = Math.min(F.page + 1, P.length); drawPage(); }
+  function back() { F.page = Math.max(0, F.page - 1); drawPage(); }
+  function drawPage() {
+    clearTimeout(advT);
+    const P = pagesVis(); if (F.page > P.length) F.page = P.length;
+    Object.keys(cards).forEach((k) => delete cards[k]); err.hidden = true;
+    const body = [];
+    if (F.page < P.length) {
+      const pg = P[F.page];
+      const head = pg.head ? h("div", { class: "ck-pagehead" }, el(layout === "single" ? "div" : "h3", layout === "single" ? "ck-kicker" : null, pg.head.label), pg.head.help && layout !== "single" ? el("p", "t2", pg.head.help) : null) : null;
+      const list = h("div", { class: "cl-list" }); pg.items.forEach((it) => { cards[it.id] = ckCard(it); list.append(cards[it.id]); });
+      body.push(h("div", { class: "ck-page" + (layout === "single" ? " single" : "") }, head, list, markAll(pg.items, drawPage)), err);
+      body.push(h("div", { class: "ck-nav" }, h("button", { class: "secondary", type: "button", disabled: F.page === 0 ? "" : null, onclick: back }, "‹ Back"),
+        h("button", { class: "primary", type: "button", onclick: next }, F.page === P.length - 1 ? "Review ›" : "Next ›")));
+    } else {
+      // Review: every answer, flagged ones highlighted; tap one to go back and change it.
+      const rows = []; P.forEach((pg, pi) => pg.items.filter((it) => vis(it) && ckQuestions([it]).length).forEach((it) => { const a = d.answers[it.id], fl = ckIsFlag(it, a), ok = ckAnswered(it, a);
+        rows.push(h("button", { class: "row cl-hrow ck-rev" + (fl ? " flagged" : ""), type: "button", onclick: () => { F.page = pi; drawPage(); } },
+          h("span", { class: "sds-row-main" }, el("b", null, it.label), el("small", ok ? null : "ck-miss", ok ? ckAnswerText(it, a) + (a && a.note ? " · " + a.note : "") : it.required === false ? "Skipped (optional)" : "Not answered")),
+          fl ? el("span", "tag out", "Flagged") : null, el("span", "sr-go", "Change"))); }));
+      body.push(h("div", { class: "ck-page" }, h("div", { class: "ck-pagehead" }, el("h3", null, "Review and send"), el("p", "t2", "Check your answers. Tap one to change it.")), h("div", { class: "rows ck-revlist" }, ...rows)),
+        notesBox, signoff, err, sub, h("div", { class: "ck-nav" }, h("button", { class: "secondary", type: "button", onclick: back }, "‹ Back")));
+    }
+    stage.replaceChildren(...body.filter(Boolean));
+    upd(); if (stage.isConnected) { const y = stage.getBoundingClientRect().top + window.scrollY - 140; if (window.scrollY > y) window.scrollTo(0, Math.max(0, y)); }
+  }
+  if (paged) {
+    if (F.page == null) { const P = pagesVis(); const i = P.findIndex((pg) => problem(pg.items)); F.page = i >= 0 ? i : Object.keys(d.answers).length ? P.length : 0; } // a draft opens where they left off
+    view.append(prog, stage); drawPage(); return; }
+  // List layout: everything on one page, with "Mark all OK" after each section that has Pass/Fail questions.
+  const groups = []; let g = []; items.forEach((it) => { if (it.type === "heading") { if (g.length) groups.push(g); g = []; } g.push(it); }); if (g.length) groups.push(g);
+  groups.forEach((grp) => { grp.forEach((it) => { cards[it.id] = ckCard(it); list.append(cards[it.id]); });
+    const redraw = () => grp.forEach((it) => { if (cards[it.id]) { const nc = ckCard(it); cards[it.id].replaceWith(nc); cards[it.id] = nc; } });
+    const mb = markAll(grp, redraw); if (mb) list.append(mb); });
+  view.append(...[prog, list, notesBox, signoff, err, sub].filter(Boolean));
   upd();
 }
 function ckPhotoBox(photos, max, onChange) {
@@ -4526,7 +4595,7 @@ function ckRenderBuilderList(view) {
     return h("div", { class: "ck-bcard" + (c.active === false ? " off" : "") },
       h("button", { class: "ck-bmain", type: "button", onclick: () => ckEdit(c) },
         h("span", { class: "sds-row-main" }, el("b", null, c.name), el("small", null, `${ckFreqText(c)}${CK_DAILY.includes(c.freq) && c.dueTime ? " · due " + fmtTime(c.dueTime) : ""}`), el("small", null, `For: ${ckAudienceText(c)}`),
-          h("span", { class: "ft-tags" }, el("span", "tag", `${q} question${q === 1 ? "" : "s"}`), fl ? el("span", "tag low", `${fl} can flag`) : null, c.force ? el("span", "tag out", "Pops up") : null, c.signoff ? el("span", "tag", "Sign-off") : null,
+          h("span", { class: "ft-tags" }, el("span", "tag", `${q} question${q === 1 ? "" : "s"}`), el("span", "tag", CK_LAYOUTS[c.layout || "list"][0]), fl ? el("span", "tag low", `${fl} can flag`) : null, c.force ? el("span", "tag out", "Pops up") : null, c.signoff ? el("span", "tag", "Sign-off") : null,
             (c.jobTypes || []).length ? el("span", "tag acc", `${c.jobTypes.length} job type${c.jobTypes.length === 1 ? "" : "s"}`) : null, c.active === false ? el("span", "tag", "Turned off") : exp.length ? el("span", "tag " + (dn === exp.length ? "ok" : ""), `${dn}/${exp.length} done today`) : null)),
         el("span", "sr-go", "Edit ›")),
       h("div", { class: "ck-bacts" }, h("button", { class: "linkish", type: "button", onclick: () => ckPreview(c) }, "Preview"), h("button", { class: "linkish", type: "button", onclick: () => { S.ckFilter = c.id; go("checkadmin"); } }, "Results"),
@@ -4541,7 +4610,7 @@ function ckNewPicker() {
       el("span", "ck-tpl-ic", t.ic), h("span", { class: "sds-row-main" }, el("b", null, t.name), el("small", null, t.desc))))),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"))]);
 }
-function ckBlank() { return { id: null, name: "", description: "", active: true, audience: { roles: ["foreman"], crewIds: [], uids: [] }, freq: "workdays", days: [1, 2, 3, 4, 5], weekday: 1, monthDay: 1, onceDate: dayKey(), dueTime: "", force: false, signoff: false, jobTypes: [], items: [] }; }
+function ckBlank() { return { id: null, name: "", description: "", active: true, audience: { roles: ["foreman"], crewIds: [], uids: [] }, freq: "workdays", days: [1, 2, 3, 4, 5], weekday: 1, monthDay: 1, onceDate: dayKey(), dueTime: "", layout: "sections", force: false, signoff: false, jobTypes: [], items: [] }; }
 const ckQ = (type, label, o) => Object.assign({ id: ckNewId(), type, label, required: true }, o || {});
 function CK_TEMPLATES() {
   return [
@@ -4551,17 +4620,17 @@ function CK_TEMPLATES() {
       ckQ("heading", "Safety"), ckQ("multi", "PPE worn by the crew", { options: ["Hard hat", "Safety boots", "Gloves", "Safety glasses", "Hi-vis vest", "Hearing protection"] }),
       ckQ("yesno", "Utility locates on site and checked?", { flagOn: "no", alert: true, noteOnFlag: true }), ckQ("passfail", "Site hazards reviewed with the crew (FLHA)", { labels: "done", noteOnFlag: true }),
       ckQ("yesno", "Any hazards to report?", { flagOn: "yes", noteOnFlag: true, alert: true }), ckQ("choice", "Weather", { options: ["Sunny", "Cloudy", "Rain", "Snow", "Extreme cold", "Extreme heat"] })] } },
-    { ic: "☾", name: "End of day", desc: "Work done, hours, photos, site left clean · workdays", def: { name: "End of day", freq: "workdays", dueTime: "18:00", items: [
+    { ic: "☾", name: "End of day", desc: "Work done, hours, photos, site left clean · workdays", def: { name: "End of day", layout: "single", freq: "workdays", dueTime: "18:00", items: [
       ckQ("longtext", "Work done today"), ckQ("number", "Hours on site", { unit: "h", min: 0, max: 14 }), ckQ("photo", "Photos of today's work", { minPhotos: 1, maxPhotos: 4 }),
       ckQ("yesno", "Site left clean and secure?", { flagOn: "no", noteOnFlag: true, photoOnFlag: true }), ckQ("yesno", "Anything damaged today?", { flagOn: "yes", alert: true, noteOnFlag: true, photoOnFlag: true }),
       ckQ("rating", "How did the day go?", { flagBelow: 2 }), ckQ("longtext", "Materials needed for tomorrow", { required: false })] } },
-    { ic: "🚚", name: "Weekly truck inspection", desc: "Tires, lights, brakes, fluids, safety kit · weekly", def: { name: "Weekly truck inspection", freq: "weekly", weekday: 1, items: [
+    { ic: "🚚", name: "Weekly truck inspection", desc: "Tires, lights, brakes, fluids, safety kit · weekly", def: { name: "Weekly truck inspection", layout: "list", freq: "weekly", weekday: 1, items: [
       ckQ("pick", "Truck", { pick: "truck" }), ckQ("number", "Odometer", { unit: "km" }),
       ...["Tires and wheels", "Lights and signals", "Brakes", "Fluids and leaks", "Wipers and washer fluid", "Fire extinguisher", "First aid kit", "Body damage"].map((t) => ckQ("passfail", t, { labels: "ok", noteOnFlag: true, photoOnFlag: true, alert: true }))] } },
-    { ic: "🔧", name: "Weekly tool check", desc: "Cords, guards, batteries, blades · weekly", def: { name: "Weekly tool check", freq: "weekly", weekday: 5, audience: { roles: ["foreman", "staff"], crewIds: [], uids: [] }, items: [
+    { ic: "🔧", name: "Weekly tool check", desc: "Cords, guards, batteries, blades · weekly", def: { name: "Weekly tool check", layout: "list", freq: "weekly", weekday: 5, audience: { roles: ["foreman", "staff"], crewIds: [], uids: [] }, items: [
       ...["Cords and plugs undamaged", "Guards in place", "Batteries charged", "Blades and bits in good shape", "Tools cleaned and put away"].map((t) => ckQ("passfail", t, { labels: "ok", noteOnFlag: true })),
       ckQ("photo", "Photo of anything damaged", { required: false, maxPhotos: 3 })] } },
-    { ic: "📄", name: "Read and sign (one time)", desc: "A policy or notice everyone reads and signs", def: { name: "Read and sign", freq: "once", signoff: true, force: true, audience: { roles: ["admin", "staff", "foreman"], crewIds: [], uids: [] }, items: [
+    { ic: "📄", name: "Read and sign (one time)", desc: "A policy or notice everyone reads and signs", def: { name: "Read and sign", layout: "single", freq: "once", signoff: true, force: true, audience: { roles: ["admin", "staff", "foreman"], crewIds: [], uids: [] }, items: [
       ckQ("info", "Please read", { text: "Write the policy or notice here.", ack: true })] } },
   ];
 }
@@ -4595,13 +4664,17 @@ function renderCkEditor(view) {
   const people = S.users.filter((u) => u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   const showPpl = E.showPeople || (c.audience.uids || []).length > 0;
   const settings = h("details", { class: "ck-settings", open: E.settingsOpen !== false ? "" : null },
-    h("summary", {}, el("b", null, "Settings"), el("span", "t2", `${ckFreqText(c)} · ${ckAudienceText(c)}`)),
+    h("summary", {}, el("b", null, "Settings"), el("span", "t2", `${ckFreqText(c)} · ${ckAudienceText(c)} · ${CK_LAYOUTS[c.layout || "list"][0]}`)),
     el("div", "section-title", "Who fills it in"), el("div", "t2", "Roles"),
     chipSet([["foreman", "Foremen"], ["staff", "Restockers"], ["admin", "Admins"]], (k) => c.audience.roles.includes(k), (k) => { c.audience.roles = tog(c.audience.roles, k); }),
     S.crews.filter((x) => x.active !== false).length ? h("div", {}, el("div", "t2", "Crews (everyone on the crew)"), chipSet(S.crews.filter((x) => x.active !== false).map((x) => [x.id, x.name]), (k) => (c.audience.crewIds || []).includes(k), (k) => { c.audience.crewIds = tog(c.audience.crewIds || [], k); })) : null,
     showPpl ? h("div", {}, el("div", "t2", "Specific people"), chipSet(people.map((u) => [u.id, u.name]), (k) => (c.audience.uids || []).includes(k), (k) => { c.audience.uids = tog(c.audience.uids || [], k); }))
       : h("button", { class: "linkish", type: "button", onclick: () => { E.showPeople = true; rerender(); } }, "+ Pick specific people"),
     el("div", "section-title", "How often"), freq, freqExtra,
+    el("div", "section-title", "How it's shown"),
+    h("div", { class: "ck-layouts" }, ...Object.entries(CK_LAYOUTS).map(([k, [l, sub]]) => h("button", { type: "button", class: "ck-layout", "aria-pressed": String((c.layout || "list") === k), onclick: () => { c.layout = k; dirty(); rerender(); } },
+      h("span", { class: "ck-layout-pic " + k }, el("i"), el("i"), el("i")), h("span", {}, el("b", null, l), el("small", null, sub))))),
+    (c.layout || "list") === "sections" && !c.items.some((i) => i.type === "heading") ? el("div", "t2 warn", "Add Section headings to split it into cards. Without any, it's one card.") : null,
     el("div", "section-title", "Options"),
     sw("Pop up as Action required", "force", "Opens by itself until it's done"), sw("Sign-off at the end", "signoff", "Signature and \"I confirm this is accurate\""), sw("Turned on", "active", "Turn off to stop it without deleting it"),
     el("div", "section-title", "Job types (for later)"), el("div", "t2", "Later, this checklist will show for crews on jobs of these types."),

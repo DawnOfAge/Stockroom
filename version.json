@@ -1,10 +1,22 @@
 {
-  "version": 51,
+  "version": 52,
   "date": "2026-12-04",
   "notes": [
-    "Checklist preview now walks you through it as a crew member: how it reaches them (pop-up or their Checklists screen), filling it out for real, then what you'd get in the office (the flag alert and their copy in Checklist Results). Nothing is saved"
+    "Checklists can now show as cards: Cards by section (each Section heading is a card) or One question at a time, with Next/Back, a progress bar and a Review card before sending. Pick it in each checklist's settings under How it's shown",
+    "One-tap answers move to the next card by themselves; a saved checklist reopens where they left off",
+    "Mark the rest OK: one tap answers every unanswered Pass/Fail in a section"
   ],
   "releases": [
+    {
+      "version": 52,
+      "date": "2026-12-04",
+      "title": "Checklists as cards",
+      "notes": [
+        "Checklists can now show as cards: Cards by section (each Section heading is a card) or One question at a time, with Next/Back, a progress bar and a Review card before sending. Pick it in each checklist's settings under How it's shown",
+        "One-tap answers move to the next card by themselves; a saved checklist reopens where they left off",
+        "Mark the rest OK: one tap answers every unanswered Pass/Fail in a section"
+      ]
+    },
     {
       "version": 51,
       "date": "2026-12-04",
