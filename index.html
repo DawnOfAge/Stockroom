@@ -1088,6 +1088,21 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .ck-layout-pic.sections i:nth-child(1) { height: 22px; opacity: .9; } .ck-layout-pic.sections i:nth-child(n+2) { height: 4px; }
 .ck-layout-pic.single i:nth-child(1) { height: 34px; opacity: .9; } .ck-layout-pic.single i:nth-child(n+2) { display: none; }
 .t2.warn { color: var(--low); margin-top: 6px; }
+
+/* v53: card-based checklist builder */
+.ck-cardsnote { margin: 0 0 8px; }
+.ck-gs { display: grid; gap: 14px; }
+.ck-gcard { background: var(--sunk); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: grid; gap: 10px; }
+.ck-ghead { display: flex; gap: 10px; align-items: flex-start; }
+.ck-gnum { flex: none; width: 34px; height: 34px; margin-top: 4px; border-radius: 10px; background: var(--accent); color: var(--accent-fg); display: flex; align-items: center; justify-content: center; font-weight: 800; }
+.ck-gtitle { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.ck-gname { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 1.1rem !important; font-weight: 700; }
+.ck-ghelp { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 16px; }
+.ck-gacts { flex: none; display: flex; flex-direction: column; gap: 4px; } .ck-gacts .icon-btn { width: 40px; height: 36px; justify-content: center; } .ck-gacts .icon-btn:disabled { opacity: .35; }
+.ck-gempty { margin: 0; padding: 10px; text-align: center; border: 1.5px dashed var(--line); border-radius: 10px; }
+.ck-gfoot { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; } .ck-addfield { flex: 1 1 auto; border: 1.5px dashed var(--accent-ink); background: var(--surface); color: var(--accent-ink); font-weight: 700; }
+.ck-gadd { margin-top: 14px; display: grid; gap: 8px; padding: 14px; border: 2px dashed var(--line); border-radius: 16px; }
+.ck-gadd input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); font-size: 16px; min-width: 0; } .ck-gadd .primary { flex: none; padding: 10px 18px; }
 </style>
 </head>
 <body>

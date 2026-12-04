@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 52; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 53; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman" };
 
@@ -3277,7 +3277,8 @@ const HELP = [
   { id: "checkadmin", title: "Checklist builder and results (admin)", who: "admin", steps: [
     "Admin Tools › Checklists is the checklist builder. It lists your current checklists. Tap + New checklist to start blank or from a template, or tap a checklist to edit it. Copy makes a duplicate.",
     "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, a sign-off, and how it's shown: Cards by section (each Section heading starts a new card), One question at a time, or One list. Turn it off to stop it without deleting it. Job types are saved now for later.",
-    "Tap + Add question and pick a type. Tap a question to change it: required, help text, flag rules (alert the office, require a note or photo when flagged), and Show this question only if an earlier answer matches. Use the arrows to reorder. Preview shows it exactly as the crew will see it.",
+    "Questions are grouped in cards (or sections in a list), like Investigation, Excavation, Wall prep or Site close out. Add a card from the quick names or type your own, then tap + Add field on that card. Use the arrows to reorder cards, or Copy and Delete. A field can be moved to another card from its settings.",
+    "Tap + Add field and pick a type. Tap a field to change it: required, help text, flag rules (alert the office, require a note or photo when flagged), and Show this question only if an earlier answer matches. Use the arrows to reorder. Preview shows it exactly as the crew will see it.",
     "Checklist Results (main screen) shows flagged answers to review, who's done what's open now, completion, late and flags by person for 7, 30 or 90 days, the most flagged questions, and recent checklists. Open one to see every answer, mark it reviewed, print a PDF, or download a CSV.",
     "Flagged answers set to alert pop up for admins as Action required.",
   ] },
@@ -3999,6 +4000,7 @@ const PF_CLS = { pass: "done", fail: "issue", na: "na" };
 const CK_FREQ = { workdays: "Every workday (Mon–Fri)", daily: "Every day", days: "On certain days", weekly: "Once a week", monthly: "Once a month", once: "One time", ondemand: "When needed (on demand)" };
 const CK_DAILY = ["workdays", "daily", "days"];
 const CK_LAYOUTS = { sections: ["Cards by section", "One card per section heading, with Next and Back"], single: ["One question at a time", "Each question on its own card; one-tap answers move on by themselves"], list: ["One list", "Everything on one scrolling page"] };
+const CK_CARD_NAMES = ["Site set-up", "Investigation", "Excavation", "Wall prep", "Repair", "Backfill", "Site close out", "Photos"];
 const CK_PICK = { job: "Job", truck: "Truck", person: "Person", crew: "Crew", tool: "Tool" };
 const ckNewId = () => "q" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const ckById = (id) => S.ckDefs.find((c) => c.id === id);
@@ -4615,6 +4617,14 @@ const ckQ = (type, label, o) => Object.assign({ id: ckNewId(), type, label, requ
 function CK_TEMPLATES() {
   return [
     { ic: "+", name: "Blank checklist", desc: "Start from nothing", def: { items: [] } },
+    { ic: "▤", name: "Foundation job (cards)", desc: "Investigation, Excavation, Wall prep, Site close out · when needed", def: { name: "Foundation job", layout: "sections", freq: "ondemand", signoff: true, items: [
+      ckQ("heading", "Investigation", { required: false, help: "Before any digging" }), ckQ("pick", "Job", { pick: "job" }), ckQ("photo", "Photos of the problem", { minPhotos: 1, maxPhotos: 6 }),
+      ckQ("multi", "What did you find?", { options: ["Vertical crack", "Diagonal crack", "Horizontal crack", "Step crack", "Leaking tie", "Bowing wall", "Efflorescence"] }), ckQ("number", "Longest crack", { unit: "in", required: false }), ckQ("longtext", "Notes", { required: false }),
+      ckQ("heading", "Excavation", { required: false }), ckQ("yesno", "Locates on site and checked?", { flagOn: "no", alert: true, noteOnFlag: true }), ckQ("number", "Dig depth", { unit: "ft", max: 4, help: "Over 4 ft needs shoring or sloping" }),
+      ckQ("yesno", "Shoring or sloping in place?", { flagOn: "no", alert: true, noteOnFlag: true, photoOnFlag: true }), ckQ("photo", "Photo of the excavation", { minPhotos: 1, maxPhotos: 3 }),
+      ckQ("heading", "Wall prep", { required: false }), ckQ("passfail", "Wall cleaned and dry", { labels: "done", noteOnFlag: true }), ckQ("passfail", "Cracks prepped", { labels: "done", noteOnFlag: true }), ckQ("photo", "Wall before the repair", { minPhotos: 1, maxPhotos: 3 }),
+      ckQ("heading", "Site close out", { required: false }), ckQ("photo", "Finished work", { minPhotos: 1, maxPhotos: 6 }), ckQ("yesno", "Backfilled and compacted?", { flagOn: "no", noteOnFlag: true }),
+      ckQ("yesno", "Site left clean?", { flagOn: "no", noteOnFlag: true, photoOnFlag: true }), ckQ("yesno", "Walked the client through it?", { flagOn: "no", noteOnFlag: true }), ckQ("signature", "Client signature", { required: false })] } },
     { ic: "☀", name: "Daily site start-up", desc: "Arrival, PPE, locates, hazards, weather · workdays, due 8:00", def: { name: "Daily site start-up", freq: "workdays", dueTime: "08:00", force: true, signoff: true, items: [
       ckQ("heading", "Arrival"), ckQ("pick", "Which job are you on?", { pick: "job" }), ckQ("datetime", "Time you arrived", { mode: "time" }), ckQ("location", "Check in at the site", { required: false }),
       ckQ("heading", "Safety"), ckQ("multi", "PPE worn by the crew", { options: ["Hard hat", "Safety boots", "Gloves", "Safety glasses", "Hi-vis vest", "Hearing protection"] }),
@@ -4681,19 +4691,67 @@ function renderCkEditor(view) {
     chipSet([...new Set(JB_TYPES.concat(S.jobBook.map((j) => j.type).filter(Boolean)))].map((t) => [t, t]), (k) => (c.jobTypes || []).includes(k), (k) => { c.jobTypes = tog(c.jobTypes || [], k); }));
   settings.addEventListener("toggle", () => { E.settingsOpen = settings.open; });
   view.append(settings);
-  // Questions
-  view.append(h("div", { class: "ck-qhead" }, el("div", "section-title", `Questions (${ckQuestions(c.items).length})`), c.items.length ? h("button", { class: "linkish", type: "button", onclick: () => { E.open = null; rerender(); } }, "Collapse all") : null));
-  const qbox = h("div", { class: "ck-qs" }); let qn = 0;
-  c.items.forEach((it, idx) => {
-    const T = CK_TYPES[it.type] || { name: it.type, ic: "?" }; const open = E.open === it.id;
-    const badges = [it.type !== "heading" && it.type !== "info" && it.required !== false ? "Required" : it.type === "heading" ? "" : "Optional", ckFlaggable(it) ? "⚑ Flags" + (it.alert ? " + alert" : "") : "", it.photoOnFlag ? "Photo if flagged" : "", it.showIf && it.showIf.item ? "Conditional" : ""].filter(Boolean);
-    const head = h("button", { class: "ck-qcard-h", type: "button", onclick: () => { E.open = open ? null : it.id; rerender(); } },
-      el("span", "ck-tic", T.ic), h("span", { class: "sds-row-main" }, el("b", null, (it.type === "heading" ? "" : `${++qn}. `) + (it.label || "(no question text)")), el("small", null, [T.name, ...badges].join(" · "))), el("span", "chev", open ? "▾" : "›"));
-    const card = h("div", { class: "ck-qcard" + (open ? " open" : "") + (it.type === "heading" ? " heading" : ""), id: "ckq-" + it.id }, head);
-    if (open) card.append(ckItemEditor(it, idx, c, dirty, rerender));
-    qbox.append(card);
+  // Cards (a Section heading plus the fields under it). Leading fields with no heading form an unnamed first card.
+  const term = (c.layout || "list") === "list" ? "Section" : "Card", termL = term.toLowerCase();
+  const groups = []; { let cur = null;
+    c.items.forEach((it, idx) => { if (it.type === "heading") { cur = { head: it, fields: [] }; groups.push(cur); } else { if (!cur) { cur = { head: null, fields: [] }; groups.push(cur); } cur.fields.push({ it, idx }); } }); }
+  const flat = (gs) => gs.flatMap((g) => (g.head ? [g.head] : []).concat(g.fields.map((f) => f.it)));
+  const setGroups = (gs) => { c.items = flat(gs); dirty(); rerender(); };
+  const dropRefs = (ids) => c.items.forEach((x) => { if (x.showIf && ids.includes(x.showIf.item)) x.showIf = null; });
+  const focusLater = (id, sel) => setTimeout(() => { const n = document.getElementById(id); if (n) { n.scrollIntoView({ block: "center" }); const i = n.querySelector(sel || "input"); if (i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) {} } } }, 60);
+  const addField = (gi) => ckTypePicker((type) => {
+    const it = ckQ(type, "", type === "choice" || type === "multi" ? { options: ["", ""] } : type === "info" ? { required: false } : {});
+    const g = groups[gi]; const at = g.fields.length ? g.fields[g.fields.length - 1].idx + 1 : g.head ? c.items.indexOf(g.head) + 1 : 0;
+    c.items.splice(at, 0, it); E.open = it.id; dirty(); rerender(); focusLater("ckq-" + it.id); }, ["heading"], `Add a field${g_name(groups[gi]) ? " to " + g_name(groups[gi]) : ""}`);
+  function g_name(g) { return g && g.head ? (g.head.label || "").trim() : ""; }
+  const addCard = (name) => { const hd = ckQ("heading", name || "", { required: false }); c.items.push(hd); dirty(); rerender(); focusLater("ckg-" + hd.id, ".ck-gname"); };
+  const nQ = ckQuestions(c.items).length, nCards = groups.length;
+  view.append(h("div", { class: "ck-qhead" }, el("div", "section-title", `${term}s (${nCards}) · Fields (${nQ})`), c.items.length ? h("button", { class: "linkish", type: "button", onclick: () => { E.open = null; rerender(); } }, "Collapse all") : null));
+  if ((c.layout || "list") !== "list") view.append(h("p", { class: "note ck-cardsnote", text: (c.layout === "single" ? "Each field shows on its own card; the card name shows above its fields." : "Each card is one step for the crew, like Excavation or Wall prep. Add the fields they fill in on that card.") }));
+  const qbox = h("div", { class: "ck-gs" }); let qn = 0;
+  groups.forEach((g, gi) => {
+    const box = h("div", { class: "ck-gcard", id: g.head ? "ckg-" + g.head.id : "ckg-none" });
+    // Card header: number, name, actions
+    const nameIn = h("input", { class: "ck-gname", type: "text", maxlength: "80", placeholder: `${term} name, e.g. Excavation`, value: g.head ? g.head.label || "" : "" });
+    nameIn.addEventListener("input", () => { if (!g.head) { g.head = ckQ("heading", nameIn.value, { required: false }); c.items.unshift(g.head); dirty(); rerender(); focusLater("ckg-" + g.head.id, ".ck-gname"); return; } g.head.label = nameIn.value; dirty(); });
+    const helpIn = g.head ? h("input", { class: "ck-ghelp", type: "text", maxlength: "200", placeholder: "Instructions for this " + termL + " (optional)", value: g.head.help || "" }) : null;
+    if (helpIn) helpIn.addEventListener("input", () => { g.head.help = helpIn.value; dirty(); });
+    const canUp = gi > 0 && !(gi === 1 && !groups[0].head) && !!g.head, canDown = gi < groups.length - 1 && !!g.head;
+    const mvG = (dir) => { const gs = groups.slice(); [gs[gi], gs[gi + dir]] = [gs[gi + dir], gs[gi]]; setGroups(gs); };
+    const dupG = () => { const map = {}; const copy = (it) => { const x = JSON.parse(JSON.stringify(it)); x.id = ckNewId(); map[it.id] = x.id; return x; };
+      const ng = { head: g.head ? Object.assign(copy(g.head), { label: (g.head.label || termL) + " (copy)" }) : ckQ("heading", "Copy", { required: false }), fields: g.fields.map((f) => ({ it: copy(f.it) })) };
+      ng.fields.forEach((f) => { if (f.it.showIf && map[f.it.showIf.item]) f.it.showIf.item = map[f.it.showIf.item]; });
+      const gs = groups.slice(); gs.splice(gi + 1, 0, ng); setGroups(gs); };
+    const delG = () => { const n = g.fields.length; if (n && !confirm(`Delete the ${termL} "${g_name(g) || "with no name"}" and its ${n} field${n === 1 ? "" : "s"}?`)) return;
+      const ids = g.fields.map((f) => f.it.id); const gs = groups.filter((x) => x !== g); c.items = flat(gs); dropRefs(ids); dirty(); rerender(); };
+    box.append(h("div", { class: "ck-ghead" }, el("span", "ck-gnum", String(gi + 1)), h("div", { class: "ck-gtitle" }, nameIn, helpIn),
+      h("div", { class: "ck-gacts" }, h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} up`, disabled: canUp ? null : "", onclick: () => mvG(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} down`, disabled: canDown ? null : "", onclick: () => mvG(1) }, "↓"))));
+    // Fields inside the card
+    const fl = h("div", { class: "ck-qs" });
+    g.fields.forEach(({ it, idx }) => {
+      const T = CK_TYPES[it.type] || { name: it.type, ic: "?" }; const open = E.open === it.id;
+      const badges = [it.type !== "info" && it.required !== false ? "Required" : "Optional", ckFlaggable(it) ? "⚑ Flags" + (it.alert ? " + alert" : "") : "", it.photoOnFlag ? "Photo if flagged" : "", it.showIf && it.showIf.item ? "Conditional" : ""].filter(Boolean);
+      const head = h("button", { class: "ck-qcard-h", type: "button", onclick: () => { E.open = open ? null : it.id; rerender(); } },
+        el("span", "ck-tic", T.ic), h("span", { class: "sds-row-main" }, el("b", null, (it.type === "info" ? "" : `${++qn}. `) + (it.label || "(no question text)")), el("small", null, [T.name, ...badges].join(" · "))), el("span", "chev", open ? "▾" : "›"));
+      const card = h("div", { class: "ck-qcard" + (open ? " open" : ""), id: "ckq-" + it.id }, head);
+      if (open) card.append(ckItemEditor(it, idx, c, dirty, rerender, groups.length > 1 ? { groups, gi, term, flat, setGroups } : null));
+      fl.append(card);
+    });
+    if (!g.fields.length) fl.append(h("p", { class: "note ck-gempty", text: `No fields on this ${termL} yet.` }));
+    box.append(fl, h("div", { class: "ck-gfoot" }, h("button", { class: "secondary ck-addfield", type: "button", onclick: () => addField(gi) }, "+ Add field"),
+      h("button", { class: "linkish", type: "button", onclick: dupG }, "Copy " + termL), h("button", { class: "linkish danger-link", type: "button", onclick: delG }, "Delete " + termL)));
+    qbox.append(box);
   });
-  view.append(qbox, h("button", { class: "secondary ck-add", type: "button", onclick: () => ckTypePicker((type) => { const it = ckQ(type, "", type === "choice" || type === "multi" ? { options: ["", ""] } : type === "heading" || type === "info" ? { required: false } : {}); c.items.push(it); E.open = it.id; dirty(); rerender(); setTimeout(() => { const n = document.getElementById("ckq-" + it.id); if (n) { n.scrollIntoView({ block: "center" }); const i = n.querySelector("input"); if (i) i.focus(); } }, 60); }) }, "+ Add question"));
+  // Add a card: quick names or your own
+  const own = h("input", { type: "text", maxlength: "80", placeholder: `Or type a ${termL} name` });
+  const used = new Set(groups.map((g) => g_name(g).toLowerCase()));
+  const sugg = CK_CARD_NAMES.filter((n) => !used.has(n.toLowerCase()));
+  const adder = h("div", { class: "ck-gadd" }, el("b", null, `+ Add a ${termL}`),
+    sugg.length ? h("div", { class: "co-aware" }, ...sugg.map((n) => h("button", { class: "chip", type: "button", onclick: () => addCard(n) }, n))) : null,
+    h("div", { class: "ck-num" }, own, h("button", { class: "primary", type: "button", onclick: () => { const v = own.value.trim(); if (!v) { own.focus(); return; } addCard(v); } }, "Add")));
+  own.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const v = own.value.trim(); if (v) addCard(v); } });
+  if (!groups.length) qbox.append(h("p", { class: "note", text: `Start with a ${termL}: pick a name below, then add its fields.` }));
+  view.append(qbox, adder);
   // Bottom bar
   const err = h("div", { class: "error", hidden: "" });
   const save = async (ev) => {
@@ -4701,6 +4759,8 @@ function renderCkEditor(view) {
     c.name = (c.name || "").trim();
     if (!c.name) return fail("Give the checklist a name.");
     if (!ckQuestions(c.items).length && !c.items.some((i) => i.type === "info")) return fail("Add at least one question.");
+    const noName = c.items.find((i) => i.type === "heading" && !(i.label || "").trim()); if (noName) { const n = document.getElementById("ckg-" + noName.id); if (n) { n.scrollIntoView({ block: "center" }); n.querySelector(".ck-gname").focus(); } return fail("Give every card a name."); }
+    const emptyCard = c.items.find((i, k) => i.type === "heading" && (!c.items[k + 1] || c.items[k + 1].type === "heading")); if (emptyCard) return fail(`"${emptyCard.label}" has no fields. Add one or delete it.`);
     const noLabel = c.items.find((i) => !(i.label || "").trim()); if (noLabel) { E.open = noLabel.id; rerender(); return; }
     const badOpt = c.items.find((i) => ["choice", "multi"].includes(i.type) && (i.options || []).filter((o) => (o || "").trim()).length < 2); if (badOpt) { toast(`"${badOpt.label}" needs at least 2 choices.`); E.open = badOpt.id; rerender(); return; }
     const a = c.audience; if (!(a.roles || []).length && !(a.crewIds || []).length && !(a.uids || []).length) return fail("Choose who fills it in (a role, a crew or specific people).");
@@ -4720,17 +4780,17 @@ function renderCkEditor(view) {
   view.append(...[err, del ? h("div", { class: "ck-del" }, del) : null].filter(Boolean),
     h("div", { class: "ck-bar" }, h("button", { class: "secondary", type: "button", onclick: () => ckPreview(c) }, "Preview"), h("button", { class: "primary", type: "button", onclick: save }, "Save checklist")));
 }
-function ckTypePicker(onPick) {
-  const grid = (g) => h("div", { class: "ck-types" }, ...Object.entries(CK_TYPES).filter(([, t]) => t.group === g).map(([k, t]) => h("button", { class: "ck-type", type: "button", onclick: () => { closeSheet(); onPick(k); } }, el("span", "ck-tic", t.ic), h("span", {}, el("b", null, t.name), el("small", null, t.desc)))));
-  openSheet([h("h2", { text: "Add a question" }), el("div", "section-title", "Basic"), grid("basic"), el("div", "section-title", "Advanced"), grid("adv"),
+function ckTypePicker(onPick, exclude, title) {
+  const grid = (g) => h("div", { class: "ck-types" }, ...Object.entries(CK_TYPES).filter(([k, t]) => t.group === g && !(exclude || []).includes(k)).map(([k, t]) => h("button", { class: "ck-type", type: "button", onclick: () => { closeSheet(); onPick(k); } }, el("span", "ck-tic", t.ic), h("span", {}, el("b", null, t.name), el("small", null, t.desc)))));
+  openSheet([h("h2", { text: title || "Add a question" }), el("div", "section-title", "Basic"), grid("basic"), el("div", "section-title", "Advanced"), grid("adv"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"))]);
 }
-function ckItemEditor(it, idx, c, dirty, rerender) {
+function ckItemEditor(it, idx, c, dirty, rerender, G) {
   const box = h("div", { class: "ck-qedit" });
   const field = (label, node, hint) => h("label", { class: "cl-notes" }, label, node, hint ? el("span", "hint", hint) : null);
   const inp = (key, attrs, onset) => { const i = h("input", Object.assign({ type: "text" }, attrs)); i.value = it[key] != null ? it[key] : ""; i.addEventListener("input", () => { it[key] = attrs && attrs.type === "number" ? (i.value === "" ? null : num(i.value)) : i.value; dirty(); if (onset) onset(); }); return i; };
   const chk = (label, key, sub, after) => h("label", { class: "ck-switch" }, h("span", {}, el("b", null, label), sub ? el("small", null, sub) : null), (() => { const i = h("input", { type: "checkbox" }); i.checked = key === "required" ? it.required !== false : !!it[key]; i.addEventListener("change", () => { it[key] = i.checked; dirty(); if (after) rerender(); }); return i; })());
-  const typeSel = h("select", {}, ...Object.entries(CK_TYPES).map(([k, t]) => h("option", { value: k, selected: it.type === k }, t.name))); typeSel.addEventListener("change", () => { it.type = typeSel.value; if (["choice", "multi"].includes(it.type) && !(it.options || []).length) it.options = ["", ""]; dirty(); rerender(); });
+  const typeSel = h("select", {}, ...Object.entries(CK_TYPES).filter(([k]) => k !== "heading" || it.type === "heading").map(([k, t]) => h("option", { value: k, selected: it.type === k }, t.name))); typeSel.addEventListener("change", () => { it.type = typeSel.value; if (["choice", "multi"].includes(it.type) && !(it.options || []).length) it.options = ["", ""]; dirty(); rerender(); });
   box.append(field(it.type === "heading" ? "Heading" : it.type === "info" ? "Title" : "Question", inp("label", { maxlength: "200", placeholder: it.type === "heading" ? "e.g. Before leaving the shop" : "e.g. Truck walk-around done?" })));
   if (it.type !== "heading") box.append(field("Help text (optional)", inp("help", { maxlength: "200", placeholder: "Shown under the question" })));
   box.append(field("Type", typeSel));
@@ -4779,6 +4839,9 @@ function ckItemEditor(it, idx, c, dirty, rerender) {
     if (s2) s2.addEventListener("change", () => { it.showIf.is = s2.value; dirty(); });
     box.append(...[el("div", "section-title", "Show this question"), s1, s2].filter(Boolean));
   }
+  if (G) { const ms = h("select", {}, ...G.groups.map((g, i) => h("option", { value: i, selected: i === G.gi }, `${G.term} ${i + 1}: ${(g.head && g.head.label) || "(no name)"}`)));
+    ms.addEventListener("change", () => { const to = +ms.value; const gs = G.groups.map((g) => ({ head: g.head, fields: g.fields.filter((f) => f.it !== it) })); gs[to].fields.push({ it }); S.ckEdit.open = it.id; G.setGroups(gs); });
+    box.append(h("label", { class: "cl-notes" }, "On " + G.term.toLowerCase(), ms)); }
   const mv = (dir) => { const j = idx + dir; if (j < 0 || j >= c.items.length) return; [c.items[idx], c.items[j]] = [c.items[j], c.items[idx]]; dirty(); rerender(); };
   box.append(h("div", { class: "ck-qacts" },
     h("button", { class: "icon-btn", type: "button", "aria-label": "Move up", onclick: () => mv(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": "Move down", onclick: () => mv(1) }, "↓"),

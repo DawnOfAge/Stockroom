@@ -1,12 +1,22 @@
 {
-  "version": 52,
+  "version": 53,
   "date": "2026-12-04",
   "notes": [
-    "Checklists can now show as cards: Cards by section (each Section heading is a card) or One question at a time, with Next/Back, a progress bar and a Review card before sending. Pick it in each checklist's settings under How it's shown",
-    "One-tap answers move to the next card by themselves; a saved checklist reopens where they left off",
-    "Mark the rest OK: one tap answers every unanswered Pass/Fail in a section"
+    "Checklist builder is now built from named cards (like Investigation, Excavation, Wall prep, Site close out). Add a card from the quick names or type your own, then add the fields that go on it",
+    "Rename, reorder, copy or delete a card; move any field to another card",
+    "New template: Foundation job (cards)"
   ],
   "releases": [
+    {
+      "version": 53,
+      "date": "2026-12-04",
+      "title": "Named cards in the checklist builder",
+      "notes": [
+        "Checklist builder is now built from named cards (like Investigation, Excavation, Wall prep, Site close out). Add a card from the quick names or type your own, then add the fields that go on it",
+        "Rename, reorder, copy or delete a card; move any field to another card",
+        "New template: Foundation job (cards)"
+      ]
+    },
     {
       "version": 52,
       "date": "2026-12-04",
