@@ -1,3 +1,4 @@
+// stockroom-rules v61: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -65,9 +66,21 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Crew checkout list. Office and restockers see every entry; anyone else sees entries for all
+    // crews or for their own crew. Only these fields are allowed: no client names, contacts, prices or notes.
     match /jobs/{id} {
-      allow read: if active();
-      allow write: if isStaff();
+      function myCrew() { return me().get('crewId', ''); }
+      function okJob() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['name', 'po', 'title', 'street', 'active', 'crewIds', 'allCrews', 'createdAt', 'updatedAt', 'fromJobList'])
+          && d.name is string && d.name.size() <= 120 && d.get('po', '') is string && d.get('po', '').size() <= 100
+          && d.get('title', '') is string && d.get('title', '').size() <= 120 && d.get('street', '') is string && d.get('street', '').size() <= 120
+          && d.get('crewIds', []) is list && d.get('crewIds', []).size() <= 20 && d.get('allCrews', false) is bool && d.get('active', true) is bool;
+      }
+      allow read: if isStaff() || (active() && (resource.data.get('allCrews', false) == true
+        || (myCrew() != '' && resource.data.get('crewIds', []).hasAny([myCrew()]))));
+      allow create, update: if isStaff() && okJob();
+      allow delete: if isStaff();
     }
 
     // Activity log: anyone signed in adds entries as themselves; nobody edits or deletes them.
@@ -166,6 +179,10 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
     match /jobBookMeta/{id} {
+      allow read, write: if isAdmin();
+    }
+    // Every column of an imported Jobber row, word for word (client contacts, money, notes). Admins only.
+    match /jobBookRaw/{id} {
       allow read, write: if isAdmin();
     }
     // Change order requests from site: anyone sends their own (status new); admins see all and decide.

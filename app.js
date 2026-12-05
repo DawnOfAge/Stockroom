@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 60; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 61; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -93,10 +93,14 @@ function initFirebase() {
   app = fb.initializeApp(firebaseConfig);
   auth = fb.getAuth(app);
   db = fb.initializeFirestore(app, { localCache: fb.persistentLocalCache({ tabManager: fb.persistentMultipleTabManager() }) });
+  let wipe = false; try { wipe = localStorage.getItem(WIPE_KEY) === "1"; } catch (e) {}
   if (EMU) {
     fb.connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
     fb.connectFirestoreEmulator(db, "127.0.0.1", 8080);
   }
+  // Someone signed out on this device: clear what Firestore saved for offline use before anything reads it.
+  // (If another tab still has it open this fails; the flag stays and it's tried again next start.)
+  if (wipe) S.wiping = fb.clearIndexedDbPersistence(db).then(() => { try { localStorage.removeItem(WIPE_KEY); } catch (e) {} }).catch((e) => console.warn("Offline copy not cleared yet", e)).finally(() => { S.wiping = null; });
 }
 const col = (name) => fb.collection(db, name);
 const ref = (name, id) => fb.doc(db, name, id);
@@ -124,7 +128,7 @@ function gateNotConfigured() {
 }
 function gateMessage(title, msg, withSignOut) {
   showGate([h("h1", { text: title }), h("p", { class: "lead", text: msg }),
-    withSignOut ? h("button", { class: "secondary", type: "button", onclick: () => fb.signOut(auth) }, "Sign out") : null]);
+    withSignOut ? h("button", { class: "secondary", type: "button", onclick: () => signOutClean() }, "Sign out") : null]);
 }
 async function gateSignedOut() {
   showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "Loading…" })]);
@@ -195,6 +199,9 @@ function gateFirstAdmin() {
    ================================================================ */
 let profileUnsub = null, splashChecked = false, homeShown = false;
 function onAuth(user) {
+  if (S.wiping) { S.wiping.then(() => onAuth(auth.currentUser)); return; }
+  // Signed out in another tab: this tab reloads so its saved copy is cleared too.
+  if (!user && S.user) { try { localStorage.setItem(WIPE_KEY, "1"); } catch (e) {} location.reload(); return; }
   stopData();
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   S.user = user; S.me = null;
@@ -221,7 +228,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -244,7 +251,8 @@ function startData() {
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
   listen(col("users"), (s) => { S.users = docs(s); render(); });
   listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) lbPublishSoon(); render(); });
-  listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
+  if (isStaff()) listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
+  else startCrewJobs();
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
   startChecklistData();
   startAlertData();
@@ -1292,7 +1300,7 @@ function adminJobs(box) {
   simpleList(box, {
     kind: "jobs", placeholder: "Job name / site", items: S.jobs,
     label: (j) => j.name, sub: (j) => (j.po ? "PO " + j.po : ""),
-    onAdd: (name) => { fb.setDoc(newRef("jobs"), { name, po: po.value.trim(), active: true, createdAt: Date.now() }).catch((e) => toast(errText(e))); po.value = ""; toast("Added " + name); },
+    onAdd: (name) => { fb.setDoc(newRef("jobs"), { name: name.slice(0, 120), po: po.value.trim(), active: true, allCrews: true, createdAt: Date.now() }).catch((e) => toast(errText(e))); po.value = ""; toast("Added " + name); },
     onEdit: (j) => openNamedForm("job", j, [["name", "Job name / site", j.name], ["po", "PO number", j.po || ""]], (v) => fb.updateDoc(ref("jobs", j.id), v)),
   });
   // keep the PO box directly above the name box
@@ -3973,7 +3981,7 @@ function showAgreement() {
       prefs.set(eulaLocalKey(S.user.uid), EULA_VERSION);
       box.remove(); toast(T.thanks, 3000);
     };
-    const decline = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, T.decline);
+    const decline = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); signOutClean(); } }, T.decline);
     box.replaceChildren(h("div", { class: "eula-card", lang },
       h("div", { class: "eula-head" }, h("div", { class: "eula-title-row" }, h("h2", { id: "eula-title", text: T.title }), eulaLangSwitch(lang, (k) => { lang = k; prefs.set("eulaLang", k); draw(); })), el("div", "t2", T.sub)),
       scrollBox,
@@ -5530,7 +5538,7 @@ function showAlertGate(pending) {
     const rest = alertsPending();
     if (rest.length) showAlertGate(rest); else { toast("Signed. Thanks for reading it.", 3000); setTimeout(() => clMaybePrompt(), 1500); }
   };
-  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, "Sign out");
+  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); signOutClean(); } }, "Sign out");
   // Step 1: read the whole alert. Step 2: tick, sign and submit.
   const readFoot = h("div", { class: "eula-foot pa-foot" }, hint, h("div", { class: "actions" }, out, toSign));
   const back = h("button", { class: "secondary", type: "button" }, "‹ Read again");
@@ -6172,7 +6180,7 @@ function showWriteUpGate(pending) {
   const err = h("div", { class: "error", hidden: "" });
   const sign = h("button", { class: "primary", type: "button", disabled: true }, pending.length > 1 ? "Sign & next" : "Sign & continue");
   chk.addEventListener("change", () => { sign.disabled = !chk.checked; });
-  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); fb.signOut(auth); } }, "Sign out");
+  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); signOutClean(); } }, "Sign out");
   const readFoot = h("div", { class: "eula-foot pa-foot" }, hint, h("div", { class: "actions" }, out, toSign));
   const back = h("button", { class: "secondary", type: "button" }, "‹ Read again");
   const signFoot = h("div", { class: "eula-foot pa-foot pa-signstep", hidden: "" },
@@ -6678,10 +6686,11 @@ const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
 const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
 function startJobBookData() {
   if (!isAdmin()) return;
-  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; if (["joblist", "home"].includes(S.view)) render(); });
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; if (["joblist", "home", "jobview"].includes(S.view)) render(); });
   listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
 }
-const jbSold = (j) => j.soldDate || (j.createdAt ? dayKey(new Date(j.createdAt)) : dayKey());
+// Jobber has no sold date; its created date stands in for reports (the job record keeps sold date blank).
+const jbSold = (j) => j.soldDate || j.createdDate || (j.createdAt ? dayKey(new Date(j.createdAt)) : dayKey());
 // Was this job sold and not yet finished (or cancelled) on day k?
 const jbOpenOn = (j, k) => jbSold(j) <= k && !(j.completedDate && j.completedDate <= k) && !(j.status === "completed" && !j.completedDate)
   && !(j.status === "cancelled" && (!j.cancelledDate || j.cancelledDate <= k));
@@ -6736,12 +6745,15 @@ function renderJobList(view) {
     if (!items.length) list.append(h("p", { class: "note", text: S.jobBook.length ? "No jobs match." : "No jobs yet." }));
     items.slice(0, 300).forEach((j) => { const st = JB_STATUS[j.status || "open"];
       list.append(h("button", { class: "row cl-hrow jb-row", type: "button", onclick: () => openJobView(j) },
-        h("span", { class: "sds-row-main" }, el("b", null, `${j.jobNumber}${j.customer ? " · " + j.customer : ""}`), el("small", null, [j.title && j.title !== j.type ? j.title : "", j.type || "Type not set", j.address, "Sold " + fmtDay(jbSold(j), { month: "short", day: "numeric", year: "numeric" }), j.completedDate ? "Done " + fmtDay(j.completedDate, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · "))),
+        h("span", { class: "sds-row-main" }, el("b", null, `${j.jobNumber}${j.customer ? " · " + j.customer : ""}`), el("small", null, [j.title && j.title !== j.type ? j.title : "", j.type || "Type not set", j.address, (j.soldDate ? "Sold " : "Created ") + fmtDay(jbSold(j), { month: "short", day: "numeric", year: "numeric" }), j.completedDate ? "Done " + fmtDay(j.completedDate, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · "))),
         h("span", { class: "jb-rv" }, el("b", null, money(num(j.value), 0)), el("small", null, fmtDays(jbDays(j.value)))), j.status && j.status !== "open" ? el("span", "tag " + st[0], st[1]) : null)); }); };
   q.addEventListener("input", draw);
+  const jcN = S.jobs.length ? jcPlan().length : 0;
+  if (jcN) view.append(h("div", { class: "banner warn jb-jcbanner" }, el("span", null, `${jcN} entr${jcN === 1 ? "y" : "ies"} in Jobs / POs (the crew checkout list) need${jcN === 1 ? "s" : ""} checking against the new crew rules.`),
+    h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Review")));
   view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), q, seg, list,
     h("div", { class: "btn-row emp-foot" }, h("button", { class: "secondary", type: "button", onclick: pickJobImport }, "Import"), h("button", { class: "secondary", type: "button", onclick: exportJobBook }, "Download (CSV)"),
-      h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`)));
+      h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`), h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Check crew job list")));
   draw();
 }
 // Single-series line chart: backlog per day. Crosshair + tooltip on hover/touch.
@@ -6775,12 +6787,6 @@ function jbDrawChart(box, series, metric) {
   box.replaceChildren(svg, tip);
 }
 // Keep Jobs / POs (used at checkout and for change orders) in step with the book.
-function jbSyncJobs(b, j) {
-  const ex = S.jobs.find((x) => (x.po || "").trim().toLowerCase() === String(j.jobNumber).trim().toLowerCase());
-  const active = (j.status || "open") === "open"; const name = j.customer || j.address || j.jobNumber;
-  if (ex) { if (ex.active !== active || (!ex.name && name)) b.update(ref("jobs", ex.id), { active, name: ex.name || name }); }
-  else if (active) b.set(newRef("jobs"), { name, po: String(j.jobNumber), active: true, createdAt: Date.now(), fromJobList: true });
-}
 function openJobForm(j) {
   const num_ = h("input", { type: "text", maxlength: "60", value: j ? j.jobNumber : "", disabled: j ? "" : null, placeholder: "e.g. 24-118" });
   const cust = h("input", { type: "text", maxlength: "100", value: j ? j.customer || "" : "", placeholder: "Customer / homeowner" });
@@ -6791,7 +6797,10 @@ function openJobForm(j) {
   const types = [...new Set(JB_TYPES.concat(S.jobBook.map((x) => x.type).filter(Boolean)))];
   const type = h("input", { type: "text", maxlength: "60", list: "jbTypes", value: j ? j.type || "" : "" }); const tl = h("datalist", { id: "jbTypes" }, ...types.map((t) => h("option", { value: t })));
   const val = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.01", value: j && j.value != null ? j.value : "" });
-  const sold = h("input", { type: "date", value: j ? jbSold(j) : dayKey() });
+  const sold = h("input", { type: "date", value: j ? j.soldDate || "" : dayKey() });
+  const crewSel = new Set(j ? j.crewIds || [] : []);
+  const crewBox = h("div", { class: "jb-crews" }, ...S.crews.filter((c) => c.active !== false).map((c) => { const cb = h("input", { type: "checkbox", checked: crewSel.has(c.id) ? "" : null });
+    cb.addEventListener("change", () => { cb.checked ? crewSel.add(c.id) : crewSel.delete(c.id); }); return h("label", { class: "check" }, cb, el("span", null, c.name)); }));
   const status = h("select", {}, ...Object.entries(JB_STATUS).map(([k, [, l]]) => h("option", { value: k, selected: (j ? j.status || "open" : "open") === k }, l)));
   const done = h("input", { type: "date", value: j && (j.completedDate || j.cancelledDate) || dayKey() });
   const doneL = h("label", {}, "Completed / cancelled on", done);
@@ -6801,18 +6810,21 @@ function openJobForm(j) {
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: j ? "Job " + j.jobNumber : "Add job" }), tl,
     h("div", { class: "fields" }, h("label", {}, "Job number", num_), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Title", title), h("label", { class: "full" }, "Customer", cust), h("label", {}, "Client phone", phone), h("label", {}, "Client email", email), h("label", { class: "full" }, "Address", addr), h("label", { class: "full" }, "Lead source", lead),
-      h("label", {}, "Job value (CAD $)", val, daysHint), h("label", {}, "Sold on", sold), h("label", {}, "Status", status), doneL, h("label", { class: "full" }, "Notes", notes)), err,
-    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; await fb.deleteDoc(ref("jobBook", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); if (S.view === "jobview") go("joblist"); } }, "Delete") : null,
+      h("label", {}, "Job value (CAD $)", val, daysHint), h("label", {}, "Sold on", sold, j && !j.soldDate ? el("span", "hint", "Not in the Jobber export; leave blank if unknown") : null), h("label", {}, "Status", status, j && j.statusSource === "inferred" ? el("span", "hint", "From Jobber's closed date (a guess)") : null), doneL,
+      h("div", { class: "full" }, el("div", "lbl", "Crews"), crewBox, el("span", "hint", "Crews see this job in Jobs / POs at checkout (job #, title and street only) while it's open.")), h("label", { class: "full" }, "Notes", notes)), err,
+    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; const b = fb.writeBatch(db); b.delete(ref("jobBook", j.id)); b.delete(ref("jobBookRaw", j.id)); jbSyncJobs(b, Object.assign({}, j, { status: "cancelled" })); await b.commit().catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); if (S.view === "jobview") go("joblist"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
         const n = (j ? j.jobNumber : num_.value).trim();
         if (!n) { err.textContent = "Enter the job number."; err.hidden = false; return; }
         if (!j && S.jobBook.some((x) => x.id === jbId(n))) { err.textContent = `Job ${n} is already in the list.`; err.hidden = false; return; }
         if (val.value === "" || !(num(val.value) >= 0)) { err.textContent = "Enter the job value."; err.hidden = false; return; }
         const st = status.value;
-        const data = { jobNumber: n, customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(), value: Math.round(num(val.value) * 100) / 100, soldDate: sold.value || dayKey(),
+        const data = { jobNumber: n, customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(), value: Math.round(num(val.value) * 100) / 100, soldDate: sold.value || null, crewIds: [...crewSel],
           status: st, completedDate: st === "completed" ? done.value || dayKey() : null, cancelledDate: st === "cancelled" ? done.value || dayKey() : null, notes: notes.value.trim(), updatedAt: Date.now(),
           title: title.value.trim(), clientPhone: phone.value.trim(), clientEmail: email.value.trim(), leadSource: lead.value.trim() };
-        const b = fb.writeBatch(db); b.set(ref("jobBook", jbId(n)), Object.assign(j ? {} : { createdAt: Date.now() }, data), { merge: true }); jbSyncJobs(b, data);
+        const b = fb.writeBatch(db); if (j && status.value !== (j.status || "open")) data.statusSource = "manual";
+        if (!j || data.address !== (j.address || "")) data.street = data.address.split(",")[0].trim();
+        b.set(ref("jobBook", jbId(n)), Object.assign(j ? {} : { createdAt: Date.now() }, data), { merge: true }); jbSyncJobs(b, Object.assign({}, j || {}, data));
         try { await b.commit(); closeSheet(); toast(j ? "Saved" : "Added job " + n); } catch (e) { err.textContent = errText(e); err.hidden = false; }
       } }, j ? "Save" : "Add job"))]);
 }
@@ -6833,100 +6845,294 @@ function pickJobImport() {
   const f = h("input", { type: "file", accept: ".csv,.json,text/csv,application/json", hidden: "" });
   f.addEventListener("change", async () => {
     const file = f.files && f.files[0]; if (!file) return;
-    const text = await file.text(); let list = null;
-    if (/^\s*\{/.test(text)) { try { const d = JSON.parse(text); if (d.kind === "jobs" && Array.isArray(d.jobs)) list = d.jobs; } catch (e) {} }
-    else list = jobsFromCsv(text);
-    if (!list || !list.length) { toast("Couldn't read that file. It needs a Job # / Job number column. From Jobber: Reports › Jobs › Export to CSV › All columns.", 6000); return; }
-    previewJobImport(list, file.name);
+    const text = await file.text(); let res = null;
+    if (/^\s*\{/.test(text)) { try { const d = JSON.parse(text); if (d.kind === "jobs" && Array.isArray(d.jobs)) res = { format: "own", name: "Job List file", cols: 0, unmapped: [], rejected: [], rows: d.jobs.filter((x) => x && x.jobNumber).map((x, i) => ({ line: i + 1, r: x })) }; } catch (e) {} }
+    else res = jobsFromCsv(text);
+    if (!res) res = { error: "That file isn't a job list. " + JB_HELP };
+    if (res.error) { openSheet([h("h2", { text: "Can't import that file" }), h("p", { text: res.error }), h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "OK"))]); return; }
+    if (!res.rows.length && !res.rejected.length) { toast("That file has no job rows.", 4000); return; }
+    previewJobImport(res, file.name);
   });
   document.body.append(f); f.click(); setTimeout(() => f.remove(), 60e3);
 }
 function jbDate(s) { s = String(s || "").trim(); if (!s) return ""; if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; } const d = new Date(s); return isNaN(d) ? "" : dayKey(d); }
-// ---- Jobber: the job record follows Jobber's job export (Reports › Jobs › Export to CSV › All columns).
-// Known columns become fields; every column in the file is also kept on the job (jobberCols) so nothing is lost.
-const JB_FIELDS = ["customer", "address", "type", "value", "soldDate", "status", "completedDate", "notes", "title", "clientEmail", "clientPhone", "leadSource", "salesperson", "billingAddress", "createdDate", "startDate", "endDate",
-  "visitsAssignedTo", "lineItems", "subtotal", "discount", "tax", "invoiced", "instructions", "jobberStatus", "jobberKind", "visits", "jobberCols", "source"];
-const JB_TYPE_GUESS = [[/crack|inject/i, "Crack injection"], [/pier|underpin|helical|push pier/i, "Underpinning / piers"], [/carbon|brac|wall anchor|i-?beam/i, "Wall bracing / carbon fibre"],
-  [/sump|interior drain|weeping|french drain|drain tile/i, "Interior drainage / sump"], [/window well/i, "Window wells"], [/excavat|exterior waterproof|membrane|blueskin|delta/i, "Waterproofing (exterior)"], [/parg|concrete|slab|resurfac/i, "Concrete / parging"]];
-const jbGuessType = (s) => { const m = JB_TYPE_GUESS.find(([re]) => re.test(s || "")); return m ? m[1] : ""; };
 const jbMoney = (s) => { const t = String(s ?? "").replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1"); return t === "" || isNaN(+t) ? null : Math.round(+t * 100) / 100; };
 function jbLineItems(s) { const t = String(s || "").trim(); if (!t) return []; let parts = t.split(/\r?\n|;\s*|\s\|\s/).map((x) => x.trim()).filter(Boolean); if (parts.length === 1 && /\),\s/.test(t)) parts = t.split(/(?<=\)),\s*/).map((x) => x.trim()); return parts.slice(0, 60); }
+/* ---- Job import (v61). Three formats, told apart by their exact column names:
+   Jobber "One-off jobs" report, Jobber "Recurring jobs" report, and the Job List's own export.
+   Anything else is refused rather than guessed at. Jobber columns are matched by exact name only;
+   every column (mapped or not) is also kept word for word in jobBookRaw/{job}, admins only. */
+const jbNorm = (s) => String(s ?? "").replace(/^﻿/, "").trim().replace(/\s+/g, " ").toLowerCase();
+const JB_FORMATS = {
+  oneoff: { name: "Jobber one-off jobs", need: ["job #", "client name", "title", "total ($)"], title: "title", kind: "One-off" },
+  recurring: { name: "Jobber recurring jobs", need: ["job #", "client name", "job title"], title: "job title", kind: "Recurring" },
+};
+// Field ← exact Jobber column names (after trimming and lower-casing).
+const JB_MAP = {
+  jobNumber: ["job #"], customer: ["client name"], value: ["total ($)"], type: ["job type"],
+  street1: ["service street", "service street 1"], street2: ["service street 2"], city: ["service city"], province: ["service province", "service state"], zip: ["service zip", "service postal code"],
+  bStreet1: ["billing street", "billing street 1"], bStreet2: ["billing street 2"], bCity: ["billing city"], bProvince: ["billing province", "billing state"], bZip: ["billing zip", "billing postal code"],
+  propertyName: ["service property name"], createdDate: ["created date"], startDate: ["schedule start date", "scheduled start date", "start date"],
+  endDate: ["schedule end date", "scheduled end date", "end date"], closedDate: ["closed date"],
+  clientEmail: ["client email"], clientPhone: ["client phone"], leadSource: ["lead source"], salesperson: ["salesperson"], lineItems: ["line items"],
+  subtotal: ["subtotal ($)"], discount: ["discount ($)"], tax: ["tax ($)"], invoiced: ["invoiced ($)", "total invoiced ($)"], expenses: ["expenses total ($)"],
+  visitsAssignedTo: ["visits assigned to"], instructions: ["instructions"], frequency: ["frequency", "visit frequency"],
+};
+// The Job List's own export (both the 10- and 27-column versions).
+const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer", "client phone": "clientPhone", "client email": "clientEmail", address: "address", "billing address": "billingAddress",
+  "lead source": "leadSource", salesperson: "salesperson", type: "type", value: "value", subtotal: "subtotal", discount: "discount", tax: "tax", invoiced: "invoiced", "days of work": "", created: "createdDate",
+  sold: "soldDate", "first visit": "startDate", "last visit": "endDate", status: "status", "jobber status": "", "completed / cancelled": "doneDate", "visits assigned to": "visitsAssignedTo",
+  "line items": "lineItems", instructions: "instructions", notes: "notes" };
+// Fields a Jobber import sets (or clears) every time, unless you changed them by hand since the last import.
+const JB_OWNED = ["customer", "title", "value", "type", "address", "street", "billingAddress", "propertyName", "createdDate", "startDate", "endDate", "closedDate", "completedDate", "status", "statusSource",
+  "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+const jbBlank = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
+const jbSame = (a, b) => (jbBlank(a) && jbBlank(b)) || JSON.stringify(a) === JSON.stringify(b);
+const jbHash = (cols) => { let x = 5381; const s = JSON.stringify(cols); for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36) + ":" + s.length; };
+const JB_HELP = "Use Jobber's One-off jobs or Recurring jobs report (Export › CSV, all columns), or a file exported from this Job List.";
 function jobsFromCsv(text) {
-  const rows = parseCsv(text.replace(/^﻿/, "")); if (rows.length < 2) return null;
-  const raw = rows[0].map((x) => String(x).trim()), head = raw.map((x) => x.toLowerCase().replace(/\s+/g, " "));
-  const used = new Set();
-  const col = (...ps) => { const i = head.findIndex((x, k) => !used.has(k) && ps.some((p) => p.test(x))); if (i >= 0) used.add(i); return i; };
-  const jobber = head.some((x) => /^job ?#$|^job number$/.test(x)) && head.some((x) => /^client( name)?$/.test(x) || /closed date|visits assigned|lead source|total revenue/.test(x));
-  // Most specific first: each column is used once.
-  const C = {};
-  C.jobNumber = col(/^job ?(#|no\.?|num|number|id)$/, /^job ?#/, /^#$/, /^job$/, /^po\b/, /work ?order/);
-  C.title = col(/^(job )?title$/, /^job name$/);
-  C.clientEmail = col(/client e-?mail|^e-?mail/); C.clientPhone = col(/client phone|^phone|mobile/);
-  C.leadSource = col(/lead source|^source$|referr/); C.salesperson = col(/sales ?person|sales rep|^sold by/);
-  C.billing = ["street 1", "street 2", "street", "city", "province", "state", "postal", "zip", "country"].map((p) => col(new RegExp("billing.*" + p))).filter((i) => i >= 0);
-  C.billingOne = col(/^billing address$/);
-  C.service = ["street 1", "street 2", "street", "city", "province", "state", "postal", "zip", "country"].map((p) => col(new RegExp("(service|property).*" + p))).filter((i) => i >= 0);
-  C.address = col(/^(service|property|job|site)? ?address$/, /full property address/, /^location$/, /address/);
-  C.customer = col(/^client( name)?$/, /client name|customer|homeowner/, /^name$/);
-  C.createdDate = col(/created/); C.startDate = col(/schedule start|start date|first visit|scheduled/); C.endDate = col(/schedule end|end date|last visit/);
-  C.closedDate = col(/closed|complet|finish|done date/); C.visitsAssignedTo = col(/assigned to|^team$|^crew$|technician/); C.soldDate = col(/\bsold\b|\bsigned\b|\bbooked\b|\bapproved\b/);
-  if (C.visitsAssignedTo < 0) C.visitsAssignedTo = col(/team|crew/); C.visits = col(/^visits$|# of visits|number of visits|visit count|completed visits/);
-  C.lineItems = col(/line items?/); C.subtotal = col(/subtotal/); C.discount = col(/discount/); C.tax = col(/^tax|tax \(/); C.invoiced = col(/invoiced|amount invoiced/);
-  C.value = col(/total revenue|job revenue|job total|^total|^value|amount|price|contract|\$/);
-  C.jobberKind = col(/^job type$|one-?off|recurr/); C.type = col(/type of (job|work)|service type|work type|^type$|category|^service$/);
-  C.status = col(/status/); C.instructions = col(/instruction|description|details|scope/); C.notes = col(/note|comment/);
-  if (C.jobNumber < 0) return null;
-  const custom = head.map((_, i) => i).filter((i) => !used.has(i));
-  return rows.slice(1).map((r) => {
-    const g = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
-    const join = (idx) => idx.map(g).filter(Boolean).join(", ");
-    const st = g(C.status).toLowerCase(), closed = jbDate(g(C.closedDate)), end = jbDate(g(C.endDate));
-    let kind = g(C.jobberKind), type = g(C.type);
-    if (!type && kind && !/one.?off|recurr/i.test(kind)) { type = kind; kind = ""; }
-    const items = jbLineItems(g(C.lineItems));
-    if (!type) type = jbGuessType([g(C.title), items.join(" "), g(C.instructions)].join(" "));
-    const cancelled = /cancel/.test(st), done = !cancelled && (!!closed || /archiv|complet|closed|requires invoic|invoiced|done/.test(st));
-    const total = jbMoney(g(C.value)), sub = jbMoney(g(C.subtotal));
-    const created = jbDate(g(C.createdDate));
-    const out = { jobNumber: g(C.jobNumber).replace(/^#/, ""), customer: g(C.customer), address: g(C.address) || join(C.service), type,
-      value: total != null ? total : sub, soldDate: jbDate(g(C.soldDate)) || created || jbDate(g(C.startDate)),
-      status: cancelled ? "cancelled" : done ? "completed" : "open", completedDate: done ? closed || end || "" : "", notes: g(C.notes),
-      title: g(C.title), clientEmail: g(C.clientEmail), clientPhone: g(C.clientPhone), leadSource: g(C.leadSource), salesperson: g(C.salesperson),
-      billingAddress: g(C.billingOne) || join(C.billing), createdDate: created, startDate: jbDate(g(C.startDate)), endDate: end,
-      visitsAssignedTo: g(C.visitsAssignedTo), lineItems: items, subtotal: sub, discount: jbMoney(g(C.discount)), tax: jbMoney(g(C.tax)), invoiced: jbMoney(g(C.invoiced)),
-      instructions: g(C.instructions), jobberStatus: g(C.status), jobberKind: kind, visits: g(C.visits) === "" ? null : num(g(C.visits)),
-      jobberCols: raw.map((k, i) => ({ k, v: g(i), custom: custom.includes(i) })).filter((x) => x.v !== ""), source: jobber ? "Jobber" : "Spreadsheet" };
-    Object.keys(out).forEach((k) => { if (out[k] === "" || out[k] == null || (Array.isArray(out[k]) && !out[k].length)) delete out[k]; });
-    out.status = out.status || "open"; return out;
-  }).filter((j) => j.jobNumber);
+  const rows = parseCsv(String(text || "").replace(/^﻿/, ""));
+  if (rows.length < 2) return { error: "That file has no job rows." };
+  const raw = rows[0].map((x) => String(x ?? "").replace(/^﻿/, "").trim()), head = raw.map(jbNorm);
+  const has = (n) => head.includes(n);
+  const fmts = Object.keys(JB_FORMATS).filter((k) => JB_FORMATS[k].need.every(has));
+  const own = has("job number") && has("customer") && has("value") && !has("job #");
+  if (fmts.length + (own ? 1 : 0) > 1) return { error: "This file has the columns of more than one report (e.g. both Title and Job title), so it isn't clear which it is. Export one Jobber report at a time." };
+  if (!fmts.length && !own) {
+    const near = has("job #") ? " It has a Job # column but not Client name with Title / Job title (and Total ($) for one-off jobs)." : "";
+    return { error: "This isn't a file the Job List knows." + near + " " + JB_HELP };
+  }
+  const out = [], rejected = [], seen = new Map();
+  if (own) {
+    const idx = {}; head.forEach((x, i) => { const f = JB_OWN[x]; if (f && idx[f] == null) idx[f] = i; });
+    const unmapped = raw.filter((x, i) => x && !(head[i] in JB_OWN));
+    rows.slice(1).forEach((cells, n) => { const line = n + 2; if (cells.every((c) => !String(c ?? "").trim())) return;
+      const g = (f) => (idx[f] == null ? "" : String(cells[idx[f]] ?? "").trim());
+      const jobNumber = g("jobNumber"); if (!jobNumber || !jbId(jobNumber)) { rejected.push({ line, why: "No job number" }); return; }
+      if (seen.has(jbId(jobNumber))) { rejected.push({ line, jobNumber, why: `Same job number as row ${seen.get(jbId(jobNumber))}` }); return; }
+      const value = jbMoney(g("value")); if (g("value") && value == null) { rejected.push({ line, jobNumber, why: `Value "${g("value")}" isn't a number` }); return; }
+      seen.set(jbId(jobNumber), line);
+      const stTxt = g("status").toLowerCase(), st = Object.keys(JB_STATUS).find((k) => k === stTxt || JB_STATUS[k][1].toLowerCase() === stTxt) || "";
+      const r = { jobNumber, title: g("title"), customer: g("customer"), clientPhone: g("clientPhone"), clientEmail: g("clientEmail"), address: g("address"), billingAddress: g("billingAddress"),
+        leadSource: g("leadSource"), salesperson: g("salesperson"), type: g("type"), value, subtotal: jbMoney(g("subtotal")), discount: jbMoney(g("discount")), tax: jbMoney(g("tax")), invoiced: jbMoney(g("invoiced")),
+        createdDate: jbDate(g("createdDate")), soldDate: jbDate(g("soldDate")), startDate: jbDate(g("startDate")), endDate: jbDate(g("endDate")), status: st,
+        completedDate: st === "completed" ? jbDate(g("doneDate")) : "", cancelledDate: st === "cancelled" ? jbDate(g("doneDate")) : "",
+        visitsAssignedTo: g("visitsAssignedTo"), lineItems: g("lineItems") ? g("lineItems").split(/;\s*/).filter(Boolean) : [], instructions: g("instructions"), notes: g("notes") };
+      out.push({ line, r }); });
+    return { format: "own", name: "Job List export", rows: out, rejected, unmapped, cols: raw.length };
+  }
+  const fmt = fmts[0], F = JB_FORMATS[fmt], idx = {}, used = new Set();
+  const dupe = Object.values(JB_MAP).flat().concat(F.title).find((n) => head.filter((x) => x === n).length > 1);
+  if (dupe) return { error: `The column "${raw[head.indexOf(dupe)]}" is in the file twice, so it isn't clear which one to use. Remove one and try again.` };
+  Object.entries(JB_MAP).forEach(([f, names]) => { const i = head.findIndex((x) => names.includes(x)); if (i >= 0) { idx[f] = i; used.add(i); } });
+  idx.title = head.indexOf(F.title); used.add(idx.title);
+  const unmapped = raw.filter((x, i) => x && !used.has(i));
+  const joinA = (a) => a.filter(Boolean).join(", ");
+  rows.slice(1).forEach((cells, n) => { const line = n + 2; if (cells.every((c) => !String(c ?? "").trim())) return;
+    const g = (f) => (idx[f] == null ? "" : String(cells[idx[f]] ?? "").trim());
+    const jobNumber = g("jobNumber"); if (!jobNumber || !jbId(jobNumber)) { rejected.push({ line, why: "No Job #" }); return; }
+    const id = jbId(jobNumber);
+    if (seen.has(id)) { rejected.push({ line, jobNumber, why: `Same Job # as row ${seen.get(id)}` }); return; }
+    const vt = g("value"), value = jbMoney(vt); if (vt && value == null) { rejected.push({ line, jobNumber, why: `Total ($) "${vt}" isn't a number` }); return; }
+    const warn = [];
+    const d = (f) => { const t = g(f), k = jbDate(t); if (t && !k) warn.push(`"${t}" isn't a date I can read`); return k; };
+    const m = (f) => { const t = g(f), v = jbMoney(t); if (t && v == null) warn.push(`"${t}" isn't an amount`); return v; };
+    seen.set(id, line);
+    const street = [g("street1"), g("street2")].filter(Boolean).join(" "), closed = d("closedDate");
+    const r = { jobNumber, customer: g("customer"), title: g("title"), value, type: g("type"), street, address: joinA([street, g("city"), g("province"), g("zip")]),
+      billingAddress: joinA([[g("bStreet1"), g("bStreet2")].filter(Boolean).join(" "), g("bCity"), g("bProvince"), g("bZip")]), propertyName: g("propertyName"),
+      createdDate: d("createdDate"), startDate: d("startDate"), endDate: d("endDate"), closedDate: closed, completedDate: closed,
+      // Jobber's reports have no status column: closed date → completed, otherwise open. Marked as a guess.
+      status: closed ? "completed" : "open", statusSource: "inferred",
+      clientEmail: g("clientEmail"), clientPhone: g("clientPhone"), leadSource: g("leadSource"), salesperson: g("salesperson"), lineItems: jbLineItems(g("lineItems")),
+      subtotal: m("subtotal"), discount: m("discount"), tax: m("tax"), invoiced: m("invoiced"), expenses: m("expenses"),
+      visitsAssignedTo: g("visitsAssignedTo"), instructions: g("instructions"), frequency: g("frequency"), jobberKind: F.kind };
+    out.push({ line, r, warn, raw: raw.map((k, i) => ({ k, v: String(cells[i] ?? "") })) });
+  });
+  return { format: fmt, name: F.name, rows: out, rejected, unmapped, cols: raw.length };
 }
-function previewJobImport(list, source) {
-  const seen = new Set(); const plan = [];
-  const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
-  list.forEach((r) => { const id = jbId(r.jobNumber); if (seen.has(id)) return; seen.add(id); const ex = S.jobBook.find((x) => x.id === id);
-    const patch = {}; JB_FIELDS.forEach((k) => { const v = r[k]; if (v === null || v === undefined || v === "") return; if (!ex || !same(ex[k], v)) patch[k] = v; });
-    if (ex && patch.status === "open" && (ex.status || "open") !== "open" && !r.jobberStatus) delete patch.status;
-    plan.push({ r, id, ex, patch }); });
-  const adds = plan.filter((p) => !p.ex), upd = plan.filter((p) => p.ex && Object.keys(p.patch).length);
-  const val = adds.reduce((n, p) => n + num(p.r.value), 0);
-  const fromJobber = list.some((r) => r.source === "Jobber"); const cols = new Set(list.flatMap((r) => (r.jobberCols || []).map((c) => c.k)));
-  openSheet([h("h2", { text: fromJobber ? "Import from Jobber" : "Import jobs" }), h("p", { class: "note", text: `From ${source} · ${cols.size} columns kept on each job` }),
-    h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "Same"), el("div", "v", String(plan.length - adds.length - upd.length))), h("div", {}, el("div", "k", "New value"), el("div", "v", money(val, 0)))),
-    h("p", { class: "note", text: "Matched by job number. Only filled-in cells change an existing job. Open jobs are also added to Jobs / POs so crews can pick them at checkout. Type of job comes from a type column, or is worked out from the title and line items when there isn't one." }),
-    h("div", { class: "rows" }, ...plan.slice(0, 200).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.r.jobNumber}${p.r.title ? " · " + p.r.title : ""}${p.r.customer ? " · " + p.r.customer : ""}`),
-      el("small", null, [p.r.type, p.r.value != null ? money(p.r.value, 0) : "", p.r.soldDate ? "sold " + p.r.soldDate : "", p.r.status !== "open" ? p.r.status : "", p.r.visitsAssignedTo].filter(Boolean).join(" · "))), el("span", "tag " + (!p.ex ? "acc" : Object.keys(p.patch).length ? "low" : ""), !p.ex ? "New" : Object.keys(p.patch).length ? "Updated" : "Same")))),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", disabled: adds.length + upd.length ? null : "", onclick: async (ev) => {
-      const btn = ev.currentTarget; btn.disabled = true; const now = Date.now();
-      const ops = adds.concat(upd);
-      try {
-        for (let i = 0; i < ops.length; i += 200) { const b = fb.writeBatch(db);
-          ops.slice(i, i + 200).forEach((p) => { const data = p.ex ? Object.assign({ updatedAt: now, importedAt: now }, p.patch)
-            : Object.assign({ customer: "", address: "", type: "", value: 0, soldDate: dayKey(), status: "open", completedDate: null, notes: "" }, p.patch, { jobNumber: p.r.jobNumber, value: p.r.value != null ? p.r.value : 0, soldDate: p.r.soldDate || dayKey(), createdAt: now, importedAt: now });
-            b.set(ref("jobBook", p.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, p.ex || {}, data)); });
-          await b.commit(); }
-        closeSheet(); toast(`Imported: ${adds.length} new, ${upd.length} updated`, 3500);
-      } catch (e) { toast("Couldn't import. " + errText(e), 5000); btn.disabled = false; }
-    } }, `Import ${adds.length + upd.length}`))]);
+// What an import would do to each job, without writing anything.
+function jbPlan(res) {
+  return res.rows.map(({ r, raw, warn, line }) => {
+    const id = jbId(r.jobNumber), ex = S.jobBook.find((x) => x.id === id) || null;
+    const set = {}, del = [], kept = [], fixed = [];
+    if (res.format === "own") {   // own export: only filled-in cells change a job (as before)
+      Object.entries(r).forEach(([k, v]) => { if (k === "jobNumber" || jbBlank(v)) return; if (!ex || !jbSame(ex[k], v)) set[k] = v; });
+      return { id, ex, r, line, warn: warn || [], set, del, kept, fixed, kind: !ex ? "new" : Object.keys(set).length ? "updated" : "same" };
+    }
+    const last = ex && ex.importVals;   // what the last import wrote; anything different since then was changed by hand
+    JB_OWNED.forEach((k) => {
+      const v = r[k], cur = ex ? ex[k] : undefined;
+      if (ex && last && !jbSame(cur, last[k]) && !jbSame(cur, v)) { kept.push(k); return; }
+      if (jbBlank(v)) { if (ex && !jbBlank(cur)) del.push(k); return; }
+      if (!ex || !jbSame(cur, v)) { set[k] = v; if (ex && !last && !jbBlank(cur)) fixed.push(k); }
+    });
+    if (ex) {
+      ["jobberCols", "jobberStatus", "visits"].forEach((k) => { if (k in ex) del.push(k); });   // left by the v59 importer
+      if (!last && ex.source === "Jobber" && "soldDate" in ex) { del.push("soldDate"); fixed.push("soldDate"); }   // v59 copied the created date here
+    }
+    const iv = {}; JB_OWNED.forEach((k) => { iv[k] = jbBlank(r[k]) ? null : r[k]; });
+    const rawHash = jbHash(raw);
+    if (!ex || ex.source !== "Jobber") set.source = "Jobber";
+    if (!ex || ex.format !== res.format) set.format = res.format;
+    const ivSame = !!(ex && ex.importVals) && JB_OWNED.every((k) => jbSame(ex.importVals[k], iv[k]));   // key order isn't kept by Firestore
+    const changed = Object.keys(set).length || del.length || !ex || !ivSame || ex.rawHash !== rawHash;
+    return { id, ex, r, raw, line, warn: warn || [], set, del: [...new Set(del)], kept, fixed: [...new Set(fixed)], iv, rawHash, kind: !ex ? "new" : changed ? "updated" : "same" };
+  });
+}
+const JB_LABEL = { customer: "Client", title: "Title", value: "Total", type: "Job type", address: "Address", street: "Street", billingAddress: "Billing address", createdDate: "Created", startDate: "Start",
+  endDate: "End", closedDate: "Closed", completedDate: "Completed", status: "Status", statusSource: "Status source", soldDate: "Sold date", lineItems: "Line items", subtotal: "Subtotal", tax: "Tax",
+  invoiced: "Invoiced", expenses: "Expenses", propertyName: "Property name", frequency: "Frequency", salesperson: "Salesperson", leadSource: "Lead source", discount: "Discount", clientEmail: "Client email", clientPhone: "Client phone", visitsAssignedTo: "Visits assigned to", instructions: "Instructions", jobberKind: "One-off / recurring" };
+function previewJobImport(res, file) {
+  const plan = jbPlan(res), isJ = res.format !== "own";
+  const by = (k) => plan.filter((p) => p.kind === k);
+  const adds = by("new"), upd = by("updated"), same = by("same");
+  const fixedN = plan.filter((p) => p.fixed.length).length, keptN = plan.filter((p) => p.kept.length).length, warnN = plan.filter((p) => p.warn.length).length;
+  // Effect on the crew checkout list (Jobs / POs)
+  const crew = { hide: 0, rename: 0 };
+  if (isJ) adds.concat(upd).forEach((p) => { const ex = S.jobs.find((x) => x.fromJobList && jbSamePo(x.po, p.r.jobNumber)); if (!ex) return;
+    const d = jbCrewDoc(Object.assign({}, p.ex || {}, p.r)); if (ex.active !== false && !d.active) crew.hide++; else if (ex.name !== d.name) crew.rename++; });
+  const tile = (k, v) => h("div", {}, el("div", "k", k), el("div", "v", String(v)));
+  const desc = (p) => {
+    if (p.kind === "same") return "No changes";
+    if (!p.ex) return [p.r.type, p.r.value != null ? money(p.r.value, 0) : "No total", p.r.status === "completed" ? "Closed " + p.r.closedDate : "Open (no closed date)"].filter(Boolean).join(" · ");
+    const ks = Object.keys(p.set).filter((k) => !["source", "format"].includes(k)).concat(p.del.filter((k) => JB_LABEL[k]));
+    return [ks.length ? "Changes: " + [...new Set(ks)].map((k) => JB_LABEL[k] || k).slice(0, 6).join(", ") + (ks.length > 6 ? "…" : "") : "Columns kept on file updated",
+      p.fixed.length ? "fixes v59 guess" : "", p.kept.length ? "keeps your edit to " + p.kept.map((k) => JB_LABEL[k] || k).join(", ") : ""].filter(Boolean).join(" · ");
+  };
+  const shown = adds.concat(upd).slice(0, 150);
+  openSheet([h("h2", { text: isJ ? "Import from Jobber" : "Import jobs" }),
+    h("p", { class: "note", text: `${file} · ${res.name} · ${res.cols} columns · nothing is saved until you tap Import` }),
+    h("div", { class: "summary cl-sum" }, tile("New", adds.length), tile("Updated", upd.length), tile("Unchanged", same.length), tile("Rejected", res.rejected.length)),
+    isJ ? h("ul", { class: "jb-imp-notes" },
+      h("li", {}, "Job value is Jobber's ", el("b", null, "Total ($)"), " (with tax). Expenses, subtotal and revenue are kept separately."),
+      h("li", {}, "Jobber's reports have no status or sold date. A job with a closed date is marked completed; the rest are marked open, shown as a guess. Sold date is left blank."),
+      h("li", {}, "Crews only see a job in Jobs / POs once you assign their crew to it (Edit job › Crews). They see the job #, title and street, nothing else."),
+      fixedN ? h("li", {}, `${fixedN} job${fixedN === 1 ? "" : "s"} from the earlier (v59) import will be corrected.`) : null,
+      keptN ? h("li", {}, `${keptN} job${keptN === 1 ? " has" : "s have"} changes you made by hand since the last import; those are kept.`) : null,
+      crew.hide || crew.rename ? h("li", {}, `Jobs / POs: ${[crew.hide ? crew.hide + " hidden until a crew is assigned" : "", crew.rename ? crew.rename + " renamed to the job title" : ""].filter(Boolean).join(", ")}. Checkout history isn't changed.`) : null,
+      warnN ? h("li", {}, `${warnN} row${warnN === 1 ? " has" : "s have"} a date or amount that couldn't be read; it's left blank (the original text is kept).`) : null) : null,
+    res.unmapped.length ? h("details", { class: "jb-imp-more" }, h("summary", {}, `${res.unmapped.length} column${res.unmapped.length === 1 ? "" : "s"} kept on file but not used by the app`),
+      h("p", { class: "note", text: res.unmapped.join(" · ") })) : null,
+    res.rejected.length ? h("details", { class: "jb-imp-more", open: "" }, h("summary", {}, `${res.rejected.length} row${res.rejected.length === 1 ? "" : "s"} won't be imported`),
+      h("ul", {}, ...res.rejected.slice(0, 50).map((x) => h("li", { text: `Row ${x.line}${x.jobNumber ? " (Job " + x.jobNumber + ")" : ""}: ${x.why}` })))) : null,
+    h("div", { class: "rows" }, ...shown.map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.r.jobNumber}${p.r.title ? " · " + p.r.title : ""}${p.r.customer ? " · " + p.r.customer : ""}`), el("small", null, desc(p))),
+      el("span", "tag " + (p.kind === "new" ? "acc" : "low"), p.kind === "new" ? "New" : "Updated")))),
+    adds.length + upd.length > shown.length ? h("p", { class: "note", text: `…and ${adds.length + upd.length - shown.length} more.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", disabled: adds.length + upd.length ? null : "", onclick: (ev) => { ev.currentTarget.disabled = true; jbWrite(adds.concat(upd), res, file); } }, `Import ${adds.length + upd.length}`))]);
+}
+// Writes in batches. A batch that fails is tried twice more; anything still failing is listed with a Retry button.
+async function jbWrite(ops, res, file, prev) {
+  const now = Date.now(), CH = 120, failed = [], done = prev ? prev.done : 0;
+  const prog = h("p", { class: "note", text: "Saving…" });
+  openSheet([h("h2", { text: "Importing" }), prog]);
+  for (let i = 0; i < ops.length; i += CH) {
+    const part = ops.slice(i, i + CH); let ok = false, why = "";
+    for (let t = 0; t < 3 && !ok; t++) {
+      if (t) await new Promise((r) => setTimeout(r, 1200 * t));
+      const b = fb.writeBatch(db);
+      part.forEach((p) => {
+        const data = Object.assign({}, p.set, { importedAt: now, updatedAt: now });
+        p.del.forEach((k) => { data[k] = fb.deleteField(); });
+        if (res.format !== "own") Object.assign(data, { importVals: p.iv, rawHash: p.rawHash, importFile: String(file).slice(0, 120) });
+        if (!p.ex) Object.assign(data, { jobNumber: p.r.jobNumber, notes: p.r.notes || "", crewIds: [], createdAt: now });
+        b.set(ref("jobBook", p.id), data, { merge: true });
+        if (p.raw) b.set(ref("jobBookRaw", p.id), { jobNumber: p.r.jobNumber, format: res.format, file: String(file).slice(0, 120), importedAt: now, cols: p.raw });
+        const merged = Object.assign({}, p.ex || { crewIds: [] }, p.set, { jobNumber: p.r.jobNumber }); p.del.forEach((k) => delete merged[k]);
+        jbSyncJobs(b, merged);
+      });
+      try { await Promise.race([b.commit(), new Promise((_, rej) => setTimeout(() => rej(new Error("No answer from the server (connection?)")), 45000))]); ok = true; }
+      catch (e) { why = errText(e); }
+    }
+    if (ok) prog.textContent = `Saved ${Math.min(i + CH, ops.length)} of ${ops.length}…`; else failed.push(...part.map((p) => Object.assign(p, { why })));
+  }
+  const saved = done + ops.length - failed.length; S.jbRaw = {};
+  if (!failed.length) { closeSheet(); toast(`Imported ${saved} job${saved === 1 ? "" : "s"}${res.rejected.length ? `, ${res.rejected.length} rejected` : ""}.`, 4000); return; }
+  openSheet([h("h2", { text: "Some jobs weren't saved" }), h("p", { class: "note", text: `${saved} saved, ${failed.length} not saved. Saving again is safe; nothing is doubled.` }),
+    h("ul", { class: "jb-imp-fail" }, ...failed.slice(0, 40).map((p) => h("li", { text: `Job ${p.r.jobNumber} (row ${p.line}): ${p.why}` }))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"),
+      h("button", { class: "primary", type: "button", onclick: () => jbWrite(failed, res, file, { done: saved }) }, `Retry ${failed.length}`))]);
+}
+/* ---- Crew checkout list (jobs). Only these fields, enforced by the rules. Jobs from the Job List go
+   there only once a crew is assigned; foremen see their own crew's jobs plus jobs marked for all crews. */
+const JOB_KEYS = ["name", "po", "title", "street", "active", "crewIds", "allCrews", "createdAt", "updatedAt", "fromJobList"];
+const jbSamePo = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+const jbStreet = (j) => String(j.street || String(j.address || "").split(",")[0] || "").trim();
+function jbCrewDoc(j) {
+  const po = String(j.jobNumber || "").trim(), title = String(j.title || j.type || "").trim().slice(0, 120);
+  const crewIds = [...new Set((j.crewIds || []).filter(Boolean))].slice(0, 20);
+  return { name: (title || "Job " + po).slice(0, 120), title, street: jbStreet(j).slice(0, 120), po, crewIds, allCrews: false, active: (j.status || "open") === "open" && crewIds.length > 0, fromJobList: true };
+}
+const jbCrewDiff = (ex, d) => Object.keys(ex).some((k) => k !== "id" && !JOB_KEYS.includes(k)) || Object.keys(d).some((k) => !jbSame(ex[k], d[k]));
+function jbSyncJobs(b, j) {
+  const ex = S.jobs.find((x) => x.fromJobList && jbSamePo(x.po, j.jobNumber));
+  const d = jbCrewDoc(j), now = Date.now();
+  if (ex) { if (jbCrewDiff(ex, d)) b.set(ref("jobs", ex.id), Object.assign({ createdAt: ex.createdAt || now }, d, { updatedAt: now })); }
+  else if (d.active && !S.jobs.some((x) => !x.fromJobList && jbSamePo(x.po, j.jobNumber))) b.set(newRef("jobs"), Object.assign({ createdAt: now }, d, { updatedAt: now }));
+}
+// What needs fixing in Jobs / POs (from the v59 import, or entries made before crews were tracked). Read-only until Apply.
+function jcPlan() {
+  const out = [];
+  S.jobs.forEach((x) => {
+    const extra = Object.keys(x).filter((k) => k !== "id" && !JOB_KEYS.includes(k));
+    if (x.fromJobList) {
+      const jb = S.jobBook.find((j) => jbSamePo(j.jobNumber, x.po));
+      const d = jb ? jbCrewDoc(jb) : Object.assign(jbCrewDoc({ jobNumber: x.po, crewIds: x.crewIds || [] }), { name: "Job " + String(x.po || "").trim(), active: false });
+      if (!jbCrewDiff(x, d)) return;
+      const why = [];
+      if (x.name !== d.name) why.push(`Shows "${x.name || ""}" → will show "${d.name}"`);
+      if (x.active !== false && !d.active) why.push(!jb ? "Not in the Job List any more: hidden" : (jb.status || "open") !== "open" ? "Job is closed: hidden" : "No crew assigned yet: hidden until you assign one");
+      if (extra.length) why.push("Removes " + extra.join(", "));
+      if (!why.length) why.push("Adds the street and crew fields");
+      out.push({ x, data: Object.assign({ createdAt: x.createdAt || Date.now() }, d), why, kind: x.active !== false && !d.active ? "hide" : "fix" });
+    } else if (x.allCrews !== true || extra.length) {
+      const data = { name: String(x.name || "").slice(0, 120), po: String(x.po || ""), active: x.active !== false, allCrews: true, createdAt: x.createdAt || Date.now() };
+      out.push({ x, data, why: [extra.length ? "Removes " + extra.join(", ") : "", "Added by hand: stays visible to every crew (no change in who sees it)"].filter(Boolean), kind: "keep" });
+    }
+  });
+  return out;
+}
+function openJcCheck() {
+  const plan = jcPlan();
+  if (!plan.length) { toast("Jobs / POs is already up to date."); return; }
+  const n = (k) => plan.filter((p) => p.kind === k).length;
+  openSheet([h("h2", { text: "Check crew job list" }),
+    h("p", { class: "note", text: "These are the entries in Jobs / POs (what crews pick at checkout) that don't match the new rules yet. Nothing is deleted, and past checkouts keep the job name they were saved with." }),
+    h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "Hidden"), el("div", "v", String(n("hide")))), h("div", {}, el("div", "k", "Corrected"), el("div", "v", String(n("fix")))), h("div", {}, el("div", "k", "Marked all crews"), el("div", "v", String(n("keep"))))),
+    h("div", { class: "rows" }, ...plan.slice(0, 200).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.x.po ? p.x.po + " · " : ""}${p.x.name || ""}`), el("small", null, p.why.join(" · "))),
+      el("span", "tag " + (p.kind === "hide" ? "low" : ""), p.kind === "hide" ? "Hide" : p.kind === "fix" ? "Fix" : "Keep")))),
+    plan.length > 200 ? h("p", { class: "note", text: `…and ${plan.length - 200} more.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async (ev) => { const btn = ev.currentTarget; btn.disabled = true; let ok = 0, bad = 0;
+        for (let i = 0; i < plan.length; i += 300) { const b = fb.writeBatch(db); const part = plan.slice(i, i + 300); part.forEach((p) => b.set(ref("jobs", p.x.id), Object.assign({}, p.data, { updatedAt: Date.now() })));
+          try { await b.commit(); ok += part.length; } catch (e) { bad += part.length; toast(errText(e), 5000); } }
+        closeSheet(); toast(bad ? `${ok} fixed, ${bad} not saved. Try again.` : `${ok} fixed.`, 4000); } }, `Apply ${plan.length}`))]);
+}
+// Foremen (and anyone not office/restock): only their crew's jobs plus jobs for all crews.
+const crewSeesJob = (j) => j.allCrews === true || (S.me && S.me.crewId && (j.crewIds || []).includes(S.me.crewId)) || (!j.fromJobList && j.allCrews === undefined);
+function startCrewJobs() {
+  const sets = {}, mine = S.me && S.me.crewId;
+  const push = () => { const m = new Map(); Object.values(sets).forEach((l) => l.forEach((j) => m.set(j.id, j))); S.jobs = [...m.values()].filter(crewSeesJob).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); };
+  const map = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  let queries = false;
+  const useQueries = () => { if (queries) return; queries = true; delete sets.all;
+    listen(fb.query(col("jobs"), fb.where("allCrews", "==", true)), (s) => { sets.a = map(s); push(); });
+    if (mine) listen(fb.query(col("jobs"), fb.where("crewIds", "array-contains", mine)), (s) => { sets.c = map(s); push(); }); };
+  // Before the v61 rules are published the whole list is readable (filtered here); after, only the two queries are.
+  const un = fb.onSnapshot(col("jobs"), (s) => { if (!queries) { sets.all = map(s); push(); } }, () => useQueries());
+  S.unsubs.push(un);
+}
+/* ---- Sign out: send anything unsent, then wipe what this device saved for offline use. */
+const WIPE_KEY = "stockroom.wipeCache";
+async function signOutClean(before) {
+  if (before) await Promise.resolve().then(before).catch(() => {});
+  try { await Promise.race([fb.waitForPendingWrites(db), new Promise((_, rej) => setTimeout(() => rej(new Error("t")), 8000))]); }
+  catch (e) { if (!confirm("Some of your changes haven't reached the office yet (no connection?).\n\nSign out anyway? Those changes will be lost.")) return false; }
+  try { localStorage.setItem(WIPE_KEY, "1"); } catch (e) {}
+  await fb.signOut(auth).catch(() => {});
+  location.reload();
+  return true;
 }
 // ---- One job, as its own page (view: jobview).
 function openJobView(j) { S.jbId = j.id; go("jobview"); window.scrollTo(0, 0); }
@@ -6945,7 +7151,7 @@ function renderJobView(view) {
   const daysW = jbDays(j.value);
   view.append(h("section", { class: "jv-hero" },
     h("div", { class: "jv-hero-top" }, h("div", { class: "jv-id" }, el("span", "jv-num", "#" + j.jobNumber), j.source === "Jobber" ? el("span", "jv-src", "From Jobber") : null),
-      h("div", { class: "jv-tags" }, j.jobberStatus && j.jobberStatus.toLowerCase() !== st[1].toLowerCase() ? el("span", "tag", j.jobberStatus) : null, el("span", "tag " + st[0], st[1]))),
+      h("div", { class: "jv-tags" }, el("span", "tag " + st[0], st[1] + (j.statusSource === "inferred" ? " (guess)" : "")))),
     el("h2", "jv-title", j.title || j.type || "Job"),
     h("div", { class: "jv-who" }, j.customer ? el("b", null, j.customer) : null, j.address ? h("a", { class: "jv-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null),
     h("div", { class: "jv-stats" },
@@ -6958,6 +7164,12 @@ function renderJobView(view) {
     [j.status === "cancelled" ? "Cancelled" : "Closed", j.completedDate || j.cancelledDate]].filter((s) => s[1]);
   const today = dayKey();
   if (steps.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Timeline"), h("ol", { class: "jv-time" }, ...steps.map(([l, k]) => h("li", { class: k <= today ? "done" : "" }, el("span", "jv-dot"), h("div", {}, el("b", null, l), el("small", null, fd(k))))))));
+  const crewNames = (j.crewIds || []).map((id) => (S.crews.find((c) => c.id === id) || {}).name).filter(Boolean);
+  const onList = S.jobs.find((x) => x.fromJobList && jbSamePo(x.po, j.jobNumber) && x.active !== false);
+  view.append(h("section", { class: "jv-card jv-crewbar" }, h("div", {}, el("h3", null, "Crews"),
+      el("small", null, crewNames.length ? (onList ? "On their checkout list as: " + onList.name + (onList.street ? " · " + onList.street : "") : (j.status || "open") !== "open" ? "Job is closed, so it's off the checkout list." : "Will show on their checkout list.") : "No crew yet. Crews don't see this job until you assign one.")),
+    h("div", { class: "jv-chips" }, ...crewNames.map((c) => el("span", "jv-chip crew", c))),
+    h("button", { class: "secondary", type: "button", onclick: () => openJobForm(j) }, crewNames.length ? "Change" : "Assign crews")));
   const grid = h("div", { class: "jv-grid" }); view.append(grid);
   // Client
   if (j.customer || j.clientPhone || j.clientEmail || j.leadSource || j.salesperson || j.billingAddress)
@@ -6987,10 +7199,14 @@ function renderJobView(view) {
   if (rel.length) view.append(el("div", "section-title", "In the Toolkit"), h("div", { class: "rows" }, ...rel));
   if (j.notes) view.append(h("section", { class: "jv-card" }, el("h3", null, "Notes"), h("p", { class: "jv-pre" }, j.notes)));
   // Every column from the import
-  const cols = j.jobberCols || [];
+  S.jbRaw = S.jbRaw || {};
+  if (!(j.id in S.jbRaw)) { S.jbRaw[j.id] = undefined; fb.getDoc(ref("jobBookRaw", j.id)).then((s) => { S.jbRaw[j.id] = s.exists() ? s.data() : null; if (S.view === "jobview" && S.jbId === j.id) render(); }).catch(() => { S.jbRaw[j.id] = null; }); }
+  const rawDoc = S.jbRaw[j.id];
+  const cols = rawDoc ? (rawDoc.cols || []).filter((c) => String(c.v).trim()) : j.jobberCols || [];
   if (cols.length) {
-    const custom = cols.filter((c) => c.custom);
-    if (custom.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Custom fields"), h("dl", { class: "kv" }, ...custom.flatMap((c) => kv(c.k, c.v)))));
+    const mapped = new Set(Object.values(JB_MAP).flat().concat(["title", "job title"]));
+    const custom = rawDoc ? cols.filter((c) => !mapped.has(jbNorm(c.k))) : cols.filter((c) => c.custom);
+    if (custom.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Other Jobber columns"), h("dl", { class: "kv" }, ...custom.flatMap((c) => kv(c.k, c.v)))));
     view.append(h("details", { class: "jv-card jv-all" }, h("summary", {}, el("b", null, `All ${j.source === "Jobber" ? "Jobber " : ""}columns (${cols.length})`), el("small", null, j.importedAt ? "Imported " + new Date(j.importedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "")),
       h("dl", { class: "kv" }, ...cols.flatMap((c) => kv(c.k, c.v)))));
   }
@@ -8206,7 +8422,7 @@ function openSubMe() {
     h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })),
     el("div", "section-title", "Change password"),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)), err, h("div", { class: "actions" }, change),
-    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await recordSession("signout").catch(() => {}); await fb.signOut(auth); } }, "Sign out")),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout")); } }, "Sign out")),
     installButton(),
     h("button", { class: "linkish", type: "button", onclick: () => openEulaView() }, "Read the End User License Agreement / Contrat de licence ›"),
     h("div", { class: "version-row" }, h("div", {}, el("div", "t1", `Version ${APP_VERSION}`), el("div", "t2", `Released ${APP_DATE}`)),
@@ -8351,7 +8567,7 @@ $("meBtn").onclick = () => {
     err, h("div", { class: "actions" }, change),
     el("div", "section-title", "Safety"),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: openMyPPE }, "My PPE record")),
-    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); await recordSession("signout", { noLocation: true, wait: true }); fb.signOut(auth); } }, "Sign out")),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { [...pendingAdj.keys()].forEach(flushAdjust); closeSheet(); await signOutClean(() => recordSession("signout", { noLocation: true, wait: true })); } }, "Sign out")),
     el("div", "section-title", "Help"),
     installButton(),
     h("button", { class: "primary", type: "button", style: "width:100%", onclick: () => openHelp() }, "How to use ProCore Toolkit"),

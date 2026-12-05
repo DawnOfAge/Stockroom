@@ -1316,6 +1316,14 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 @keyframes ckdGrow { from { transform: scale(.3); } to { transform: scale(1); } }
 @keyframes ckdDraw { to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .ckd-card, .ckd-fill, .ckd-chip.hot { animation: none; } .ckd-ring, .ckd-chk { animation-duration: .01s; animation-delay: 0s; } }
+/* v61 job import + crews */
+.jb-jcbanner { display: flex; align-items: center; gap: 12px; justify-content: space-between; flex-wrap: wrap; background: #fff4e5; border: 1px solid #f3c58b; color: #6b3d00; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: .92rem; }
+.jb-crews { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 4px; } .jb-crews .check { font-weight: 500; }
+.fields .lbl { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.jb-imp-notes { margin: 10px 0; padding-left: 18px; font-size: .88rem; color: var(--muted); line-height: 1.45; } .jb-imp-notes li { margin: 4px 0; } .jb-imp-notes b { color: var(--fg); }
+.jb-imp-more { margin: 8px 0; font-size: .88rem; } .jb-imp-more summary { cursor: pointer; font-weight: 600; } .jb-imp-more ul { padding-left: 18px; color: var(--muted); }
+.jb-imp-fail { padding-left: 18px; font-size: .88rem; color: var(--muted); }
+.jv-crewbar { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; } .jv-crewbar > div:first-child { flex: 1 1 220px; } .jv-crewbar h3 { margin: 0 0 2px; } .jv-crewbar small { color: var(--muted); }
 /* v59 job page (Job List) */
 .jv-hero { position: relative; overflow: hidden; border-radius: 20px; padding: 18px 18px 16px; margin: 10px 0 12px; color: #fff; background: linear-gradient(135deg, #17212b 0%, #24323f 60%, #3a2a17 100%); box-shadow: var(--shadow); }
 .jv-hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(closest-side, rgba(247,148,30,.35), transparent); pointer-events: none; }
