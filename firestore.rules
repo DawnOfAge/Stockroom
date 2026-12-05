@@ -1,4 +1,4 @@
-// stockroom-rules v73: check this line in the Firebase console to see which version is live.
+// stockroom-rules v75: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -179,6 +179,13 @@ service cloud.firestore {
 
     // Job List (sold work with values): admins only.
     match /jobBook/{id} {
+      allow read, write: if isAdmin();
+    }
+    // Line items (price book): products and services with prices, costs and pictures. Admins only.
+    match /pricebook/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /pricebookPhotos/{id} {
       allow read, write: if isAdmin();
     }
     match /jobBookMeta/{id} {

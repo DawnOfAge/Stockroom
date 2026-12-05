@@ -1,12 +1,21 @@
 {
-  "version": 74,
+  "version": 75,
   "date": "2026-12-05",
   "notes": [
-    "Admin Tools › Time clock › Import from Jobber: bring in Jobber's timesheet export (CSV). A preview shows what will be added; names are matched to app accounts, and you pick the account (or skip) for any that don't match",
-    "Imported hours show as From Jobber. Hours that overlap a punch made in the app are left out, lunch comes off once a day on days of 5 hours or more (you can turn that off), and importing the same file twice adds nothing new",
-    "The Time clock's week arrows now go back past 120 days, loading older weeks as you open them"
+    "New Admin Tools › Line items: your products and services with description, Service or Material, price, cost and margin, duration, taxable and a picture. Add, edit, deactivate, and import Jobber's Product / Service list (CSV)",
+    "Jobs now keep their own copy of their line items at the price they were sold at, with the picture from Line items. Changing a price in Line items never changes a job",
+    "On a job, Edit line items: change quantities or prices, remove lines, or add one from Line items at today's price"
   ],
   "releases": [
+    {
+      "version": 75,
+      "date": "2026-12-05",
+      "notes": [
+        "New Admin Tools › Line items: your products and services with description, Service or Material, price, cost and margin, duration, taxable and a picture. Add, edit, deactivate, and import Jobber's Product / Service list (CSV)",
+        "Jobs now keep their own copy of their line items at the price they were sold at, with the picture from Line items. Changing a price in Line items never changes a job",
+        "On a job, Edit line items: change quantities or prices, remove lines, or add one from Line items at today's price"
+      ]
+    },
     {
       "version": 74,
       "date": "2026-12-05",

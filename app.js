@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 74; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 75; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clConfig: undefined, clPeriod: 30, ckDefs: [], ckRuns: [], ckLoaded: false, ckRunsLoaded: false, ckFill: null, ckEdit: null, ckFilter: "all",
-  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, punches: [], punchLoaded: false, tc: null, tcOld: {}, tcWeek: null, tcWho: "", alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, punches: [], punchLoaded: false, tc: null, tcOld: {}, pb: [], pbLoaded: false, pbFilter: "all", pbQ: "", tcWeek: null, tcWho: "", alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -253,7 +253,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -294,6 +294,7 @@ function startData() {
   startFleetData();
   startDamageData();
   startJobBookData();
+  startPriceBookData();
   startHrData();
   listen(isStaff() ? fb.query(col("toolLoans"), fb.orderBy("at", "desc"), fb.limit(400)) : fb.query(col("toolLoans"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
@@ -3354,6 +3355,12 @@ const HELP = [
     "Circle check: before you drive, walk around the truck, enter the odometer, mark each item OK or Defect (say what's wrong), then Sign off. Tick Not safe to drive for a major defect; the office is told right away.",
     "Admins: Admin Tools › Trucks lists the whole fleet. Tap a truck to open the same four tabs; mark repairs Being fixed or Fixed, defects fixed, and logged maintenance reviewed. A crew's truck is assigned to its foreman.",
   ] },
+  { id: "pricebook", title: "Line items (price book)", who: "admin", steps: [
+    "Admin Tools › Line items lists your products and services: name, description, Service or Material, unit price, unit cost and margin, duration, taxable, and a picture. Search, or filter Services, Materials, No picture and Inactive.",
+    "Import from Jobber: export Jobber's Product / Service list as CSV and choose it. The preview shows what's new, what changed (with old → new prices) and what's already up to date. Pictures can't come over from Jobber; items that have one there are marked so you can add it here.",
+    "Tap an item to change it or add a picture, or + New line item to add one. Turn off Active to stop it being added to jobs; an item that's on a job can't be deleted.",
+    "Each job keeps its own copy of its line items at the price it was sold at. Changing a price in Line items (by hand or by import) never changes a job. On a job, Edit line items changes quantities or prices, removes lines, or adds one from Line items at today's price.",
+  ] },
   { id: "timeclock", title: "Time clock", who: "all", steps: [
     "Home › Time clock › Punch in when you get to work. It only works at the shop or at the job your crew is scheduled for today, so allow location for the app.",
     "Punching in after the start time (7:00 AM) brings up a Level 1 write-up already filled in. Read it and sign it; you're punched in at the time you arrived.",
@@ -6242,6 +6249,7 @@ function atToolGroups() {
       T("agreements", "Agreements", "Who has accepted the user agreement"),
       T("alerts", "Company alerts", "Post a ProCore alert everyone must read and sign", null, () => openAlerts())]],
     ["Jobs and checklists", [
+      T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
       V("checkadmin", "checkadmin", "Checklist results", "Completion by person, flagged answers, downloads", rv ? ["out", `${rv} to review`] : null)]],
@@ -6260,7 +6268,7 @@ function atToolGroups() {
     ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { timeclock: adminTimeClock, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { timeclock: adminTimeClock, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 function renderAdminTools(view) {
   view.replaceChildren();
   const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);
@@ -6923,7 +6931,7 @@ const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
 const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
 function startJobBookData() {
   if (!isAdmin()) return;
-  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); if (["joblist", "home", "jobview"].includes(S.view)) render(); });
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); jbItemsBackfill(); if (["joblist", "home", "jobview"].includes(S.view) && $("sheet").hidden) render(); });
   listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
 }
 // Jobber has no sold date; its created date stands in for reports (the job record keeps sold date blank).
@@ -7195,17 +7203,207 @@ function jvLineItems(j) {
   return items.slice(0, 200);
 }
 const JV_ITEM_PIC = `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="48" height="48" rx="8" fill="#e4e9ee"/><rect x="10" y="20" width="28" height="18" rx="2" fill="#b9c1c8"/><path d="M10 20 24 11 38 20" fill="#c97b52"/><path d="M10 29H38M17 20V29M24 29V38M31 20V29" stroke="#a2aab2" stroke-width="1.4"/><path d="M26 21l-2 4 2 2-3 4" fill="none" stroke="#4a4f54" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+/* ================================================================
+   Line items (price book). Admins keep the company's products and services here: name, description,
+   Service or Material, unit price, unit cost, duration, taxable, a picture. Import from Jobber's
+   Product / Service export. Each job keeps its OWN copy of its line items (jobBook.items) at the
+   price it was sold at: changing a price here never changes a job. pricebook/{id} (with a small
+   thumbnail), pricebookPhotos/{id} (the full picture). Admins only.
+   ================================================================ */
+const PB_CATS = ["Service", "Material"];
+const r2 = (n) => Math.round(num(n) * 100) / 100;
+function startPriceBookData() {
+  if (!isAdmin()) return;
+  listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null;
+    jbItemsBackfill(); if (S.view === "jobview" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
+}
+let pbIndex = null;
+function pbFind(name) {
+  if (!S.pb.length || !name) return null;
+  if (!pbIndex) { pbIndex = new Map(); S.pb.forEach((b) => { const k = normName(b.name); if (k && !pbIndex.has(k)) pbIndex.set(k, b); }); }
+  const k = normName(name); if (pbIndex.has(k)) return pbIndex.get(k);
+  if (k.length < 6) return null;
+  return S.pb.find((b) => { const bk = normName(b.name); return bk.length >= 6 && (k.startsWith(bk) || bk.startsWith(k)); }) || null;
+}
+const pbPic = (b) => { const s = el("span", "jv-li-pic"); if (b && b.thumb) s.append(h("img", { src: b.thumb, alt: "", loading: "lazy" })); else { s.innerHTML = JV_ITEM_PIC; s.title = "Stock picture"; } return s; };
+const pbMargin = (b) => b.price > 0 && b.cost != null ? Math.round(100 * (b.price - b.cost) / b.price) : null;
+const jvItemsText = (j) => { const rawKey = j.jobber && Object.keys(j.jobber).find((k) => JB_MAP.lineItems.includes(jbNorm(k))); return rawKey && String(j.jobber[rawKey]).trim() ? String(j.jobber[rawKey]) : (j.lineItems || []).join("\n"); };
+// A job's line items from Jobber, matched to the price book. A price from Jobber is the sold price; only a line with no price takes the book's (once).
+function jvItemsFromJobber(j) {
+  return jvLineItems(j).map((x) => { const b = pbFind(x.name); let { qty, unit, total } = x;
+    const from = unit != null || total != null ? "jobber" : b && b.price != null ? "book" : "";
+    if (from === "book") { unit = r2(b.price); if (qty == null) qty = 1; }
+    if (total == null && qty != null && unit != null) total = r2(qty * unit);
+    return { pbId: b ? b.id : "", name: x.name, desc: x.desc || (b && b.desc) || "", qty: qty ?? null, unit: unit ?? null, total: total ?? null, priceFrom: from }; });
+}
+// Once a session: every job with Jobber line items and no saved copy gets one now, so later price changes can't reach it.
+let pbSnapDone = false;
+async function jbItemsBackfill() {
+  if (pbSnapDone || !isAdmin() || !S.jbLoaded || !S.pbLoaded || !S.pb.length) return; pbSnapDone = true;
+  const todo = S.jobBook.filter((j) => !Array.isArray(j.items) && jvLineItems(j).length); if (!todo.length) return;
+  const now = Date.now();
+  try { for (let i = 0; i < todo.length; i += 300) { const b = fb.writeBatch(db);
+      todo.slice(i, i + 300).forEach((j) => b.update(ref("jobBook", j.id), { items: jvItemsFromJobber(j), itemsAt: now, itemsSource: "jobber", itemsSrc: tciHash(jvItemsText(j)) }));
+      await b.commit(); }
+    toast(`Line items saved on ${todo.length} job${todo.length === 1 ? "" : "s"} at the price they were sold at`, 4000);
+  } catch (e) { pbSnapDone = false; console.warn(e); }
+}
+// Hooked into the jobBook listener too (whichever loads last starts it).
+// Job page: the job's own line items.
 function jvLineItemList(j) {
-  const items = jvLineItems(j); if (!items.length) return null;
+  const saved = Array.isArray(j.items), items = saved ? j.items : jvItemsFromJobber(j);
+  const edit = isAdmin() ? h("button", { class: "secondary jv-li-edit", type: "button", onclick: () => jvEditItems(j) }, items.length ? "Edit line items" : "+ Add line items") : null;
+  const changed = saved && j.itemsSource === "jobber" && j.itemsSrc && jvLineItems(j).length && j.itemsSrc !== tciHash(jvItemsText(j));
+  if (!items.length) return h("div", { class: "jv-li-empty" }, el("span", "t2", "No line items on this job."), edit);
   const anyNums = items.some((x) => x.qty != null || x.unit != null || x.total != null);
-  return h("div", { class: "jv-li-list" },
-    anyNums ? h("div", { class: "jv-li-head" }, el("span", null, "Line item"), el("span", null, "Qty"), el("span", null, "Unit price"), el("span", null, "Total")) : h("div", { class: "jv-li-head names" }, el("span", null, "Line items")),
-    ...items.map((x) => { const pic = el("span", "jv-li-pic"); pic.innerHTML = JV_ITEM_PIC; pic.title = "Stock picture";
-      return h("div", { class: "jv-li" + (anyNums ? "" : " names") },
-        h("div", { class: "jv-li-main" }, pic, h("div", {}, el("b", null, x.name), x.desc ? h("p", { class: "jv-li-desc" }, x.desc) : null)),
-        anyNums ? el("span", "jv-li-n q", x.qty != null ? String(x.qty) : "") : null,
-        anyNums ? el("span", "jv-li-n u", x.unit != null ? money(x.unit) : "") : null,
-        anyNums ? el("b", "jv-li-n t", x.total != null ? money(x.total) : "") : null); }));
+  const sum = items.reduce((n, x) => n + (x.total != null ? num(x.total) : 0), 0);
+  return h("div", {},
+    h("div", { class: "jv-li-list" },
+      anyNums ? h("div", { class: "jv-li-head" }, el("span", null, "Line item"), el("span", null, "Qty"), el("span", null, "Unit price"), el("span", null, "Total")) : h("div", { class: "jv-li-head names" }, el("span", null, "Line items")),
+      ...items.map((x) => { const b = (x.pbId && S.pb.find((y) => y.id === x.pbId)) || pbFind(x.name);
+        return h("div", { class: "jv-li" + (anyNums ? "" : " names") },
+          h("div", { class: "jv-li-main" }, pbPic(b), h("div", {}, el("b", null, x.name), x.desc ? h("p", { class: "jv-li-desc" }, x.desc) : null,
+            x.priceFrom === "book" ? el("small", "jv-li-src", "Price from Line items when it was saved on this job") : null)),
+          anyNums ? el("span", "jv-li-n q", x.qty != null ? String(x.qty) : "") : null,
+          anyNums ? el("span", "jv-li-n u", x.unit != null ? money(x.unit) : "") : null,
+          anyNums ? el("b", "jv-li-n t", x.total != null ? money(x.total) : "") : null); }),
+      anyNums && sum ? h("div", { class: "jv-li jv-li-sum" }, el("b", null, "Line items total"), el("span"), el("span"), el("b", "jv-li-n t", money(sum))) : null),
+    h("div", { class: "jv-li-foot" }, el("small", "t2", saved ? `These prices stay as sold, even if Line items changes. Saved on this job${j.itemsAt ? " " + fmtWhen(j.itemsAt) : ""}${j.itemsBy ? " by " + j.itemsBy : ""}` : "Not saved on the job yet: they're saved at these prices once Line items has been set up."),
+      changed ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Jobber's line items for this job changed since they were saved. Replace them with Jobber's? (Prices come from Jobber; lines without a price take today's price from Line items.)")) return;
+        await fb.updateDoc(ref("jobBook", j.id), { items: jvItemsFromJobber(j), itemsAt: Date.now(), itemsSource: "jobber", itemsSrc: tciHash(jvItemsText(j)), itemsBy: S.me.name }).catch((e) => toast(errText(e))); toast("Updated from Jobber"); } }, "Jobber changed: update") : null, edit));
+}
+function jvEditItems(j) {
+  let items = (Array.isArray(j.items) ? j.items : jvItemsFromJobber(j)).map((x) => Object.assign({}, x));
+  const box = h("div", { class: "pb-edit-list" }), totBox = el("div", "t2"), err = h("div", { class: "error", hidden: "" });
+  const draw = () => {
+    box.replaceChildren(...items.map((x, i) => { const qty = inp("number", x.qty ?? "", { min: "0", step: "any", placeholder: "Qty" }), unit = inp("number", x.unit ?? "", { min: "0", step: "0.01", placeholder: "Price" });
+      const upd = (ev) => { x.qty = qty.value === "" ? null : num(qty.value); x.unit = unit.value === "" ? null : r2(unit.value); if (ev && ev.target === unit) x.priceFrom = "edited"; x.total = x.qty != null && x.unit != null ? r2(x.qty * x.unit) : x.total; sumUp(); };
+      qty.addEventListener("input", upd); unit.addEventListener("input", upd);
+      return h("div", { class: "pb-edit-row" }, pbPic((x.pbId && S.pb.find((y) => y.id === x.pbId)) || pbFind(x.name)), h("div", { class: "pb-edit-name" }, el("b", null, x.name), el("small", "t2", { book: "Price from Line items", jobber: "Price from Jobber", edited: "Price changed by hand" }[x.priceFrom] || "")),
+        h("label", {}, "Qty", qty), h("label", {}, "Unit price", unit), h("button", { class: "linkish", type: "button", "aria-label": "Remove " + x.name, onclick: () => { items.splice(i, 1); draw(); } }, "Remove")); }));
+    if (!items.length) box.append(h("p", { class: "note", text: "No line items. Add some from Line items below." }));
+    sumUp(); };
+  const sumUp = () => { const s = items.reduce((n, x) => n + (x.total != null ? num(x.total) : 0), 0); totBox.textContent = `Line items total ${money(s)} · Job value ${money(num(j.value))}`; };
+  const q = inp("search", "", { placeholder: "Search Line items to add…" }), res = h("div", { class: "rows pb-pick" });
+  q.addEventListener("input", () => { const t = normName(q.value); res.replaceChildren(...(t.length < 2 ? [] : S.pb.filter((b) => b.active !== false && normName(b.name + " " + (b.desc || "")).includes(t)).slice(0, 8).map((b) =>
+    h("button", { class: "row", type: "button", onclick: () => { items.push({ pbId: b.id, name: b.name, desc: b.desc || "", qty: 1, unit: r2(b.price), total: r2(b.price), priceFrom: "book" }); q.value = ""; res.replaceChildren(); draw(); } },
+      pbPic(b), h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, b.category || "")), el("span", "tc-hrs", money(b.price)))))); });
+  openSheet([h("h2", { text: `Line items · Job ${j.jobNumber}` }),
+    h("p", { class: "note", text: "These are this job's own prices. A line you add takes today's price from Line items and then stays at that price." }), box, totBox,
+    el("div", "section-title", "Add a line item"), q, res, err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      await fb.updateDoc(ref("jobBook", j.id), { items, itemsAt: Date.now(), itemsSource: "edited", itemsBy: S.me.name }).then(() => { closeSheet(); render(); toast("Line items saved"); }).catch((e) => { err.textContent = errText(e); err.hidden = false; });
+    } }, "Save"))]);
+  draw();
+}
+// Admin Tools › Line items
+function adminPriceBook(view) {
+  if (!S.pbLoaded) { view.append(h("p", { class: "note", text: "Loading…" })); return; }
+  const f = S.pbFilter || "all", used = new Map(); S.jobBook.forEach((j) => (j.items || []).forEach((x) => { if (x.pbId) used.set(x.pbId, (used.get(x.pbId) || 0) + 1); }));
+  const q = inp("search", S.pbQ || "", { placeholder: "Search name or description" }), list = h("div", { class: "rows" });
+  const chips = h("div", { class: "chips" }, ...[["all", "All"], ["Service", "Services"], ["Material", "Materials"], ["nopic", "No picture"], ["off", "Inactive"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.pbFilter = k; render(); } }, l)));
+  const draw = () => { S.pbQ = q.value; const t = normName(q.value);
+    const rows = S.pb.filter((b) => (f === "off" ? b.active === false : b.active !== false) && (f === "all" || f === "off" || (f === "nopic" ? !b.thumb : b.category === f)) && (!t || normName(b.name + " " + (b.desc || "")).includes(t)));
+    list.replaceChildren(...rows.slice(0, 400).map((b) => { const m = pbMargin(b);
+      return h("button", { class: "row pb-row", type: "button", onclick: () => pbEdit(b) }, pbPic(b),
+        h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, [b.category, String(b.desc || "").split("\n")[0].slice(0, 90), used.get(b.id) ? `on ${used.get(b.id)} job${used.get(b.id) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "))),
+        !b.thumb && b.jobberPhoto ? el("span", "tag low", "Picture in Jobber") : null,
+        h("span", { class: "pb-price" }, el("b", null, money(b.price)), el("small", null, b.cost != null ? `cost ${money(b.cost)}${m != null ? ` · ${m}%` : ""}` : "")), el("span", "chev", "›")); }));
+    if (!rows.length) list.append(h("p", { class: "note", text: S.pb.length ? "Nothing matches." : "No line items yet. Import Jobber's Product / Service list, or add one." })); };
+  q.addEventListener("input", draw);
+  view.append(h("div", { class: "emp-tools" }, q, h("button", { class: "primary", type: "button", onclick: () => pbEdit(null) }, "+ New line item")), chips, list,
+    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: pickPriceBookImport }, "Import from Jobber"), h("button", { class: "secondary", type: "button", onclick: pbExport }, "Download (CSV)")),
+    h("p", { class: "note", text: `${S.pb.filter((b) => b.active !== false).length} active line items. Changing a price here doesn't change jobs: each job keeps the prices it was sold at.` }));
+  draw();
+}
+function pbEdit(b) {
+  const name = inp("text", b ? b.name : "", { maxlength: "200" }), cat = h("select", {}, ...PB_CATS.map((c) => h("option", { value: c, selected: (b ? b.category : "Service") === c }, c)));
+  const price = inp("number", b && b.price != null ? b.price : "", { min: "0", step: "0.01" }), cost = inp("number", b && b.cost != null ? b.cost : "", { min: "0", step: "0.01" });
+  const dur = inp("number", b && b.durationMin != null ? b.durationMin : "", { min: "0", step: "1" }), desc = h("textarea", { rows: "6", maxlength: "8000" }); desc.value = b ? b.desc || "" : "";
+  const tax = h("input", { type: "checkbox", checked: b ? b.taxable !== false : true }), act = h("input", { type: "checkbox", checked: !b || b.active !== false });
+  let thumb = b ? b.thumb || null : null, full = undefined;   // undefined = unchanged
+  const picBox = h("div", { class: "pb-pic-edit" }), file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  const drawPic = () => { picBox.replaceChildren(thumb ? h("img", { src: thumb, alt: "" }) : (() => { const s = el("span", "jv-li-pic"); s.innerHTML = JV_ITEM_PIC; return s; })(),
+    h("div", {}, h("button", { class: "secondary", type: "button", onclick: () => file.click() }, thumb ? "Change picture" : "Add picture"), thumb ? h("button", { class: "linkish", type: "button", onclick: () => { thumb = null; full = null; drawPic(); } }, "Remove") : null,
+      !thumb && b && b.jobberPhoto ? el("div", "t2", "This item has a picture in Jobber. Jobber's export doesn't include pictures, so add it here.") : null)); };
+  file.addEventListener("change", async () => { const fl = file.files && file.files[0]; if (!fl) return; try { thumb = await shrinkImage(fl, 200); full = await shrinkImage(fl, 1000); drawPic(); } catch (e) { toast("Couldn't read that picture."); } });
+  drawPic();
+  const err = h("div", { class: "error", hidden: "" });
+  const uses = b ? S.jobBook.filter((j) => (j.items || []).some((x) => x.pbId === b.id)).length : 0;
+  openSheet([h("h2", { text: b ? "Edit line item" : "New line item" }), picBox, file,
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Unit price ($)", price), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
+      h("label", { class: "full" }, "Description", desc)),
+    h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
+    b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
+    h("div", { class: "actions" },
+      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async () => {
+        const n = name.value.trim(); if (!n) { err.textContent = "Enter a name."; err.hidden = false; return; }
+        if (price.value === "") { err.textContent = "Enter the unit price."; err.hidden = false; return; }
+        const dupe = S.pb.find((x) => x.id !== (b && b.id) && normName(x.name) === normName(n)); if (dupe) { err.textContent = `There's already a line item called "${dupe.name}".`; err.hidden = false; return; }
+        const r = b ? ref("pricebook", b.id) : newRef("pricebook"), now = Date.now();
+        const data = { name: n, category: cat.value, price: r2(price.value), cost: cost.value === "" ? null : r2(cost.value), durationMin: dur.value === "" ? null : Math.round(num(dur.value)), desc: desc.value.trim(),
+          taxable: tax.checked, active: act.checked, thumb: thumb || null, updatedAt: now, updatedBy: S.me.name };
+        if (b && b.price !== data.price) data.priceHistory = (b.priceHistory || []).concat({ at: now, by: S.me.name, from: b.price, to: data.price }).slice(-30);
+        const bt = fb.writeBatch(db);
+        if (b) bt.update(r, data); else bt.set(r, Object.assign({ createdAt: now, source: "app", jobberPhoto: false }, data));
+        if (full !== undefined) { if (full) bt.set(ref("pricebookPhotos", r.id), { photo: full, updatedAt: now }); else bt.delete(ref("pricebookPhotos", r.id)); }
+        await bt.commit().then(() => { closeSheet(); render(); toast(b ? "Saved" : "Added " + n); }).catch((e) => { err.textContent = errText(e); err.hidden = false; });
+      } }, b ? "Save" : "Add"))]);
+}
+// Import Jobber's Product / Service export (Name, Description, Category, Unit Price, Unit Cost, Duration Minutes, Taxable, Active, Picture attached in Jobber).
+function pickPriceBookImport() {
+  const f = h("input", { type: "file", accept: ".csv,text/csv", hidden: "" });
+  f.addEventListener("change", async () => { const file = f.files && f.files[0]; f.remove(); if (file) pbImportPreview(file.name, await file.text()); });
+  document.body.append(f); f.click();
+}
+function pbImportPreview(fileName, text) {
+  const rows = parseCsv(String(text).replace(/^﻿/, "")); if (rows.length < 2) { toast("That file has no rows."); return; }
+  const head = rows[0].map((x) => String(x).toLowerCase().trim().replace(/\s+/g, " "));
+  const c = (...names) => head.findIndex((x) => names.includes(x));
+  const C = { name: c("name", "product", "product name", "service", "item", "item name"), desc: c("description"), cat: c("category", "type"), price: c("unit price", "price", "unit price ($)", "rate"),
+    cost: c("unit cost", "cost", "unit cost ($)"), dur: c("duration minutes", "duration"), tax: c("taxable"), active: c("active"), pic: c("picture attached in jobber", "picture", "has picture") };
+  if (C.name < 0 || C.price < 0) { toast(`This needs a Name and a Unit Price column. Columns in the file: ${rows[0].slice(0, 12).join(", ")}`, 7000); return; }
+  const g = (r, k) => (C[k] >= 0 ? String(r[C[k]] ?? "").trim() : ""), yes = (v) => /^(true|yes|y|1|oui)$/i.test(v), no = (v) => /^(false|no|n|0|non)$/i.test(v);
+  const fresh = [], changed = [], same = [], seen = new Set(); let bad = 0;
+  for (const r of rows.slice(1)) {
+    const name = g(r, "name"); const price = jbMoney(g(r, "price")); if (!name || price == null) { if (name || g(r, "price")) bad++; continue; }
+    const k = normName(name); if (seen.has(k)) continue; seen.add(k);
+    const cat = /material|product/i.test(g(r, "cat")) ? "Material" : "Service", cost = jbMoney(g(r, "cost")), dur = num(g(r, "dur")) || null;
+    const d = { name, desc: g(r, "desc"), category: cat, price: r2(price), cost: cost == null ? null : r2(cost), durationMin: dur, taxable: !no(g(r, "tax")), active: C.active < 0 || !no(g(r, "active")), jobberPhoto: yes(g(r, "pic")) };
+    const ex = S.pb.find((b) => normName(b.name) === k);
+    if (!ex) { fresh.push(d); continue; }
+    const diff = ["desc", "category", "price", "cost", "durationMin", "taxable", "active", "jobberPhoto"].filter((f) => (ex[f] ?? null) !== (d[f] ?? null) && !(f === "desc" && (ex.desc || "") === d.desc));
+    (diff.length ? changed : same).push({ ex, d, diff });
+  }
+  const priceCh = changed.filter((x) => x.diff.includes("price"));
+  const err = h("div", { class: "error", hidden: "" });
+  const btn = h("button", { class: "primary", type: "button", disabled: !fresh.length && !changed.length ? "" : null, onclick: async () => {
+    btn.disabled = true; btn.textContent = "Importing…"; const now = Date.now(); const all = fresh.map((d) => ({ d })).concat(changed);
+    try { for (let i = 0; i < all.length; i += 400) { const b = fb.writeBatch(db);
+        all.slice(i, i + 400).forEach(({ ex, d }) => { if (ex) { const up = Object.assign({}, d, { updatedAt: now, updatedBy: S.me.name + " (Jobber import)" }); delete up.name;
+            if (ex.price !== d.price) up.priceHistory = (ex.priceHistory || []).concat({ at: now, by: S.me.name + " (Jobber import)", from: ex.price, to: d.price }).slice(-30);
+            b.update(ref("pricebook", ex.id), up); }
+          else b.set(newRef("pricebook"), Object.assign({}, d, { thumb: null, source: "jobber", createdAt: now, updatedAt: now, updatedBy: S.me.name + " (Jobber import)" })); });
+        await b.commit(); }
+      closeSheet(); render(); toast(`Line items: ${fresh.length} added, ${changed.length} updated`, 4000);
+    } catch (e) { err.textContent = "Stopped part way: " + errText(e) + " Importing again finishes it."; err.hidden = false; btn.disabled = false; btn.textContent = "Try again"; }
+  } }, fresh.length || changed.length ? `Import (${fresh.length + changed.length})` : "Nothing to change");
+  openSheet([h("h2", { text: "Import line items" }),
+    h("div", { class: "tc-info" }, el("b", null, `${fresh.length} new · ${changed.length} changed · ${same.length} already up to date`), el("div", "t2", "From " + fileName),
+      bad ? el("div", "t2", `${bad} row${bad === 1 ? " has" : "s have"} no name or price and ${bad === 1 ? "is" : "are"} skipped.`) : null,
+      fresh.filter((d) => d.jobberPhoto).length ? el("div", "t2", `${fresh.filter((d) => d.jobberPhoto).length} have a picture in Jobber. Jobber's export doesn't include pictures: add them here and they're marked until you do.`) : null),
+    priceCh.length ? el("div", "section-title", `Price changes (${priceCh.length})`) : null,
+    priceCh.length ? h("div", { class: "rows" }, ...priceCh.slice(0, 30).map(({ ex, d }) => h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, ex.name)), el("span", "tc-hrs", `${money(ex.price)} → ${money(d.price)}`)))) : null,
+    h("p", { class: "note", text: "Jobs keep the prices they were sold at. New and changed prices only apply when an item is added to a job from now on. Names are matched exactly; pictures you've added are kept." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), btn)]);
+}
+function pbExport() {
+  const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const rows = [["Name", "Description", "Category", "Unit Price", "Unit Cost", "Duration Minutes", "Taxable", "Active", "Has picture"]].concat(S.pb.map((b) => [b.name, b.desc || "", b.category || "", b.price, b.cost ?? "", b.durationMin ?? "", b.taxable !== false, b.active !== false, b.thumb ? "yes" : "no"]));
+  const a = h("a", { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" })), download: "line-items.csv" }); document.body.append(a); a.click(); a.remove();
 }
 /* Job photos: a stock picture holds the spot until photos can come over from Jobber or be added in the Toolkit. */
 const JV_STOCK_PHOTO = `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stock picture of a house foundation">
