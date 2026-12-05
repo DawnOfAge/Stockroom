@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 86; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 87; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -6939,7 +6939,7 @@ const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
 const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
 function startJobBookData() {
   if (!isAdmin()) return;
-  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); jbItemsBackfill(); if (["joblist", "home", "jobview"].includes(S.view) && $("sheet").hidden) render(); });
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); jbItemsBackfill(); if (["joblist", "home", "jobview", "newfeature"].includes(S.view) && $("sheet").hidden) render(); });
   listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
 }
 // Jobber has no sold date; its created date stands in for reports (the job record keeps sold date blank).
@@ -8859,9 +8859,11 @@ function attentionItems() {
 }
 // New Feature: a sandbox in its own file (newfeature.js), loaded only when opened. It keeps its own sample data on this device.
 function renderNewFeatureView(view) {
-  $("viewTitle").textContent = "New Feature";
+  $("viewTitle").textContent = "Workflow (beta)";
   if (!view.querySelector(".nf")) view.replaceChildren(h("p", { class: "note", text: "Loading…" }));
-  import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me }))
+  // Admins only (the view is admin-only and the rules refuse anyone else). Live mode reads and writes the wf* collections.
+  import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
+    fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j) }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {
@@ -8885,8 +8887,8 @@ function renderHome(view) {
   const list = h("div", { class: "section-list" });
   if (isAdmin()) list.append(h("button", { class: "section-row nf-home", type: "button", onclick: () => go("newfeature") },
     h("span", { class: "sr-icon" }, h("span", { class: "nf-home-ic", "aria-hidden": "true" }, "✦")),
-    h("span", { class: "sr-text" }, el("span", "sr-name", "New Feature"), el("span", "sr-desc", "Try the client → quote → job → visit → invoice workflow on sample data. Nothing in the app changes.")),
-    el("span", "tag acc", "Sandbox")));
+    h("span", { class: "sr-text" }, el("span", "sr-name", "Workflow (beta)"), el("span", "sr-desc", "Clients and properties built from your Job List, plus the full workflow sandbox on sample data.")),
+    el("span", "tag acc", "Beta")));
   for (const sct of toolkitSections()) list.append(h("button", { class: "section-row", type: "button", onclick: sct.go },
     h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),

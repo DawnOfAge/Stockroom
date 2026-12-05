@@ -1,4 +1,4 @@
-// stockroom-rules v75: check this line in the Firebase console to see which version is live.
+// stockroom-rules v76: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -194,6 +194,39 @@ service cloud.firestore {
     // Every column of an imported Jobber row, word for word (client contacts, money, notes). Admins only.
     match /jobBookRaw/{id} {
       allow read, write: if isAdmin();
+    }
+    // Workflow (beta), live clients and properties built from the Job List. Admins only while in beta.
+    // Nothing is deleted: a merged client keeps a mergedInto marker.
+    function wfStamp(d) {
+      return d.updatedAt is int && d.updatedBy is string && d.updatedBy.size() <= 120
+        && (!('createdAt' in d) || d.createdAt is int) && (!('createdBy' in d) || (d.createdBy is string && d.createdBy.size() <= 120))
+        && d.jobNumbers is list && d.jobNumbers.size() <= 2000 && (!('source' in d) || d.source in ['joblist', 'manual']);
+    }
+    function okWfClient() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['name', 'phone', 'email', 'billing', 'leadSource', 'jobNumbers', 'source', 'notes', 'mergedInto', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 160
+        && (!('phone' in d) || (d.phone is string && d.phone.size() <= 60)) && (!('email' in d) || (d.email is string && d.email.size() <= 160))
+        && (!('billing' in d) || d.billing is map) && (!('leadSource' in d) || (d.leadSource is string && d.leadSource.size() <= 80))
+        && (!('mergedInto' in d) || (d.mergedInto is string && exists(/databases/$(database)/documents/wfClients/$(d.mergedInto))))
+        && wfStamp(d);
+    }
+    function okWfProperty() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['clientId', 'label', 'street', 'city', 'postal', 'access', 'jobNumbers', 'source', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'])
+        && d.clientId is string && d.clientId.size() >= 1 && d.clientId.size() <= 64
+        && (!('street' in d) || (d.street is string && d.street.size() <= 160)) && (!('access' in d) || (d.access is string && d.access.size() <= 300))
+        && wfStamp(d);
+    }
+    match /wfClients/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && okWfClient();
+      allow delete: if false;
+    }
+    match /wfProperties/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && okWfProperty();
+      allow delete: if false;
     }
     // Change order requests from site: anyone sends their own (status new); admins see all and decide.
     match /changeOrders/{id} {

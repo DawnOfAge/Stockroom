@@ -1,20 +1,19 @@
 {
-  "version": 86,
+  "version": 87,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox: Locates & permits. Excavation and Window well stages need an Ontario One Call locate that's valid on the dig date (60 days from marking unless the ticket says otherwise). They can be booked without one but not completed. Shown on jobs, the schedule, the crew phone view and a Jobs filter",
-    "Warranties start automatically when a job is completed, using terms set per line item (years or lifetime, transferable or not). Each has a certificate page, a transfer to a new owner, and claims that open a linked request. New Warranties tab",
-    "Follow-ups tab: quotes with no answer, deposits not received, overdue invoices (30/60/90+ days), completed work not invoiced, requests with no assessment, locate problems and open warranty claims. Copy a message, log the call, or snooze. Nothing is sent",
-    "Schedule › Crew week: each crew's week on one grid. Drag a stage to another day or crew; on a phone, tap to move it. Unscheduled stages sit in a tray below",
-    "Quote templates per work type (Settings › Stages), signatures drawn on the phone for quote approval, change orders and job sign-off, lead sources with a report (Settings › Lead sources), and a duplicate check on new clients and properties",
-    "The sandbox's sample data is rebuilt once with all of the above. Still sample data on this device only: nothing reaches Jobber or Firestore"
+    "New Feature is now Workflow (beta), admins only. It opens on Live data, with the sample sandbox one tap away",
+    "Clients and properties, live: Build from Job List groups your jobs into clients (same phone or email = same client) and properties (same street = same property). Unclear cases are listed for you to decide before anything is saved",
+    "Client pages show each property with its jobs; tap a job to open it in the Job List. Add or edit clients and properties with duplicate warnings, and merge two clients (nothing is deleted)",
+    "After each Jobber import, Link new jobs adds them to the right clients. The Job List itself is not changed",
+    "Needs the v76 rules published"
   ],
   "releases": [
     {
       "version": 85,
       "date": "2026-12-05",
       "notes": [
-        "New Feature sandbox: Settings › Line items is a master list of what you sell. Each item has a unit, today's price, a description and the materials one unit uses (e.g. 0.14 membrane roll per ft). Settings › Materials lists the materials and their cost",
+        "New Feature sandbox: Settings \u203a Line items is a master list of what you sell. Each item has a unit, today's price, a description and the materials one unit uses (e.g. 0.14 membrane roll per ft). Settings \u203a Materials lists the materials and their cost",
         "Quotes add lines from the master list, and quotes and jobs show a Materials panel: what the lines need, how many to order, estimated cost and its share of the price. On jobs it sits next to what Stockroom actually issued",
         "Test data is rebuilt so issued materials follow the master list"
       ]
@@ -39,14 +38,14 @@
       "notes": [
         "New Feature sandbox now loads 1,000 made-up test clients: 770 finished and paid, about 30 owing money, and the rest at every step (new requests, quotes, approved, jobs in progress, waiting to invoice). Real-looking Ottawa-area addresses, three years of history, crews, stages, labour and materials",
         "Clients list has search (name, address, phone, email), filters (Active, Owes money, Completed) and loads 50 at a time. Pipeline shows 12 per column with Show all; Schedule shows the last 7 days and what's coming",
-        "Settings › Test data switches between the 1,000-client sample and the small one. The sandbox now keeps its data in the browser's larger storage on this device"
+        "Settings \u203a Test data switches between the 1,000-client sample and the small one. The sandbox now keeps its data in the browser's larger storage on this device"
       ]
     },
     {
       "version": 81,
       "date": "2026-12-05",
       "notes": [
-        "New Feature sandbox: visits are now Stages. A job's stages come from its line items (for example a waterproofing line gives Excavation → Waterproofing → Backfill), each stage once and in order",
+        "New Feature sandbox: visits are now Stages. A job's stages come from its line items (for example a waterproofing line gives Excavation \u2192 Waterproofing \u2192 Backfill), each stage once and in order",
         "Each stage has its own checklist, set up in the new Settings tab (stage library, work types, and a box to try a line item). Crews tick the checklist on their phone, and a stage can't be marked done until it's all checked",
         "Fixed the search bar and the closeout checklist rows in the sandbox"
       ]
@@ -78,7 +77,7 @@
       "version": 77,
       "date": "2026-12-05",
       "notes": [
-        "Every time clock punch now keeps a job number: punching in at a scheduled job saves it automatically, and it shows on each punch in Admin Tools › Time clock and in the CSV download",
+        "Every time clock punch now keeps a job number: punching in at a scheduled job saves it automatically, and it shows on each punch in Admin Tools \u203a Time clock and in the CSV download",
         "Import from Jobber reads a Job # column (or the number in the job name) and saves it on each entry. The preview counts the jobs and flags rows with no job number or a number not in the Job List",
         "Admins can set, change or clear the Job # when fixing or adding a punch; the change goes on file, and the job page's labour follows it"
       ]
@@ -88,7 +87,7 @@
       "date": "2026-12-05",
       "notes": [
         "Job pages now have Job costing: a pie chart of labour, materials and profit, with the price, margin and profit so far at the top",
-        "Price comes from the job's line items (at the price it was sold at). Labour comes from the Time clock: each person's hours on the job × their hourly pay, row by row, tap a person for their days",
+        "Price comes from the job's line items (at the price it was sold at). Labour comes from the Time clock: each person's hours on the job \u00d7 their hourly pay, row by row, tap a person for their days",
         "Materials used: everything checked out from the Stockroom to the job, at the cost when it was taken, less returns. Tap an item for each checkout and return"
       ]
     },
@@ -96,7 +95,7 @@
       "version": 75,
       "date": "2026-12-05",
       "notes": [
-        "New Admin Tools › Line items: your products and services with description, Service or Material, price, cost and margin, duration, taxable and a picture. Add, edit, deactivate, and import Jobber's Product / Service list (CSV)",
+        "New Admin Tools \u203a Line items: your products and services with description, Service or Material, price, cost and margin, duration, taxable and a picture. Add, edit, deactivate, and import Jobber's Product / Service list (CSV)",
         "Jobs now keep their own copy of their line items at the price they were sold at, with the picture from Line items. Changing a price in Line items never changes a job",
         "On a job, Edit line items: change quantities or prices, remove lines, or add one from Line items at today's price"
       ]
@@ -105,7 +104,7 @@
       "version": 74,
       "date": "2026-12-05",
       "notes": [
-        "Admin Tools › Time clock › Import from Jobber: bring in Jobber's timesheet export (CSV). A preview shows what will be added; names are matched to app accounts, and you pick the account (or skip) for any that don't match",
+        "Admin Tools \u203a Time clock \u203a Import from Jobber: bring in Jobber's timesheet export (CSV). A preview shows what will be added; names are matched to app accounts, and you pick the account (or skip) for any that don't match",
         "Imported hours show as From Jobber. Hours that overlap a punch made in the app are left out, lunch comes off once a day on days of 5 hours or more (you can turn that off), and importing the same file twice adds nothing new",
         "The Time clock's week arrows now go back past 120 days, loading older weeks as you open them"
       ]
@@ -117,16 +116,16 @@
         "New Time clock on Home for everyone (not subcontractors): punch in only works at the shop or at the job your crew is scheduled for today (GPS)",
         "Punching in after 7:00 a.m. brings up a Level 1 write-up, filled in with your name, the reason and the warning; sign it and you're punched in at the time you arrived",
         "Punch out takes 30 minutes off for lunch on days of 5 hours or more. Forgot to punch out? The app asks when you finished and keeps a note on file",
-        "Admin Tools › Time clock: who's on the clock, each week's punches and hours, late arrivals; fix or add punches (reason kept on file), download CSV, set the shop location, start time and distance"
+        "Admin Tools \u203a Time clock: who's on the clock, each week's punches and hours, late arrivals; fix or add punches (reason kept on file), download CSV, set the shop location, start time and distance"
       ]
     },
     {
       "version": 72,
       "date": "2026-12-05",
       "notes": [
-        "Crews now reach Employees files that weren't linked to an app account: the file with the same name is linked, then put on the crew (App accounts, Crews › Foreman, and the catch-up when an admin opens the app)",
+        "Crews now reach Employees files that weren't linked to an app account: the file with the same name is linked, then put on the crew (App accounts, Crews \u203a Foreman, and the catch-up when an admin opens the app)",
         "The catch-up also fixes files pointing at a deleted crew, uses the crew a person is foreman of, and gives app accounts with no crew the crew from their file",
-        "Employees › Not on a crew lists who's still off a crew and why, plus app accounts whose name doesn't match anyone in Employees"
+        "Employees \u203a Not on a crew lists who's still off a crew and why, plus app accounts whose name doesn't match anyone in Employees"
       ]
     },
     {
@@ -161,9 +160,9 @@
       "notes": [
         "Jobber labour cost is now split between the people in each job's Visits assigned to, by hourly pay (same hours each). Each share counts on that person's profile, in Labour costs by person and crew, and in the Leaderboards",
         "The Labour costs report lists anyone on a Jobber job who isn't in Employees, anyone with no hourly pay (their share uses the job's average rate), and jobs with nobody assigned",
-        "Employees › Import reads Jobber's team member rates file (Team member, labour cost per hour). A rate of 0 or blank leaves pay as it is, and people not in Employees with no rate aren't added",
+        "Employees \u203a Import reads Jobber's team member rates file (Team member, labour cost per hour). A rate of 0 or blank leaves pay as it is, and people not in Employees with no rate aren't added",
         "An employee's lifetime job value and job count now include the Jobber jobs they were on",
-        "Names match regardless of accents and case (Stéphane = Stephane)"
+        "Names match regardless of accents and case (St\u00e9phane = Stephane)"
       ]
     },
     {
@@ -171,7 +170,7 @@
       "date": "2026-12-05",
       "notes": [
         "Adding someone in App accounts now makes their Employees record automatically, linked to their sign-in (not for subcontractors). An unlinked record with the same name is linked instead of making a second one",
-        "Employees › Create sign-ins: makes an app account for every current employee without one. Foreman, username is first name + last initial (paulb, paulb2 if taken), crew copied from Employees, starting password 123456",
+        "Employees \u203a Create sign-ins: makes an app account for every current employee without one. Foreman, username is first name + last initial (paulb, paulb2 if taken), crew copied from Employees, starting password 123456",
         "Anyone who signs in with the starting password 123456 must choose their own password before using the app",
         "Add from app accounts no longer offers subcontractor accounts"
       ]
@@ -198,7 +197,7 @@
       "date": "2026-12-05",
       "notes": [
         "Labour costs report now counts Jobber's labour cost for each completed job in the Job List, dated by its completed date and listed under the job's first assigned crew. Labour hours from Jobber count too",
-        "If a job has a Jobber labour cost, hour records in Employees for that job are left out so it isn't counted twice. Jobs without one still use Employees (hours × pay)",
+        "If a job has a Jobber labour cost, hour records in Employees for that job are left out so it isn't counted twice. Jobs without one still use Employees (hours \u00d7 pay)",
         "Works for jobs already imported: the labour column is read from what was stored, no re-import needed. New imports match any column named like \"Labour cost ($)\" or \"Labour hours\"",
         "The job page shows the labour cost under Money. The Jobs closed report labels the start date \"Sold / created\" (Jobber has no sold date)"
       ]
@@ -229,7 +228,7 @@
         "Job List import rebuilt: it recognises Jobber's One-off jobs and Recurring jobs reports (and the Job List's own export) by their exact columns, and refuses any other file instead of guessing",
         "Job value is Jobber's Total ($). Created, scheduled and closed dates are kept apart, sold date is left blank, and open/completed is marked as a guess from the closed date",
         "Every Jobber column is kept word for word, admins only. Importing the same file again changes nothing; jobs from the earlier import are corrected and your own edits are kept",
-        "Crews now see a job in Jobs / POs only once you assign their crew to it (Edit job › Crews), and only its job #, title and street",
+        "Crews now see a job in Jobs / POs only once you assign their crew to it (Edit job \u203a Crews), and only its job #, title and street",
         "New: Check crew job list (Job List) shows any Jobs / POs entries that need fixing before anything changes",
         "Signing out now clears the copy of data the app saved on that device for offline use"
       ]
@@ -249,9 +248,9 @@
         "New in Admin Tools: Production reports. Eleven ready-made reports: Jobs closed, Labour costs, Materials costs, Checklist completion, Crew attendance, Disciplinary, Gas usage, Warranty costs, Hours worked, Banked hours and Upcoming jobs",
         "Pick the dates (this week, last month, quarter, year to date, last 12 months or your own) and a crew. Headline numbers show the change from the previous period, with highlights, a chart (tap a column for details), breakdowns you can tap to filter, and a sortable table",
         "Download any table as a spreadsheet, or print / save the whole report as a PDF",
-        "Gas usage: crews can log fill-ups in My Truck › Maintenance, and you can import a fuel card statement (CSV)",
+        "Gas usage: crews can log fill-ups in My Truck \u203a Maintenance, and you can import a fuel card statement (CSV)",
         "Banked hours: record hours banked, used or paid out on each employee (new Banked hours tab on the profile)",
-        "Job List: import jobs straight from a Jobber export (Reports › Jobs › Export to CSV, all columns). Every column is kept, including your custom fields, and re-importing only changes what's different",
+        "Job List: import jobs straight from a Jobber export (Reports \u203a Jobs \u203a Export to CSV, all columns). Every column is kept, including your custom fields, and re-importing only changes what's different",
         "Tapping a job now opens a full job page: client, money and invoiced amount, timeline, line items, crew, instructions, plus anything linked in the Toolkit (schedule, subcontractor jobs, warranty, change orders)",
         "Firestore rules updated for fuel fill-ups: paste the new rules file into Firebase"
       ]
@@ -294,7 +293,7 @@
       "title": "Admin Tools hub and My Truck",
       "notes": [
         "Admin Tools is now the one place for every admin tool, grouped: People (employees, crews, app accounts, time off, write-ups, user activity, agreements, company alerts), Jobs and checklists, Trucks and site, Stockroom, and Bug reports. The Home screen keeps just one Admin Tools row with what needs you",
-        "My Truck is now the whole truck in four tabs: Truck (photo, plate, odometer, oil, circle check), Inventory (laid out like the Stockroom with search, filters and + / −), Tools, and Maintenance (E1 forms, open repairs, service coming up, maintenance done, circle checks)",
+        "My Truck is now the whole truck in four tabs: Truck (photo, plate, odometer, oil, circle check), Inventory (laid out like the Stockroom with search, filters and + / \u2212), Tools, and Maintenance (E1 forms, open repairs, service coming up, maintenance done, circle checks)",
         "Foremen manage their truck's inventory in My Truck; the Trucks tab in the Stockroom is now for the stockroom team"
       ]
     },
@@ -303,7 +302,7 @@
       "date": "2026-12-04",
       "title": "Step-by-step checklist builder",
       "notes": [
-        "The checklist builder now goes card by card: tabs across the top for each card (Investigation, Excavation, Wall prep…), edit one card at a time, and Next/Back to move through them like the crew does",
+        "The checklist builder now goes card by card: tabs across the top for each card (Investigation, Excavation, Wall prep\u2026), edit one card at a time, and Next/Back to move through them like the crew does",
         "Tap + Card to add a card, or See all cards for the whole checklist at once"
       ]
     },
@@ -340,7 +339,7 @@
       "date": "2026-12-04",
       "title": "Checklist builder",
       "notes": [
-        "New checklist builder (Admin Tools › Checklists): build as many checklists as you want, with 16 question types: checkbox, yes/no, pass/fail, text, numbers, choices, photos, signatures, date/time, star ratings, pick a job/truck/person, location and instructions",
+        "New checklist builder (Admin Tools \u203a Checklists): build as many checklists as you want, with 16 question types: checkbox, yes/no, pass/fail, text, numbers, choices, photos, signatures, date/time, star ratings, pick a job/truck/person, location and instructions",
         "Choose who fills each one (roles, crews or people), how often (workdays, daily, certain days, weekly, monthly, one time or when needed), a due time, pop-up and sign-off",
         "Flag answers to alert the office, ask for a note or photo when something fails, and show questions only after a certain answer",
         "Checklist Results: flagged answers to review, completion and late by person, most flagged questions, print/PDF and CSV. Your current daily checklist and its history moved over automatically"
@@ -352,7 +351,7 @@
       "title": "Damage reports and warranty callbacks",
       "notes": [
         "Report damage (Onsite Tools): pictures, what happened, job number, whether the client knows, and who caused it. The office gets it right away",
-        "Warranty callbacks (Admin Tools › Damage & warranty): at fault or not at fault, completed with the labour cost to fix it",
+        "Warranty callbacks (Admin Tools \u203a Damage & warranty): at fault or not at fault, completed with the labour cost to fix it",
         "Damage and at-fault warranty count and cost show on each person's profile, with monthly cost metrics for admins"
       ]
     },
@@ -363,7 +362,7 @@
       "notes": [
         "My Truck: your truck's photo, truck code, plate, odometer and km to the next oil change, with maintenance history",
         "Circle check before you drive, and the E1 maintenance form to report a repair or log maintenance done. The office sees defects and repairs right away",
-        "Admins: Admin Tools › Trucks shows the whole fleet. Trucks now have a photo, truck code and model, and a crew's truck goes to its foreman"
+        "Admins: Admin Tools \u203a Trucks shows the whole fleet. Trucks now have a photo, truck code and model, and a crew's truck goes to its foreman"
       ]
     },
     {
@@ -390,7 +389,7 @@
       "date": "2026-12-02",
       "title": "Profile photos",
       "notes": [
-        "Add your own profile photo: tap your initials (top right) › Add a photo. It replaces your initials on that button"
+        "Add your own profile photo: tap your initials (top right) \u203a Add a photo. It replaces your initials on that button"
       ]
     },
     {
@@ -399,7 +398,7 @@
       "title": "Job List",
       "notes": [
         "New for admins: Job List on the main screen. Every job by job number, with type, value, sold and completed dates",
-        "See days of work booked (value ÷ $4,000 a day, adjustable), open jobs, total value, and open work tallied by type of job",
+        "See days of work booked (value \u00f7 $4,000 a day, adjustable), open jobs, total value, and open work tallied by type of job",
         "A day-by-day graph of the backlog shows whether it's increasing or declining (30 days, 90 days or a year, in days or dollars)",
         "Import your job list from a spreadsheet (CSV); open jobs are also added to Jobs / POs for checkouts and change orders"
       ]
@@ -438,8 +437,8 @@
       "date": "2026-12-02",
       "title": "Easier pay setup",
       "notes": [
-        "Admin › People now shows each person's hourly pay, with a Set pay button (saved privately on their Employees record)",
-        "Employees › Import also takes a spreadsheet saved as CSV (Name plus Hourly pay, phone, email and more), with a preview of every change"
+        "Admin \u203a People now shows each person's hourly pay, with a Set pay button (saved privately on their Employees record)",
+        "Employees \u203a Import also takes a spreadsheet saved as CSV (Name plus Hourly pay, phone, email and more), with a preview of every change"
       ]
     },
     {
@@ -479,7 +478,7 @@
         "Tools: tap a tool and then Tool manual to open the manufacturer's operator's manual, right in the app",
         "Manuals for 27 Milwaukee and Hilti models: drills, impacts, Sawzalls, circular saws, grinders, rotary hammers, breakers, nailers, the Quickcut, batteries and chargers",
         "A manual you've opened once stays on your phone and opens without signal",
-        "Stockroom staff can pick a different manual for a tool (Edit tool › Manual)"
+        "Stockroom staff can pick a different manual for a tool (Edit tool \u203a Manual)"
       ]
     },
     {
@@ -497,7 +496,7 @@
       "date": "2026-12-02",
       "title": "Photos for items and tools",
       "notes": [
-        "Photos needed: walk the shop and photograph every item and tool without a picture, one at a time (Items banner, or Tools › Photos needed)",
+        "Photos needed: walk the shop and photograph every item and tool without a picture, one at a time (Items banner, or Tools \u203a Photos needed)",
         "Tools can now have a photo, shown in the list and when you open a tool",
         "Admins can add manufacturer catalogue photos from a file; they only fill in missing pictures and are labelled as catalogue photos"
       ]
@@ -507,7 +506,7 @@
       "date": "2026-12-02",
       "title": "Tool import",
       "notes": [
-        "Tools: admins can import a whole tool list at once (Tools › Import), with a preview first",
+        "Tools: admins can import a whole tool list at once (Tools \u203a Import), with a preview first",
         "Imported tools keep their Tool ID, serial, brand and category; vehicle codes like V14 go onto the matching truck (or a new one), and missing or thrown-out tools are recorded as such"
       ]
     },
@@ -603,7 +602,7 @@
       "date": "2026-12-02",
       "title": "French agreement",
       "notes": [
-        "French version of the End User License Agreement (Contrat de licence d'utilisateur final), with an English / Français switch",
+        "French version of the End User License Agreement (Contrat de licence d'utilisateur final), with an English / Fran\u00e7ais switch",
         "Phones set to French open the agreement in French",
         "Agreement updated to version 1.1 so both languages match: everyone is asked to accept once more",
         "Admins: Agreements shows and exports which language each person accepted in",
@@ -627,7 +626,7 @@
       "title": "Desktop version",
       "notes": [
         "Desktop version for Windows and Mac: install Stockroom from Edge, Chrome or Safari (Add to Dock) and it runs in its own window with the ProCore icon",
-        "Computer layout: sidebar navigation on the left, wider workspace, items in 3–4 columns, hover highlights",
+        "Computer layout: sidebar navigation on the left, wider workspace, items in 3\u20134 columns, hover highlights",
         "Keyboard shortcuts: / to search, Esc to close a window",
         "Install Stockroom on this device button under My account, and a how-to for computers"
       ]
@@ -686,7 +685,7 @@
       "date": "2026-12-01",
       "title": "Report a problem",
       "notes": [
-        "Report a problem: My account › Report a problem, with an optional screenshot",
+        "Report a problem: My account \u203a Report a problem, with an optional screenshot",
         "The report includes the screen you were on, app version and device automatically",
         "My reports: see whether your report is New, Seen or Fixed",
         "Admins: new Bug reports section showing each message and who sent it, with a count on the Admin tab"
@@ -697,7 +696,7 @@
       "date": "2026-12-01",
       "title": "Patch notes",
       "notes": [
-        "Patch notes: see every past update under My account › Patch notes",
+        "Patch notes: see every past update under My account \u203a Patch notes",
         "After an update, a \"What's new\" summary shows once",
         "Fixed: stray \"null\" text that showed in some pop-ups (like order details)"
       ]

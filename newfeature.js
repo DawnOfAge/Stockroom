@@ -807,12 +807,23 @@ const crumbs = () => { const items = [h("button", { type: "button", onclick: () 
 
 function draw() {
   if (!root) return; IXC = null; root.replaceChildren();
+  const live = ui.mode === "live" && C.fb;
+  const modeSeg = C.fb ? h("div", { class: "nf-seg nf-mode", role: "tablist", "aria-label": "Data" }, ...[["live", "Live data", "db"], ["sandbox", "Sandbox", "layers"]].map(([k, l, i]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String((live ? "live" : "sandbox") === k), class: (live ? "live" : "sandbox") === k ? "on" : "", onclick: () => { ui.mode = k; ui.stack = []; try { localStorage.setItem("nf-mode", k); } catch (e) { /* private mode */ } draw(); window.scrollTo(0, 0); } }, ico(i), l))) : null;
+  if (live) {
+    root.append(h("div", { class: "nf-top" },
+      h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow (beta)"), el("small", null, "Clients and properties from your Job List"))),
+        h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox nf-live", "Live data · admins only"), modeSeg)),
+      h("nav", { class: "nf-nav" }, ...LTABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + ((ui.ltab || "lclients") === k && !ui.stack.length ? " on" : ""), type: "button", onclick: () => { ui.ltab = k; ui.stack = []; draw(); window.scrollTo(0, 0); } }, ico(i), el("span", null, l))))));
+    const lb = h("div", { class: "nf-body" }); root.append(lb); drawLive(lb); return;
+  }
+  if (!db) return renderNewFeature(lastView, C);   // switched to the sandbox before its sample data was loaded
   const asSel = h("select", { class: "nf-select", "aria-label": "View as", onchange: (e) => { ui.as = e.target.value; ui.stack = []; if (ui.as === "office") ui.tab = "clients"; draw(); } },
     h("option", { value: "office", selected: office() }, "Office view"), ...db.crews.map((c) => h("option", { value: c.id, selected: ui.as === c.id }, "Crew view · " + c.name)));
   root.append(h("div", { class: "nf-top" },
     h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow"), el("small", null, "Clients, quotes, jobs and billing"))),
-      h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox", "Sandbox · sample data on this device"), asSel,
-        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
+      h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox", "Sandbox · sample data on this device"), modeSeg, asSel,
+        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office", mode: "sandbox" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
     office() ? h("nav", { class: "nf-nav" }, ...TABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + (ui.tab === k ? " on" : ""), type: "button", onclick: () => tab(k) }, ico(i), el("span", null, l)))) : null));
   const body = h("div", { class: "nf-body" }); root.append(body);
   const top = ui.stack[ui.stack.length - 1];
@@ -1715,6 +1726,213 @@ function runChecks() {
 }
 
 // ---------- styles ----------
+
+/* ================= Workflow (beta) · LIVE data — step 1: clients and properties =================
+   Real shared records in Firestore, admins only while in beta. Built from the Job List after a review.
+   wfClients    { name, phone, email, billing{ street, city, postal }, leadSource, jobNumbers[], source: joblist|manual, mergedInto?, createdAt, updatedAt, createdBy, updatedBy }
+   wfProperties { clientId, label, street, city, postal, access, jobNumbers[], source, createdAt, updatedAt, createdBy, updatedBy }
+   Nothing in the Job List, Jobs / POs or the schedule is changed: links are kept on these records by job number. */
+let L = null, IXL = null;
+const LTABS = [["lclients", "Clients", "users"], ["lbuild", "Build from Job List", "refresh"]];
+function liveStart() {
+  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "" }; IXL = null;
+  const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
+  const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
+  // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfClients"), (s) => { L.clients = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.cOk = true; redraw(); }, fail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfProperties"), (s) => { L.props = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.pOk = true; redraw(); }, fail));
+}
+const liveJobs = () => (C.jobBook ? C.jobBook() : []) || [];
+const lix = () => IXL || (IXL = (() => { const props = new Map(), job = new Map(), linked = new Map();
+  L.props.forEach((p) => { if (!props.has(p.clientId)) props.set(p.clientId, []); props.get(p.clientId).push(p); });
+  liveJobs().forEach((j) => job.set(String(j.jobNumber), j));
+  L.clients.forEach((c) => (c.jobNumbers || []).forEach((n) => { if (!c.mergedInto) linked.set(String(n), c.id); }));
+  return { props, job, linked, clients: L.clients.filter((c) => !c.mergedInto) }; })());
+const lget = (id) => L.clients.find((c) => c.id === id);
+const lstore = () => { const ok = new Set(lix().clients.map((c) => c.id)); return { clients: lix().clients, properties: L.props.filter((p) => ok.has(p.clientId)) }; };
+const union = (a, b) => [...new Set((a || []).map(String).concat((b || []).map(String)))];
+const lsources = () => [...new Set(LEADS.concat(liveJobs().map((j) => String(j.leadSource || "").trim()), L.clients.map((c) => c.leadSource || "")).filter(Boolean))];
+const lsourceSelect = (val) => h("select", {}, h("option", { value: "" }, "Not recorded"), ...lsources().map((x) => h("option", { value: x, selected: x === val }, x)));
+const stamp = (o, isNew) => Object.assign(o, { updatedAt: Date.now(), updatedBy: whoAmI() }, isNew ? { createdAt: Date.now(), createdBy: whoAmI() } : {});
+const lcity = (addr) => { const p = String(addr || "").split(",").map((x) => x.trim()).filter(Boolean); return p.length >= 2 ? p[1] : ""; };
+const fmtPhone = (p) => { const d = digits(p).replace(/^1(?=\d{10}$)/, ""); return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : String(p || "").trim(); };
+const linkable = (j) => j.jobNumber && (normName(j.customer) || digits(j.clientPhone).length >= 7 || String(j.clientEmail || "").trim());
+const lpostal = (addr) => (String(addr || "").toUpperCase().match(/[A-Z]\d[A-Z] ?\d[A-Z]\d/) || [""])[0];
+
+// ---- Build from the Job List: group jobs into clients and properties. decisions{ key: true|false } override the defaults on flagged cases.
+function planBuild(jobs, clients, props, decisions) {
+  const D = decisions || {}, linked = new Set(clients.flatMap((c) => (c.jobNumbers || []).map(String)));
+  const recs = jobs.filter((j) => j.jobNumber && !linked.has(String(j.jobNumber))).map((j) => ({ n: String(j.jobNumber), name: String(j.customer || "").trim(), nm: normName(j.customer), ph: digits(j.clientPhone), em: String(j.clientEmail || "").trim().toLowerCase(),
+    phone: fmtPhone(j.clientPhone), street: String(j.street || String(j.address || "").split(",")[0] || "").trim(), city: lcity(j.address), postal: lpostal(j.address), label: String(j.propertyName || "").trim(), bill: String(j.billingAddress || "").trim(),
+    lead: String(j.leadSource || "").trim(), date: j.createdDate || j.startDate || "" }));
+  const noName = recs.filter((r) => !r.nm && r.ph.length < 7 && !r.em), use = recs.filter((r) => !noName.includes(r));
+  // 1. Same phone or email → same client (union-find).
+  const par = use.map((_, i) => i), find = (i) => (par[i] === i ? i : (par[i] = find(par[i]))), uni = (a, b) => { par[find(a)] = find(b); };
+  const seen = new Map(); use.forEach((r, i) => [r.ph.length >= 7 ? "p" + r.ph : null, r.em ? "e" + r.em : null].filter(Boolean).forEach((k) => { if (seen.has(k)) uni(i, seen.get(k)); else seen.set(k, i); }));
+  let groups = [...use.reduce((m, r, i) => { const k = find(i); if (!m.has(k)) m.set(k, []); m.get(k).push(r); return m; }, new Map()).values()];
+  const flags = [], fkey = (kind, g) => kind + ":" + g.map((r) => r.n).sort()[0];
+  const names = (g) => [...new Set(g.map((r) => r.name).filter(Boolean))], contact = (g) => ({ ph: new Set(g.map((r) => r.ph).filter((x) => x.length >= 7)), em: new Set(g.map((r) => r.em).filter(Boolean)) });
+  // 2. One phone or email shared by different names (couples, property managers, a typo): together unless you split it.
+  groups = groups.flatMap((g) => { const ns = new Set(g.map((r) => r.nm).filter(Boolean)); if (ns.size < 2) return [g]; const k = fkey("shared", g), split = D[k] === false;
+    flags.push({ key: k, kind: "shared", together: !split, text: `${names(g).join(" · ")} share a phone number or email`, detail: `${g.length} jobs` });
+    return split ? [...g.reduce((m, r) => { const x = r.nm || "?"; if (!m.has(x)) m.set(x, []); m.get(x).push(r); return m; }, new Map()).values()] : [g]; });
+  // 3. Same name: joined when nothing disagrees (one side has no phone or email); otherwise flagged and kept apart unless you join them.
+  const byName = new Map(); groups.forEach((g) => { const ns = [...new Set(g.map((r) => r.nm).filter(Boolean))]; if (ns.length === 1) { if (!byName.has(ns[0])) byName.set(ns[0], []); byName.get(ns[0]).push(g); } });
+  byName.forEach((gs) => { if (gs.length < 2) return; let base = gs[0];
+    gs.slice(1).forEach((g) => { const a = contact(base), b = contact(g), quiet = (!a.ph.size && !a.em.size) || (!b.ph.size && !b.em.size), k = fkey("name", base) + "+" + g.map((r) => r.n).sort()[0];
+      const join = quiet ? D[k] !== false : D[k] === true;
+      if (!quiet || D[k] === false) flags.push({ key: k, kind: "name", together: join, text: `Two clients named ${g[0].name}`, detail: `different ${[[...a.ph].join() !== [...b.ph].join() ? "phone" : "", [...a.em].join() !== [...b.em].join() ? "email" : ""].filter(Boolean).join(" and ") || "details"}` });
+      if (join) { base.push(...g); g.length = 0; } }); });
+  groups = groups.filter((g) => g.length);
+  // 4. Match each group to a client already built: same phone or email → add to it. Same name only → flagged, kept new unless you say so.
+  const live = clients.filter((c) => !c.mergedInto), out = { create: [], attach: [], flags, noName: noName.map((r) => r.n), jobs: use.length };
+  groups.forEach((g) => { const ct = contact(g), nm = g.find((r) => r.nm);
+    let to = live.find((c) => (ct.ph.size && ct.ph.has(digits(c.phone))) || (ct.em.size && ct.em.has(String(c.email || "").toLowerCase())));
+    if (!to && nm) { const same = live.find((c) => normName(c.name) === nm.nm); if (same) { const k = "existing:" + same.id + "+" + g.map((r) => r.n).sort()[0], quiet = !digits(same.phone) && !same.email || (!ct.ph.size && !ct.em.size);
+      const join = quiet ? D[k] !== false : D[k] === true; flags.push({ key: k, kind: "existing", together: join, text: `${nm.name} is already a client`, detail: join ? "jobs will be added to that client" : "different phone or email, so a new client" }); if (join) to = same; } }
+    const sorted = g.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))), first = (f) => (sorted.find((r) => r[f]) || {})[f] || "";
+    const pmap = new Map(); g.forEach((r) => { const k = normStreet(r.street) || "(no address)"; if (!pmap.has(k)) pmap.set(k, []); pmap.get(k).push(r); });
+    const plist = [...pmap.values()].map((rs) => { const s = rs.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))); const f = (x) => (s.find((r) => r[x]) || {})[x] || "";
+      return { key: normStreet(f("street")), fields: { label: f("label"), street: f("street"), city: f("city"), postal: f("postal"), access: "" }, jobNumbers: rs.map((r) => r.n) }; });
+    if (to) { const have = props.filter((p) => p.clientId === to.id);
+      out.attach.push({ clientId: to.id, name: to.name, jobNumbers: g.map((r) => r.n), props: plist.map((p) => ({ ...p, propId: (have.find((x) => normStreet(x.street) === p.key && p.key) || {}).id || null })) }); return; }
+    const bill = first("bill"); out.create.push({ fields: { name: (first("name") || "(no name)").slice(0, 160), phone: first("phone"), email: first("em"), billing: { street: (bill.split(",")[0] || "").trim(), city: lcity(bill), postal: lpostal(bill) }, leadSource: first("lead") }, jobNumbers: g.map((r) => r.n), props: plist }); });
+  const per = new Map(); out.attach.forEach((a) => { const x = per.get(a.clientId); if (!x) return per.set(a.clientId, a);
+    x.jobNumbers = union(x.jobNumbers, a.jobNumbers); a.props.forEach((p) => { const y = x.props.find((q) => (q.propId && q.propId === p.propId) || (p.key && q.key === p.key)); if (y) y.jobNumbers = union(y.jobNumbers, p.jobNumbers); else x.props.push(p); }); });
+  out.attach = [...per.values()];
+  return out;
+}
+async function writeBuild(plan, prog) {
+  const fb = C.fb, ops = [], col = (n) => fb.collection(C.db, n);
+  plan.create.forEach((c) => { const cr = fb.doc(col("wfClients")); ops.push(["set", cr, stamp({ ...c.fields, jobNumbers: c.jobNumbers, source: "joblist" }, true)]);
+    c.props.forEach((p) => ops.push(["set", fb.doc(col("wfProperties")), stamp({ clientId: cr.id, ...p.fields, jobNumbers: p.jobNumbers, source: "joblist" }, true)])); });
+  plan.attach.forEach((a) => { ops.push(["update", fb.doc(C.db, "wfClients", a.clientId), stamp({ jobNumbers: union((lget(a.clientId) || {}).jobNumbers, a.jobNumbers) })]);
+    a.props.forEach((p) => ops.push(p.propId ? ["update", fb.doc(C.db, "wfProperties", p.propId), stamp({ jobNumbers: union((L.props.find((x) => x.id === p.propId) || {}).jobNumbers, p.jobNumbers) })] : ["set", fb.doc(col("wfProperties")), stamp({ clientId: a.clientId, ...p.fields, jobNumbers: p.jobNumbers, source: "joblist" }, true)])); });
+  for (let i = 0; i < ops.length; i += 400) { const b = fb.writeBatch(C.db); ops.slice(i, i + 400).forEach(([k, r, d]) => (k === "set" ? b.set(r, d) : b.update(r, d))); await b.commit(); if (prog) prog(Math.min(ops.length, i + 400), ops.length); }
+  return ops.length;
+}
+
+// ---- Screens
+function drawLive(body) {
+  liveStart();
+  if (L.err) return body.append(callout("danger", "lock", el("b", null, "Can't read the live records"), el("p", null, L.err)));
+  if (!L.cOk || !L.pOk) return body.append(empty("refresh", "Loading clients…", ""));
+  const top = ui.stack[ui.stack.length - 1];
+  if (top) { body.append(h("nav", { class: "nf-crumbs" }, h("button", { type: "button", onclick: () => { ui.stack = []; ui.ltab = "lclients"; draw(); } }, "Clients"), ico("chev", "nf-sep"), el("span", "cur", (lget(top.id) || {}).name || "…")));
+    const c = lget(top.id); if (!c) return body.append(empty("info", "Not found", "That client isn't here any more.")); if (c.mergedInto) return body.append(callout("info", "swap", h("p", {}, "This client was merged into ", h("button", { class: "nf-link", type: "button", onclick: () => { ui.stack = [{ type: "lclient", id: c.mergedInto }]; draw(); } }, (lget(c.mergedInto) || {}).name || "another client"), ".")));
+    return liveClientPage(body, c); }
+  if ((ui.ltab || "lclients") === "lbuild") return liveBuildTab(body);
+  return liveClientsTab(body);
+}
+function liveClientsTab(v) {
+  const X = lix(), un = liveJobs().filter((j) => linkable(j) && !X.linked.has(String(j.jobNumber))).length; ui.lcn = ui.lcn || 50;
+  v.append(pageHead("Clients", `${X.clients.length.toLocaleString("en-CA")} clients · ${L.props.length.toLocaleString("en-CA")} properties · live records, admins only`,
+    [un ? btn(`Link ${un} new job${un === 1 ? "" : "s"} from the Job List`, () => { ui.ltab = "lbuild"; draw(); }, X.clients.length ? "secondary" : "primary", { icon: "refresh" }) : null, btn("New client", liveNewClient, "primary", { icon: "plus" })].filter(Boolean)));
+  if (!X.clients.length) return v.append(panel(null, null, empty("users", "No clients yet", `Build them from your Job List (${liveJobs().length.toLocaleString("en-CA")} jobs). You'll see every match before anything is saved.`, btn("Build from Job List", () => { ui.ltab = "lbuild"; draw(); }, "primary", { icon: "refresh" }))));
+  const val = (c) => (c.jobNumbers || []).reduce((n, k) => n + (Number((X.job.get(String(k)) || {}).value) || 0), 0);
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name, address, phone, email or job #", value: ui.lq || "" })), box = h("div");
+  const hay = new Map(X.clients.map((c) => [c.id, [c.name, c.phone, c.email, c.leadSource, ...(c.jobNumbers || []), ...(X.props.get(c.id) || []).map((p) => `${p.label} ${p.street} ${p.city}`)].join(" ").toLowerCase()]));
+  const paint = () => { const q = (ui.lq || "").toLowerCase().trim(), list = X.clients.filter((c) => !q || hay.get(c.id).includes(q)).sort((a, b) => a.name.localeCompare(b.name)), shown = list.slice(0, ui.lcn);
+    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Jobs", cls: "num" }, { l: "Job List total", cls: "num hide-sm" }, { l: "Lead source", cls: "hide-sm" }, { l: "", cls: "chev" }],
+      shown.map((c) => { const ps = X.props.get(c.id) || []; return { go: () => go({ type: "lclient", id: c.id }), cells: [cellMain(c.name, [c.phone, c.email].filter(Boolean).join(" · "), avatar(c.name)), el("small", null, ps.map((p) => p.label || p.street).join(", ")), String((c.jobNumbers || []).length), $m(val(c)), c.leadSource || el("span", "nf-muted", "—"), ico("chev")] }; }),
+      "minmax(0,2fr) minmax(0,1.3fr) 60px 130px minmax(0,1fr) 24px") : empty("search", "No clients match", ""),
+      list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.lcn += 50; paint(); }, "secondary") : null) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.lq = e.target.value; ui.lcn = 50; paint(); });
+  v.append(panel(null, null, search, box)); paint();
+}
+function liveClientPage(v, c) {
+  const X = lix(), ps = (X.props.get(c.id) || []).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)), jobs = (c.jobNumbers || []).map((n) => X.job.get(String(n))).filter(Boolean);
+  const total = jobs.reduce((n, j) => n + (Number(j.value) || 0), 0), open = jobs.filter((j) => (j.status || "open") === "open").length, inProp = new Set(ps.flatMap((p) => (p.jobNumbers || []).map(String)));
+  const missing = (c.jobNumbers || []).filter((n) => !X.job.has(String(n)));
+  v.append(recHead({ type: "clients", lead: avatar(c.name, "lg"), title: c.name, badges: [c.source === "joblist" ? badge("jobber", "From the Job List") : null], sub: [c.phone ? h("span", { class: "nf-addr" }, ico("phone"), c.phone) : null, c.email ? h("span", { class: "nf-addr" }, ico("mail"), c.email) : null],
+    actions: [btn("Edit", () => liveEditClient(c), "secondary", { icon: "edit" }), btn("Merge into…", () => liveMergeSheet(c), "secondary", { icon: "swap" }), btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })],
+    kpis: [["Properties", String(ps.length)], ["Jobs", String(jobs.length)], ["Open jobs", String(open)], ["Job List total", $m(total)]] }));
+  const jobTable = (nums) => { const js = nums.map((n) => X.job.get(String(n))).filter(Boolean).sort((a, b) => String(b.createdDate || b.startDate || "").localeCompare(String(a.createdDate || a.startDate || "")));
+    return js.length ? table([{ l: "Job" }, { l: "Status" }, { l: "Date", cls: "hide-sm" }, { l: "Total", cls: "num" }, { l: "", cls: "chev" }], js.map((j) => ({ go: C.openJob ? () => C.openJob(j) : null, cells: [cellMain(`${j.jobNumber}${j.title ? " · " + j.title : ""}`, j.type || ""),
+      badge(j.status === "completed" ? "complete" : j.status === "cancelled" ? "closed" : "open", j.status === "completed" ? "Completed" : j.status === "cancelled" ? "Cancelled" : "Open"), j.createdDate || j.startDate || "—", j.value != null ? $m(j.value) : "—", C.openJob ? ico("chev") : ""] })), "minmax(0,1.8fr) 120px 110px 120px 24px", { cls: "bare" }) : el("p", "nf-muted", "No jobs at this address yet."); };
+  const main = ps.map((p) => panel(p.label || p.street || "Property", { icon: "home", sub: [[p.label ? p.street : "", p.city, p.postal].filter(Boolean).join(", "), p.access ? "Access: " + p.access : ""].filter(Boolean).join(" · "), action: btn("Edit", () => livePropSheet(c, p), "ghost", { icon: "edit" }) }, jobTable(p.jobNumbers || [])));
+  const loose = (c.jobNumbers || []).filter((n) => !inProp.has(String(n)));
+  if (loose.length) main.push(panel("Jobs without a property", { icon: "brief", sub: "Linked to this client but not to one of its addresses" }, jobTable(loose)));
+  if (!ps.length && !loose.length) main.push(empty("home", "No properties yet", "Add the address where the work happens.", btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })));
+  if (missing.length) main.push(callout("warn", "alert", el("p", null, `${missing.length} linked job number${missing.length === 1 ? " is" : "s are"} no longer in the Job List: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}`)));
+  const merged = L.clients.filter((x) => x.mergedInto === c.id);
+  v.append(layout(main, [panel("Details", { icon: "user", action: btn("Edit", () => liveEditClient(c), "ghost") }, kv([["Phone", c.phone || "—"], ["Email", c.email || "—"], ["Bill to", [c.billing && c.billing.street, c.billing && c.billing.city, c.billing && c.billing.postal].filter(Boolean).join(", ") || "—"], ["Lead source", c.leadSource || "Not recorded"],
+      ["Added", `${c.createdAt ? fmtW(c.createdAt) : "—"}${c.createdBy ? " by " + c.createdBy : ""}`], ["Last edit", c.updatedAt && c.updatedAt !== c.createdAt ? `${fmtW(c.updatedAt)}${c.updatedBy ? " by " + c.updatedBy : ""}` : null], ["Merged in", merged.length ? merged.map((x) => x.name).join(", ") : null]])),
+    callout("info", "lock", el("p", null, "Live record, admins only. The Job List itself isn't changed: jobs are linked here by job number."))]));
+}
+function liveEditClient(c) {
+  const B = c.billing || {}, name = h("input", { type: "text", value: c.name || "" }), phone = h("input", { type: "tel", value: c.phone || "" }), email = h("input", { type: "email", value: c.email || "" }), bs = h("input", { type: "text", value: B.street || "" }), bc = h("input", { type: "text", value: B.city || "" }), bp = h("input", { type: "text", value: B.postal || "" }), src = lsourceSelect(c.leadSource || "");
+  const dw = liveDupes(() => ({ name: name.value, phone: phone.value, email: email.value }), c.id); [name, phone, email].forEach((x) => x.addEventListener("input", dw.kick));
+  C.openSheet([h("h2", { text: "Edit client" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "Billing street", bs), h("label", {}, "Billing city", bc), h("label", {}, "Postal code", bp), h("label", { class: "full" }, "Lead source", src)), dw.box,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Enter the name.");
+      const d = dw.list(); if (d.length && !confirm(`${d[0].c.name} has the ${d[0].why.join(" and ").replace(/same /g, "")} too. Save anyway? (Use Merge into… if they're the same client.)`)) return;
+      ev.currentTarget.disabled = true; try { await C.fb.updateDoc(C.fb.doc(C.db, "wfClients", c.id), stamp({ name: name.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: bs.value.trim(), city: bc.value.trim(), postal: bp.value.trim() }, leadSource: src.value })); C.closeSheet(); C.toast("Saved"); } catch (e) { ev.currentTarget.disabled = false; C.toast(e.message); } } }, "Save"))]);
+}
+function liveNewClient() {
+  const name = h("input", { type: "text" }), phone = h("input", { type: "tel" }), email = h("input", { type: "email" }), src = lsourceSelect(""), lab = h("input", { type: "text", placeholder: "e.g. Home, Building B (optional)" }), street = h("input", { type: "text" }), city = h("input", { type: "text", value: "Ottawa" });
+  const dw = liveDupes(() => ({ name: name.value, phone: phone.value, email: email.value, street: street.value })); [name, phone, email, street].forEach((x) => x.addEventListener("input", dw.kick));
+  C.openSheet([h("h2", { text: "New client" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "How they heard about us", src),
+    el("div", "section-title full", "First property (where the work is)"), h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street)), dw.box,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Enter the name.");
+      const d = dw.list(); if (d.length && !confirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`)) return;
+      ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), cr = fb.doc(fb.collection(C.db, "wfClients"));
+      b.set(cr, stamp({ name: name.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: "", city: "", postal: "" }, leadSource: src.value, jobNumbers: [], source: "manual" }, true));
+      if (street.value.trim()) b.set(fb.doc(fb.collection(C.db, "wfProperties")), stamp({ clientId: cr.id, label: lab.value.trim(), street: street.value.trim(), city: city.value.trim(), postal: "", access: "", jobNumbers: [], source: "manual" }, true));
+      try { await b.commit(); C.closeSheet(); ui.stack = [{ type: "lclient", id: cr.id }]; draw(); } catch (e) { ev.currentTarget.disabled = false; C.toast(e.message); } } }, "Add client"))]);
+}
+function livePropSheet(c, p) {
+  const X = lix(), lab = h("input", { type: "text", value: p ? p.label || "" : "", placeholder: "e.g. Home, Cottage, Building B" }), street = h("input", { type: "text", value: p ? p.street || "" : "" }), city = h("input", { type: "text", value: p ? p.city || "" : "" }), postal = h("input", { type: "text", value: p ? p.postal || "" : "" }), acc = h("input", { type: "text", value: p ? p.access || "" : "", placeholder: "Gate code, pets, parking…" });
+  const mine = () => (X.props.get(c.id) || []).find((x) => x !== p && street.value.trim() && normStreet(x.street) === normStreet(street.value)), dw = liveDupes(() => ({ street: street.value }), c.id), own = h("div", { class: "nf-dupes" });
+  street.addEventListener("input", () => { dw.kick(); const m = mine(); own.replaceChildren(...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address${m.label ? ": " + m.label : ""}.`))] : [])); });
+  C.openSheet([h("h2", { text: (p ? "Edit property · " : "New property · ") + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", {}, "Postal code", postal), h("label", { class: "full" }, "Access notes (crews will see these)", acc)), own, dw.box,
+    p && (p.jobNumbers || []).length ? el("p", "note", `Jobs at this address: ${p.jobNumbers.join(", ")}`) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!street.value.trim()) return C.toast("Enter the street.");
+      const m = mine(), d = dw.list(); if (m && !confirm(`${c.name} already has this address. Save anyway?`)) return; if (!m && d.length && !confirm(`This address is on file for ${d.map((x) => x.c.name).slice(0, 3).join(", ")}. Save it here too?`)) return;
+      const data = { label: lab.value.trim().slice(0, 80), street: street.value.trim().slice(0, 160), city: city.value.trim().slice(0, 80), postal: postal.value.trim().slice(0, 12), access: acc.value.trim().slice(0, 300) };
+      ev.currentTarget.disabled = true; try { if (p) await C.fb.updateDoc(C.fb.doc(C.db, "wfProperties", p.id), stamp(data)); else await C.fb.setDoc(C.fb.doc(C.fb.collection(C.db, "wfProperties")), stamp({ clientId: c.id, ...data, jobNumbers: [], source: "manual" }, true)); C.closeSheet(); C.toast("Saved"); } catch (e) { ev.currentTarget.disabled = false; C.toast(e.message); } } }, "Save"))]);
+}
+// Merge: the other client keeps a "merged into" marker (nothing is deleted); its jobs and properties move.
+function liveMergeSheet(c) {
+  const X = lix(), q = h("input", { type: "search", placeholder: "Search for the client to keep" }), list = h("div", { class: "nf-pick" });
+  const paint = () => { const t = q.value.toLowerCase().trim(), sug = dupesFor(lstore(), { name: c.name, phone: c.phone, email: c.email }, c.id).map((d) => d.c);
+    const xs = (t ? X.clients.filter((x) => x.id !== c.id && [x.name, x.phone, x.email].join(" ").toLowerCase().includes(t)) : sug).slice(0, 12);
+    list.replaceChildren(...(xs.length ? xs.map((x) => h("button", { class: "nf-pick-i", type: "button", onclick: () => doMerge(x) }, el("b", null, x.name), el("small", null, [x.phone, x.email, `${(x.jobNumbers || []).length} jobs`].filter(Boolean).join(" · ")))) : [el("p", "nf-muted", t ? "No match." : "Type a name, phone or email.")])); };
+  const doMerge = async (to) => { const tag = (x) => x.name + (x.phone || x.email ? ` (${x.phone || x.email})` : ""); if (!confirm(`Merge ${tag(c)} into ${tag(to)}?\n\n${c.name}'s ${(c.jobNumbers || []).length} jobs and ${(X.props.get(c.id) || []).length} properties move to ${to.name}. ${c.name} is kept on file, marked as merged.`)) return;
+    const fb = C.fb, b = fb.writeBatch(C.db); b.update(fb.doc(C.db, "wfClients", to.id), stamp({ jobNumbers: union(to.jobNumbers, c.jobNumbers), phone: to.phone || c.phone || "", email: to.email || c.email || "", leadSource: to.leadSource || c.leadSource || "" }));
+    b.update(fb.doc(C.db, "wfClients", c.id), stamp({ mergedInto: to.id })); (X.props.get(c.id) || []).forEach((p) => b.update(fb.doc(C.db, "wfProperties", p.id), stamp({ clientId: to.id })));
+    try { await b.commit(); C.closeSheet(); ui.stack = [{ type: "lclient", id: to.id }]; draw(); C.toast(`Merged into ${to.name}`); } catch (e) { C.toast(e.message); } };
+  q.addEventListener("input", paint); paint();
+  C.openSheet([h("h2", { text: "Merge " + c.name }), el("p", "note", "Pick the client to keep. Suggestions are clients with the same name, phone or email."), q, list, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"))]);
+}
+function liveDupes(fields, exceptId) {
+  const box = h("div", { class: "nf-dupes", "aria-live": "polite" }); let last = [], tm = null;
+  const paint = () => { last = dupesFor(lstore(), fields(), exceptId); box.replaceChildren(...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
+    h("ul", { class: "nf-dupe-list" }, ...last.slice(0, 5).map((d) => h("li", {}, h("button", { class: "nf-link", type: "button", onclick: () => { C.closeSheet(); ui.stack = [{ type: "lclient", id: d.c.id }]; draw(); } }, "Open " + d.c.name), el("small", null, " · " + d.why.join(", "))))))] : [])); };
+  return { box, kick: () => { clearTimeout(tm); tm = setTimeout(paint, 180); }, list: () => { clearTimeout(tm); paint(); return last; } };
+}
+function liveBuildTab(v) {
+  ui.ldec = ui.ldec || {}; const jobs = liveJobs();
+  v.append(pageHead("Build from Job List", "Groups your Job List into clients and properties. Same phone or email = same client; jobs at the same street = same property. Nothing is saved until you tap Build.",
+    [btn("Back to clients", () => { ui.ltab = "lclients"; draw(); }, "secondary")]));
+  if (C.jbLoaded && !C.jbLoaded()) return v.append(empty("refresh", "Loading the Job List…", ""));
+  const plan = planBuild(jobs, L.clients, L.props, ui.ldec), nProps = plan.create.reduce((n, c) => n + c.props.length, 0) + plan.attach.reduce((n, a) => n + a.props.filter((p) => !p.propId).length, 0);
+  const linked = plan.create.reduce((n, c) => n + c.jobNumbers.length, 0) + plan.attach.reduce((n, a) => n + a.jobNumbers.length, 0);
+  if (!linked) return v.append(panel(null, null, empty("check", "Everything is linked", `All ${jobs.length.toLocaleString("en-CA")} jobs in the Job List belong to a client. After your next Jobber import, come back here to link the new jobs.`)));
+  v.append(panel(null, null, h("div", { class: "nf-stats" }, ...[["New clients", plan.create.length, "info"], ["Added to existing", plan.attach.length, "accent"], ["New properties", nProps, "neutral"], ["Jobs linked", linked, "neutral"]].map(([l, n, k]) => h("div", { class: "nf-stat " + k }, el("b", null, n.toLocaleString("en-CA")), el("span", null, l)))),
+    plan.noName.length ? callout("warn", "alert", el("p", null, `${plan.noName.length} job${plan.noName.length === 1 ? " has" : "s have"} no client name, phone or email, so ${plan.noName.length === 1 ? "it isn't" : "they aren't"} linked: ${plan.noName.slice(0, 10).join(", ")}${plan.noName.length > 10 ? "…" : ""}`)) : null,
+    h("div", { class: "nf-form-a" }, btn(`Build ${plan.create.length.toLocaleString("en-CA")} clients and link ${linked.toLocaleString("en-CA")} jobs`, async (ev) => { const bt = ev.currentTarget; bt.disabled = true;
+      try { const n = await writeBuild(planBuild(liveJobs(), L.clients, L.props, ui.ldec), (a, b) => { bt.textContent = `Saving… ${a} of ${b}`; }); ui.ldec = {}; ui.ltab = "lclients"; C.toast(`Done: ${n} records saved`); draw(); }
+      catch (e) { bt.disabled = false; bt.textContent = "Try again"; C.toast(String(e.code || "").includes("permission") ? "Firebase refused it: publish the latest rules file (v76), then try again." : e.message, 6000); } }, "primary", { icon: "check" }))));
+  const fl = plan.flags;
+  v.append(panel("Check these matches", { icon: "users", sub: fl.length ? `${fl.length} case${fl.length === 1 ? "" : "s"} where the Job List could go either way. The default is shown; change any you know better.` : "Nothing unclear: every match is by phone or email." },
+    fl.length ? h("div", { class: "nf-fulist" }, ...fl.map((f) => h("div", { class: "nf-fu nf-flag" }, ico(f.kind === "shared" ? "users" : f.kind === "existing" ? "user" : "swap", "nf-fu-ic"), h("div", { class: "nf-fu-main" }, el("b", null, f.text), el("small", null, f.detail)),
+      h("div", { class: "nf-seg" }, ...[[true, f.kind === "shared" ? "One client" : "Same client"], [false, f.kind === "shared" ? "Split by name" : "Different"]].map(([val, l]) => h("button", { type: "button", class: f.together === val ? "on" : "", onclick: () => { ui.ldec[f.key] = val; draw(); } }, l)))))) : null));
+  const prev = plan.create.slice(0, 40);
+  v.append(panel("Preview", { icon: "file", sub: `First ${prev.length} of ${plan.create.length} new clients` }, table([{ l: "Client" }, { l: "Properties" }, { l: "Jobs", cls: "num" }, { l: "Lead source", cls: "hide-sm" }],
+    prev.map((c) => ({ cells: [cellMain(c.fields.name, [c.fields.phone, c.fields.email].filter(Boolean).join(" · ")), el("small", null, c.props.map((p) => [p.fields.label, p.fields.street].filter(Boolean).join(" · ") || "(no address)").join("; ")), String(c.jobNumbers.length), c.fields.leadSource || "—"] })), "minmax(0,1.5fr) minmax(0,2fr) 60px minmax(0,1fr)"),
+    plan.attach.length ? el("p", "nf-muted nf-foot", `Also: new jobs added to ${plan.attach.slice(0, 6).map((a) => a.name).join(", ")}${plan.attach.length > 6 ? "…" : ""}.`) : null));
+}
+
 const CSS = `
 .nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
   --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
@@ -1974,14 +2192,21 @@ const CSS = `
 .nf-srcbar { display: grid; grid-template-columns: minmax(40px, 1fr) auto 36px; gap: 8px; align-items: center; } .nf-srcbar .nf-bar { height: 8px; } .nf-srcbar small { color: var(--muted); font-size: .76rem; text-align: right; }
 /* duplicates */
 .nf-dupes:empty { display: none; } .nf-dupes { margin: 4px 0 8px; } .nf-dupe-list { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; } .nf-dupe-list small { color: var(--muted); }
+/* v87: live data */
+.nf-live { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
+.nf-mode button { height: 32px; padding: 0 10px; font-size: .82rem; }
+.nf-pick { display: grid; gap: 6px; margin: 10px 0; max-height: 50vh; overflow: auto; } .nf-pick-i { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); } .nf-pick-i small { color: var(--muted); font-size: .8rem; } .nf-pick-i:hover { border-color: var(--muted); }
+.nf-flag { grid-template-columns: 34px minmax(0, 1fr) auto; } @media (max-width: 760px) { .nf-flag .nf-seg { grid-column: 2; } }
 `;
 
 // ---------- entry ----------
-let loading = null;
+let loading = null, lastView = null;
 export function renderNewFeature(view, ctx) {
-  C = ctx;
+  C = ctx; lastView = view; IXL = null;
   if (!document.getElementById("nf-style")) { const st = document.createElement("style"); st.id = "nf-style"; st.textContent = CSS; document.head.append(st); }
   const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
+  if (!ui.mode) { let m = null; try { m = localStorage.getItem("nf-mode"); } catch (e) { /* private mode */ } ui.mode = C.fb && m !== "sandbox" ? "live" : "sandbox"; }
+  if (ui.mode === "live" && C.fb) return mount();   // live screens don't need the sandbox data
   if (db) return mount();
   view.replaceChildren(h("p", { class: "note", text: "Loading the sandbox…" }));
   loading = loading || load().then((d) => { db = d && d.v === 5 ? migrate(d) : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
