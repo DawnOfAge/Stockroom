@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 67; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 68; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -5119,18 +5119,57 @@ function certState(c) {
   const days = Math.round((keyDate(c.expires) - keyDate(dayKey())) / 864e5);
   return days < 0 ? { cls: "out", text: "Expired" } : days <= 30 ? { cls: "low", text: `Expires in ${days} day${days === 1 ? "" : "s"}` } : { cls: "ok", text: "Valid" };
 }
+/* Labour records from both sources, one row per person per job (v68).
+   Jobber: a completed Job List job with a labour cost is split between the people in its "Visits assigned to" column,
+   in proportion to their hourly pay (same hours each, so a $40/hr person carries more than a $25/hr one). Someone with
+   no pay set, or a name that matches nobody in Employees, is weighted at the job's average known rate (or evenly if none is known).
+   Employees: the job records on each profile (hours x pay), left out for jobs that have a Jobber labour cost so nothing counts twice.
+   a / b: day keys, or empty for all time. */
+let labourMemo = null;
+function labourRecords(a, b) {
+  const key = (a || "") + "|" + (b || "");
+  if (!labourMemo || labourMemo.jb !== S.jobBook || labourMemo.em !== S.employees || labourMemo.us !== S.users) labourMemo = { jb: S.jobBook, em: S.employees, us: S.users, m: new Map() };
+  if (labourMemo.m.has(key)) return labourMemo.m.get(key);
+  const inR = (d) => !!d && (!a || d >= a) && (!b || d <= b);
+  const jbJobs = S.jobBook.filter((j) => j.status === "completed" && j.completedDate && jbLabour(j).cost != null);
+  const jbNums = jbJobs.map((j) => String(j.jobNumber || "").trim()).filter(Boolean).map((n) => new RegExp("(^|[^0-9a-z])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^0-9a-z])", "i"));
+  const covered = (t) => !!t && jbNums.some((re) => re.test(t));
+  const byName = new Map(); S.employees.forEach((e) => { if (e.name) byName.set(normName(e.name), e); });
+  S.users.forEach((u) => { const e = S.employees.find((x) => x.userUid === u.id); if (e && u.name && !byName.has(normName(u.name))) byName.set(normName(u.name), e); });
+  const out = [];
+  S.employees.forEach((e) => (e.jobs || []).forEach((j) => { if (!inR(j.date) || covered(j.job)) return;
+    const rate = j.rate != null ? num(j.rate) : e.payRate != null ? num(e.payRate) : null;
+    out.push({ e, src: "Employees", date: j.date, job: j.job || "", hours: num(j.hours), rate, cost: rate != null ? num(j.hours) * rate : null, value: num(j.value), crew: e.crewId || "", key: (j.job || "").trim().toLowerCase() + "|" + j.date }); }));
+  jbJobs.forEach((j) => { if (!inR(j.completedDate)) return;
+    const L = jbLabour(j), jobCrew = (j.crewIds || [])[0] || "", label = [j.jobNumber, j.title || j.customer].filter(Boolean).join(" · ");
+    const base = { src: "Jobber", date: j.completedDate, job: label, value: num(j.value), key: "jb|" + j.id, jobId: j.id };
+    const names = [...new Set(String(j.visitsAssignedTo || "").split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean))];
+    if (!names.length) { out.push(Object.assign({}, base, { e: null, who: "", hours: num(L.hours), rate: null, cost: L.cost, crew: jobCrew, split: "none" })); return; }
+    const people = names.map((n) => { const e = byName.get(normName(n)) || null; return { n, e, rate: e && num(e.payRate) > 0 ? num(e.payRate) : null }; });
+    const known = people.filter((p) => p.rate != null), avg = known.length ? known.reduce((s, p) => s + p.rate, 0) / known.length : 1;
+    const wsum = people.reduce((s, p) => s + (p.rate != null ? p.rate : avg), 0);
+    people.forEach((p) => { const w = (p.rate != null ? p.rate : avg) / wsum, hrs = num(L.hours) / people.length;
+      out.push(Object.assign({}, base, { e: p.e, who: p.n, hours: hrs, cost: L.cost * w, rate: hrs > 0 ? (L.cost * w) / hrs : p.rate, crew: (p.e && p.e.crewId) || jobCrew,
+        split: !p.e ? "unmatched" : p.rate == null ? "nopay" : "pay" })); });
+  });
+  labourMemo.m.set(key, out); return out;
+}
 function empStats(e) {
   const jobs = e.jobs || [], off = e.timeOff || [], bon = e.bonuses || [];
-  const value = jobs.reduce((n, j) => n + num(j.value), 0);
-  const costed = jobs.filter((j) => num(j.value) > 0 && num(j.hours) > 0);
-  const labour = costed.reduce((n, j) => n + num(j.hours) * num(j.rate != null ? j.rate : e.payRate), 0);
-  const labourPct = costed.length && e.payRate != null ? Math.round(1000 * labour / costed.reduce((n, j) => n + num(j.value), 0)) / 10 : null;
+  const all = labourRecords("", "").filter((x) => x.e === e), allV = new Map(); all.forEach((x) => allV.set(x.key, Math.max(allV.get(x.key) || 0, num(x.value))));
+  // records the Jobber split replaced still count as jobs worked if this person isn't named on that Jobber job
+  jobs.forEach((j) => { const k = (j.job || "").trim().toLowerCase() + "|" + j.date; if (!all.some((x) => x.src === "Employees" && x.key === k) && !all.some((x) => x.src === "Jobber" && x.date === j.date)) allV.set(k, num(j.value)); });
+  const value = [...allV.values()].reduce((p, q) => p + q, 0), jobCount = allV.size;
+  const mine = all.filter((x) => x.cost != null && x.value > 0);
+  const jv = new Map(); mine.forEach((x) => jv.set(x.key, Math.max(jv.get(x.key) || 0, x.value)));
+  const labour = mine.reduce((n, x) => n + x.cost, 0), costedValue = [...jv.values()].reduce((p, q) => p + q, 0);
+  const labourPct = costedValue > 0 && labour > 0 ? Math.round(1000 * labour / costedValue) / 10 : null;
   const yr = thisYear();
   const daysOf = (t, y) => off.filter((o) => o.type === t && (!y || (o.start || "").startsWith(y))).reduce((n, o) => n + num(o.days), 0);
   const u = e.userUid && S.users.find((x) => x.id === e.userUid);
   const cl = u ? clStats(u, clPeriodDays(30)) : null;
   const ratings = Object.values(e.skills || {}).filter((v) => v > 0);
-  return { value, jobs: jobs.length, labourPct, sickYr: daysOf("sick", yr), vacYr: daysOf("vacation", yr), sickAll: daysOf("sick"), vacAll: daysOf("vacation"),
+  return { value, jobs: jobCount, labourPct, sickYr: daysOf("sick", yr), vacYr: daysOf("vacation", yr), sickAll: daysOf("sick"), vacAll: daysOf("vacation"),
     bonusN: bon.length, bonusTotal: bon.reduce((n, b) => n + num(b.amount), 0), bonusYr: bon.filter((b) => (b.date || "").startsWith(yr)).reduce((n, b) => n + num(b.amount), 0),
     cl, skillAvg: ratings.length ? Math.round(10 * ratings.reduce((a, b) => a + b, 0) / ratings.length) / 10 : null,
     certBad: (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length };
@@ -5255,7 +5294,7 @@ function openSkillTypes() {
 
 // ---------- Import employees from a file prepared from a spreadsheet ----------
 const EMP_IMPORT_FIELDS = ["phone", "clientPhone", "email", "gasTag", "insuredToDrive", "gender", "address", "hireDate", "payRate", "emergencyName", "emergencyPhone", "notes"];
-const normName = (s) => (s || "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+const normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9]+/g, " ").trim();   // accents ignored: Stéphane = Stephane
 // A spreadsheet saved as CSV: a header row, then one person per row. Recognised columns:
 // Name (required), Hourly pay, Cell/Phone, Phone for clients, Email, Fuel tag/Gas tag, Insured to drive,
 // Gender, Address, Hire date, Emergency contact, Emergency phone, Notes. Other columns are ignored.
@@ -5280,7 +5319,9 @@ function employeesFromCsv(text) {
   const rows = parseCsv(text.replace(/^\uFEFF/, "")); if (rows.length < 2) return null;
   const head = rows[0].map((x) => String(x).toLowerCase().trim());
   const col = (...pats) => head.findIndex((x) => pats.some((p) => p.test(x)));
-  const C = { name: col(/^(employee )?name$/, /^name/, /employee/), payRate: col(/pay|wage|rate|\$/), phone: col(/^cell/, /^phone( number)?$/, /mobile/), clientPhone: col(/client/),
+  // pay: the most specific column first (Jobber's "labour cost (CAD per hour)"), never a status/notes column
+  const payCol = (() => { const ok = (x) => !/status|note|type|date|currency/.test(x); for (const re of [/hourly pay|pay rate|wage/, /per hour|\/\s*h(ou)?r|hourly/, /labou?r cost/, /pay|rate|\$/]) { const i = head.findIndex((x) => ok(x) && re.test(x)); if (i >= 0) return i; } return -1; })();
+  const C = { name: col(/^(employee )?name$/, /^name/, /employee/, /team member|^member|^staff|^worker|^person/), payRate: payCol, phone: col(/^cell/, /^phone( number)?$/, /mobile/), clientPhone: col(/client/),
     email: col(/e-?mail/), gasTag: col(/fuel|gas tag|gas card/), insuredToDrive: col(/insur/), gender: col(/gender|sex/), address: col(/address/), hireDate: col(/hire|start date|employed since/),
     emergencyName: col(/emergency( contact)?( name)?$/), emergencyPhone: col(/emergency.*(phone|number)/), notes: col(/note/) };
   if (C.name < 0) return null;
@@ -5289,7 +5330,8 @@ function employeesFromCsv(text) {
     const g = (k) => (C[k] >= 0 ? String(r[C[k]] ?? "").trim() : "");
     const name = g("name"); if (!name) continue;
     const e = { name };
-    const pay = g("payRate").replace(/[$,\s]|\/h(ou)?r/gi, ""); if (pay !== "" && !isNaN(+pay)) e.payRate = Math.round(+pay * 100) / 100;
+    const pay = g("payRate").replace(/[$,\s]|\/h(ou)?r/gi, ""); if (pay !== "" && !isNaN(+pay) && +pay > 0) e.payRate = Math.round(+pay * 100) / 100;   // 0 or blank = no rate set
+    else if (C.payRate >= 0) e._noPay = true;
     ["phone", "clientPhone", "gasTag", "gender", "address", "emergencyName", "emergencyPhone", "notes"].forEach((k) => { const v = g(k); if (v) e[k] = v; });
     const em = g("email"); if (em) e.email = em.toLowerCase();
     const ins = g("insuredToDrive").toLowerCase(); if (/^(y|yes|true|oui)$/.test(ins)) e.insuredToDrive = true; else if (/^(n|no|false|non)$/.test(ins)) e.insuredToDrive = false;
@@ -5315,11 +5357,12 @@ function pickEmployeeImport() {
   document.body.append(f); f.click(); setTimeout(() => f.remove(), 60e3);
 }
 function previewEmployeeImport(data) {
-  const plan = [];
+  const plan = [], skipped = [], noRate = [];
   for (const raw of data.employees) {
     const name = String(raw.name || "").trim(); if (!name) continue;
     const em = (raw.email || "").toLowerCase();
     const ex = S.employees.find((e) => em && (e.email || "").toLowerCase() === em) || S.employees.find((e) => normName(e.name) === normName(name));
+    if (raw._noPay) { if (!ex) { skipped.push(name + " (not in Employees, no rate)"); continue; } noRate.push(name); }
     const patch = {};
     EMP_IMPORT_FIELDS.forEach((k) => { if (raw[k] !== undefined && raw[k] !== "" && raw[k] !== null && (!ex || String(ex[k] ?? "") !== String(raw[k]))) patch[k] = raw[k]; });
     let userUid = ex ? ex.userUid || "" : "";
@@ -5335,6 +5378,8 @@ function previewEmployeeImport(data) {
   openSheet([h("h2", { text: "Import employees" }), h("p", { class: "note", text: data.source ? "From " + data.source : "" }),
     h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "Same"), el("div", "v", String(same.length)))),
     h("p", { class: "note", text: "People already in Employees are matched by email or name. Only the details in the file are changed; nothing else on their profile is touched or removed." }),
+    noRate.length ? h("p", { class: "note", text: `No rate in the file (0 or blank), so their pay is left as it is: ${noRate.join(", ")}.` }) : null,
+    skipped.length ? h("p", { class: "note", text: `Not added: ${skipped.join(", ")}.` }) : null,
     list,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", disabled: adds.length + upd.length ? null : "", onclick: () => {
@@ -5769,11 +5814,10 @@ function lbCompute(mk) {
   const rows = S.crews.filter((c) => c.active !== false).map((c) => {
     const members = S.employees.filter((e) => e.crewId === c.id);
     const jobs = new Map(); let labour = 0, hours = 0;
-    members.forEach((e) => (e.jobs || []).filter((j) => (j.date || "").startsWith(mk) && num(j.value) > 0 && num(j.hours) > 0).forEach((j) => {
-      const key = (j.job || "").trim().toLowerCase() + "|" + j.date;   // a job worked by several members counts its value once
-      jobs.set(key, Math.max(jobs.get(key) || 0, num(j.value)));
-      labour += num(j.hours) * num(j.rate != null ? j.rate : e.payRate); hours += num(j.hours);
-    }));
+    labourRecords(mk + "-01", mk + "-31").filter((x) => x.crew === c.id && x.cost != null && x.value > 0).forEach((x) => {
+      jobs.set(x.key, Math.max(jobs.get(x.key) || 0, x.value));   // a job worked by several members counts its value once
+      labour += x.cost; hours += num(x.hours);
+    });
     const value = [...jobs.values()].reduce((a, b) => a + b, 0);
     const fm = S.users.find((u) => u.id === c.foremanUid);
     return { crewId: c.id, name: c.name, division: c.division || "", foreman: fm ? fm.name : (c.foremanName || ""), jobs: jobs.size,
@@ -8965,24 +9009,19 @@ const PR_BUILD = {
     };
   },
   labour(x) {
-    /* Two sources. A completed Job List job with a Jobber labour cost counts that number (on its completed date, under its assigned crew);
-       hour records in Employees for the same job are then left out so nothing is counted twice. Every other job uses the Employees records. */
-    const jbJobs = S.jobBook.filter((j) => j.status === "completed" && j.completedDate && jbLabour(j).cost != null);
-    const jbNums = jbJobs.map((j) => String(j.jobNumber || "").trim()).filter(Boolean).map((n) => new RegExp("(^|[^0-9a-z])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^0-9a-z])", "i"));
-    const coveredByJobber = (t) => !!t && jbNums.some((re) => re.test(t));
-    const recs = (a, b) => S.employees.flatMap((e) => (e.jobs || []).filter((j) => prIn(j.date, a, b) && x.crewOk(e.crewId) && !coveredByJobber(j.job)).map((j) => {
-      const rate = j.rate != null ? num(j.rate) : e.payRate != null ? num(e.payRate) : null;
-      return { e, src: "Employees", date: j.date, job: j.job || "", hours: num(j.hours), rate, cost: rate != null ? num(j.hours) * rate : null, value: num(j.value), crew: e.crewId || "", key: (j.job || "").trim().toLowerCase() + "|" + j.date };
-    })).concat(jbJobs.filter((j) => prIn(j.completedDate, a, b) && x.crewOk((j.crewIds || [])[0] || "")).map((j) => { const L = jbLabour(j);
-      return { e: null, src: "Jobber", date: j.completedDate, job: [j.jobNumber, j.title || j.customer].filter(Boolean).join(" · "), hours: num(L.hours), rate: null, cost: L.cost, value: num(j.value), crew: (j.crewIds || [])[0] || "", key: "jb|" + j.id }; }));
+    const recs = (a, b) => labourRecords(a, b).filter((r) => x.crewOk(r.crew));
     const tot = (l) => { const jobs = new Map(); l.forEach((r) => { if (r.value > 0) jobs.set(r.key, Math.max(jobs.get(r.key) || 0, r.value)); }); const cost = prSum(l, (r) => r.cost), value = [...jobs.values()].reduce((p, q) => p + q, 0); return { cost, hours: prSum(l, (r) => r.hours), value, pct: value > 0 ? 100 * cost / value : null }; };
     const cur = recs(x.a, x.b), prev = recs(x.pa, x.pb), T = tot(cur), P = tot(prev);
     const byCrew = prGroupBy(cur, (r) => r.crew, (r) => prCrewName(r.crew)).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: `${prH(t.hours)}${t.pct != null ? " · " + prPct(t.pct) + " labour" : ""}`, crew: g.key, pct: t.pct }; });
     const byPerson = prGroupBy(cur.filter((r) => r.e), (r) => r.e.id, (r) => r.e.name).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: prH(t.hours), person: g.key }; });
-    const noRate = cur.filter((r) => r.e && r.rate == null).length, fromJb = cur.filter((r) => !r.e).length;
+    const noRate = cur.filter((r) => r.src === "Employees" && r.rate == null).length, fromJb = new Set(cur.filter((r) => r.src === "Jobber").map((r) => r.key)).size;
+    const unmatched = [...new Set(cur.filter((r) => r.split === "unmatched").map((r) => r.who))], noPay = [...new Set(cur.filter((r) => r.split === "nopay").map((r) => r.e.name))], noNames = cur.filter((r) => r.split === "none").length;
     const ins = [];
     const ranked = byCrew.filter((c) => c.pct != null).sort((p, q) => p.pct - q.pct);
     if (ranked.length > 1) ins.push(`Best labour %: ${ranked[0].label} at ${prPct(ranked[0].pct)}. Highest: ${ranked[ranked.length - 1].label} at ${prPct(ranked[ranked.length - 1].pct)}.`);
+    if (unmatched.length) ins.push(`Not in Employees, so their share isn't on anyone's profile: ${unmatched.slice(0, 8).join(", ")}${unmatched.length > 8 ? ` and ${unmatched.length - 8} more` : ""}. Add them in Employees with the same name as in Jobber.`);
+    if (noPay.length) ins.push(`No hourly pay set, so their share used the job's average rate: ${noPay.slice(0, 8).join(", ")}${noPay.length > 8 ? ` and ${noPay.length - 8} more` : ""}.`);
+    if (noNames) ins.push(`${noNames} Jobber job${noNames === 1 ? " has" : "s have"} nobody in Visits assigned to, so ${noNames === 1 ? "it stays" : "they stay"} with the crew only.`);
     if (noRate) ins.push(`${noRate} record${noRate === 1 ? " has" : "s have"} no hourly pay set, so ${noRate === 1 ? "it isn't" : "they aren't"} in the cost. Set pay in Employees.`);
     return {
       kpis: [{ label: "Labour cost", v: T.cost, p: P.cost, f: "money0", good: "none" }, { label: "Hours", v: T.hours, p: P.hours, f: "h", good: "none" }, { label: "Value of the jobs", v: T.value, p: P.value, f: "money0", good: "up" }, { label: "Labour %", v: T.pct, p: P.pct, f: "pct", good: "down", hint: "cost ÷ job value" }],
@@ -8990,8 +9029,8 @@ const PR_BUILD = {
       trend: { title: "Labour cost", f: "money0", series: [{ name: "Labour cost", vals: x.buckets.map((bk) => prSum(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k), (r) => r.cost)) }], extra: (i) => prH(prSum(cur.filter((r) => prBucketOf(r.date, x.g) === x.buckets[i].k), (r) => r.hours)) },
       bars: [{ title: "By crew", f: "money0", rows: byCrew, by: "crew" }, { title: "By person", f: "money0", rows: byPerson, by: "person" }],
       tables: [{ title: "Job records", cols: [["date", "Date"], ["src", "From"], ["name", "Employee"], ["crew", "Crew"], ["job", "Job"], ["hours", "Hours", "num"], ["rate", "Rate", "money"], ["cost", "Cost", "money"], ["value", "Job value", "money"], ["pct", "Labour %", "pct"]],
-        rows: cur.map((r) => ({ date: r.date, src: r.src, name: r.e ? r.e.name : "", crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e ? r.e.id : "" })), sort: ["date", -1] }],
-      note: `Completed Job List jobs with a Jobber labour cost use Jobber's number, on the completed date, under the first crew assigned to the job${fromJb ? ` (${fromJb} in this range)` : ""}; Employees hour records for those jobs are left out so nothing counts twice. Everything else comes from the job records in Employees (hours × that person's hourly pay; crew is the person's current crew). A job worked by several people counts its value once. Jobber rows aren't in "By person".`,
+        rows: cur.map((r) => ({ date: r.date, src: r.src, name: r.e ? r.e.name : r.who ? r.who + " (not in Employees)" : "", crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e ? r.e.id : "" })), sort: ["date", -1] }],
+      note: `Jobber jobs${fromJb ? ` (${fromJb} in this range)` : ""}: each completed Job List job's labour cost is split between the people in Visits assigned to, by hourly pay (same hours each), on the completed date, under each person's crew. Employees hour records for those jobs are left out so nothing counts twice. Everything else comes from the job records in Employees (hours × that person's hourly pay). A job worked by several people counts its value once.`,
     };
   },
   materials(x) {
