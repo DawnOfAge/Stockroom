@@ -75,7 +75,8 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
    invoices    { id, number, clientId, propertyId, kind: progress|final, jobIds[], visitIds[], lines[{ jobId, desc, amount }],
                  subtotal, tax, total, depositApplied[{ paymentId, amount }], issuedAt|null, readyAt }
    payments    { id, clientId, quoteId|null, invoiceId|null, kind: deposit|payment, amount, at, applied[{ invoiceId, amount }] }
-   catalog     { id, name, unit, price }                                                    ← today's prices only
+   catalog     { id, name, unit, price, desc, materials[{ matId, qty }] }   ← the master list of line items: today's prices, materials per 1 unit
+   settings.materials [{ id, name, unit, cost }]                             ← what line items use (in the real app: Stockroom items)
    audit       [{ at, by, type, ref, text }]
    jobber      { payload, index{ "account:type:id": localId }, snap{ key: lastSyncedFields }, runs[] }   */
 
@@ -116,6 +117,37 @@ function defaultSettings() {
     fallback: "st_gen",
   };
 }
+// ---------- master list of line items: each item says what materials one unit uses ----------
+function defaultMaterials() {
+  const m = (id, name, unit, cost) => ({ id, name, unit, cost });
+  return [m("m_memb", "Membrane roll", "roll", 240), m("m_dimp", "Dimple board roll", "roll", 180), m("m_term", "Termination bar (10 ft)", "ea", 18), m("m_tile", "Weeping tile with sock (100 ft)", "roll", 145),
+    m("m_stone", "Clear stone (tonne)", "tonne", 48), m("m_epox", "Epoxy injection kit", "kit", 85), m("m_port", "Injection ports (bag of 10)", "bag", 22), m("m_brkt", "Pier bracket kit", "ea", 610), m("m_tube", "Pier tube (7 ft)", "ea", 95),
+    m("m_pump", "Sump pump 1/2 HP", "ea", 310), m("m_pit", "Sump pit liner", "ea", 95), m("m_cval", "Check valve", "ea", 28), m("m_abs", "ABS pipe (10 ft)", "ea", 32), m("m_fit", "ABS fittings & clamps", "set", 6),
+    m("m_well", "Steel window well", "ea", 145), m("m_cover", "Polycarbonate cover", "ea", 88), m("m_cem", "Hydraulic cement (bag)", "bag", 22.5)];
+}
+function defaultCatalog() {
+  const c = (id, name, unit, price, mats, desc) => ({ id, name, unit, price, desc: desc || "", materials: mats.map(([matId, qty]) => ({ matId, qty })) });
+  return [c("cat1", "Sump discharge line extension", "ft", 55, [["m_abs", 0.1]]), c("cat2", "Discharge elbow & clamps", "ea", 15, [["m_fit", 1]]), c("cat3", "Window well cover", "ea", 120, [["m_cover", 1]]),
+    c("cat4", "Crack injection", "ea", 450, [["m_epox", 1], ["m_port", 0.5]], "Per crack, up to 8 ft"), c("cat5", "Push pier", "ea", 1850, [["m_brkt", 1], ["m_tube", 3]], "Installed to load-bearing soil"),
+    c("cat6", "Exterior waterproofing membrane", "ft", 195, [["m_memb", 0.14], ["m_dimp", 0.08], ["m_term", 0.1]], "Per linear foot of wall, dig to footing included"), c("cat7", "Exterior drain tile", "ft", 85, [["m_tile", 0.01], ["m_stone", 0.1]]),
+    c("cat8", "Excavation & backfill", "job", 2400, [["m_stone", 2]]), c("cat9", "Sump pump & pit installation", "ea", 1450, [["m_pump", 1], ["m_pit", 1], ["m_cval", 1]]), c("cat10", "Window well & cover", "ea", 490, [["m_well", 1], ["m_cover", 1], ["m_stone", 0.2]]),
+    c("cat11", "Interior crack repair", "ea", 450, [["m_epox", 1], ["m_cem", 1]])];
+}
+// Which master-list item a line is: the one it was added from, else the longest item name the line starts with.
+function itemFor(s, l) { if (l.itemId) { const x = s.catalog.find((c) => c.id === l.itemId); if (x) return x; }
+  const n = String(l.name || "").toLowerCase(); return s.catalog.filter((c) => n.startsWith(c.name.toLowerCase())).sort((a, b) => b.name.length - a.name.length)[0] || null; }
+// Materials the lines call for: qty per unit × line qty, summed per material. Lines with qty 0 or blank qty add nothing.
+function materialsFor(s, lines) {
+  const out = new Map(), missing = [];
+  lines.filter((l) => l.qty !== 0 && !(l.optional && l.accepted === false)).forEach((l) => { const it = itemFor(s, l); if (!it) { missing.push(l.name); return; } if (!it.materials.length) return;
+    it.materials.forEach((m) => { const mat = s.settings.materials.find((x) => x.id === m.matId); if (!mat) return; const q = (l.qty == null ? 1 : l.qty) * m.qty; const o = out.get(mat.id) || { mat, qty: 0, from: [] }; o.qty += q; if (!o.from.includes(it.name)) o.from.push(it.name); out.set(mat.id, o); }); });
+  const rows = [...out.values()].map((o) => ({ ...o, qty: Math.round(o.qty * 100) / 100, order: Math.ceil(o.qty - 1e-9), cost: r2(Math.ceil(o.qty - 1e-9) * o.mat.cost) }));
+  return { rows, missing, cost: r2(rows.reduce((n, r) => n + r.cost, 0)) };
+}
+// Older sandbox data: add the master-list fields without touching anything else.
+function migrate(d) { if (!d) return d; if (!d.settings.materials) d.settings.materials = defaultMaterials();
+  const defs = defaultCatalog(); d.catalog.forEach((c) => { if (!c.materials) { const x = defs.find((y) => y.id === c.id); c.materials = x ? x.materials : []; c.desc = c.desc || (x ? x.desc : ""); } });
+  defs.forEach((x) => { if (!d.catalog.some((c) => c.id === x.id || c.name === x.name)) d.catalog.push(x); }); return d; }
 const workTypesFor = (st, name) => { const n = String(name || "").toLowerCase(); return st.workTypes.filter((w) => w.match.some((k) => k && n.includes(String(k).toLowerCase()))); };
 // Stages the lines call for, in stage-library order, each once. Lines with quantity or total 0 add nothing.
 function stagePlan(st, lines) {
@@ -331,9 +363,9 @@ function syncApply(s, ops) {
 // ---------- sample data ----------
 function seed() {
   const crews = (C && C.crews && C.crews.length ? C.crews.filter((c) => c.active !== false).slice(0, 3).map((c) => ({ id: "c_" + c.id, name: c.name })) : []);
-  const s = { v: 3, settings: defaultSettings(), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
+  const s = { v: 4, settings: Object.assign(defaultSettings(), { materials: defaultMaterials() }), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
     clients: [], properties: [], requests: [], quotes: [], jobs: [], changeOrders: [], visits: [], time: [], materials: [], invoices: [], payments: [], audit: [],
-    catalog: [{ id: "cat1", name: "Sump discharge line extension", unit: "ft", price: 55 }, { id: "cat2", name: "Discharge elbow & clamps", unit: "ea", price: 15 }, { id: "cat3", name: "Window well cover", unit: "ea", price: 120 }, { id: "cat4", name: "Crack injection", unit: "ea", price: 450 }, { id: "cat5", name: "Push pier", unit: "ea", price: 1850 }],
+    catalog: defaultCatalog(),
     jobber: { payload: jobberSample(), index: {}, snap: {}, runs: [] } };
   db = s;   // the workflow functions read the store being built (callers keep or restore db)
   syncApply(s, syncPlan(s));   // Gina came in from Jobber
@@ -442,12 +474,12 @@ function bulk(s, total = 1000) {
           else if (i === k && x.date && x.date <= t0) x.checklist.slice(0, int(1, Math.max(1, x.checklist.length - 1))).forEach((c, n) => A.tick(s, x, n, true, jcrew.name));
         });
         const first1 = stg.find((x) => x.date && x.date <= t0);
-        if (first1) [main, second].filter(Boolean).forEach((pk) => PK[pk].mat.forEach(([item, cost, lo, hi]) => { if (j.lines.length && chance(0.9)) { const qn = int(lo, hi); s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "issue", item, qty: qn, unitCost: cost, at: at(first1.date, 7) }); if (qn > 1 && chance(0.2)) s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "return", item, qty: 1, unitCost: cost, at: at(first1.date, 17) }); } }));
+        // Stockroom issues what the master list says the lines need (rounded up), with the odd extra or return.
+        if (first1) materialsFor(s, j.lines).rows.forEach((r) => { const qn = r.order + (chance(0.15) ? 1 : 0); s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "issue", item: r.mat.name, qty: qn, unitCost: r.mat.cost, at: at(first1.date, 7) });
+          if (qn > 1 && chance(0.2)) s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "return", item: r.mat.name, qty: 1, unitCost: r.mat.cost, at: at(first1.date, 17) }); });
         // Costs sized to the job: most land at 35–65% of the price, a few run over.
         const budget = A.jobBudget(s, j), ratio = chance(0.08) ? 0.8 + R() * 0.35 : 0.35 + R() * 0.3, mine = (arr) => arr.filter((x) => x.jobId === j.id);
         const mats = mine(s.materials), matCost = () => mats.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0);
-        while (matCost() > budget * ratio * 0.55 && mats.some((m) => m.kind === "issue" && m.qty > 1)) mats.filter((m) => m.kind === "issue" && m.qty > 1).forEach((m) => { m.qty = Math.max(1, Math.floor(m.qty * 0.7)); });
-        if (matCost() > budget * ratio * 0.55) { const keep = new Set(mats.slice(0, 1)); s.materials = s.materials.filter((m) => m.jobId !== j.id || keep.has(m)); }
         const tm = mine(s.time), have = tm.reduce((n, x) => n + x.hours * x.rate, 0), share = stg.filter((x) => x.completedAt).length / stg.length;
         if (have) { const f = Math.max(budget * ratio - Math.max(0, matCost()), budget * 0.12) * share / have; tm.forEach((x) => { x.hours = Math.max(1, Math.round(x.hours * f * 2) / 2); }); }
         const lastDone = stg.filter((x) => x.completedAt).pop();
@@ -690,6 +722,17 @@ function lineRows(lines, approved) {
 const LINE_COLS = [{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Unit price", cls: "num hide-sm" }, { l: "Total", cls: "num" }];
 const LINE_TPL = "minmax(0,1fr) 70px 120px 120px";
 const totals = (rows) => h("div", { class: "nf-totals" }, ...rows.filter(Boolean).map(([l, v, cls]) => h("div", { class: cls || "" }, el("span", null, l), el("b", null, v))));
+function matsPanel(lines, used, price) {
+  const est = materialsFor(db, lines);
+  const usedBy = new Map(); (used || []).forEach((m) => usedBy.set(m.item, (usedBy.get(m.item) || 0) + (m.kind === "issue" ? 1 : -1) * m.qty));
+  const sub = used ? "Estimate from the line items, next to what Stockroom issued to this job" : "Estimate from the line items and the master list";
+  return panel("Materials", { icon: "truck", sub, action: btn("Master list", () => { ui.tab = "settings"; ui.st = "items"; ui.stack = []; draw(); }, "ghost", { icon: "gear" }) },
+    est.rows.length ? table([{ l: "Material" }, { l: "Needed", cls: "num" }, used ? { l: "Issued", cls: "num" } : { l: "Order", cls: "num hide-sm" }, { l: "Est. cost", cls: "num hide-sm" }],
+      est.rows.map((r) => { const u = usedBy.get(r.mat.name); return { cells: [cellMain(r.mat.name, "For: " + r.from.join(", ")), `${r.qty} ${r.mat.unit}`, used ? (u == null ? el("span", "nf-muted", "—") : h("span", { class: u > r.order ? "nf-warn-t" : "" }, `${u} ${r.mat.unit}`)) : `${r.order} ${r.mat.unit}`, $m(r.cost)] }; }),
+      "minmax(0,1.6fr) 110px 100px 110px", { foot: ["Estimated materials", "", "", $m(est.cost)] }) : el("p", "nf-muted", "No materials tagged on these line items."),
+    price ? h("div", { class: "nf-kvline" }, el("span", null, "Materials as a share of the price"), el("b", null, `${Math.round(100 * est.cost / price)}%`)) : null,
+    est.missing.length ? callout("warn", "alert", el("p", null, `Not in the master list, so no materials counted: ${est.missing.join(", ")}`)) : null);
+}
 function quotePage(v, q) {
   const locked = q.status === "approved" || q.status === "converted", ver = curVersion(q), shown = q.approved ? q.approved.lines : ver.lines, sums = q.approved || quoteSums(ver.lines), dep = A.depositLeft(db, q.id);
   const acts = [];
@@ -704,6 +747,7 @@ function quotePage(v, q) {
   main.push(panel("Line items", { icon: "file", sub: q.approved ? `Approved version v${q.approved.v}. Locked: prices stay as approved even if the catalog changes.` : `Draft version v${ver.v}`, action: q.approved ? h("span", { class: "nf-lock" }, ico("lock"), "Locked") : null },
     shown.length ? table(LINE_COLS, lineRows(shown, !!q.approved), LINE_TPL) : empty("file", "No line items yet", "Add items from the catalog.", btn("Edit lines", () => editQuoteLines(q), "primary", { icon: "plus" })),
     shown.length ? totals([["Subtotal", $m(sums.subtotal)], [`Tax (${TAX}%)`, $m(sums.tax)], ["Total", $m(sums.total), "grand"]]) : null));
+  main.push(matsPanel(q.approved ? q.approved.lines.filter((l) => !l.optional || l.accepted) : ver.lines, null, (q.approved || quoteSums(ver.lines)).subtotal));
   if (q.approved) main.push(panel("Approval", { icon: "check" }, h("div", { class: "nf-sign" }, h("div", { class: "nf-sig" }, el("span", "nf-sig-name", q.approved.signature.name), el("small", null, "Signed " + fmtW(q.approved.signature.at))),
     kv([["Accepted options", q.approved.lines.filter((l) => l.optional && l.accepted).map((l) => l.name).join(", ") || "None"], ["Declined options", q.approved.lines.filter((l) => l.optional && !l.accepted).map((l) => l.name).join(", ") || "None"], ["Deposit required", `${q.approved.deposit.pct}% · ${$m(q.approved.deposit.amount)}`], ["Deposit received", dep ? `${$m(dep.p.amount)} on ${fmtW(dep.p.at)} · ${$m(dep.left)} not applied yet` : "Not yet"]])),
     q.status === "converted" ? callout("info", "info", el("p", null, "Converted. This quote can't be changed; new scope goes on a change order from the job.")) : null));
@@ -752,7 +796,7 @@ function jobPage(v, j) {
     h("div", { class: "nf-progress" }, h("div", { class: "nf-progress-top" }, el("span", null, `${$m(billed)} invoiced of ${$m(budget)}`), el("b", null, budget ? Math.round(100 * billed / budget) + "%" : "—")), h("div", { class: "nf-bar" }, h("i", { style: `width:${budget ? Math.min(100, 100 * billed / budget) : 0}%` }))),
     kv([["Left to bill", $m(budget - billed)], ["Deposit on the quote", dep ? `${$m(dep.p.amount)} received · ${$m(dep.left)} still to apply` : "None"], ["Ready for invoicing", j.readyForInvoicing ? `Handed off ${fmtW(j.readyForInvoicing.at)} by ${j.readyForInvoicing.by}` : "Not yet"]]),
     invs.length ? table([{ l: "Invoice" }, { l: "Status" }, { l: "Total", cls: "num" }, { l: "Due", cls: "num hide-sm" }, { l: "", cls: "chev" }], invs.map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), i.kind === "final" ? "Final" : "Progress"), badge(invState(i)), $m(i.total), $m(Math.max(0, A.invBalance(db, i).due)), ico("chev")] })), "minmax(0,1fr) 170px 110px 110px 28px") : null);
-  v.append(layout([scope, visits, costing, closeout, comms, billing], [tracker("jobs", j), sideClient(j), sideActivity([j.id, ...vs.map((x) => x.id), ...invs.map((i) => i.id), ...cos.map((c) => c.id)])]));
+  v.append(layout([scope, visits, costing, matsPanel(j.lines.concat(...cos.filter((c) => c.status === "approved").map((c) => c.lines)), mat, budget), closeout, comms, billing], [tracker("jobs", j), sideClient(j), sideActivity([j.id, ...vs.map((x) => x.id), ...invs.map((i) => i.id), ...cos.map((c) => c.id)])]));
 }
 // Client-facing text: property and time window only. No internal job number, notes, prices or margins.
 const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}; return `Hi ${String(c.name || "").split(" ")[0]}, ProCore Foundation Repair is booked at ${p.street} on ${fmtD(x.date)}. Our crew will arrive between ${String(x.arrival || "").replace(/\.$/, "")}. Reply to this message if you need to change it.`; };
@@ -875,6 +919,12 @@ function crewHome(v) {
 }
 // ----- Settings: stage library, checklists, and which line items bring which stages
 function settingsTab(v) {
+  ui.st = ui.st || "items";
+  const sub = h("div", { class: "nf-seg nf-subnav", role: "tablist" }, ...[["items", "Line items", "file", db.catalog.length], ["materials", "Materials", "truck", db.settings.materials.length], ["stages", "Stages & checklists", "layers", db.settings.stages.length]].map(([k, l, i, n]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.st === k), class: ui.st === k ? "on" : "", onclick: () => { ui.st = k; draw(); } }, ico(i), l, el("span", "nf-count", String(n)))));
+  v.append(sub);
+  if (ui.st === "items") return itemsSettings(v);
+  if (ui.st === "materials") return materialsSettings(v);
   const st = db.settings, nameOf = (id) => (st.stages.find((x) => x.id === id) || { name: "?" }).name;
   v.append(pageHead("Stages & checklists", "Line items decide a job's stages, and each stage brings its own checklist. Changes apply to stages made from now on; jobs already set up keep theirs.",
     [btn("New stage", () => stageDefSheet(), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(), "primary", { icon: "plus" })]));
@@ -918,6 +968,62 @@ function workTypeSheet(w) {
   const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); run(() => { st.workTypes = st.workTypes.filter((y) => y !== w); audit(db, "settings", "", `Work type "${w.name}" deleted`); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: w ? "Edit work type" : "New work type" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Line items containing (comma between words)", words)),
     el("p", "note", "Stages it adds (they run in stage-library order):"), ...boxes.map(({ x, b }) => h("label", { class: "check" }, b, " " + x.name)),
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
+}
+
+function itemsSettings(v) {
+  const S2 = db.settings, matName = (id) => (S2.materials.find((m) => m.id === id) || { name: "?", unit: "" });
+  v.append(pageHead("Line items", "Your master list. Each item has today's price and the materials one unit uses. Quotes add items from here; prices on sent and approved quotes never change when you edit this.", [btn("New line item", () => itemSheet(), "primary", { icon: "plus" })]));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search line items", value: ui.iq || "" })), box = h("div");
+  const paint = () => { const q = (ui.iq || "").toLowerCase().trim(), list = db.catalog.filter((c) => !q || c.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+    box.replaceChildren(list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+      list.map((c) => { const mc = r2(c.materials.reduce((n, m) => n + m.qty * (matName(m.matId).cost || 0), 0)), stg = stagePlan(S2, [{ name: c.name, qty: 1, total: 1 }]).map((x) => x.def.name);
+        return { go: () => itemSheet(c), cells: [cellMain(c.name, [c.desc, stg.length ? "Stages: " + stg.join(" → ") : "No stages"].filter(Boolean).join(" · ")), h("span", {}, el("b", null, $m(c.price)), el("small", "nf-muted", " /" + c.unit)),
+          c.materials.length ? h("span", { class: "nf-flow" }, ...c.materials.map((m) => el("span", "nf-chip mat", `${m.qty} ${matName(m.matId).unit} · ${matName(m.matId).name}`))) : el("span", "nf-muted", "None tagged"),
+          c.materials.length ? h("span", {}, $m(mc), el("small", "nf-muted", ` (${c.price ? Math.round(100 * mc / c.price) : 0}%)`)) : "—", ico("chev")] }; }),
+      "minmax(0,1.3fr) 110px minmax(0,1.8fr) 120px 24px") : empty("search", "No line items match", ""), el("p", "nf-muted nf-foot", "Lines on quotes match an item by the item they were added from, or by name (a line called “Crack injection, east wall” uses “Crack injection”)."));
+  };
+  search.querySelector("input").addEventListener("input", (e) => { ui.iq = e.target.value; paint(); });
+  v.append(panel(null, null, search, box)); paint();
+}
+function itemSheet(c) {
+  const S2 = db.settings, name = h("input", { type: "text", value: c ? c.name : "", placeholder: "e.g. Parging" }), unit = h("input", { type: "text", value: c ? c.unit : "ea", placeholder: "ft, ea, job" }), price = h("input", { type: "number", step: "any", value: c ? c.price : "" }), desc = h("input", { type: "text", value: c ? c.desc || "" : "", placeholder: "Shown under the line on quotes (optional)" });
+  const mats = (c ? c.materials : []).map((m) => ({ ...m })), box = h("div", { class: "nf-edit" }), cost = el("p", "note");
+  const paint = () => { box.replaceChildren(...mats.map((m, i) => h("div", { class: "nf-edit-row nf-mat-row" },
+      h("select", { onchange: (e) => { m.matId = e.target.value; paint(); } }, ...S2.materials.map((x) => h("option", { value: x.id, selected: x.id === m.matId }, `${x.name} (${$m(x.cost)}/${x.unit})`))),
+      h("input", { type: "number", step: "any", min: "0", value: m.qty, "aria-label": "Quantity per unit", oninput: (e) => { m.qty = Number(e.target.value) || 0; showCost(); } }),
+      el("span", "nf-muted", `${(S2.materials.find((x) => x.id === m.matId) || {}).unit || ""} per ${unit.value || "unit"}`),
+      h("button", { class: "linkish", type: "button", onclick: () => { mats.splice(i, 1); paint(); } }, "Remove")))); showCost(); };
+  const showCost = () => { const mc = r2(mats.reduce((n, m) => n + m.qty * ((S2.materials.find((x) => x.id === m.matId) || {}).cost || 0), 0)); cost.textContent = mats.length ? `Materials per ${unit.value || "unit"}: ${$m(mc)}${Number(price.value) ? ` · ${Math.round(100 * mc / Number(price.value))}% of the price` : ""}` : "No materials tagged yet."; };
+  unit.addEventListener("input", paint); price.addEventListener("input", showCost);
+  const addMat = h("button", { class: "secondary", type: "button", onclick: () => { const used = new Set(mats.map((m) => m.matId)), x = S2.materials.find((y) => !used.has(y.id)) || S2.materials[0]; if (!x) return C.toast("Add a material first (Settings › Materials)."); mats.push({ matId: x.id, qty: 1 }); paint(); } }, "+ Add material");
+  const save1 = () => { const n = name.value.trim(), p = Number(price.value); if (!n || price.value === "" || !(p >= 0)) return C.toast("Give the item a name and a price.");
+    if (db.catalog.some((x) => x !== c && x.name.toLowerCase() === n.toLowerCase())) return C.toast("There's already a line item with that name.");
+    const clean = mats.filter((m) => m.qty > 0); C.closeSheet();
+    run(() => { if (c) { const was = c.price; Object.assign(c, { name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean }); audit(db, "settings", "", `Line item "${n}" updated${was !== c.price ? ` (${$m(was)} → ${$m(c.price)})` : ""}`); }
+      else { db.catalog.push({ id: nid("cat"), name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean }); audit(db, "settings", "", `Line item "${n}" added`); } }); };
+  const del = c ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete "${c.name}" from the master list? Quotes and jobs that already have it keep their lines.`)) return; C.closeSheet(); run(() => { db.catalog = db.catalog.filter((x) => x !== c); audit(db, "settings", "", `Line item "${c.name}" deleted`); }); } }, "Delete") : null;
+  C.openSheet([h("h2", { text: c ? "Edit line item" : "New line item" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Unit", unit), h("label", {}, "Price per unit", price), h("label", { class: "full" }, "Description", desc)),
+    el("p", "note", "Materials one unit uses (decimals are fine, e.g. 0.14 roll per ft):"), box, addMat, cost,
+    el("p", "note", "Changing the price here doesn't change quotes already sent or approved."),
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
+  paint();
+}
+function materialsSettings(v) {
+  const S2 = db.settings;
+  v.append(pageHead("Materials", "What line items use. In the real app these would be your Stockroom items.", [btn("New material", () => materialSheet(), "primary", { icon: "plus" })]));
+  v.append(panel(null, null, table([{ l: "Material" }, { l: "Unit", cls: "hide-sm" }, { l: "Cost", cls: "num" }, { l: "Used by" }, { l: "", cls: "chev" }],
+    S2.materials.slice().sort((a, b) => a.name.localeCompare(b.name)).map((m) => { const by = db.catalog.filter((c) => c.materials.some((x) => x.matId === m.id)).map((c) => c.name);
+      return { go: () => materialSheet(m), cells: [h("b", {}, m.name), m.unit, $m(m.cost), by.length ? el("small", null, by.join(", ")) : el("span", "nf-muted", "Not used yet"), ico("chev")] }; }),
+    "minmax(0,1.3fr) 80px 100px minmax(0,1.6fr) 24px")));
+}
+function materialSheet(m) {
+  const S2 = db.settings, name = h("input", { type: "text", value: m ? m.name : "", placeholder: "e.g. Parging mix (bag)" }), unit = h("input", { type: "text", value: m ? m.unit : "ea" }), cost = h("input", { type: "number", step: "any", value: m ? m.cost : "" });
+  const save1 = () => { const n = name.value.trim(); if (!n || cost.value === "") return C.toast("Give the material a name and a cost."); C.closeSheet();
+    run(() => { if (m) Object.assign(m, { name: n, unit: unit.value.trim() || "ea", cost: r2(Number(cost.value)) }); else S2.materials.push({ id: nid("mat"), name: n, unit: unit.value.trim() || "ea", cost: r2(Number(cost.value)) }); audit(db, "settings", "", `Material "${n}" ${m ? "updated" : "added"}`); }); };
+  const used = m ? db.catalog.filter((c) => c.materials.some((x) => x.matId === m.id)) : [];
+  const del = m ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(used.length ? `"${m.name}" is used by ${used.length} line item(s). Delete it and take it off those items?` : `Delete "${m.name}"?`)) return; C.closeSheet(); run(() => { S2.materials = S2.materials.filter((x) => x !== m); db.catalog.forEach((c) => { c.materials = c.materials.filter((x) => x.matId !== m.id); }); audit(db, "settings", "", `Material "${m.name}" deleted`); }); } }, "Delete") : null;
+  C.openSheet([h("h2", { text: m ? "Edit material" : "New material" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Unit", unit), h("label", {}, "Cost per unit", cost)),
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 
@@ -1018,8 +1124,8 @@ function editQuoteLines(q) {
     h("label", { class: "check" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; } }), " Optional"),
     h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove"))));
   paint();
-  const pick = h("select", {}, h("option", { value: "" }, "+ Add from catalog (today's price)"), ...db.catalog.map((c) => h("option", { value: c.id }, `${c.name} · ${$m(c.price)}/${c.unit}`)));
-  pick.addEventListener("change", () => { const c = db.catalog.find((x) => x.id === pick.value); if (c) { lines.push({ id: nid("l"), name: c.name, desc: "", qty: 1, unit: c.price, total: null, optional: false }); paint(); } pick.value = ""; });
+  const pick = h("select", {}, h("option", { value: "" }, "+ Add from the master list (today's price)"), ...db.catalog.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => h("option", { value: c.id }, `${c.name} · ${$m(c.price)}/${c.unit}`)));
+  pick.addEventListener("change", () => { const c = db.catalog.find((x) => x.id === pick.value); if (c) { lines.push({ id: nid("l"), itemId: c.id, name: c.name, desc: c.desc || "", qty: 1, unit: c.price, total: null, optional: false }); paint(); } pick.value = ""; });
   C.openSheet([h("h2", { text: `${qLabel(q)} · lines` }), el("p", "note", "Name · Qty · Unit price. A new version is saved each time; earlier versions are kept."), list, pick,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.reviseQuote(db, q, lines.map((l) => Object.assign(l, { total: lineTotal(l) })))); } }, "Save version"))]);
 }
@@ -1105,6 +1211,12 @@ function runChecks() {
       A.unmergeCO(s, co); const b2 = A.jobBudget(s, j); A.mergeCO(s, co);
       ok("Merging an approved change order into the job doesn't change billing", b0 === b1 && b1 === b2 && bill0 === bill1 && due0 === due1 && st0 === st1 && moved === co.lines.length && twice && draftRefused,
         `Contract ${$m(b0)} before, ${$m(b1)} after merging, ${$m(b2)} after undo. Invoiced ${$m(bill0)} → ${$m(bill1)}; balances due unchanged; stages ${st0} → ${st1}. ${moved} line moved, tagged with the change order. Second merge refused: ${twice ? "yes" : "NO"}. Unapproved change order refused: ${draftRefused ? "yes" : "NO"}.`); }
+    { const memb = s.catalog.find((c) => c.name === "Exterior waterproofing membrane"), lines = [{ id: "t1", name: "Exterior waterproofing membrane, west wall", qty: 30, unit: 195 }, { id: "t2", itemId: "cat4", name: "Crack fix (renamed)", qty: 2, unit: 450 }, { id: "t3", name: "Window well & cover", qty: 0, unit: 490 }, { id: "t4", name: "Something custom", qty: 1, unit: 100 }];
+      const e = materialsFor(s, lines), q = (id) => (e.rows.find((r) => r.mat.id === id) || {}).qty;
+      const before = q("m_memb"); memb.materials.find((m) => m.matId === "m_memb").qty = 0.2; const after = q2 => (materialsFor(s, lines).rows.find((r) => r.mat.id === "m_memb") || {}).qty; const changed = after();
+      memb.materials.find((m) => m.matId === "m_memb").qty = 0.14;
+      ok("Line items bring their materials from the master list", before === 4.2 && q("m_dimp") === 2.4 && q("m_epox") === 2 && q("m_port") === 1 && !q("m_well") && e.missing.join() === "Something custom" && changed === 6,
+        `30 ft of membrane at 0.14 roll/ft → ${before} rolls (order ${Math.ceil(before)}), dimple board ${q("m_dimp")}; 2 crack injections (matched by the item they came from, even renamed) → ${q("m_epox")} kits, ${q("m_port")} bag of ports. The qty-0 window well adds nothing. "Something custom" isn't in the list and is flagged. Changing membrane to 0.2/ft → ${changed} rolls.`); }
     s.jobber.payload.productsOrServices[0].defaultUnitPrice = 62; s.jobber.payload.productsOrServices[1].defaultUnitPrice = 18; s.catalog[0].price = 62; s.catalog[1].price = 18; syncApply(s, syncPlan(s));
     const after = (ls) => ls.filter((l) => /discharge/i.test(l.name)).map((l) => `${l.qty} × ${$m(l.unit)}`);
     const qa = after(q.approved.lines), ja = after(jobs[0].lines);
@@ -1233,6 +1345,12 @@ const CSS = `
 .nf-prog { display: grid; gap: 4px; } .nf-prog small { color: var(--muted); font-size: .76rem; } .nf-filter button { height: 32px; } .nf-filter .nf-count { margin-left: 2px; } .nf-filter button.on .nf-count { background: color-mix(in srgb, var(--bg) 25%, transparent); color: inherit; }
 .nf-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: .86rem; color: var(--muted); }
 .nf-col-more { border: 1px dashed var(--line); background: none; border-radius: 10px; padding: 8px; color: var(--muted); font-weight: 600; font-size: .84rem; } .nf-col-more:hover { color: var(--fg); border-color: var(--muted); }
+.nf-subnav { margin-bottom: 16px; } .nf-subnav button .nf-count { margin-left: 2px; } .nf-subnav button.on .nf-count { background: color-mix(in srgb, var(--bg) 25%, transparent); color: inherit; }
+.nf-chip.mat { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; white-space: normal; height: auto; min-height: 24px; padding: 3px 8px; }
+.nf-kvline { display: flex; justify-content: space-between; gap: 10px; font-size: .88rem; color: var(--muted); } .nf-kvline b { color: var(--fg); }
+.nf-foot { font-size: .8rem; margin-top: 10px; }
+.nf-mat-row { grid-template-columns: minmax(0, 1fr) 80px auto auto; } .nf-mat-row select { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); min-width: 0; }
+@media (max-width: 560px) { .nf-mat-row { grid-template-columns: 1fr 80px; } .nf-mat-row > select { grid-column: 1 / -1; } }
 /* clients */
 .nf-search { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .nf-seg { display: flex; gap: 6px; flex-wrap: wrap; } .nf-seg button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; font-size: .88rem; }
@@ -1335,7 +1453,7 @@ export function renderNewFeature(view, ctx) {
   const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
   if (db) return mount();
   view.replaceChildren(h("p", { class: "note", text: "Loading the sandbox…" }));
-  loading = loading || load().then((d) => { db = d && d.v === 3 ? d : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
+  loading = loading || load().then((d) => { db = d && d.v === 4 ? migrate(d) : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
   loading.then(() => { if (view.isConnected || !root) mount(); });
 }
 export const _test = { A, seed, bulk, margins: () => { const b = {}; db.jobs.filter((j) => j.status === "complete").forEach((j) => { const c = db.time.filter((t) => t.jobId === j.id).reduce((n, t) => n + t.hours * t.rate, 0) + db.materials.filter((m) => m.jobId === j.id).reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0), bud = A.jobBudget(db, j), k = bud ? Math.floor(100 * (bud - c) / bud / 10) * 10 : "x"; b[k] = (b[k] || 0) + 1; }); return b; }, size: () => JSON.stringify(db || {}).length, counts: () => db && Object.fromEntries(["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments", "time", "materials"].map((k) => [k, db[k].length])), syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };
