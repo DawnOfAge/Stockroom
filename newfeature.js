@@ -67,7 +67,7 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
                  jobIds[], lineToJob{ lineId: jobId } }
    jobs        { id, number (internal), clientId, propertyId, quoteId, requestId, title, lines[{ id, srcQuoteId, srcLineId, name, qty, unit, total }],
                  kind: oneoff|recurring, status: open|complete|closed, readyForInvoicing{at,by}|null, internal[], checklist[], photos[] }
-   changeOrders{ id, number, jobId, quoteId, lines[], status: draft|approved, approvedAt }
+   changeOrders{ id, number, jobId, quoteId, lines[], status: draft|approved|merged, approvedAt, mergedAt }   ← merged: its lines now live in job.lines (tagged srcCoId), counted once
    visits      (shown as Stages) { id, jobId, stageId, name, order, from[], checklist[{ t, done, by, at }], date|null, crewStart, crewEnd, arrival, crewId, confirmedAt, completedAt }
    settings    { stages[{ id, name, checklist[] }], workTypes[{ id, name, match[], stages[] }], fallback }   ← line items → work types → stages
    time        { id, employee, rate, jobId, visitId, date, hours }
@@ -184,7 +184,7 @@ const A = {
     const co = { id: nid("co"), number: nextNo(s, "co"), company: COMPANY, jobId: j.id, quoteId: j.quoteId, lines: clone(lines), status: "draft", createdAt: Date.now(), approvedAt: null };
     s.changeOrders.push(co); audit(s, "changeOrder", co.id, `Change order #${co.number} drafted on ${jLabel(j)}${j.quoteId ? " (quote stays as approved)" : ""}`); return co;
   },
-  approveCO(s, co, signature) { co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); const j = s.jobs.find((x) => x.id === co.jobId); if (j) A.buildStages(s, j); },
+  approveCO(s, co, signature) { if (co.status !== "draft") throw new Error("Already approved."); co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); const j = s.jobs.find((x) => x.id === co.jobId); if (j) A.buildStages(s, j); },
   // Adds the stages the job's lines call for (job lines + approved change orders). Never removes or repeats one.
   buildStages(s, j) {
     const lines = j.lines.concat(...s.changeOrders.filter((c) => c.jobId === j.id && c.status === "approved").map((c) => c.lines));
@@ -192,6 +192,23 @@ const A = {
     const added = stagePlan(s.settings, lines).filter((p) => !have.some((v) => v.stageId === p.def.id)).map((p) => A.addStage(s, j, p.def, { from: p.from, quiet: true }));
     if (added.length) audit(s, "job", j.id, `${added.length === 1 ? "Stage" : "Stages"} set from the line items on ${jLabel(j)}: ${added.map((x) => x.name).join(", ")}`);
     return added;
+  },
+  // Approved change order → its lines become regular job lines. The contract value doesn't move: a merged change order stops counting on its own.
+  mergeCO(s, co) {
+    if (co.status === "merged") throw new Error("Already merged into the job.");
+    if (co.status !== "approved") throw new Error("Only an approved change order can be merged.");
+    const j = s.jobs.find((x) => x.id === co.jobId), before = A.jobBudget(s, j);
+    const add = co.lines.map((l) => Object.assign(clone(l), { id: nid("jl"), srcCoId: co.id, srcCoNo: co.number }));
+    j.lines.push(...add); co.status = "merged"; co.mergedAt = Date.now();
+    if (A.jobBudget(s, j) !== before) { j.lines = j.lines.filter((l) => !add.includes(l)); co.status = "approved"; co.mergedAt = null; throw new Error("Merge would change the contract value. Nothing was changed."); }
+    audit(s, "changeOrder", co.id, `Change order #${co.number} merged into the lines of ${jLabel(j)} (contract value unchanged: ${$m(before)})`);
+  },
+  unmergeCO(s, co) {
+    if (co.status !== "merged") throw new Error("This change order isn't merged.");
+    const j = s.jobs.find((x) => x.id === co.jobId), before = A.jobBudget(s, j);
+    j.lines = j.lines.filter((l) => l.srcCoId !== co.id); co.status = "approved"; co.mergedAt = null;
+    if (A.jobBudget(s, j) !== before) throw new Error("Undo would change the contract value.");
+    audit(s, "changeOrder", co.id, `Change order #${co.number} taken back out of the job lines`);
   },
   addStage(s, j, def, o = {}) {
     const lib = s.settings.stages.findIndex((x) => x.id === def.id);
@@ -501,7 +518,7 @@ const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], re
 const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["schedule", "Schedule", "calendar"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
 const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"], changes: ["warn", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["info", "New"],
   open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], inprog: ["accent", "In progress"], unscheduled: ["warn", "Unscheduled"],
-  issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"] };
+  issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"], merged: ["info", "Merged into job"] };
 const badge = (k, text) => { const b = BADGE[k] || ["neutral", k]; return h("span", { class: "nf-badge " + b[0] }, el("i"), text || b[1]); };
 const visitState = (x) => x.completedAt ? "done" : x.checklist && x.checklist.some((c) => c.done) ? "inprog" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
 const chkCount = (x) => `${(x.checklist || []).filter((c) => c.done).length} of ${(x.checklist || []).length}`;
@@ -667,7 +684,7 @@ function requestPage(v, r) {
 
 // ----- Quote
 function lineRows(lines, approved) {
-  return lines.map((l) => ({ cls: l.optional && approved && !l.accepted ? "muted" : "", cells: [cellMain(l.name, [l.desc, l.optional ? (approved ? (l.accepted ? "Optional · accepted" : "Optional · declined") : "Optional") : "", l.qty === 0 ? "Removed (quantity 0)" : ""].filter(Boolean).join(" · ")),
+  return lines.map((l) => ({ cls: l.optional && approved && !l.accepted ? "muted" : "", cells: [cellMain(l.name, [l.desc, l.optional ? (approved ? (l.accepted ? "Optional · accepted" : "Optional · declined") : "Optional") : "", l.qty === 0 ? "Removed (quantity 0)" : "", l.srcCoNo ? `From change order #${l.srcCoNo}` : ""].filter(Boolean).join(" · ")),
     l.qty == null ? "—" : String(l.qty), l.unit == null ? "—" : $m(l.unit), h("b", {}, lineTotal(l) == null ? "—" : $m(lineTotal(l)))] }));
 }
 const LINE_COLS = [{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Unit price", cls: "num hide-sm" }, { l: "Total", cls: "num" }];
@@ -704,11 +721,14 @@ function jobPage(v, j) {
   const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
   v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing && billed < budget ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
     actions: [completeBtn, btn("Add stage", () => stageSheet(j), "secondary", { icon: "layers" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
-    kpis: [["Contract value", $m(budget), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
-  const scope = panel("Scope", { icon: "file", sub: j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines", action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
+    kpis: [["Contract value", $m(budget), cos.some((c) => c.status !== "draft") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
+  const scope = panel("Scope", { icon: "file", sub: (j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines") + (j.lines.some((l) => l.srcCoId) ? " Includes merged change orders." : ""), action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
     j.lines.length ? table(LINE_COLS, lineRows(j.lines, false), LINE_TPL, { foot: ["Job lines", "", "", $m(j.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))] }) : el("p", "nf-muted", "No lines."),
-    ...cos.map((co) => h("div", { class: "nf-sub" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), el("b", null, `Change order #${co.number}`), badge(co.status === "approved" ? "approved" : "codraft"), co.status !== "approved" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "secondary") : null),
-      table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))));
+    ...cos.map((co) => co.status === "merged"
+      ? h("div", { class: "nf-sub merged" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), h("button", { type: "button", class: "nf-link", onclick: () => go({ type: "changeOrders", id: co.id }) }, `Change order #${co.number}`), badge("merged"), el("small", "nf-muted", `${co.lines.length} line${co.lines.length === 1 ? "" : "s"} · ${$m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))} · ${fmtW(co.mergedAt)}`), btn("Undo merge", () => run(() => A.unmergeCO(db, co)), "ghost")))
+      : h("div", { class: "nf-sub" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), h("button", { type: "button", class: "nf-link", onclick: () => go({ type: "changeOrders", id: co.id }) }, `Change order #${co.number}`), badge(co.status === "approved" ? "approved" : "codraft"),
+          co.status === "draft" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "secondary") : btn("Merge into job lines", () => mergeAsk(co), "secondary", { icon: "swap" })),
+        table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))));
   const visits = panel("Stages", { icon: "layers", sub: "Set by the line items. Each stage has its own checklist from Settings.", action: btn("Add stage", () => stageSheet(j), "ghost", { icon: "plus" }) },
     vs.length ? table([{ l: "#" }, { l: "Stage" }, { l: "When", cls: "hide-sm" }, { l: "Checklist", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
       vs.map((x, i) => ({ go: () => go({ type: "visits", id: x.id }), cells: [el("span", "nf-num" + (x.completedAt ? " done" : ""), String(i + 1)), cellMain(x.name, x.from && x.from.length ? "From: " + x.from.join(", ") : x.stageId ? "Added by hand" : ""), x.date ? cellMain(fmtD(x.date), x.crewId ? crewName(x.crewId) : "No crew yet") : el("span", "nf-muted", "Not scheduled"), x.checklist.length ? chkCount(x) : "—", badge(visitState(x)), ico("chev")] })), "30px minmax(0,2fr) minmax(0,1fr) 76px 116px 24px")
@@ -771,10 +791,17 @@ function invoicePage(v, i) {
   v.append(layout([panel("Invoice", { icon: "receipt", sub: "Linked to the jobs below, never matched by client name." }, doc)],
     [panel("Billing events", { icon: "clock", sub: "Each step is recorded separately" }, h("ol", { class: "nf-timeline" }, ...ev.map(([l, at]) => h("li", { class: at ? "on" : "" }, el("b", null, l), el("small", null, at ? fmtW(at) : "Not yet"))))), tracker("invoices", i), sideActivity([i.id, ...pays.map((x) => x.id)])]));
 }
+function mergeAsk(co) {
+  const j = get("jobs", co.jobId), total = co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0);
+  if (!confirm(`Merge change order #${co.number} (${$m(total)}) into ${j.title}'s lines?\n\nThe contract value stays ${$m(A.jobBudget(db, j))}. Invoices, payments and deposits don't change. The change order stays on file as the signed record, and you can undo the merge.`)) return;
+  run(() => A.mergeCO(db, co)); C.toast(`Change order #${co.number} merged into the job lines`);
+}
 function coPage(v, co) {
   const j = get("jobs", co.jobId) || {};
-  v.append(recHead({ type: "changeOrders", title: `Change order #${co.number}`, badges: [badge(co.status === "approved" ? "approved" : "codraft")], sub: [j.id ? link("jobs", j.id, j.title) : null],
-    actions: [co.status !== "approved" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "primary") : null], kpis: [["Value", $m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))], ["Approved", co.approvedAt ? fmtW(co.approvedAt) : "Not yet"]] }),
+  v.append(recHead({ type: "changeOrders", title: `Change order #${co.number}`, badges: [badge(co.status === "merged" ? "merged" : co.status === "approved" ? "approved" : "codraft")], sub: [j.id ? link("jobs", j.id, j.title) : null],
+    actions: [co.status === "draft" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "primary") : co.status === "approved" ? btn("Merge into job lines", () => mergeAsk(co), "primary", { icon: "swap" }) : btn("Undo merge", () => run(() => A.unmergeCO(db, co)), "secondary")],
+    kpis: [["Value", $m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))], ["Approved", co.approvedAt ? fmtW(co.approvedAt) : "Not yet", co.signature ? "by " + co.signature : null], ["Merged into job", co.mergedAt ? fmtW(co.mergedAt) : "No"]] }),
+    co.status === "merged" ? callout("info", "info", el("p", null, "These lines are now part of the job's scope. This change order stays on file as the record of what the client signed, and it no longer counts on its own, so nothing is billed twice.")) : null,
     layout([panel("Lines", { icon: "swap", sub: "New scope. The original quote isn't changed." }, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))], [tracker("changeOrders", co)]));
 }
 
@@ -1043,6 +1070,13 @@ function runChecks() {
     const n0 = vs[0].checklist.length; exc.checklist.push("A new check added later"); const kept = vs[0].checklist.length === n0 && n0 === exc.checklist.length - 1; exc.checklist.pop();
     ok("Stages come from the line items, each once, with its checklist from Settings", JSON.stringify(before.a) === '["Sump & discharge"]' && JSON.stringify(before.b) === '["Excavation","Waterproofing","Backfill"]' && JSON.stringify(names(jobs[1])) === '["Excavation","Waterproofing","Drain tile","Backfill"]' && kept && !names(jobs[0]).includes("Window well"),
       `Discharge job: ${before.a.join(", ")}. Membrane job: ${before.b.join(" → ")}. A drain tile change order adds only Drain tile: ${names(jobs[1]).join(" → ")}. Excavation has ${n0} checks; adding one in Settings leaves this job's ${vs[0].checklist.length}. The qty-0 window well line makes no stage.`);
+    { const j = jobs[1], b0 = A.jobBudget(s, j), bill0 = A.jobBilled(s, j), st0 = stagesOf(s, j.id).length, due0 = s.invoices.filter((i) => i.jobIds.includes(j.id)).map((i) => A.invBalance(s, i).due).join(",");
+      const draft = A.changeOrder(s, j, [{ id: "cox", name: "Extra elbow", qty: 2, unit: 15, total: 30 }]); let draftRefused = false; try { A.mergeCO(s, draft); } catch (e) { draftRefused = true; }
+      A.mergeCO(s, co); let twice = false; try { A.mergeCO(s, co); } catch (e) { twice = true; }
+      const b1 = A.jobBudget(s, j), bill1 = A.jobBilled(s, j), st1 = stagesOf(s, j.id).length, due1 = s.invoices.filter((i) => i.jobIds.includes(j.id)).map((i) => A.invBalance(s, i).due).join(","), moved = j.lines.filter((l) => l.srcCoId === co.id).length;
+      A.unmergeCO(s, co); const b2 = A.jobBudget(s, j); A.mergeCO(s, co);
+      ok("Merging an approved change order into the job doesn't change billing", b0 === b1 && b1 === b2 && bill0 === bill1 && due0 === due1 && st0 === st1 && moved === co.lines.length && twice && draftRefused,
+        `Contract ${$m(b0)} before, ${$m(b1)} after merging, ${$m(b2)} after undo. Invoiced ${$m(bill0)} → ${$m(bill1)}; balances due unchanged; stages ${st0} → ${st1}. ${moved} line moved, tagged with the change order. Second merge refused: ${twice ? "yes" : "NO"}. Unapproved change order refused: ${draftRefused ? "yes" : "NO"}.`); }
     s.jobber.payload.productsOrServices[0].defaultUnitPrice = 62; s.jobber.payload.productsOrServices[1].defaultUnitPrice = 18; s.catalog[0].price = 62; s.catalog[1].price = 18; syncApply(s, syncPlan(s));
     const after = (ls) => ls.filter((l) => /discharge/i.test(l.name)).map((l) => `${l.qty} × ${$m(l.unit)}`);
     const qa = after(q.approved.lines), ja = after(jobs[0].lines);
@@ -1193,6 +1227,7 @@ const CSS = `
 .nf-sig { border: 1px dashed var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; min-height: 96px; background: color-mix(in srgb, var(--sunk) 40%, transparent); }
 .nf-sig-name { font-family: "Segoe Script", "Bradley Hand", "Brush Script MT", cursive; font-size: 1.6rem; border-bottom: 1px solid var(--muted); padding-bottom: 4px; } .nf-sig small { color: var(--muted); margin-top: 6px; font-size: .78rem; }
 /* job */
+.nf-sub.merged { background: color-mix(in srgb, var(--nf-info-soft) 45%, transparent); } .nf-sub.merged .nf-sub-h small { margin-left: 4px; }
 .nf-sub { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-sub-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-sub-h .nf-btn { margin-left: auto; height: 32px; }
 .nf-costbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .nf-costbar > div { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); display: grid; gap: 2px; }
 .nf-costbar span { font-size: .74rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; } .nf-costbar b { font-size: 1.02rem; }

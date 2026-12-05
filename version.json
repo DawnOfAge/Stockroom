@@ -1,12 +1,17 @@
 {
-  "version": 82,
+  "version": 83,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox now loads 1,000 made-up test clients: 770 finished and paid, about 30 owing money, and the rest at every step (new requests, quotes, approved, jobs in progress, waiting to invoice). Real-looking Ottawa-area addresses, three years of history, crews, stages, labour and materials",
-    "Clients list has search (name, address, phone, email), filters (Active, Owes money, Completed) and loads 50 at a time. Pipeline shows 12 per column with Show all; Schedule shows the last 7 days and what's coming",
-    "Settings › Test data switches between the 1,000-client sample and the small one. The sandbox now keeps its data in the browser's larger storage on this device"
+    "New Feature sandbox: an approved change order can be merged into the job's lines (and undone). The contract value, invoices, payments and deposits don't change: the merged change order stops counting on its own and stays on file as the signed record. Merged lines are tagged \"From change order #N\""
   ],
   "releases": [
+    {
+      "version": 83,
+      "date": "2026-12-05",
+      "notes": [
+        "New Feature sandbox: an approved change order can be merged into the job's lines (and undone). The contract value, invoices, payments and deposits don't change: the merged change order stops counting on its own and stays on file as the signed record. Merged lines are tagged \"From change order #N\""
+      ]
+    },
     {
       "version": 82,
       "date": "2026-12-05",
