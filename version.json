@@ -1,13 +1,19 @@
 {
-  "version": 64,
+  "version": 65,
   "date": "2026-12-05",
   "notes": [
-    "Labour costs report now counts Jobber's labour cost for each completed job in the Job List, dated by its completed date and listed under the job's first assigned crew. Labour hours from Jobber count too",
-    "If a job has a Jobber labour cost, hour records in Employees for that job are left out so it isn't counted twice. Jobs without one still use Employees (hours × pay)",
-    "Works for jobs already imported: the labour column is read from what was stored, no re-import needed. New imports match any column named like \"Labour cost ($)\" or \"Labour hours\"",
-    "The job page shows the labour cost under Money. The Jobs closed report labels the start date \"Sold / created\" (Jobber has no sold date)"
+    "Job page: The work now has a Photos spot with a stock picture, ready for job photos later (Jobber's CSV exports don't include photos)",
+    "The work section now shows on every job, even ones with no line items or crew yet"
   ],
   "releases": [
+    {
+      "version": 65,
+      "date": "2026-12-05",
+      "notes": [
+        "Job page: The work now has a Photos spot with a stock picture, ready for job photos later (Jobber's CSV exports don't include photos)",
+        "The work section now shows on every job, even ones with no line items or crew yet"
+      ]
+    },
     {
       "version": 64,
       "date": "2026-12-05",

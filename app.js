@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 64; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 65; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -6931,6 +6931,21 @@ const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer"
 // Fields a Jobber import sets (or clears) every time, unless you changed them by hand since the last import.
 const JB_OWNED = ["customer", "title", "value", "type", "address", "street", "billingAddress", "propertyName", "createdDate", "startDate", "endDate", "closedDate", "completedDate", "status", "statusSource",
   "jobberStatus", "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "labourCost", "labourHours", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+/* Job photos: a stock picture holds the spot until photos can come over from Jobber or be added in the Toolkit. */
+const JV_STOCK_PHOTO = `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stock picture of a house foundation">
+<defs><linearGradient id="jvsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe0f2"/><stop offset="1" stop-color="#eaf5fb"/></linearGradient></defs>
+<rect width="320" height="180" fill="url(#jvsky)"/><circle cx="268" cy="38" r="16" fill="#ffd27a"/>
+<path d="M0 120 Q80 108 160 116 T320 112 V180 H0Z" fill="#8cbf6e"/>
+<polygon points="92,70 160,30 228,70" fill="#8a3b2a"/><rect x="104" y="70" width="112" height="44" fill="#f3e7d3"/>
+<rect x="148" y="86" width="22" height="28" fill="#6b4a33"/><rect x="118" y="80" width="20" height="16" fill="#9fd0ea" stroke="#fff" stroke-width="2"/><rect x="182" y="80" width="20" height="16" fill="#9fd0ea" stroke="#fff" stroke-width="2"/>
+<rect x="96" y="114" width="128" height="30" fill="#a9adb1"/><g stroke="#8f9499" stroke-width="1.2"><path d="M96 124H224M96 134H224"/><path d="M118 114V124M150 114V124M182 114V124M210 114V124M104 124V134M134 124V134M166 124V134M198 124V134M118 134V144M150 134V144M182 134V144M210 134V144"/></g>
+<path d="M172 116 l-6 8 5 4 -7 9 4 6" fill="none" stroke="#4a4f54" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M0 146 H320 V180 H0Z" fill="#7a5a3c"/><path d="M0 146 H320" stroke="#5f4630" stroke-width="2"/></svg>`;
+function jvPhotoSlot() {
+  const fig = h("figure", { class: "jv-photo" }); fig.innerHTML = JV_STOCK_PHOTO;
+  fig.append(h("figcaption", {}, el("b", null, "Photos"), el("small", null, "Stock picture. Job photos will show here once they can come over from Jobber or be added in the Toolkit.")));
+  return fig;
+}
 /* Jobber's labour numbers for a job: the imported fields, or (for jobs imported before v64) read from the stored columns. */
 function jbLabour(j) {
   let cost = j.labourCost != null ? num(j.labourCost) : null, hours = j.labourHours != null ? num(j.labourHours) : null;
@@ -7303,11 +7318,11 @@ function renderJobView(view) {
   // Work: line items, team, instructions
   const team = String(j.visitsAssignedTo || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const crews = [...new Set(sched.map((s) => s.crewName || prCrewName(s.crewId)))];
-  if ((j.lineItems || []).length || team.length || crews.length || j.instructions)
-    grid.append(h("section", { class: "jv-card jv-wide" }, el("h3", null, "The work"),
+  grid.append(h("section", { class: "jv-card jv-wide" }, el("h3", null, "The work"),
       (j.lineItems || []).length ? h("ul", { class: "jv-items" }, ...j.lineItems.map((t) => h("li", {}, el("span", "jv-ic", "•"), el("span", null, t)))) : null,
       team.length || crews.length ? h("div", { class: "jv-chips" }, ...crews.map((c) => el("span", "jv-chip crew", c)), ...team.map((t) => el("span", "jv-chip", t))) : null,
-      j.instructions ? h("p", { class: "jv-pre" }, j.instructions) : null));
+      j.instructions ? h("p", { class: "jv-pre" }, j.instructions) : null,
+      jvPhotoSlot()));
   // In the Toolkit: schedule, subcontractors, warranty, change orders
   const subs = S.subJobs.filter((x) => String(x.jobNumber || "").trim().toLowerCase() === jn);
   const wr = S.warranties.filter((x) => String(x.po || "").trim().toLowerCase() === jn);
