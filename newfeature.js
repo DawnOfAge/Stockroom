@@ -32,6 +32,7 @@ const nid = (p) => p + "_" + Math.random().toString(36).slice(2, 9);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const addDays = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const fmtD = (k) => (k ? new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "Not scheduled");
+const fmtY = (k) => (k ? new Date(k + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "");
 const fmtW = (ms) => new Date(ms).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const T = (type) => db[type];
 const IDX = new WeakMap();
@@ -78,6 +79,9 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
    catalog     { id, name, unit, price, desc, materials[{ matId, qty }] }   ← the master list of line items: today's prices, materials per 1 unit
    settings.materials [{ id, name, unit, cost }]                             ← what line items use (in the real app: Stockroom items)
    audit       [{ at, by, type, ref, text }]
+   jobs also   locate{ ticket, requested, marked, expires, utilities{gas,hydro,water,telecom} }|null, permit{ required, number, issued }|null, signoff{ name, at, img, by }|null
+   warranties  { id, number, jobId, clientId, propertyId, start, holder, items[{ name, term, years, transferable, ends, endedAt }], transfers[{ date, from, to }], claims[{ id, issue, requestId, status, outcome }] }
+   followups   { "kind:id": { snooze, log[{ at, by, how }] } }   clients.leadSource · requests.leadSource, warrantyId, at · catalog.warranty{ term, years, transferable }
    jobber      { payload, index{ "account:type:id": localId }, snap{ key: lastSyncedFields }, runs[] }   */
 
 // ---------- quote math ----------
@@ -93,7 +97,7 @@ const jLabel = (j) => `Job ${j.number}`;
 const iLabel = (i) => `Invoice #${i.number}`;
 
 // ---------- stages: a job's line items decide its stages; each stage brings its checklist from Settings ----------
-function defaultSettings() {
+function baseSettings() {
   const st = (id, name, checklist) => ({ id, name, checklist });
   return {
     stages: [
@@ -117,6 +121,7 @@ function defaultSettings() {
     fallback: "st_gen",
   };
 }
+const defaultSettings = () => upgradeSettings(baseSettings());
 // ---------- master list of line items: each item says what materials one unit uses ----------
 function defaultMaterials() {
   const m = (id, name, unit, cost) => ({ id, name, unit, cost });
@@ -147,7 +152,8 @@ function materialsFor(s, lines) {
 // Older sandbox data: add the master-list fields without touching anything else.
 function migrate(d) { if (!d) return d; if (!d.settings.materials) d.settings.materials = defaultMaterials();
   const defs = defaultCatalog(); d.catalog.forEach((c) => { if (!c.materials) { const x = defs.find((y) => y.id === c.id); c.materials = x ? x.materials : []; c.desc = c.desc || (x ? x.desc : ""); } });
-  defs.forEach((x) => { if (!d.catalog.some((c) => c.id === x.id || c.name === x.name)) d.catalog.push(x); }); return d; }
+  defs.forEach((x) => { if (!d.catalog.some((c) => c.id === x.id || c.name === x.name)) d.catalog.push(x); });
+  upgradeSettings(d.settings); upgradeCatalog(d.catalog); if (!d.warranties) d.warranties = []; if (!d.followups) d.followups = {}; return d; }
 const workTypesFor = (st, name) => { const n = String(name || "").toLowerCase(); return st.workTypes.filter((w) => w.match.some((k) => k && n.includes(String(k).toLowerCase()))); };
 // Stages the lines call for, in stage-library order, each once. Lines with quantity or total 0 add nothing.
 function stagePlan(st, lines) {
@@ -158,6 +164,106 @@ function stagePlan(st, lines) {
 }
 const stagesOf = (s, jobId) => s.visits.filter((x) => x.jobId === jobId).sort((a, b) => (a.order ?? 500) - (b.order ?? 500) || (a.date || "9").localeCompare(b.date || "9"));
 const whoAmI = () => (C && C.me && C.me.name) || "You";
+
+// ---------- defaults added in v86: digging stages, quote templates, lead sources, follow-up rules, warranty terms ----------
+const LEADS = ["Google search", "Google ads", "Referral", "Repeat client", "Home inspector", "Realtor", "Facebook", "Truck/yard sign", "Home show", "Other"];
+const TEMPLATES = { wt_wp: [["cat6", 30]], wt_tile: [["cat7", 40], ["cat8", 1]], wt_pier: [["cat5", 6], ["cat8", 1]], wt_dig: [["cat8", 1]], wt_crack: [["cat4", 1]], wt_sump: [["cat9", 1], ["cat1", 15], ["cat2", 1]], wt_ww: [["cat10", 1]] };
+const WTY = { cat1: ["years", 2, false], cat2: ["years", 2, false], cat3: ["years", 5, true], cat4: ["lifetime", 0, true], cat5: ["lifetime", 0, true], cat6: ["lifetime", 0, true], cat7: ["years", 25, true], cat8: ["none", 0, false], cat9: ["years", 5, false], cat10: ["years", 10, true], cat11: ["years", 10, false] };
+function upgradeSettings(st) {
+  st.stages.forEach((x) => { if (x.needsLocate == null) x.needsLocate = x.id === "st_exc" || x.id === "st_ww"; });
+  st.workTypes.forEach((w) => { if (!w.items) w.items = (TEMPLATES[w.id] || []).map(([itemId, qty]) => ({ itemId, qty })); });
+  if (st.locateDays == null) st.locateDays = 60;
+  if (!st.leadSources) st.leadSources = LEADS.slice();
+  if (!st.followUp) st.followUp = { quoteDays: 7, terms: 30 };
+  return st;
+}
+function upgradeCatalog(cat) { cat.forEach((c) => { if (!c.warranty) { const x = WTY[c.id]; c.warranty = x ? { term: x[0], years: x[1], transferable: x[2] } : { term: "none", years: 0, transferable: false }; } }); return cat; }
+const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const addYears = (k, n) => { const md = k.slice(4) === "-02-29" ? "-02-28" : k.slice(4); return `${Number(k.slice(0, 4)) + n}${md}`; };
+const jobOf = (s, id) => (s === db ? get("jobs", id) : s.jobs.find((x) => x.id === id));
+
+// ---------- locates (Ontario One Call) and permits: a digging stage needs a locate that's valid on its date ----------
+const UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["water", "Water / sewer"], ["telecom", "Telecom / cable"]];
+const digs = (s, v) => !!(s.settings.stages.find((x) => x.id === v.stageId) || {}).needsLocate;
+const locExpiry = (s, L) => !L ? null : L.expires || (L.marked ? addDays(L.marked, s.settings.locateDays || 60) : null);
+const LOCTXT = { missing: "no locate ticket yet", requested: "requested, not all utilities marked", expired: "the locate has expired", expiring: "expires soon", valid: "valid" };
+const LOCRANK = ["missing", "expired", "requested", "expiring", "valid"];
+// State of a job's locate on a given day (default: today).
+function locateState(s, j, on) {
+  const L = j && j.locate, d = on || dayKey(Date.now());
+  if (!L || !L.ticket) return "missing";
+  if (!L.marked || L.marked > d || UTIL.some(([k]) => !(L.utilities || {})[k])) return "requested";
+  const exp = locExpiry(s, L);
+  if (exp < d) return "expired";
+  return exp <= addDays(d, 10) ? "expiring" : "valid";
+}
+const locOk = (s, v) => !digs(s, v) || ["valid", "expiring"].includes(locateState(s, jobOf(s, v.jobId), v.date || dayKey(Date.now())));
+// The job's worst locate problem among its digging stages that aren't done (null when nothing on the job digs).
+function jobLocate(s, j, stages) {
+  if (j.status !== "open") return null; const t = dayKey(Date.now());
+  const open = (stages || stagesOf(s, j.id)).filter((v) => !v.completedAt && digs(s, v)); if (!open.length) return null;
+  return open.map((v) => ({ v, state: locateState(s, j, v.date && v.date > t ? v.date : t) })).sort((a, b) => LOCRANK.indexOf(a.state) - LOCRANK.indexOf(b.state))[0];
+}
+
+// ---------- warranties: started when a job is completed, from the master-list terms of its lines ----------
+const wtyText = (w) => w.term === "lifetime" ? "Lifetime" : w.term === "years" ? `${w.years} year${w.years === 1 ? "" : "s"}` : "None";
+const itemActive = (it, d) => !it.endedAt && (it.term === "lifetime" || it.ends >= d);
+const wState = (w, d) => w.claims.some((c) => c.status === "open") ? "claim" : w.items.some((it) => itemActive(it, d || dayKey(Date.now()))) ? "active" : "expired";
+function warrantyItems(s, j) {
+  const lines = j.lines.concat(...s.changeOrders.filter((c) => c.jobId === j.id && c.status === "approved").map((c) => c.lines));
+  return lines.filter((l) => l.qty !== 0 && (lineTotal(l) || 0) !== 0).map((l) => { const it = itemFor(s, l), w = it && it.warranty; return w && w.term !== "none" ? { name: l.name, term: w.term, years: w.years, transferable: !!w.transferable } : null; }).filter(Boolean);
+}
+// Lines from a work type's template, at today's master-list prices.
+const templateLines = (s, w) => (w.items || []).map((x) => { const c = s.catalog.find((y) => y.id === x.itemId); return c ? { id: nid("l"), itemId: c.id, name: c.name, desc: c.desc || "", qty: x.qty, unit: c.price, total: r2(x.qty * c.price), optional: false } : null; }).filter(Boolean);
+
+// ---------- duplicate clients: same phone, email, name or street (spelling of St/Street, Dr/Drive… ignored) ----------
+const digits = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+const SUFX = { street: "st", avenue: "ave", av: "ave", road: "rd", crescent: "cres", cr: "cres", drive: "dr", court: "crt", ct: "crt", place: "pl", boulevard: "blvd", lane: "ln", terrace: "terr", circle: "cir", private: "pvt" };
+const plainTxt = (x) => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const normStreet = (x) => plainTxt(x).replace(/[.,#]/g, " ").split(/\s+/).filter(Boolean).map((w) => SUFX[w] || w).join(" ");
+const normName = (x) => plainTxt(x).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean).sort().join(" ");
+function dupesFor(s, f, exceptId) {
+  const ph = digits(f.phone), em = String(f.email || "").trim().toLowerCase(), st = normStreet(f.street), nm = normName(f.name), out = new Map();
+  const add = (c, why) => { if (!c || c.id === exceptId) return; const o = out.get(c.id) || { c, why: [] }; if (!o.why.includes(why)) o.why.push(why); out.set(c.id, o); };
+  s.clients.forEach((c) => { if (ph.length >= 7 && digits(c.phone) === ph) add(c, "same phone"); if (em && String(c.email || "").toLowerCase() === em) add(c, "same email");
+    if (nm && normName(c.name) === nm) add(c, "same name"); if (st && normStreet(c.billing && c.billing.street) === st) add(c, "same billing address"); });
+  if (st) s.properties.forEach((p) => { if (normStreet(p.street) === st) add(s.clients.find((c) => c.id === p.clientId), `same work address (${p.label})`); });
+  return [...out.values()];
+}
+
+// ---------- follow-ups: who to call next. Nothing is sent: copy the message, make the call, log it. ----------
+const FU = { quote: ["file", "Quotes with no answer"], deposit: ["dollar", "Deposits not received"], overdue: ["receipt", "Overdue invoices"], uninvoiced: ["brief", "Done, not fully invoiced"], assess: ["inbox", "No assessment booked"], locate: ["alert", "Locates"], claim: ["shield", "Warranty claims"] };
+const AGING = ["1–30", "31–60", "61–90", "90+"];
+function followUps(s) {
+  const cfg = s.settings.followUp, now = Date.now(), t = dayKey(now), out = [], days = (ms) => Math.floor((now - ms) / 864e5);
+  const cl = (x) => s.clients.find((c) => c.id === x.clientId) || {}, pr = (x) => s.properties.find((p) => p.id === x.propertyId) || {}, fn = (c) => String(c.name || "").split(" ")[0];
+  const add = (kind, x, o) => out.push(Object.assign({ key: `${kind}:${x.id}`, kind, id: x.id, client: cl(x).name || "", where: pr(x).street || "" }, o));
+  s.quotes.forEach((q) => { if (q.status === "sent" && q.sentAt && days(q.sentAt) >= cfg.quoteDays) { const c = cl(q);
+    add("quote", q, { rec: { type: "quotes", id: q.id }, title: `${qLabel(q)} · ${c.name}`, sub: `Sent ${days(q.sentAt)} days ago, no answer yet`, age: days(q.sentAt), amount: quoteSums(curVersion(q).lines).total,
+      msg: `Hi ${fn(c)}, just checking in on the quote we sent for ${pr(q).street}. Happy to answer any questions or go over the options. ProCore Foundation Repair` }); } });
+  s.quotes.forEach((q) => { if (q.status === "approved" && q.approved.deposit.pct > 0 && !s.payments.some((p) => p.kind === "deposit" && p.quoteId === q.id)) { const c = cl(q);
+    add("deposit", q, { rec: { type: "quotes", id: q.id }, title: `Deposit on ${qLabel(q)} · ${c.name}`, sub: `Approved ${days(q.approved.at)} days ago · ${q.approved.deposit.pct}% deposit`, age: days(q.approved.at), amount: q.approved.deposit.amount,
+      msg: `Hi ${fn(c)}, thanks again for choosing ProCore. To book your work at ${pr(q).street}, we just need the ${$m(q.approved.deposit.amount)} deposit. Let us know if you have any questions.` }); } });
+  s.invoices.forEach((i) => { if (!i.issuedAt) return; const due = A.invBalance(s, i).due, over = days(i.issuedAt) - cfg.terms; if (due <= 0 || over < 1) return; const c = cl(i);
+    add("overdue", i, { rec: { type: "invoices", id: i.id }, title: `${iLabel(i)} · ${c.name}`, sub: `${over} days overdue · issued ${fmtY(dayKey(i.issuedAt))}`, age: over, amount: due, bucket: over > 90 ? "90+" : over > 60 ? "61–90" : over > 30 ? "31–60" : "1–30",
+      msg: `Hi ${fn(c)}, a friendly reminder that ${iLabel(i).toLowerCase()} for the work at ${pr(i).street} has a balance of ${$m(due)}, due ${new Date(addDays(dayKey(i.issuedAt), cfg.terms) + "T12:00:00").toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" })}. If it's already on its way, thank you!` }); });
+  s.jobs.forEach((j) => { if (j.status !== "complete") return; const left = r2(A.jobBudget(s, j) - A.jobBilled(s, j)); if (left <= 0) return;
+    add("uninvoiced", j, { rec: { type: "jobs", id: j.id }, title: `${j.title} · ${cl(j).name}`, sub: `Completed ${j.completedAt ? days(j.completedAt) + " days ago" : ""} · ${$m(left)} not invoiced`, age: j.completedAt ? days(j.completedAt) : 0, amount: left, msg: null }); });
+  s.requests.forEach((r) => { if (r.status !== "new" || r.assessment || r.created.length) return; const c = cl(r);
+    add("assess", r, { rec: { type: "requests", id: r.id }, title: `${c.name} · ${r.issue.length > 60 ? r.issue.slice(0, 58) + "…" : r.issue}`, sub: r.at ? `Came in ${days(r.at)} days ago · no assessment booked` : "No assessment booked", age: r.at ? days(r.at) : 0,
+      msg: `Hi ${fn(c)}, thanks for reaching out to ProCore. When's a good time for us to come take a look at ${pr(r).street}?` }); });
+  s.jobs.forEach((j) => { const L = jobLocate(s, j); if (!L || L.state === "valid") return; const soon = L.v.date && L.v.date <= addDays(t, 21);
+    if (!soon && L.state !== "missing") return; if (L.state === "requested" && !soon) return;
+    add("locate", j, { rec: { type: "jobs", id: j.id }, title: `${j.title} · ${cl(j).name}`, sub: `${L.v.name}${L.v.date ? " on " + fmtD(L.v.date) : " (not scheduled)"}: ${LOCTXT[L.state]}`, age: L.v.date ? daysBetween(t, L.v.date) : 99, state: L.state, msg: null }); });
+  s.warranties.forEach((w) => w.claims.forEach((c) => { if (c.status !== "open") return; const k = cl(w);
+    out.push({ key: `claim:${c.id}`, kind: "claim", id: c.id, client: k.name || "", where: pr(w).street || "", rec: { type: "warranties", id: w.id }, title: `Warranty ${w.number} · ${w.holder}`, sub: `Claim: ${c.issue} · logged ${days(c.at)} days ago`, age: days(c.at),
+      msg: `Hi ${String(w.holder).split(" ")[0]}, we got your warranty claim for ${pr(w).street}. We'll call you to book a visit to look at it.` }); }));
+  return out;
+}
+const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5);
+const fuState = (s, key) => s.followups[key] || { snooze: null, log: [] };
+const fuHidden = (s, key) => { const f = s.followups[key]; return !!(f && f.snooze && f.snooze > dayKey(Date.now())); };
+const monday = (k) => addDays(k, -((new Date(k + "T12:00:00").getDay() + 6) % 7));
 
 // ---------- workflow actions (all checks run through these same functions) ----------
 const A = {
@@ -183,11 +289,11 @@ const A = {
   },
   sendQuote(s, q) { if (!["draft", "changes"].includes(q.status)) throw new Error("Only a draft can be sent."); q.status = "sent"; q.sentAt = Date.now(); audit(s, "quote", q.id, `${qLabel(q)} v${curVersion(q).v} marked as sent (sandbox: nothing is emailed)`); },
   requestChanges(s, q, note) { if (q.status !== "sent") throw new Error("Only a sent quote can get change requests."); q.status = "changes"; q.changeNote = note; audit(s, "quote", q.id, `Client asked for changes: ${note}`); },
-  approveQuote(s, q, { signature, acceptedIds, depositPct }) {
+  approveQuote(s, q, { signature, acceptedIds, depositPct, sigImg }) {
     if (q.status !== "sent" && q.status !== "changes") throw new Error("Send the quote before it's approved.");
     const v = curVersion(q); const lines = clone(v.lines).map((l) => Object.assign(l, { accepted: !l.optional || acceptedIds.includes(l.id) }));
     const sums = quoteSums(lines, true); const pct = Number(depositPct) || 0;
-    q.approved = Object.freeze({ v: v.v, at: Date.now(), lines, ...sums, signature: { name: signature, at: Date.now() }, deposit: { pct, amount: r2(sums.total * pct / 100) } });
+    q.approved = Object.freeze({ v: v.v, at: Date.now(), lines, ...sums, signature: { name: signature, at: Date.now(), img: sigImg || null }, deposit: { pct, amount: r2(sums.total * pct / 100) } });
     q.status = "approved"; audit(s, "quote", q.id, `${qLabel(q)} v${v.v} approved and signed by ${signature} · ${$m(sums.total)}`);
   },
   recordDeposit(s, q, amount) {
@@ -216,7 +322,7 @@ const A = {
     const co = { id: nid("co"), number: nextNo(s, "co"), company: COMPANY, jobId: j.id, quoteId: j.quoteId, lines: clone(lines), status: "draft", createdAt: Date.now(), approvedAt: null };
     s.changeOrders.push(co); audit(s, "changeOrder", co.id, `Change order #${co.number} drafted on ${jLabel(j)}${j.quoteId ? " (quote stays as approved)" : ""}`); return co;
   },
-  approveCO(s, co, signature) { if (co.status !== "draft") throw new Error("Already approved."); co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); const j = s.jobs.find((x) => x.id === co.jobId); if (j) A.buildStages(s, j); },
+  approveCO(s, co, signature, img) { if (co.status !== "draft") throw new Error("Already approved."); co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; co.sigImg = img || null; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); const j = s.jobs.find((x) => x.id === co.jobId); if (j) A.buildStages(s, j); },
   // Adds the stages the job's lines call for (job lines + approved change orders). Never removes or repeats one.
   buildStages(s, j) {
     const lines = j.lines.concat(...s.changeOrders.filter((c) => c.jobId === j.id && c.status === "approved").map((c) => c.lines));
@@ -251,11 +357,56 @@ const A = {
   tick(s, v, i, on, by) { const c = v.checklist[i]; c.done = !!on; c.by = on ? by || whoAmI() : null; c.at = on ? Date.now() : null; },
   completeStage(s, v, force) {
     if (!v.date) throw new Error("Schedule the stage first.");
+    if (digs(s, v)) { const st = locateState(s, jobOf(s, v.jobId), v.date); if (st !== "valid" && st !== "expiring") throw new Error(`${v.name} needs a locate that's valid on ${fmtD(v.date)} (${LOCTXT[st]}). Add or renew the locate on the job.`); }
     const left = v.checklist.filter((c) => !c.done).length; if (left && !force) throw new Error(`${left} checklist item${left === 1 ? " is" : "s are"} still open.`);
     v.completedAt = Date.now(); audit(s, "visit", v.id, `Stage "${v.name}" completed${left ? ` with ${left} checklist item${left === 1 ? "" : "s"} open` : ""}. The job stays open until you complete it.`);
   },
-  completeJob(s, j) { j.status = "complete"; j.completedAt = Date.now(); audit(s, "job", j.id, `${jLabel(j)} marked complete`); },
+  completeJob(s, j) { if (j.status !== "open") throw new Error("This job is already completed."); j.status = "complete"; j.completedAt = Date.now(); audit(s, "job", j.id, `${jLabel(j)} marked complete`); A.makeWarranty(s, j); },
   readyForInvoicing(s, j) { j.readyForInvoicing = { at: Date.now(), by: (C && C.me && C.me.name) || "You" }; audit(s, "job", j.id, `${jLabel(j)} handed off: ready for invoicing (nothing sent)`); },
+  // Locates and permits. A digging stage can be booked without one, but not completed.
+  setLocate(s, j, L) {
+    if (!L.ticket) throw new Error("Enter the locate ticket number.");
+    if (L.marked && L.requested && L.marked < L.requested) throw new Error("Marked can't be before requested.");
+    j.locate = { ticket: L.ticket, requested: L.requested || null, marked: L.marked || null, expires: L.expires || null, utilities: Object.assign({ gas: false, hydro: false, water: false, telecom: false }, L.utilities) };
+    audit(s, "job", j.id, `Locate ${L.ticket} saved on ${jLabel(j)}${L.marked ? ", marked " + fmtD(L.marked) + ", valid until " + fmtD(locExpiry(s, j.locate)) : ", not marked yet"}`);
+  },
+  setPermit(s, j, P) { j.permit = { required: !!P.required, number: P.number || "", issued: P.issued || null }; audit(s, "job", j.id, P.required ? `Permit ${P.number || "(no number yet)"} recorded on ${jLabel(j)}` : `${jLabel(j)}: no permit needed`); },
+  moveStage(s, v, date, crewId) {
+    if (v.completedAt) throw new Error("A completed stage can't be moved.");
+    const was = v.date; v.date = date || null; v.crewId = date ? crewId || "" : v.crewId; if (was !== v.date) v.confirmedAt = null;
+    const j = jobOf(s, v.jobId);
+    audit(s, "visit", v.id, date ? `${v.name}${j ? " (" + jLabel(j) + ")" : ""} moved to ${fmtD(date)}${v.crewId ? " · " + ((s.crews.find((c) => c.id === v.crewId) || {}).name || "") : ""}` : `${v.name} taken off the schedule`);
+    return digs(s, v) && v.date && !locOk(s, v) ? `Booked, but there's no valid locate for ${fmtD(v.date)} (${LOCTXT[locateState(s, j, v.date)]}). The crew can't complete it until there is.` : null;
+  },
+  // Warranties
+  makeWarranty(s, j) {
+    if (s.warranties.some((w) => w.jobId === j.id)) return null; const items = warrantyItems(s, j); if (!items.length) return null;
+    const start = dayKey(j.completedAt || Date.now()), c = s.clients.find((x) => x.id === j.clientId) || {};
+    const w = { id: nid("w"), number: "W-" + (1000 + nextNo(s, "war")), company: COMPANY, jobId: j.id, clientId: j.clientId, propertyId: j.propertyId, start, holder: c.name || "",
+      items: items.map((it) => ({ ...it, ends: it.term === "lifetime" ? null : addYears(start, it.years), endedAt: null })), transfers: [], claims: [] };
+    s.warranties.push(w); audit(s, "warranty", w.id, `Warranty ${w.number} started for ${jLabel(j)}: ${w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")}`); return w;
+  },
+  transferWarranty(s, w, to, date) {
+    if (!to) throw new Error("Enter the new owner's name."); const d = date || dayKey(Date.now());
+    if (!w.items.some((it) => it.transferable && itemActive(it, d))) throw new Error("Nothing on this warranty can be transferred.");
+    const ended = w.items.filter((it) => !it.transferable && itemActive(it, d)); ended.forEach((it) => { it.endedAt = d; });
+    w.transfers.push({ at: Date.now(), date: d, from: w.holder, to }); const from = w.holder; w.holder = to;
+    audit(s, "warranty", w.id, `Warranty ${w.number} transferred from ${from} to ${to}${ended.length ? `; ended (not transferable): ${ended.map((it) => it.name).join(", ")}` : ""}`);
+  },
+  claimWarranty(s, w, issue) {
+    if (!issue) throw new Error("Describe the problem.");
+    const r = { id: nid("rq"), company: COMPANY, clientId: w.clientId, propertyId: w.propertyId, issue: "Warranty claim: " + issue, photos: [], assessment: null, status: "new", created: [], warrantyId: w.id, at: Date.now() };
+    s.requests.push(r); const c = { id: nid("wc"), at: Date.now(), issue, requestId: r.id, status: "open", outcome: null, closedAt: null }; w.claims.push(c);
+    audit(s, "warranty", w.id, `Claim logged on warranty ${w.number}: ${issue}`); return r;
+  },
+  closeClaim(s, w, c, outcome) { if (c.status !== "open") throw new Error("This claim is already closed."); c.status = "closed"; c.outcome = outcome || "Closed"; c.closedAt = Date.now();
+    const r = s.requests.find((x) => x.id === c.requestId); if (r && r.status === "new") r.status = "closed"; audit(s, "warranty", w.id, `Claim on warranty ${w.number} closed: ${c.outcome}`); },
+  // Client sign-off on the finished work
+  signOff(s, j, name, img) { if (!name) throw new Error("Enter the client's name."); j.signoff = { name, at: Date.now(), img: img || null, by: whoAmI() }; audit(s, "job", j.id, `${name} signed off the work on ${jLabel(j)}${img ? " (signed on screen)" : ""}`); },
+  // Follow-ups: snooze or log a contact. Nothing is sent.
+  snooze(s, key, days) { const f = s.followups[key] = fuState(s, key); f.snooze = addDays(dayKey(Date.now()), days); },
+  contacted(s, item, how) { const f = s.followups[item.key] = fuState(s, item.key); f.log.unshift({ at: Date.now(), by: whoAmI(), how: how || "Contacted" }); f.snooze = addDays(dayKey(Date.now()), 3);
+    audit(s, "followup", item.id, `Follow-up: ${how || "contacted"} ${item.client} about ${FU[item.kind][1].toLowerCase()} (${item.title.split(" · ")[0]})`); },
   // Budget = job lines + approved change orders. Billed = what earlier invoices put on this job.
   jobBudget(s, j) { return r2(j.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0) + s.changeOrders.filter((c) => c.jobId === j.id && c.status === "approved").reduce((n, c) => n + c.lines.reduce((m, l) => m + (lineTotal(l) || 0), 0), 0)); },
   jobBilled(s, j) { return r2(s.invoices.reduce((n, i) => n + i.lines.filter((l) => l.jobId === j.id).reduce((m, l) => m + l.amount, 0), 0)); },
@@ -363,14 +514,14 @@ function syncApply(s, ops) {
 // ---------- sample data ----------
 function seed() {
   const crews = (C && C.crews && C.crews.length ? C.crews.filter((c) => c.active !== false).slice(0, 3).map((c) => ({ id: "c_" + c.id, name: c.name })) : []);
-  const s = { v: 4, settings: Object.assign(defaultSettings(), { materials: defaultMaterials() }), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
+  const s = { v: 5, settings: Object.assign(defaultSettings(), { materials: defaultMaterials() }), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
     clients: [], properties: [], requests: [], quotes: [], jobs: [], changeOrders: [], visits: [], time: [], materials: [], invoices: [], payments: [], audit: [],
-    catalog: defaultCatalog(),
+    catalog: upgradeCatalog(defaultCatalog()), warranties: [], followups: {},
     jobber: { payload: jobberSample(), index: {}, snap: {}, runs: [] } };
   db = s;   // the workflow functions read the store being built (callers keep or restore db)
   syncApply(s, syncPlan(s));   // Gina came in from Jobber
   // A client made in Stockroom, with a job in progress (shows visits, labour, materials, billing).
-  const cl = { id: "cl_north", company: COMPANY, name: "Northside Property Mgmt (sample)", phone: "613-555-0199", email: "office@northside.example", billing: { street: "200 Bank St, Suite 4", city: "Ottawa", postal: "K2P 1X1" } };
+  const cl = { id: "cl_north", company: COMPANY, name: "Northside Property Mgmt (sample)", phone: "613-555-0199", email: "office@northside.example", billing: { street: "200 Bank St, Suite 4", city: "Ottawa", postal: "K2P 1X1" }, leadSource: "Referral" };
   const pr = { id: "pr_north1", company: COMPANY, clientId: cl.id, label: "Building B", street: "75 Riverside Dr", city: "Ottawa", access: "Super: Marc, unit 101. Park in visitor spots." };
   s.clients.push(cl); s.properties.push(pr);
   const rq = { id: "rq_north", company: COMPANY, clientId: cl.id, propertyId: pr.id, issue: "Corner settling, door frames sticking", photos: ["Settled corner", "Door gap"], assessment: { date: addDays(today(), -20), window: "1:00–3:00 p.m.", crewId: s.crews[0].id }, status: "new", created: [] };
@@ -384,6 +535,8 @@ function seed() {
   // Its stages came from the lines: Excavation, Crack injection, Pier installation, Backfill. The first is done.
   const stg = stagesOf(s, job.id), v1 = stg[0];
   Object.assign(v1, { date: addDays(today(), -6), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m.", confirmedAt: Date.now() - 864e5 * 8 });
+  A.setLocate(s, job, { ticket: "OOC 261121-4821", requested: addDays(today(), -12), marked: addDays(today(), -8), utilities: { gas: true, hydro: true, water: true, telecom: true } });
+  A.setPermit(s, job, { required: true, number: "26-118734 BLD", issued: addDays(today(), -15) });
   v1.checklist.forEach((c, i) => A.tick(s, v1, i, true, "Sample Foreman")); A.completeStage(s, v1);
   Object.assign(stg[1], { date: addDays(today(), 1), crewId: (s.crews[1] || s.crews[0]).id });
   Object.assign(stg[2], { date: addDays(today(), 2), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m." }); A.tick(s, stg[2], 0, true, "Office");
@@ -393,7 +546,7 @@ function seed() {
   const inv = A.createInvoice(s, { jobIds: [job.id], kind: "progress", pct: 40, applyDeposit: true }); A.issueInvoice(s, inv);
   // A request nobody has quoted yet, at Gina's rental (a quote isn't required: it can go straight to a job).
   const g = s.clients.find((c) => c.name.startsWith("Gina")), rental = s.properties.find((p) => p.clientId === g.id && p.label === "Rental");
-  s.requests.push({ id: "rq_gina2", company: COMPANY, clientId: g.id, propertyId: rental.id, issue: "New hairline crack by the rear window", photos: ["Rear wall crack"], assessment: null, status: "new", created: [] });
+  s.requests.push({ id: "rq_gina2", company: COMPANY, clientId: g.id, propertyId: rental.id, issue: "New hairline crack by the rear window", photos: ["Rear wall crack"], assessment: null, status: "new", created: [], at: Date.now() - 864e5 * 3 });
   s.audit = s.audit.slice(0, 40);
   return s;
 }
@@ -426,6 +579,19 @@ function bulk(s, total = 1000) {
   const t0 = today(), at = (key, hr) => new Date(`${key}T${String(hr).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}:00`).getTime();
   const offset = (k) => { for (;;) { const o = k === "paid" ? int(120, 1095) : k === "owing" ? int(110, 300) : k === "toinvoice" ? int(45, 80) : k === "inprog" ? int(25, 55) : k === "approved" ? int(3, 25) : k === "quote" ? int(2, 30) : int(0, 20); const m = Number(addDays(t0, -o).slice(5, 7)); if (o < 100 || ![12, 1, 2, 3].includes(m) || chance(0.2)) return o; } };
   const plans = plan.map((kind) => ({ kind, off: offset(kind) })).sort((a, b) => b.off - a.off);
+  // Phone numbers: the fictional 555-01xx range, one per client, mostly Ottawa-area codes.
+  const AREA = [[613, 6], [343, 3], [819, 2], [873, 1], [705, 0.4], [905, 0.4], [416, 0.3], [647, 0.3], [289, 0.3], [249, 0.3], [226, 0.3]];
+  const pool = new Map(AREA.map(([a]) => [a, Array.from({ length: 100 }, (_, i) => i).filter((n) => !(a === 613 && (n === 42 || n === 99))).sort(() => R() - 0.5)]));
+  const wpick = (arr) => { let r = R() * arr.reduce((n, x) => n + x[1], 0); return (arr.find((x) => (r -= x[1]) < 0) || arr[0])[0]; };
+  const phoneNo = () => { const a = wpick(AREA.filter(([c]) => pool.get(c).length)); return `${a}-555-01${String(pool.get(a).pop()).padStart(2, "0")}`; };
+  // Lead sources: clients who became work lean on referrals and search; open leads lean on ads and Facebook.
+  const SRC_WON = [["Google search", 26], ["Referral", 24], ["Repeat client", 10], ["Google ads", 9], ["Home inspector", 10], ["Realtor", 7], ["Facebook", 4], ["Truck/yard sign", 5], ["Home show", 3], ["Other", 2]];
+  const SRC_OPEN = [["Google search", 24], ["Referral", 8], ["Repeat client", 3], ["Google ads", 24], ["Home inspector", 8], ["Realtor", 8], ["Facebook", 16], ["Truck/yard sign", 5], ["Home show", 3], ["Other", 1]];
+  const leadFor = (kind) => (chance(0.06) ? null : wpick(kind === "request" || kind === "quote" ? SRC_OPEN : SRC_WON));
+  // Locates: "good" is marked a few days before the dig, "old" was marked about two months back, "req" isn't marked yet.
+  const giveLocate = (j, on, mode) => { const marked = mode === "req" ? null : addDays(on, -(mode === "old" ? int(52, 75) : int(2, 6))), requested = marked ? addDays(marked, -int(3, 6)) : addDays(t0, -int(1, 5));
+    j.locate = { ticket: `OOC ${requested.replace(/-/g, "").slice(2)}-${int(1000, 9999)}`, requested, marked, expires: null, utilities: mode === "req" ? { gas: chance(0.6), hydro: chance(0.5), water: chance(0.6), telecom: false } : { gas: true, hydro: true, water: true, telecom: true } }; };
+  const CLAIMS = ["Damp spot where the crack was injected", "Water at the floor by the repaired wall", "Sump pump not starting", "New crack near the piers", "Window well cover cracked", "Discharge line came loose"];
   const used = new Set(), realNow = Date.now; let clock = realNow();
   Date.now = () => clock;
   try {
@@ -435,7 +601,7 @@ function bulk(s, total = 1000) {
       const company = chance(0.1); let first, last; do { first = pick(FIRST); last = pick(LAST); } while (!company && used.has(first + last) && used.size < FIRST.length * LAST.length); used.add(first + last); const plain = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
       const name = company ? pick([`${last} Property Management`, `${last} Holdings`, `${pick(STREETS)} Condominium Corp. ${int(100, 999)}`, `${last} Rentals`]) : `${first} ${last}`;
       const addr = () => `${int(10, 2999)} ${pick(STREETS)} ${pick(SUF)}`, city = pick(CITIES);
-      const cl = { id: nid("cl"), company: COMPANY, name, phone: `613-555-01${String(int(0, 99)).padStart(2, "0")}`, email: `${company ? plain(last) + ".office" : plain(first) + "." + plain(last)}@example.com`, billing: { street: chance(0.15) ? `PO Box ${int(10, 900)}` : "", city, postal: `K${int(1, 4)}${pick("ABCEGHJKLMNPRSTVXY")} ${int(1, 9)}${pick("ABCEGHJKLMNPRSTVXY")}${int(1, 9)}` }, bulk: true };
+      const cl = { id: nid("cl"), company: COMPANY, name, phone: phoneNo(), email: `${company ? plain(last) + ".office" : plain(first) + "." + plain(last)}@example.com`, billing: { street: chance(0.15) ? `PO Box ${int(10, 900)}` : "", city, postal: `K${int(1, 4)}${pick("ABCEGHJKLMNPRSTVXY")} ${int(1, 9)}${pick("ABCEGHJKLMNPRSTVXY")}${int(1, 9)}` }, bulk: true, leadSource: leadFor(kind) };
       s.clients.push(cl);
       const props = Array.from({ length: company ? int(1, 3) : chance(0.1) ? 2 : 1 }, (_, i) => ({ id: nid("pr"), company: COMPANY, clientId: cl.id, label: company ? `Building ${"ABC"[i]}` : ["Home", "Rental", "Cottage"][i], street: addr(), city: i ? pick(CITIES) : city, access: pick(ACCESS) }));
       if (!cl.billing.street) cl.billing.street = props[0].street;
@@ -443,8 +609,8 @@ function bulk(s, total = 1000) {
       const p = pick(props), sd = pick(SIDES), main = pkPick(), second = chance(0.25) ? pkPick(main) : null;
       const lines = PK[main].lines(sd).concat(second ? PK[second].lines(pick(SIDES)) : []);
       if (chance(0.25)) { const o = PK[pkPick(main)].lines(pick(SIDES))[0]; o.optional = true; lines.push(o); }
-      const rq = { id: nid("rq"), company: COMPANY, clientId: cl.id, propertyId: p.id, issue: PK[main].issue(sd), photos: chance(0.6) ? ["Client photo"] : [], assessment: null, status: "new", created: [] };
-      s.requests.push(rq);
+      const rq = { id: nid("rq"), company: COMPANY, clientId: cl.id, propertyId: p.id, issue: PK[main].issue(sd), photos: chance(0.6) ? ["Client photo"] : [], assessment: null, status: "new", created: [], at: clock, leadSource: null };
+      s.requests.push(rq); rq.leadSource = cl.leadSource;
       const crew = pick(s.crews), win = pick(["8:00–10:00 a.m.", "10:00 a.m.–12:00 p.m.", "1:00–3:00 p.m."]);
       if (kind === "request") { if (chance(0.5)) rq.assessment = { date: addDays(t0, int(0, 14)), window: win, crewId: crew.id }; return; }
       step(int(1, 4)); rq.assessment = { date: d, window: win, crewId: crew.id };
@@ -469,10 +635,13 @@ function bulk(s, total = 1000) {
           else if (i < k) x.date = addDays(t0, -(k - i) * int(2, 4));
           else x.date = i === stg.length - 1 && i > k && chance(0.25) ? null : addDays(t0, (i - k) * 2 + int(0, 8));
           x.crewId = x.date ? jcrew.id : ""; x.arrival = win; if (x.date && chance(0.8) && (done || i <= k)) x.confirmedAt = at(addDays(x.date, -2), 10);
-          if (i < k) { clock = at(x.date, 15); x.checklist.forEach((c, n) => A.tick(s, x, n, true, jcrew.name)); A.completeStage(s, x);
+          if (i < k) { if (!locOk(s, x)) giveLocate(j, x.date, "good"); clock = at(x.date, 15); x.checklist.forEach((c, n) => A.tick(s, x, n, true, jcrew.name)); A.completeStage(s, x);
             EMP.slice().sort(() => R() - 0.5).slice(0, int(2, 3)).forEach(([e, rate]) => s.time.push({ id: nid("t"), employee: e, rate, jobId: j.id, visitId: x.id, date: x.date, hours: int(6, 10) })); }
           else if (i === k && x.date && x.date <= t0) x.checklist.slice(0, int(1, Math.max(1, x.checklist.length - 1))).forEach((c, n) => A.tick(s, x, n, true, jcrew.name));
         });
+        if (!done) { const od = stg.find((x) => !x.completedAt && digs(s, x)); if (od && !locOk(s, od)) { const r0 = R(), on = od.date && od.date < t0 ? od.date : t0;
+          if (r0 < 0.45) giveLocate(j, on, "good"); else if (r0 < 0.62) giveLocate(j, on, "req"); else if (r0 >= 0.88) giveLocate(j, on, "old"); } }
+        if (j.lines.some((l) => /pier/i.test(l.name))) { const f0 = stg.find((x) => x.date), base = f0 ? f0.date : t0; j.permit = { required: true, number: done || chance(0.75) ? `${base.slice(2, 4)}-${int(100000, 999999)} BLD` : "", issued: null }; if (j.permit.number) j.permit.issued = addDays(base, -int(5, 25)); }
         const first1 = stg.find((x) => x.date && x.date <= t0);
         // Stockroom issues what the master list says the lines need (rounded up), with the odd extra or return.
         if (first1) materialsFor(s, j.lines).rows.forEach((r) => { const qn = r.order + (chance(0.15) ? 1 : 0); s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "issue", item: r.mat.name, qty: qn, unitCost: r.mat.cost, at: at(first1.date, 7) });
@@ -483,7 +652,16 @@ function bulk(s, total = 1000) {
         const tm = mine(s.time), have = tm.reduce((n, x) => n + x.hours * x.rate, 0), share = stg.filter((x) => x.completedAt).length / stg.length;
         if (have) { const f = Math.max(budget * ratio - Math.max(0, matCost()), budget * 0.12) * share / have; tm.forEach((x) => { x.hours = Math.max(1, Math.round(x.hours * f * 2) / 2); }); }
         const lastDone = stg.filter((x) => x.completedAt).pop();
-        if (done && lastDone) { d = lastDone.date; clock = at(d, 16); j.checklist.forEach((c) => { c.by = jcrew.name; c.at = clock; }); j.photos.push({ stage: "Before", label: "Site" }, { stage: "After", label: "Finished" }); A.completeJob(s, j); step(int(0, 2)); A.readyForInvoicing(s, j); }
+        if (done && lastDone) { d = lastDone.date; clock = at(d, 16); j.checklist.forEach((c) => { c.by = jcrew.name; c.at = clock; }); j.photos.push({ stage: "Before", label: "Site" }, { stage: "After", label: "Finished" });
+          if (chance(0.9)) j.signoff = { name: company ? `${first} ${last}` : name, at: clock, img: null, by: jcrew.name };
+          A.completeJob(s, j);
+          const w = s.warranties[s.warranties.length - 1];
+          if (w && w.jobId === j.id && kind === "paid") { const ck = clock;
+            if (chance(0.05)) { const td = addDays(lastDone.date, int(150, 900)); if (td < t0 && w.items.some((it) => it.transferable && itemActive(it, td))) { clock = at(td, 11); let nl; do { nl = pick(LAST); } while (nl === last); A.transferWarranty(s, w, `${pick(FIRST)} ${nl}`, td); } }
+            if (chance(0.05)) { const cd = addDays(lastDone.date, int(40, 700)); if (cd < t0) { clock = at(cd, 10); A.claimWarranty(s, w, pick(CLAIMS)); const c = w.claims[w.claims.length - 1], cl2 = addDays(cd, int(4, 20));
+              if (cl2 < t0 && chance(0.7)) { clock = at(cl2, 14); A.closeClaim(s, w, c, pick(["Fixed under warranty", "Fixed under warranty", "Not a defect: no work needed", "Not covered: explained to the client"])); } } }
+            clock = ck; }
+          step(int(0, 2)); A.readyForInvoicing(s, j); }
         if (kind === "toinvoice") { if (chance(0.4)) A.createInvoice(s, { jobIds: [j.id], kind: "final", applyDeposit: true }); return; }
         if (kind === "inprog") { if (k && chance(0.3)) { clock = at(addDays(t0, -int(1, 10)), 11); const inv = A.createInvoice(s, { jobIds: [j.id], kind: "progress", pct: pick([40, 50]), applyDeposit: true }); A.issueInvoice(s, inv); const due = A.invBalance(s, inv).due; if (due > 0 && chance(0.6)) { clock += 864e5 * int(1, 5); A.recordPayment(s, inv, due); } } return; }
         if (!done) return;
@@ -505,8 +683,8 @@ const go = (rec) => { ui.stack.push(rec); draw(); window.scrollTo(0, 0); };
 const tab = (t) => { ui.tab = t; ui.stack = []; draw(); window.scrollTo(0, 0); };
 const run = (f) => { try { f(); save(); draw(); } catch (e) { C.toast(e.message, 4500); } };
 const kv = (pairs) => h("dl", { class: "nf-kv" }, ...pairs.filter((p) => p[1] != null && p[1] !== "").flatMap(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)]));
-const recLabel = (type, x) => type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) + " · " + x.title : type === "invoices" ? iLabel(x) : type === "requests" ? "Request · " + (x.issue.length > 56 ? x.issue.slice(0, 54) + "…" : x.issue) : type === "visits" ? "Visit · " + fmtD(x.date) : type === "changeOrders" ? `Change order #${x.number}` : type === "properties" ? x.label + " · " + x.street : type === "clients" ? x.name : type;
-const short = (type, x) => !x ? "…" : type === "clients" ? x.name : type === "properties" ? x.label : type === "requests" ? "Request" : type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) : type === "visits" ? x.name || "Stage" : type === "invoices" ? iLabel(x) : `Change order #${x.number}`;
+const recLabel = (type, x) => type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) + " · " + x.title : type === "invoices" ? iLabel(x) : type === "requests" ? "Request · " + (x.issue.length > 56 ? x.issue.slice(0, 54) + "…" : x.issue) : type === "visits" ? "Visit · " + fmtD(x.date) : type === "changeOrders" ? `Change order #${x.number}` : type === "properties" ? x.label + " · " + x.street : type === "clients" ? x.name : type === "warranties" ? `Warranty ${x.number}` : type;
+const short = (type, x) => !x ? "…" : type === "clients" ? x.name : type === "properties" ? x.label : type === "requests" ? "Request" : type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) : type === "visits" ? x.name || "Stage" : type === "invoices" ? iLabel(x) : type === "warranties" ? `Warranty ${x.number}` : `Change order #${x.number}`;
 
 // Icons (stroke, 24px grid)
 const ICON = {
@@ -543,14 +721,19 @@ const ICON = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.3 1.3L7.2 5M3.5 12l1.3 1.3 2.4-2.3M3.5 18l1.3 1.3 2.4-2.3"/>',
   up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+  shield: '<path d="M12 3 4.5 6v5.6c0 4.5 3.1 8.3 7.5 9.4 4.4-1.1 7.5-4.9 7.5-9.4V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.6 2H4.4z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>', left: '<path d="m15 6-6 6 6 6"/>',
+  pen: '<path d="M14.5 4.5 19.5 9.5 9 20H4v-5z"/><path d="M3 21.5h18"/>',
   db: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
 };
 const ico = (k, cls) => { const s = el("span", "nf-ic" + (cls ? " " + cls : "")); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ""}</svg>`; return s; };
-const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Stage", "layers"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"] };
-const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["jobsTab", "Jobs", "brief"], ["schedule", "Schedule", "calendar"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
+const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Stage", "layers"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"], warranties: ["Warranty", "shield"] };
+const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["followups", "Follow-ups", "bell"], ["jobsTab", "Jobs", "brief"], ["schedule", "Schedule", "calendar"], ["warranties", "Warranties", "shield"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
 const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"], changes: ["warn", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["info", "New"],
   open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], inprog: ["accent", "In progress"], unscheduled: ["warn", "Unscheduled"],
-  issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"], merged: ["info", "Merged into job"] };
+  issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"], merged: ["info", "Merged into job"],
+  loc_missing: ["danger", "No locate"], loc_requested: ["warn", "Locate requested"], loc_expired: ["danger", "Locate expired"], loc_expiring: ["warn", "Locate expiring"], loc_valid: ["ok", "Locate valid"],
+  w_active: ["ok", "Active"], w_expired: ["neutral", "Expired"], w_claim: ["warn", "Claim open"], w_danger: ["danger", "Overdue"], transferred: ["info", "Transferred"] };
 const badge = (k, text) => { const b = BADGE[k] || ["neutral", k]; return h("span", { class: "nf-badge " + b[0] }, el("i"), text || b[1]); };
 const visitState = (x) => x.completedAt ? "done" : x.checklist && x.checklist.some((c) => c.done) ? "inprog" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
 const chkCount = (x) => `${(x.checklist || []).filter((c) => c.done).length} of ${(x.checklist || []).length}`;
@@ -634,9 +817,9 @@ function draw() {
   const body = h("div", { class: "nf-body" }); root.append(body);
   const top = ui.stack[ui.stack.length - 1];
   if (top) { body.append(crumbs()); const x = get(top.type, top.id); if (!x) { body.append(empty("info", "Not found", "That record isn't here any more.")); return; }
-    ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage }[top.type])(body, x); return; }
+    ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage, warranties: warrantyPage }[top.type])(body, x); return; }
   if (!office()) return crewHome(body);
-  ({ clients: clientsTab, pipeline: pipelineTab, jobsTab: jobsTab, schedule: scheduleTab, settings: settingsTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
+  ({ clients: clientsTab, pipeline: pipelineTab, jobsTab: jobsTab, schedule: scheduleTab, settings: settingsTab, followups: followTab, warranties: warrantiesTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
 }
 
 // ----- Clients
@@ -677,7 +860,7 @@ function clientPage(v, c) {
   const switcher = h("div", { class: "nf-seg", role: "tablist" }, ...props.map((x) => h("button", { type: "button", role: "tab", "aria-selected": String(x.id === ui.propOf[c.id]), class: x.id === ui.propOf[c.id] ? "on" : "", onclick: () => { ui.propOf[c.id] = x.id; draw(); } }, ico("home"), x.label)),
     h("button", { type: "button", class: "add", onclick: () => addProperty(c) }, ico("plus"), "Add property"));
   v.append(layout([switcher, p ? propertyWork(p) : empty("home", "No properties yet", "Add the address where the work happens.")],
-    [panel("Billing", { icon: "receipt", sub: "Invoices go here. Work addresses are kept per property.", action: btn("Edit", () => editClient(c), "ghost") }, kv([["Bill to", [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", ") || "—"], ["Phone", c.phone], ["Email", c.email]])),
+    [panel("Billing", { icon: "receipt", sub: "Invoices go here. Work addresses are kept per property.", action: btn("Edit", () => editClient(c), "ghost") }, kv([["Bill to", [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", ") || "—"], ["Phone", c.phone], ["Email", c.email], ["Lead source", c.leadSource || "Not recorded"]])),
       c.source ? panel("Source", { icon: "refresh" }, el("p", "nf-muted", "Read-only copy from Jobber, matched by Jobber's client ID. Your edits here are kept; if Jobber changes the same field, the sync flags a conflict.")) : null,
       sideActivity([c.id, ...db.requests.filter((r) => r.clientId === c.id).map((r) => r.id), ...db.quotes.filter((q) => q.clientId === c.id).map((q) => q.id), ...db.jobs.filter((j) => j.clientId === c.id).map((j) => j.id)])]));
 }
@@ -688,6 +871,7 @@ function propertyWork(p) {
     ["quotes", "Quotes", db.quotes.filter((x) => x.propertyId === p.id).map((q) => ({ go: () => go({ type: "quotes", id: q.id }), cells: [cellMain(qLabel(q), q.approved ? "Approved " + new Date(q.approved.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : `Version ${curVersion(q).v}`), badge(q.status), $m((q.approved || quoteSums(curVersion(q).lines)).total), ico("chev")] }))],
     ["jobs", "Jobs", jobs.map((j) => { const vs = db.visits.filter((x) => x.jobId === j.id); return { go: () => go({ type: "jobs", id: j.id }), cells: [cellMain(j.title, `${jLabel(j)} · ${vs.filter((x) => x.completedAt).length} of ${vs.length} stages done`), badge(j.status), $m(A.jobBudget(db, j)), ico("chev")] }; })],
     ["visits", "Stages", jobs.filter((j) => j.status === "open").flatMap((j) => stagesOf(db, j.id)).map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [cellMain(x.name, `${(get("jobs", x.jobId) || {}).title} · ${x.date ? fmtD(x.date) + (x.crewId ? " · " + crewName(x.crewId) : "") : "Not scheduled"}`), badge(visitState(x)), "", ico("chev")] }))],
+    ["warranties", "Warranties", db.warranties.filter((w) => w.propertyId === p.id).map((w) => ({ go: () => go({ type: "warranties", id: w.id }), cells: [cellMain(`Warranty ${w.number} · ${w.holder}`, `${w.items.map((it) => it.name).join(", ")} · from ${fmtY(w.start)}`), badge("w_" + wState(w)), "", ico("chev")] }))],
     ["invoices", "Invoices", db.invoices.filter((x) => x.propertyId === p.id).map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${fmtW(i.createdAt).split(",")[0]} ${new Date(i.createdAt).getFullYear()} · ${A.invBalance(db, i).due > 0 ? $m(A.invBalance(db, i).due) + " due" : "nothing due"}`), badge(invState(i)), $m(i.total), ico("chev")] }))],
   ];
   const body = groups.filter((g) => g[2].length);
@@ -702,11 +886,11 @@ function propertyPage(v, p) {
 
 // ----- Request
 function requestPage(v, r) {
-  const done = r.created.length > 0;
-  v.append(recHead({ type: "requests", title: r.issue, badges: [badge(r.status)], sub: where(r),
+  const done = r.created.length > 0 || r.status === "closed", wr = r.warrantyId && get("warranties", r.warrantyId);
+  v.append(recHead({ type: "requests", title: r.issue, badges: [r.status === "closed" ? badge("closed", "Closed") : badge(r.status), wr ? badge("w_claim", "Warranty claim") : null], sub: where(r),
     actions: done ? [] : [btn("Go straight to a job", () => run(() => { const j = A.requestToJob(db, r); ui.stack.push({ type: "jobs", id: j.id }); }), "secondary"), btn("Create quote", () => run(() => { const q = A.requestToQuote(db, r); ui.stack.push({ type: "quotes", id: q.id }); }), "primary", { icon: "file" })] }));
-  v.append(layout([
-    panel("Details", { icon: "inbox" }, kv([["Issue", r.issue], ["Assessment", r.assessment ? `${fmtD(r.assessment.date)} · ${r.assessment.window} · ${crewName(r.assessment.crewId)}` : "None booked"], ["Status", done ? "Converted. This request stays linked to what it became." : "Waiting for the next step"]])),
+  v.append(layout([wr ? callout("info", "shield", el("b", null, "Warranty claim"), h("p", {}, "Logged on ", link("warranties", wr.id, `warranty ${wr.number}`), ` (${wr.holder}). Assess it like any request; close the claim on the warranty when it's settled.`)) : null,
+    panel("Details", { icon: "inbox" }, kv([["Issue", r.issue], ["Lead source", r.leadSource || null], ["Assessment", r.assessment ? `${fmtD(r.assessment.date)} · ${r.assessment.window} · ${crewName(r.assessment.crewId)}` : "None booked"], ["Status", done ? "Converted. This request stays linked to what it became." : "Waiting for the next step"]])),
     panel("Photos", { icon: "camera", sub: `${(r.photos || []).length} from the client` }, (r.photos || []).length ? h("div", { class: "nf-photos" }, ...r.photos.map((x) => h("figure", {}, el("div", "nf-shot"), el("figcaption", null, x)))) : el("p", "nf-muted", "No photos.")),
     !done ? panel("Next step", { icon: "chev" }, h("div", { class: "nf-choices" },
       h("button", { class: "nf-choice", type: "button", onclick: () => run(() => { const q = A.requestToQuote(db, r); ui.stack.push({ type: "quotes", id: q.id }); }) }, ico("file", "t-quotes"), el("b", null, "Create a quote"), el("small", null, "Price it, send it, get it approved and signed.")),
@@ -748,7 +932,7 @@ function quotePage(v, q) {
     shown.length ? table(LINE_COLS, lineRows(shown, !!q.approved), LINE_TPL) : empty("file", "No line items yet", "Add items from the catalog.", btn("Edit lines", () => editQuoteLines(q), "primary", { icon: "plus" })),
     shown.length ? totals([["Subtotal", $m(sums.subtotal)], [`Tax (${TAX}%)`, $m(sums.tax)], ["Total", $m(sums.total), "grand"]]) : null));
   main.push(matsPanel(q.approved ? q.approved.lines.filter((l) => !l.optional || l.accepted) : ver.lines, null, (q.approved || quoteSums(ver.lines)).subtotal));
-  if (q.approved) main.push(panel("Approval", { icon: "check" }, h("div", { class: "nf-sign" }, h("div", { class: "nf-sig" }, el("span", "nf-sig-name", q.approved.signature.name), el("small", null, "Signed " + fmtW(q.approved.signature.at))),
+  if (q.approved) main.push(panel("Approval", { icon: "check" }, h("div", { class: "nf-sign" }, sigBlock(q.approved.signature),
     kv([["Accepted options", q.approved.lines.filter((l) => l.optional && l.accepted).map((l) => l.name).join(", ") || "None"], ["Declined options", q.approved.lines.filter((l) => l.optional && !l.accepted).map((l) => l.name).join(", ") || "None"], ["Deposit required", `${q.approved.deposit.pct}% · ${$m(q.approved.deposit.amount)}`], ["Deposit received", dep ? `${$m(dep.p.amount)} on ${fmtW(dep.p.at)} · ${$m(dep.left)} not applied yet` : "Not yet"]])),
     q.status === "converted" ? callout("info", "info", el("p", null, "Converted. This quote can't be changed; new scope goes on a change order from the job.")) : null));
   v.append(layout(main, [tracker("quotes", q), panel("Versions", { icon: "clock" }, h("ol", { class: "nf-feed" }, ...q.versions.slice().reverse().map((x) => h("li", {}, el("span", null, `Version ${x.v}${q.approved && q.approved.v === x.v ? " · approved" : ""}${x.from ? " · from Jobber" : ""}`), el("small", null, `${x.lines.length} lines · ${$m(quoteSums(x.lines).total)} · ${fmtW(x.at)}`))))), sideClient(q), sideActivity([q.id])]));
@@ -756,14 +940,14 @@ function quotePage(v, q) {
 
 // ----- Job
 function jobPage(v, j) {
-  const vs = stagesOf(db, j.id);
+  const vs = stagesOf(db, j.id), jl = jobLocate(db, j, vs);
   const cos = db.changeOrders.filter((c) => c.jobId === j.id), budget = A.jobBudget(db, j), billed = A.jobBilled(db, j);
   const tm = db.time.filter((t) => t.jobId === j.id), lab = r2(tm.reduce((n, t) => n + t.hours * t.rate, 0));
   const mat = db.materials.filter((m) => m.jobId === j.id), matCost = r2(mat.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0));
   const done = vs.filter((x) => x.completedAt).length, margin = budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) : null;
   const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
-  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
-  v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing && billed < budget ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
+  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; if (!j.signoff && !confirm("The client hasn't signed off on the work. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
+  v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), jl && jl.state !== "valid" ? badge("loc_" + jl.state) : null, j.readyForInvoicing && billed < budget ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
     actions: [completeBtn, btn("Add stage", () => stageSheet(j), "secondary", { icon: "layers" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
     kpis: [["Contract value", $m(budget), cos.some((c) => c.status !== "draft") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
   const scope = panel("Scope", { icon: "file", sub: (j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines") + (j.lines.some((l) => l.srcCoId) ? " Includes merged change orders." : ""), action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
@@ -771,7 +955,7 @@ function jobPage(v, j) {
     ...cos.map((co) => co.status === "merged"
       ? h("div", { class: "nf-sub merged" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), h("button", { type: "button", class: "nf-link", onclick: () => go({ type: "changeOrders", id: co.id }) }, `Change order #${co.number}`), badge("merged"), el("small", "nf-muted", `${co.lines.length} line${co.lines.length === 1 ? "" : "s"} · ${$m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))} · ${fmtW(co.mergedAt)}`), btn("Undo merge", () => run(() => A.unmergeCO(db, co)), "ghost")))
       : h("div", { class: "nf-sub" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), h("button", { type: "button", class: "nf-link", onclick: () => go({ type: "changeOrders", id: co.id }) }, `Change order #${co.number}`), badge(co.status === "approved" ? "approved" : "codraft"),
-          co.status === "draft" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "secondary") : btn("Merge into job lines", () => mergeAsk(co), "secondary", { icon: "swap" })),
+          co.status === "draft" ? btn("Get signature", () => coApproveSheet(co), "secondary", { icon: "pen" }) : btn("Merge into job lines", () => mergeAsk(co), "secondary", { icon: "swap" })),
         table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))));
   const visits = panel("Stages", { icon: "layers", sub: "Set by the line items. Each stage has its own checklist from Settings.", action: btn("Add stage", () => stageSheet(j), "ghost", { icon: "plus" }) },
     vs.length ? table([{ l: "#" }, { l: "Stage" }, { l: "When", cls: "hide-sm" }, { l: "Checklist", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
@@ -785,7 +969,8 @@ function jobPage(v, j) {
       h("div", {}, el("div", "nf-label", "Materials"), mat.length ? table([{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Cost", cls: "num" }], mat.map((m) => ({ cls: m.kind === "return" ? "muted" : "", cells: [cellMain(m.item, `${m.kind === "issue" ? "Issued" : "Returned"} ${fmtW(m.at)}`), (m.kind === "return" ? "−" : "") + m.qty, (m.kind === "return" ? "−" : "") + $m(m.qty * m.unitCost)] })), "minmax(0,1fr) 60px 100px", { foot: ["Net", "", $m(matCost)] }) : el("p", "nf-muted", "Nothing issued yet."))));
   const closeout = panel("Closeout", { icon: "camera", sub: "Stage photos and checklist sign-off" },
     h("div", { class: "nf-photos" }, ...["Before", "During", "After"].map((st) => { const ph = j.photos.find((x) => x.stage === st); return h("figure", { class: ph ? "" : "empty" }, ph ? el("div", "nf-shot") : h("div", { class: "nf-shot" }, ico("camera")), el("figcaption", null, ph ? `${st} · ${ph.label}` : `${st} · none yet`)); })),
-    h("div", { class: "nf-checklist" }, ...j.checklist.map((c) => h("label", { class: "nf-chk-row" + (c.by ? " on" : "") }, h("input", { type: "checkbox", checked: !!c.by, onchange: (e) => { c.by = e.target.checked ? ((C.me && C.me.name) || "You") : null; c.at = e.target.checked ? Date.now() : null; save(); draw(); } }), h("span", {}, el("b", null, c.t), c.by ? el("small", null, `Signed off by ${c.by} · ${fmtW(c.at)}`) : el("small", null, "Not signed off"))))));
+    h("div", { class: "nf-checklist" }, ...j.checklist.map((c) => h("label", { class: "nf-chk-row" + (c.by ? " on" : "") }, h("input", { type: "checkbox", checked: !!c.by, onchange: (e) => { c.by = e.target.checked ? ((C.me && C.me.name) || "You") : null; c.at = e.target.checked ? Date.now() : null; save(); draw(); } }), h("span", {}, el("b", null, c.t), c.by ? el("small", null, `Signed off by ${c.by} · ${fmtW(c.at)}`) : el("small", null, "Not signed off"))))),
+    j.signoff ? h("div", { class: "nf-sign one" }, sigBlock(j.signoff, "Client signed off")) : h("div", { class: "nf-signoff" }, h("p", {}, el("b", null, "Client sign-off"), el("br"), el("small", "nf-muted", "The client signs on the phone when the work is done.")), btn("Get client sign-off", () => signoffSheet(j), "secondary", { icon: "pen" })));
   const noteIn = h("textarea", { rows: "2", placeholder: "Add an internal note (crews and the client never see these)" });
   const next = vs.find((x) => x.date && !x.completedAt);
   const comms = panel("Communications", { icon: "msg" },
@@ -796,7 +981,7 @@ function jobPage(v, j) {
     h("div", { class: "nf-progress" }, h("div", { class: "nf-progress-top" }, el("span", null, `${$m(billed)} invoiced of ${$m(budget)}`), el("b", null, budget ? Math.round(100 * billed / budget) + "%" : "—")), h("div", { class: "nf-bar" }, h("i", { style: `width:${budget ? Math.min(100, 100 * billed / budget) : 0}%` }))),
     kv([["Left to bill", $m(budget - billed)], ["Deposit on the quote", dep ? `${$m(dep.p.amount)} received · ${$m(dep.left)} still to apply` : "None"], ["Ready for invoicing", j.readyForInvoicing ? `Handed off ${fmtW(j.readyForInvoicing.at)} by ${j.readyForInvoicing.by}` : "Not yet"]]),
     invs.length ? table([{ l: "Invoice" }, { l: "Status" }, { l: "Total", cls: "num" }, { l: "Due", cls: "num hide-sm" }, { l: "", cls: "chev" }], invs.map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), i.kind === "final" ? "Final" : "Progress"), badge(invState(i)), $m(i.total), $m(Math.max(0, A.invBalance(db, i).due)), ico("chev")] })), "minmax(0,1fr) 170px 110px 110px 28px") : null);
-  v.append(layout([scope, visits, costing, matsPanel(j.lines.concat(...cos.filter((c) => c.status === "approved").map((c) => c.lines)), mat, budget), closeout, comms, billing], [tracker("jobs", j), sideClient(j), sideActivity([j.id, ...vs.map((x) => x.id), ...invs.map((i) => i.id), ...cos.map((c) => c.id)])]));
+  v.append(layout([scope, visits, locatePanel(j, vs), costing, matsPanel(j.lines.concat(...cos.filter((c) => c.status === "approved").map((c) => c.lines)), mat, budget), closeout, comms, billing], [tracker("jobs", j), warrantySide(j), sideClient(j), sideActivity([j.id, ...vs.map((x) => x.id), ...invs.map((i) => i.id), ...cos.map((c) => c.id)])]));
 }
 // Client-facing text: property and time window only. No internal job number, notes, prices or margins.
 const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}; return `Hi ${String(c.name || "").split(" ")[0]}, ProCore Foundation Repair is booked at ${p.street} on ${fmtD(x.date)}. Our crew will arrive between ${String(x.arrival || "").replace(/\.$/, "")}. Reply to this message if you need to change it.`; };
@@ -813,8 +998,10 @@ function visitPage(v, x) {
     x.from && x.from.length ? callout("info", "info", el("p", null, "This stage is here because of: " + x.from.join(", "))) : null);
   const date = h("input", { type: "date", value: x.date || "" }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...db.crews.map((c) => h("option", { value: c.id, selected: c.id === x.crewId }, c.name)));
   const s1 = h("input", { type: "time", value: x.crewStart || "07:00" }), s2 = h("input", { type: "time", value: x.crewEnd || "15:30" });
-  v.append(layout([chk, panel("Booking", { icon: "calendar" }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "Date"), date), h("label", {}, el("span", null, "Crew"), crew), h("label", {}, el("span", null, "On site from"), s1), h("label", {}, el("span", null, "Until"), s2)),
-      h("div", { class: "nf-form-a" }, btn("Save booking", () => run(() => { x.date = date.value || null; x.crewId = crew.value; x.crewStart = s1.value; x.crewEnd = s2.value; audit(db, "visit", x.id, `${x.name} booked for ${fmtD(x.date)}`); }), "primary"))),
+  const lc = digs(db, x) && !x.completedAt ? (locOk(db, x) ? callout("info", "check", el("p", null, `Locate ${j.locate.ticket} is valid ${x.date ? "on " + fmtD(x.date) : "today"} (until ${fmtD(locExpiry(db, j.locate))}).`))
+    : callout("danger", "alert", el("b", null, "No valid locate for this dig"), h("p", {}, `${LOCTXT[locateState(db, j, x.date || today())]}. It can be booked, but it can't be completed until there's a locate valid on its date. `, link("jobs", j.id, "Open the job to add it")))) : null;
+  v.append(layout([lc, chk, panel("Booking", { icon: "calendar" }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "Date"), date), h("label", {}, el("span", null, "Crew"), crew), h("label", {}, el("span", null, "On site from"), s1), h("label", {}, el("span", null, "Until"), s2)),
+      h("div", { class: "nf-form-a" }, btn("Save booking", () => { run(() => { x.date = date.value || null; x.crewId = crew.value; x.crewStart = s1.value; x.crewEnd = s2.value; audit(db, "visit", x.id, `${x.name} booked for ${fmtD(x.date)}`); }); if (x.date && !x.completedAt && !locOk(db, x)) C.toast("Booked. There's no valid locate for that day yet, so the stage can't be completed until there is.", 5000); }, "primary"))),
     j.id && x.date ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent from the sandbox." }, h("div", { class: "nf-msg" }, el("p", null, clientMsg(j, x)))) : null],
     [tracker("visits", x), sideClient(j), sideActivity([x.id])]));
 }
@@ -843,10 +1030,10 @@ function mergeAsk(co) {
 function coPage(v, co) {
   const j = get("jobs", co.jobId) || {};
   v.append(recHead({ type: "changeOrders", title: `Change order #${co.number}`, badges: [badge(co.status === "merged" ? "merged" : co.status === "approved" ? "approved" : "codraft")], sub: [j.id ? link("jobs", j.id, j.title) : null],
-    actions: [co.status === "draft" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "primary") : co.status === "approved" ? btn("Merge into job lines", () => mergeAsk(co), "primary", { icon: "swap" }) : btn("Undo merge", () => run(() => A.unmergeCO(db, co)), "secondary")],
+    actions: [co.status === "draft" ? btn("Get signature", () => coApproveSheet(co), "primary", { icon: "pen" }) : co.status === "approved" ? btn("Merge into job lines", () => mergeAsk(co), "primary", { icon: "swap" }) : btn("Undo merge", () => run(() => A.unmergeCO(db, co)), "secondary")],
     kpis: [["Value", $m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))], ["Approved", co.approvedAt ? fmtW(co.approvedAt) : "Not yet", co.signature ? "by " + co.signature : null], ["Merged into job", co.mergedAt ? fmtW(co.mergedAt) : "No"]] }),
     co.status === "merged" ? callout("info", "info", el("p", null, "These lines are now part of the job's scope. This change order stays on file as the record of what the client signed, and it no longer counts on its own, so nothing is billed twice.")) : null,
-    layout([panel("Lines", { icon: "swap", sub: "New scope. The original quote isn't changed." }, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))], [tracker("changeOrders", co)]));
+    layout([panel("Lines", { icon: "swap", sub: "New scope. The original quote isn't changed." }, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL)), co.approvedAt ? panel("Approval", { icon: "check" }, h("div", { class: "nf-sign one" }, sigBlock({ name: co.signature, at: co.approvedAt, img: co.sigImg }))) : null], [tracker("changeOrders", co)]));
 }
 
 // ----- Pipeline, schedule
@@ -869,11 +1056,12 @@ function jobStage(j) { const st = ix().stages.get(j.id) ? ix().stages.get(j.id).
   const i = st.findIndex((x) => !x.completedAt); return { st, i, cur: i >= 0 ? st[i] : null, done: st.filter((x) => x.completedAt).length }; }
 function jobsTab(v) {
   ui.jf = ui.jf || { status: "open", num: "all", name: "all" }; ui.jn = ui.jn || 50; const f = ui.jf;
-  const rows = db.jobs.filter((j) => f.status === "all" || j.status === f.status).map((j) => ({ j, ...jobStage(j) }));
+  const rows = db.jobs.filter((j) => f.status === "all" || j.status === f.status).map((j) => { const r = { j, ...jobStage(j) }; r.loc = jobLocate(db, j, r.st); return r; });
+  const locBad = (r) => r.loc && r.loc.state !== "valid", nLoc = rows.filter(locBad).length;
   const numOf = (r) => !r.st.length ? "none" : r.i < 0 ? "alldone" : r.i >= 2 ? "3" : String(r.i + 1);
   const count = (k) => rows.filter((r) => numOf(r) === k).length;
   const names = [...new Set(rows.filter((r) => r.cur).map((r) => r.cur.name))].sort((a, b) => (db.settings.stages.findIndex((x) => x.name === a) + 1 || 99) - (db.settings.stages.findIndex((x) => x.name === b) + 1 || 99));
-  const list = rows.filter((r) => (f.num === "all" || numOf(r) === f.num) && (f.name === "all" || (r.cur && r.cur.name === f.name)))
+  const list = rows.filter((r) => (f.num === "all" || numOf(r) === f.num) && (f.name === "all" || (r.cur && r.cur.name === f.name)) && (!f.loc || locBad(r)))
     .sort((a, b) => (a.cur && a.cur.date || "9999").localeCompare(b.cur && b.cur.date || "9999") || a.j.number.localeCompare(b.j.number));
   const set = (k, val) => { f[k] = val; ui.jn = 50; draw(); };
   v.append(pageHead("Jobs", "Filter by the stage each job is on. A job's current stage is its first stage that isn't done."));
@@ -882,49 +1070,54 @@ function jobsTab(v) {
   const statusSel = h("select", { class: "nf-select", "aria-label": "Job status", onchange: (e) => set("status", e.target.value) }, ...[["open", "Active jobs"], ["complete", "Completed jobs"], ["all", "All jobs"]].map(([val, l]) => h("option", { value: val, selected: f.status === val }, l)));
   const shown = list.slice(0, ui.jn);
   v.append(panel(null, null, h("div", { class: "nf-listbar" }, seg("num", [["all", "All", rows.length], ["1", "Stage 1", count("1")], ["2", "Stage 2", count("2")], ["3", "Stage 3+", count("3")], ["alldone", "All stages done", count("alldone")], ["none", "No stages", count("none")]].filter(([k, , n]) => k === "all" || k === f.num || n)),
-      h("div", { class: "nf-acts" }, nameSel, statusSel)),
+      h("div", { class: "nf-acts" }, btn(`Locate issues (${nLoc})`, () => set("loc", !f.loc), f.loc ? "primary" : "secondary", { icon: "alert" }), nameSel, statusSel)),
     list.length ? table([{ l: "Job" }, { l: "Current stage" }, { l: "Progress", cls: "hide-sm" }, { l: "Next date", cls: "hide-sm" }, { l: "Value", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       shown.map((r) => { const c = get("clients", r.j.clientId) || {}, p = get("properties", r.j.propertyId) || {};
         return { go: () => go({ type: "jobs", id: r.j.id }), cells: [cellMain(r.j.title, `${jLabel(r.j)} · ${c.name || ""} · ${p.city || ""}`),
-          r.cur ? h("span", { class: "nf-cur" }, el("span", "nf-num", String(r.i + 1)), h("span", {}, el("b", null, r.cur.name), h("small", {}, `Stage ${r.i + 1} of ${r.st.length} · `, badge(visitState(r.cur))))) : el("span", "nf-muted", r.st.length ? "All stages done" : "No stages"),
+          r.cur ? h("span", { class: "nf-cur" }, el("span", "nf-num", String(r.i + 1)), h("span", {}, el("b", null, r.cur.name), h("small", {}, `Stage ${r.i + 1} of ${r.st.length} · `, badge(visitState(r.cur)), locBad(r) ? badge("loc_" + r.loc.state) : null))) : el("span", "nf-muted", r.st.length ? "All stages done" : "No stages"),
           r.st.length ? h("span", { class: "nf-prog" }, h("span", { class: "nf-bar" }, h("i", { style: `width:${Math.round(100 * r.done / r.st.length)}%` })), el("small", null, `${r.done} of ${r.st.length}`)) : "—",
           r.cur ? (r.cur.date ? cellMain(fmtD(r.cur.date), r.cur.crewId ? crewName(r.cur.crewId) : "No crew") : el("span", "nf-warn-t", "Not scheduled")) : "—", $m(A.jobBudget(db, r.j)), ico("chev")] }; }),
       "minmax(0,1.6fr) minmax(0,1.5fr) 120px minmax(0,1fr) 110px 24px") : empty("brief", "No jobs match", "Try another stage or status."),
     list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.jn += 50; draw(); }, "secondary") : null) : null));
 }
 function scheduleTab(v) {
+  const modeSeg = h("div", { class: "nf-seg", role: "tablist" }, ...[["list", "List", "list"], ["week", "Crew week", "calendar"]].map(([k, l, i]) => h("button", { type: "button", role: "tab", "aria-selected": String((ui.sv || "list") === k), class: (ui.sv || "list") === k ? "on" : "", onclick: () => { ui.sv = k; draw(); } }, ico(i), l)));
+  if (ui.sv === "week") { v.append(pageHead("Schedule", "Each crew's week. Drag a stage to another day or crew.", [modeSeg])); return weekView(v); }
   const open = new Set(db.jobs.filter((j) => j.status === "open").map((j) => j.id));
   const t1 = today(), from = addDays(t1, ui.past ? -30 : -7);
   const vs = db.visits.filter((x) => x.date ? x.date >= from && (!x.completedAt || x.date >= from) : open.has(x.jobId)).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.order ?? 500) - (b.order ?? 500)), t = today(), groups = new Map();
   vs.forEach((x) => { const k = x.date || "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
   const label = (k) => k === "none" ? "To be scheduled" : k === t ? "Today · " + fmtD(k) : k === addDays(t, 1) ? "Tomorrow · " + fmtD(k) : new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: k.slice(0, 4) !== t.slice(0, 4) ? "numeric" : undefined });
-  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming stages · ${vs.filter((x) => !x.date).length} to schedule · showing from ${fmtD(from)}`, [btn(ui.past ? "Last 7 days only" : "Show last 30 days", () => { ui.past = !ui.past; draw(); }, "secondary", { icon: "clock" })]));
+  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming stages · ${vs.filter((x) => !x.date).length} to schedule · showing from ${fmtD(from)}`, [modeSeg, btn(ui.past ? "Last 7 days only" : "Show last 30 days", () => { ui.past = !ui.past; draw(); }, "secondary", { icon: "clock" })]));
   [...groups.entries()].forEach(([k, list]) => v.append(h("section", { class: "nf-day" + (k !== "none" && k < t ? " past" : "") + (k === t ? " today" : "") }, el("h3", null, label(k)),
     h("div", { class: "nf-day-list" }, ...list.map((x) => { const j = get("jobs", x.jobId) || {}, p = get("properties", j.propertyId) || {};
       return h("button", { class: "nf-visit", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "nf-visit-time" }, el("b", null, x.date ? x.crewStart || "—" : "—"), el("small", null, x.date ? x.crewEnd : "")),
-        h("span", { class: "nf-visit-main" }, el("b", null, `${x.name} · ${j.title}`), h("small", {}, ico("pin"), `${p.street || ""}, ${p.city || ""}`)), x.crewId ? el("span", "nf-crew", crewName(x.crewId)) : null, badge(visitState(x))); })))));
+        h("span", { class: "nf-visit-main" }, el("b", null, `${x.name} · ${j.title}`), h("small", {}, ico("pin"), `${p.street || ""}, ${p.city || ""}`), digs(db, x) && !x.completedAt && !locOk(db, x) ? badge("loc_" + locateState(db, j, x.date || t)) : null), x.crewId ? el("span", "nf-crew", crewName(x.crewId)) : null, badge(visitState(x))); })))));
 }
 // ----- Crew view: only their visits, only what they need on site.
 function crewHome(v) {
   const mine = db.visits.filter((x) => x.crewId === ui.as && x.date && (!x.completedAt || x.date >= addDays(today(), -3))).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   v.append(pageHead("My stages · " + crewName(ui.as), "What this crew sees on their phone"), callout("info", "lock", el("p", null, "Only this crew's stages and checklists. No prices, pay rates, margins, internal notes or billing.")));
   if (!mine.length) v.append(empty("layers", "Nothing booked", "No stages booked for this crew."));
-  v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, left = x.checklist.filter((k) => !k.done).length;
+  v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, left = x.checklist.filter((k) => !k.done).length, dig = digs(db, x), lok = !!x.completedAt || locOk(db, x), lastOne = j.id && stagesOf(db, j.id).every((y) => y.id === x.id || y.completedAt);
     return h("article", { class: "nf-crewcard" + (x.completedAt ? " done" : "") }, h("header", {}, h("div", {}, el("b", null, fmtD(x.date)), el("small", null, `On site ${x.crewStart}–${x.crewEnd}`)), badge(visitState(x))),
       el("h3", null, x.name), el("small", "nf-muted", j.title), h("div", { class: "nf-addr" }, ico("pin"), `${p.street}, ${p.city}`), el("small", "nf-muted", "Client: " + c.name),
       p.access ? callout("warn", "alert", el("p", null, p.access)) : null,
+      dig && !x.completedAt ? (lok ? h("div", { class: "nf-locline" }, ico("check"), el("span", null, `Locate ${j.locate.ticket} · good until ${fmtD(locExpiry(db, j.locate))}`)) : callout("danger", "alert", el("b", null, "No valid locate for this day"), el("p", null, "Don't dig. Call the office."))) : null,
       x.checklist.length ? h("div", {}, el("div", "nf-label", `Checklist · ${chkCount(x)}`), h("div", { class: "nf-checklist" }, ...x.checklist.map((k, i) => h("label", { class: "nf-chk-row" + (k.done ? " on" : "") }, h("input", { type: "checkbox", checked: k.done, disabled: !!x.completedAt, onchange: (e) => run(() => A.tick(db, x, i, e.target.checked, crewName(ui.as))) }), h("span", {}, el("b", null, k.t)))))) : null,
       el("div", "nf-label", "Job scope"), h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))),
-      !x.completedAt && x.date ? btn(left ? `${left} item${left === 1 ? "" : "s"} left to check` : "Mark stage done", () => run(() => A.completeStage(db, x)), "primary", { icon: "check", disabled: !!left }) : null); })));
+      !x.completedAt && x.date ? btn(!lok ? "No valid locate: don't dig" : left ? `${left} item${left === 1 ? "" : "s"} left to check` : "Mark stage done", () => run(() => A.completeStage(db, x)), "primary", { icon: lok ? "check" : "alert", disabled: !!left || !lok }) : null,
+      lastOne && j.status === "open" && (x.completedAt || x.date <= today()) ? (j.signoff ? el("small", "nf-muted", `Client signed off · ${j.signoff.name}`) : btn("Client sign-off", () => signoffSheet(j), "secondary", { icon: "pen" })) : null); })));
 }
 // ----- Settings: stage library, checklists, and which line items bring which stages
 function settingsTab(v) {
   ui.st = ui.st || "items";
-  const sub = h("div", { class: "nf-seg nf-subnav", role: "tablist" }, ...[["items", "Line items", "file", db.catalog.length], ["materials", "Materials", "truck", db.settings.materials.length], ["stages", "Stages & checklists", "layers", db.settings.stages.length]].map(([k, l, i, n]) =>
+  const sub = h("div", { class: "nf-seg nf-subnav", role: "tablist" }, ...[["items", "Line items", "file", db.catalog.length], ["materials", "Materials", "truck", db.settings.materials.length], ["stages", "Stages & checklists", "layers", db.settings.stages.length], ["sources", "Lead sources", "users", db.settings.leadSources.length]].map(([k, l, i, n]) =>
     h("button", { type: "button", role: "tab", "aria-selected": String(ui.st === k), class: ui.st === k ? "on" : "", onclick: () => { ui.st = k; draw(); } }, ico(i), l, el("span", "nf-count", String(n)))));
   v.append(sub);
   if (ui.st === "items") return itemsSettings(v);
   if (ui.st === "materials") return materialsSettings(v);
+  if (ui.st === "sources") return sourcesSettings(v);
   const st = db.settings, nameOf = (id) => (st.stages.find((x) => x.id === id) || { name: "?" }).name;
   v.append(pageHead("Stages & checklists", "Line items decide a job's stages, and each stage brings its own checklist. Changes apply to stages made from now on; jobs already set up keep theirs.",
     [btn("New stage", () => stageDefSheet(), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(), "primary", { icon: "plus" })]));
@@ -932,10 +1125,10 @@ function settingsTab(v) {
   const lib = h("ol", { class: "nf-lib" }, ...st.stages.map((x, i) => { const used = st.workTypes.filter((w) => w.stages.includes(x.id)).map((w) => w.name);
     return h("li", { class: "nf-libcard" }, h("header", {}, el("span", "nf-num", String(i + 1)), h("div", { class: "nf-lib-t" }, el("b", null, x.name), el("small", null, `${x.checklist.length} checks`)),
       h("div", { class: "nf-lib-a" }, h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move up", disabled: i === 0, onclick: () => move(i, -1) }, ico("up")), h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move down", disabled: i === st.stages.length - 1, onclick: () => move(i, 1) }, ico("down")), btn("Edit", () => stageDefSheet(x), "secondary", { icon: "edit" }))),
-      h("div", { class: "nf-lib-meta" }, el("span", null, used.length ? "Used by" : x.id === st.fallback ? "Default stage" : "Not used by a work type yet"), ...used.map((u) => el("span", "nf-tag", u))),
+      h("div", { class: "nf-lib-meta" }, el("span", null, used.length ? "Used by" : x.id === st.fallback ? "Default stage" : "Not used by a work type yet"), ...used.map((u) => el("span", "nf-tag", u)), x.needsLocate ? el("span", "nf-tag dig", "Digs: needs a locate") : null),
       h("ul", { class: "nf-lib-list" }, ...x.checklist.map((t) => h("li", {}, ico("check"), el("span", null, t))))); }));
   const types = table([{ l: "Work type" }, { l: "Line items containing", cls: "hide-sm" }, { l: "Stages" }, { l: "", cls: "chev" }],
-    st.workTypes.map((w) => ({ go: () => workTypeSheet(w), cells: [h("b", {}, w.name), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
+    st.workTypes.map((w) => ({ go: () => workTypeSheet(w), cells: [cellMain(w.name, w.items && w.items.length ? "Template: " + w.items.map((x) => `${(db.catalog.find((c) => c.id === x.itemId) || { name: "?" }).name} × ${x.qty}`).join(", ") : "No quote template"), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
     "minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr) 28px");
   const tryIn = h("input", { type: "search", placeholder: "e.g. Exterior membrane, north wall", value: ui.tryLine || "" }), out = h("div", { class: "nf-try" });
   const paint = () => { const n = tryIn.value.trim(); ui.tryLine = n; if (!n) { out.replaceChildren(el("p", "nf-muted", "Type a line item to see which stages it makes.")); return; }
@@ -952,22 +1145,27 @@ function settingsTab(v) {
       callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))]));
 }
 function stageDefSheet(x) {
-  const st = db.settings, name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }); list.value = x ? x.checklist.join("\n") : "";
+  const st = db.settings, name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) }); list.value = x ? x.checklist.join("\n") : "";
   const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean); if (!n) return C.toast("Give the stage a name.");
-    C.closeSheet(); run(() => { if (x) { x.name = n; x.checklist = items; } else st.stages.splice(Math.max(0, st.stages.length - 1), 0, { id: nid("st"), name: n, checklist: items }); audit(db, "settings", "", `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); }); };
+    C.closeSheet(); run(() => { if (x) { x.name = n; x.checklist = items; x.needsLocate = dig.checked; } else st.stages.splice(Math.max(0, st.stages.length - 1), 0, { id: nid("st"), name: n, checklist: items, needsLocate: dig.checked }); audit(db, "settings", "", `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); }); };
   const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); run(() => { st.stages = st.stages.filter((y) => y !== x); st.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); audit(db, "settings", "", `Stage "${x.name}" deleted`); }); } }, "Delete") : null;
-  C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)),
+  C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)), h("label", { class: "check" }, dig, " This stage digs: it needs a valid locate before it can be completed"),
     el("p", "note", "Jobs that already have this stage keep the checklist they were given."), h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 function workTypeSheet(w) {
   const st = db.settings, name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Interior waterproofing" }), words = h("input", { type: "text", value: w ? w.match.join(", ") : "", placeholder: "e.g. interior membrane, dimple" });
   const boxes = st.stages.map((x) => ({ x, b: h("input", { type: "checkbox", checked: !!(w && w.stages.includes(x.id)) }) }));
+  const items = (w && w.items ? w.items : []).map((x) => ({ ...x })), ibox = h("div", { class: "nf-edit" });
+  const ipaint = () => ibox.replaceChildren(...items.map((it, i) => h("div", { class: "nf-edit-row nf-mat-row" }, h("select", { "aria-label": "Line item", onchange: (e) => { it.itemId = e.target.value; } }, ...db.catalog.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => h("option", { value: c.id, selected: c.id === it.itemId }, `${c.name} · ${$m(c.price)}/${c.unit}`))),
+    h("input", { type: "number", step: "any", min: "0", value: it.qty, "aria-label": "Default quantity", oninput: (e) => { it.qty = Number(e.target.value) || 0; } }), el("span", "nf-muted", "default qty"), h("button", { class: "linkish", type: "button", onclick: () => { items.splice(i, 1); ipaint(); } }, "Remove"))));
+  ipaint(); const addIt = h("button", { class: "secondary", type: "button", onclick: () => { const c = db.catalog[0]; if (!c) return; items.push({ itemId: c.id, qty: 1 }); ipaint(); } }, "+ Add line item");
   const save1 = () => { const n = name.value.trim(), m = words.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean), ids = boxes.filter((b) => b.b.checked).map((b) => b.x.id);
     if (!n || !m.length || !ids.length) return C.toast("Give it a name, at least one word to match and at least one stage.");
-    C.closeSheet(); run(() => { if (w) Object.assign(w, { name: n, match: m, stages: ids }); else st.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids }); audit(db, "settings", "", `Work type "${n}" ${w ? "updated" : "added"}`); }); };
+    C.closeSheet(); run(() => { const its = items.filter((x) => x.qty > 0 && db.catalog.some((c) => c.id === x.itemId)); if (w) Object.assign(w, { name: n, match: m, stages: ids, items: its }); else st.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids, items: its }); audit(db, "settings", "", `Work type "${n}" ${w ? "updated" : "added"}`); }); };
   const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); run(() => { st.workTypes = st.workTypes.filter((y) => y !== w); audit(db, "settings", "", `Work type "${w.name}" deleted`); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: w ? "Edit work type" : "New work type" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Line items containing (comma between words)", words)),
     el("p", "note", "Stages it adds (they run in stage-library order):"), ...boxes.map(({ x, b }) => h("label", { class: "check" }, b, " " + x.name)),
+    el("div", "section-title", "Quote template"), el("p", "note", "Line items a new quote can start from for this kind of work. Prices come from the master list on the day you use it."), ibox, addIt,
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 
@@ -978,7 +1176,7 @@ function itemsSettings(v) {
   const paint = () => { const q = (ui.iq || "").toLowerCase().trim(), list = db.catalog.filter((c) => !q || c.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
     box.replaceChildren(list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       list.map((c) => { const mc = r2(c.materials.reduce((n, m) => n + m.qty * (matName(m.matId).cost || 0), 0)), stg = stagePlan(S2, [{ name: c.name, qty: 1, total: 1 }]).map((x) => x.def.name);
-        return { go: () => itemSheet(c), cells: [cellMain(c.name, [c.desc, stg.length ? "Stages: " + stg.join(" → ") : "No stages"].filter(Boolean).join(" · ")), h("span", {}, el("b", null, $m(c.price)), el("small", "nf-muted", " /" + c.unit)),
+        return { go: () => itemSheet(c), cells: [cellMain(c.name, [c.desc, stg.length ? "Stages: " + stg.join(" → ") : "No stages", c.warranty && c.warranty.term !== "none" ? `Warranty: ${wtyText(c.warranty).toLowerCase()}${c.warranty.transferable ? ", transferable" : ""}` : "No warranty"].filter(Boolean).join(" · ")), h("span", {}, el("b", null, $m(c.price)), el("small", "nf-muted", " /" + c.unit)),
           c.materials.length ? h("span", { class: "nf-flow" }, ...c.materials.map((m) => el("span", "nf-chip mat", `${m.qty} ${matName(m.matId).unit} · ${matName(m.matId).name}`))) : el("span", "nf-muted", "None tagged"),
           c.materials.length ? h("span", {}, $m(mc), el("small", "nf-muted", ` (${c.price ? Math.round(100 * mc / c.price) : 0}%)`)) : "—", ico("chev")] }; }),
       "minmax(0,1.3fr) 110px minmax(0,1.8fr) 120px 24px") : empty("search", "No line items match", ""), el("p", "nf-muted nf-foot", "Lines on quotes match an item by the item they were added from, or by name (a line called “Crack injection, east wall” uses “Crack injection”)."));
@@ -988,6 +1186,7 @@ function itemsSettings(v) {
 }
 function itemSheet(c) {
   const S2 = db.settings, name = h("input", { type: "text", value: c ? c.name : "", placeholder: "e.g. Parging" }), unit = h("input", { type: "text", value: c ? c.unit : "ea", placeholder: "ft, ea, job" }), price = h("input", { type: "number", step: "any", value: c ? c.price : "" }), desc = h("input", { type: "text", value: c ? c.desc || "" : "", placeholder: "Shown under the line on quotes (optional)" });
+  const W0 = (c && c.warranty) || { term: "none", years: 0, transferable: false }, wterm = h("select", {}, ...[["none", "No warranty"], ["years", "Years"], ["lifetime", "Lifetime"]].map(([k, l]) => h("option", { value: k, selected: W0.term === k }, l))), wyears = h("input", { type: "number", min: "1", value: W0.years || 10 }), wtr = h("input", { type: "checkbox", checked: !!W0.transferable });
   const mats = (c ? c.materials : []).map((m) => ({ ...m })), box = h("div", { class: "nf-edit" }), cost = el("p", "note");
   const paint = () => { box.replaceChildren(...mats.map((m, i) => h("div", { class: "nf-edit-row nf-mat-row" },
       h("select", { onchange: (e) => { m.matId = e.target.value; paint(); } }, ...S2.materials.map((x) => h("option", { value: x.id, selected: x.id === m.matId }, `${x.name} (${$m(x.cost)}/${x.unit})`))),
@@ -999,13 +1198,14 @@ function itemSheet(c) {
   const addMat = h("button", { class: "secondary", type: "button", onclick: () => { const used = new Set(mats.map((m) => m.matId)), x = S2.materials.find((y) => !used.has(y.id)) || S2.materials[0]; if (!x) return C.toast("Add a material first (Settings › Materials)."); mats.push({ matId: x.id, qty: 1 }); paint(); } }, "+ Add material");
   const save1 = () => { const n = name.value.trim(), p = Number(price.value); if (!n || price.value === "" || !(p >= 0)) return C.toast("Give the item a name and a price.");
     if (db.catalog.some((x) => x !== c && x.name.toLowerCase() === n.toLowerCase())) return C.toast("There's already a line item with that name.");
-    const clean = mats.filter((m) => m.qty > 0); C.closeSheet();
-    run(() => { if (c) { const was = c.price; Object.assign(c, { name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean }); audit(db, "settings", "", `Line item "${n}" updated${was !== c.price ? ` (${$m(was)} → ${$m(c.price)})` : ""}`); }
-      else { db.catalog.push({ id: nid("cat"), name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean }); audit(db, "settings", "", `Line item "${n}" added`); } }); };
+    const clean = mats.filter((m) => m.qty > 0), wty = { term: wterm.value, years: wterm.value === "years" ? Math.max(1, Number(wyears.value) || 1) : 0, transferable: wterm.value !== "none" && wtr.checked }; C.closeSheet();
+    run(() => { if (c) { const was = c.price; Object.assign(c, { name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean, warranty: wty }); audit(db, "settings", "", `Line item "${n}" updated${was !== c.price ? ` (${$m(was)} → ${$m(c.price)})` : ""}`); }
+      else { db.catalog.push({ id: nid("cat"), name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean, warranty: wty }); audit(db, "settings", "", `Line item "${n}" added`); } }); };
   const del = c ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete "${c.name}" from the master list? Quotes and jobs that already have it keep their lines.`)) return; C.closeSheet(); run(() => { db.catalog = db.catalog.filter((x) => x !== c); audit(db, "settings", "", `Line item "${c.name}" deleted`); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: c ? "Edit line item" : "New line item" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Unit", unit), h("label", {}, "Price per unit", price), h("label", { class: "full" }, "Description", desc)),
     el("p", "note", "Materials one unit uses (decimals are fine, e.g. 0.14 roll per ft):"), box, addMat, cost,
-    el("p", "note", "Changing the price here doesn't change quotes already sent or approved."),
+    el("div", "section-title", "Warranty"), h("div", { class: "fields" }, h("label", {}, "Term", wterm), h("label", {}, "Years (if not lifetime)", wyears)), h("label", { class: "check" }, wtr, " Transfers to a new owner if the house is sold"),
+    el("p", "note", "Changing the price here doesn't change quotes already sent or approved. Warranty terms apply to jobs completed from now on."),
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
   paint();
 }
@@ -1084,36 +1284,276 @@ function planTab(v) {
     panel("6 · Questions for you", { icon: "msg", sub: "The sandbox assumes the answers shown" }, ...[["Companion to Jobber, or eventual replacement?", "Companion first: read-only from Jobber, built so it can replace Jobber later."], ["Who approves quotes, schedules crews, closes jobs and releases invoices?", "Admins do all four; foremen complete visits and sign checklists."], ["What must work offline, and will other companies use the app?", "Crew side (visits, checklist, photos, time, materials) offline, office side online. One company, but every record carries a company ID."]].map(([q, a]) => h("div", { class: "nf-qa" }, el("b", null, q), h("p", {}, el("span", "nf-label", "Sandbox assumes"), a))))));
 }
 
+// ----- Locates & permits (job page panel and sheets)
+const LOCCALL = { missing: "danger", expired: "danger", requested: "warn", expiring: "warn" };
+function locatePanel(j, vs) {
+  const dig = vs.filter((x) => digs(db, x)), L = j.locate, P = j.permit, jl = jobLocate(db, j, vs), exp = locExpiry(db, L);
+  const util = L ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + ((L.utilities || {})[k] ? " ok" : " pend"), ((L.utilities || {})[k] ? "✓ " : "Waiting · ") + l))) : null;
+  const msg = jl && jl.state !== "valid" ? callout(LOCCALL[jl.state], "alert", el("b", null, jl.state === "missing" ? "No locate yet" : jl.state === "expired" ? "Locate not valid for the dig date" : jl.state === "requested" ? "Waiting for the utilities to mark" : "Locate expires soon"),
+    el("p", null, `${jl.v.name}${jl.v.date ? " is booked " + fmtD(jl.v.date) : " isn't scheduled yet"}. ${jl.state === "expiring" ? `The locate is good until ${fmtD(exp)}.` : "Digging stages can be booked, but they can't be completed until there's a locate valid on that day."}`)) : null;
+  return panel("Locates & permits", { icon: "alert", sub: dig.length ? "Needed for: " + dig.map((x) => x.name).join(", ") : "No stage on this job digs, so no locate is needed.",
+    action: [btn(L ? "Edit locate" : "Add locate", () => locateSheet(j), "ghost", { icon: "edit" }), btn(P ? "Edit permit" : "Permit", () => permitSheet(j), "ghost")] }, msg,
+    kv([["Locate ticket", L && L.ticket ? h("span", { class: "nf-inline" }, el("b", null, L.ticket), dig.length ? badge("loc_" + locateState(db, j)) : null) : "None"], ["Requested", L && L.requested ? fmtD(L.requested) : null], ["Marked", L && L.marked ? fmtD(L.marked) : null],
+      ["Valid until", exp ? `${fmtD(exp)} ${L.expires ? "(date on the ticket)" : `(${db.settings.locateDays} days from marking)`}` : null], ["Utilities", util],
+      ["Permit", P ? (P.required ? (P.number ? `${P.number}${P.issued ? " · issued " + fmtD(P.issued) : " · not issued yet"}` : "Needed · not applied for yet") : "Not needed") : "Not recorded"]]));
+}
+function locateSheet(j) {
+  const L = j.locate || {}, ticket = h("input", { type: "text", value: L.ticket || "", placeholder: "Ontario One Call ticket number" }), req = h("input", { type: "date", value: L.requested || today() }), mk = h("input", { type: "date", value: L.marked || "" }), ex = h("input", { type: "date", value: L.expires || "" });
+  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: !!(L.utilities || {})[k] }), l }));
+  C.openSheet([h("h2", { text: "Locate · " + j.title }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", ticket), h("label", {}, "Requested", req), h("label", {}, "Marked / cleared", mk), h("label", { class: "full" }, "Expires (leave blank to use the default)", ex)),
+    el("p", "note", `Without an expiry date, a locate counts as valid for ${db.settings.locateDays} days from marking. Check the ticket: its own expiry date wins.`),
+    el("div", "section-title", "Utilities marked or cleared"), ...boxes.map((x) => h("label", { class: "check" }, x.b, " " + x.l)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => {
+      try { A.setLocate(db, j, { ticket: ticket.value.trim(), requested: req.value, marked: mk.value, expires: ex.value, utilities: Object.fromEntries(boxes.map((x) => [x.k, x.b.checked])) }); } catch (e) { return C.toast(e.message); }
+      save(); C.closeSheet(); draw(); } }, "Save locate"))]);
+}
+function permitSheet(j) {
+  const P = j.permit || {}, need = h("input", { type: "checkbox", checked: P.required !== false }), num = h("input", { type: "text", value: P.number || "", placeholder: "e.g. 26-123456 BLD" }), iss = h("input", { type: "date", value: P.issued || "" });
+  C.openSheet([h("h2", { text: "Permit · " + j.title }), h("label", { class: "check" }, need, " This job needs a building permit"), h("div", { class: "fields" }, h("label", {}, "Permit number", num), h("label", {}, "Issued", iss)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.setPermit(db, j, { required: need.checked, number: num.value.trim(), issued: iss.value })); } }, "Save"))]);
+}
+
+// ----- Signatures: drawn on the phone or with a mouse, kept as an image next to the typed name
+function sigPad() {
+  const cv = h("canvas", { class: "nf-pad", width: "720", height: "240", "aria-label": "Signature pad" }), cx = cv.getContext("2d"); let drawn = false, last = null;
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const pen = () => { cx.lineWidth = 4; cx.lineCap = "round"; cx.lineJoin = "round"; cx.strokeStyle = "#111"; cx.fillStyle = "#111"; };
+  const wrap = h("div", { class: "nf-padwrap" });
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (x) { /* not supported */ } pen(); last = pt(e); cx.beginPath(); cx.arc(last[0], last[1], 2, 0, Math.PI * 2); cx.fill(); drawn = true; wrap.classList.add("on"); });
+  cv.addEventListener("pointermove", (e) => { if (!last) return; const p = pt(e); cx.beginPath(); cx.moveTo(last[0], last[1]); cx.lineTo(p[0], p[1]); cx.stroke(); last = p; });
+  ["pointerup", "pointercancel"].forEach((k) => cv.addEventListener(k, () => { last = null; }));
+  wrap.append(cv, h("div", { class: "nf-pad-f" }, el("span", null, "Sign above with a finger or mouse"), h("button", { class: "linkish", type: "button", onclick: () => { cx.clearRect(0, 0, cv.width, cv.height); drawn = false; wrap.classList.remove("on"); } }, "Clear")));
+  return { node: wrap, empty: () => !drawn, data: () => (drawn ? cv.toDataURL("image/png") : null) };
+}
+const sigBlock = (sig, what) => h("div", { class: "nf-sig" }, sig.img ? h("img", { class: "nf-sig-img", src: sig.img, alt: "Signature of " + sig.name }) : null, el("span", "nf-sig-name" + (sig.img ? " typed" : ""), sig.name), el("small", null, `${what || "Signed"} ${fmtW(sig.at)}${sig.img ? " · signed on screen" : " · typed name only"}`));
+// Name + pad. done(name, img) runs when the client has signed (or the office accepts a typed name).
+function signFields(o) {
+  const name = h("input", { type: "text", value: o.name || "", placeholder: "Client's full name" }), pad = sigPad();
+  return { nodes: [h("div", { class: "fields" }, h("label", { class: "full" }, "Client's name", name)), pad.node],
+    read: () => { const n = name.value.trim(); if (!n) { C.toast("Enter the client's name."); return null; }
+      if (pad.empty() && !confirm("Nothing was drawn on the pad. Save with the typed name only (for example, signed on paper)?")) return null; return { name: n, img: pad.data() }; } };
+}
+function signoffSheet(j) {
+  const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, f = signFields({ name: c.name && !/ (holdings|management|rentals|corp)/i.test(c.name) ? c.name : "" });
+  C.openSheet([h("h2", { text: "Client sign-off" }), el("p", "note", `I confirm the work at ${p.street || "the property"} is complete as described below, and the site was left clean.`),
+    h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))), ...f.nodes,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const r = f.read(); if (!r) return; C.closeSheet(); run(() => A.signOff(db, j, r.name, r.img)); C.toast("Sign-off saved. Nothing was sent."); } }, "Save sign-off"))]);
+}
+function coApproveSheet(co) {
+  const j = get("jobs", co.jobId) || {}, f = signFields({});
+  C.openSheet([h("h2", { text: `Approve change order #${co.number}` }), el("p", "note", `${j.title || ""} · adds ${$m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))} before tax. The original quote isn't changed.`),
+    h("ul", { class: "nf-scope" }, ...co.lines.map((l) => h("li", {}, el("span", null, l.name), el("b", null, $m(lineTotal(l) || 0))))), ...f.nodes,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const r = f.read(); if (!r) return; C.closeSheet(); run(() => A.approveCO(db, co, r.name, r.img)); } }, "Approve"))]);
+}
+
+// ----- Warranties
+function warrantySide(j) {
+  const w = db.warranties.find((x) => x.jobId === j.id);
+  if (w) return panel("Warranty", { icon: "shield" }, h("button", { class: "nf-who", type: "button", onclick: () => go({ type: "warranties", id: w.id }) }, ico("shield", "t-warranties"), h("span", {}, el("b", null, `Warranty ${w.number}`), el("small", null, `${w.items.length} item${w.items.length === 1 ? "" : "s"} · from ${fmtY(w.start)} · ${w.holder}`))), badge("w_" + wState(w)));
+  const items = warrantyItems(db, j);
+  return panel("Warranty", { icon: "shield", sub: "Starts when the job is completed" }, items.length ? h("ul", { class: "nf-rules" }, ...items.map((it) => h("li", {}, ico("check"), el("span", null, `${it.name}: ${wtyText(it).toLowerCase()}${it.transferable ? ", transferable" : ""}`)))) : el("p", "nf-muted", "None of these line items carry a warranty in the master list."));
+}
+function warrantyPage(v, w) {
+  const j = get("jobs", w.jobId) || {}, p = get("properties", w.propertyId) || {}, d = today(), open = w.claims.filter((c) => c.status === "open").length, active = w.items.filter((it) => itemActive(it, d));
+  v.append(recHead({ type: "warranties", title: `Warranty ${w.number}`, badges: [badge("w_" + wState(w)), w.transfers.length ? badge("transferred") : null], sub: [j.id ? link("jobs", j.id, j.title) : null, ...where(w).slice(1)],
+    actions: [btn("Transfer to new owner", () => transferSheet(w), "secondary", { icon: "swap", disabled: !active.some((it) => it.transferable) }), btn("Log a claim", () => claimSheet(w), "primary", { icon: "plus" })],
+    kpis: [["Holder", w.holder], ["Started", fmtY(w.start)], ["Covered", `${active.length} of ${w.items.length} active`], ["Claims", String(w.claims.length), open ? `${open} open` : null, open ? "warn" : ""]] }));
+  const blk = (l, b, s2) => h("div", {}, el("span", "nf-label", l), el("b", null, b), s2 ? el("span", null, s2) : null);
+  const cert = h("div", { class: "nf-cert" },
+    h("div", { class: "nf-cert-top" }, ico("shield"), el("span", "nf-label", "ProCore Foundation Repair Systems"), el("h2", null, "Certificate of warranty"), el("small", null, "No. " + w.number)),
+    h("div", { class: "nf-doc-top" }, blk("Issued to", w.holder, w.transfers.length ? `Transferred from ${w.transfers[w.transfers.length - 1].from}` : "Original owner"), blk("Property", p.label || "", `${p.street || ""}, ${p.city || ""}`), blk("Work completed", fmtY(w.start), j.number ? jLabel(j) : "")),
+    table([{ l: "Covered work" }, { l: "Term" }, { l: "Until", cls: "hide-sm" }, { l: "Transferable", cls: "hide-sm" }], w.items.map((it) => ({ cls: itemActive(it, d) ? "" : "muted",
+      cells: [cellMain(it.name, it.endedAt ? `Ended ${fmtY(it.endedAt)} at transfer (not transferable)` : !itemActive(it, d) ? "Expired" : ""), wtyText(it), it.term === "lifetime" ? "Lifetime" : fmtY(it.ends), it.transferable ? "Yes" : "No"] })), "minmax(0,1.6fr) 100px minmax(0,1fr) 110px"),
+    el("p", "nf-cert-fine", "Covers the work listed above at the property shown. When the property is sold, transferable items move to the new owner; the others end on the transfer date. Sandbox sample, not a real warranty."),
+    h("div", { class: "nf-cert-sign" }, h("div", {}, el("span", "nf-sig-name", "ProCore"), el("small", null, "Authorized signature")), h("div", {}, el("b", null, fmtY(w.start)), el("small", null, "Date issued"))));
+  const claims = panel("Claims", { icon: "inbox", sub: "Each claim opens a request at this property, linked to the warranty", action: btn("Log a claim", () => claimSheet(w), "ghost", { icon: "plus" }) },
+    w.claims.length ? table([{ l: "Claim" }, { l: "Status" }, { l: "", cls: "num" }], w.claims.slice().reverse().map((c) => ({ cells: [cellMain(c.issue, `Logged ${fmtW(c.at)}${c.outcome ? " · " + c.outcome : ""}`), c.status === "open" ? badge("w_claim", "Open") : badge("closed", "Closed"),
+      h("span", { class: "nf-inline" }, link("requests", c.requestId, "Request"), c.status === "open" ? btn("Close", () => closeClaimSheet(w, c), "ghost") : null)] })), "minmax(0,1fr) 110px 150px") : el("p", "nf-muted", "No claims."));
+  const hist = panel("Transfers", { icon: "swap" }, w.transfers.length ? h("ol", { class: "nf-feed" }, ...w.transfers.slice().reverse().map((t) => h("li", {}, el("span", null, `${t.from} → ${t.to}`), el("small", null, fmtY(t.date))))) : el("p", "nf-muted", "Still with the original owner."));
+  v.append(layout([panel(null, { cls: "nf-cert-wrap" }, cert), claims], [hist, sideClient(w), sideActivity([w.id])]));
+}
+function transferSheet(w) {
+  const to = h("input", { type: "text", placeholder: "New owner's name" }), date = h("input", { type: "date", value: today() }), d = today();
+  const moves = w.items.filter((it) => itemActive(it, d));
+  C.openSheet([h("h2", { text: `Transfer warranty ${w.number}` }), el("p", "note", `From ${w.holder}. Use this when the house is sold.`), h("div", { class: "fields" }, h("label", { class: "full" }, "New owner", to), h("label", {}, "Transfer date", date)),
+    h("ul", { class: "nf-rules" }, ...moves.map((it) => h("li", { class: it.transferable ? "" : "no" }, ico(it.transferable ? "check" : "x"), el("span", null, `${it.name}: ${it.transferable ? "moves to the new owner" : "ends on the transfer date"}`)))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!to.value.trim()) return C.toast("Enter the new owner's name."); C.closeSheet(); run(() => A.transferWarranty(db, w, to.value.trim(), date.value || today())); } }, "Transfer"))]);
+}
+function claimSheet(w) {
+  const issue = h("textarea", { rows: "3", placeholder: "What's wrong (e.g. damp spot at the injected crack)" });
+  C.openSheet([h("h2", { text: `Claim on warranty ${w.number}` }), el("p", "note", "This opens a request at the property, linked to the warranty, so it goes through the normal assessment."), h("div", { class: "fields" }, h("label", { class: "full" }, "Problem", issue)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!issue.value.trim()) return C.toast("Describe the problem."); C.closeSheet(); run(() => { const r = A.claimWarranty(db, w, issue.value.trim()); ui.stack.push({ type: "requests", id: r.id }); }); } }, "Log claim"))]);
+}
+function closeClaimSheet(w, c) {
+  const out = h("select", {}, ...["Fixed under warranty", "Not covered: explained to the client", "Not a defect: no work needed", "Covered by a new quote"].map((t) => h("option", { value: t }, t)));
+  C.openSheet([h("h2", { text: "Close claim" }), el("p", "note", c.issue), h("div", { class: "fields" }, h("label", { class: "full" }, "Outcome", out)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.closeClaim(db, w, c, out.value)); } }, "Close claim"))]);
+}
+function warrantiesTab(v) {
+  const d = today(), st = new Map(db.warranties.map((w) => [w.id, wState(w, d)])); ui.wf = ui.wf || "all"; ui.wn = ui.wn || 50;
+  const test = { all: () => true, active: (w) => st.get(w.id) !== "expired", claim: (w) => st.get(w.id) === "claim", transferred: (w) => w.transfers.length > 0, expired: (w) => st.get(w.id) === "expired" };
+  v.append(pageHead("Warranties", `${db.warranties.length.toLocaleString("en-CA")} warranties · started automatically when a job is completed, from the terms on each line item`));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by holder, number or address", value: ui.wq || "" })), box = h("div");
+  const filters = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All"], ["active", "Active"], ["claim", "Claim open"], ["transferred", "Transferred"], ["expired", "Expired"]].map(([k, l]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.wf === k), class: ui.wf === k ? "on" : "", onclick: () => { ui.wf = k; ui.wn = 50; draw(); } }, l, el("span", "nf-count", db.warranties.filter(test[k]).length.toLocaleString("en-CA")))));
+  const paint = () => { const q = (ui.wq || "").toLowerCase().trim();
+    const list = db.warranties.filter((w) => test[ui.wf](w) && (!q || [w.number, w.holder, (get("properties", w.propertyId) || {}).street, (get("properties", w.propertyId) || {}).city, (get("clients", w.clientId) || {}).name].join(" ").toLowerCase().includes(q))).sort((a, b) => b.start.localeCompare(a.start));
+    const shown = list.slice(0, ui.wn);
+    box.replaceChildren(list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
+      shown.map((w) => { const p = get("properties", w.propertyId) || {}; return { go: () => go({ type: "warranties", id: w.id }), cells: [cellMain(`${w.number} · ${w.holder}`, `${p.street || ""}, ${p.city || ""}`), el("small", null, w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")), fmtY(w.start), h("span", { class: "nf-inline" }, badge("w_" + st.get(w.id)), w.transfers.length ? badge("transferred") : null), ico("chev")] }; }),
+      "minmax(0,1.3fr) minmax(0,1.6fr) 130px 190px 24px") : empty("shield", "No warranties match", "Try another name, number or filter."),
+      list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.wn += 50; paint(); }, "secondary") : null) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.wq = e.target.value; ui.wn = 50; paint(); });
+  v.append(panel(null, null, h("div", { class: "nf-listbar" }, search, filters), box)); paint();
+}
+
+// ----- Follow-ups
+function followTab(v) {
+  const all = followUps(db), hidden = all.filter((x) => fuHidden(db, x.key)), items = ui.fsn ? hidden : all.filter((x) => !fuHidden(db, x.key)); ui.ff = ui.ff || "all"; ui.fn = ui.fn || 40;
+  const kinds = Object.keys(FU).filter((k) => items.some((x) => x.kind === k)); if (ui.ff !== "all" && !kinds.includes(ui.ff)) ui.ff = "all";
+  const order = Object.keys(FU), list = items.filter((x) => ui.ff === "all" || x.kind === ui.ff).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || b.age - a.age);
+  v.append(pageHead("Follow-ups", "Who to call next. Nothing is sent from here: copy the message, call or email, then log it.", [btn(ui.fsn ? "Back to the list" : `Snoozed (${hidden.length})`, () => { ui.fsn = !ui.fsn; ui.fn = 40; draw(); }, "secondary", { icon: "clock" })]));
+  const od = all.filter((x) => x.kind === "overdue"), cfg = db.settings.followUp;
+  v.append(panel("Money owed", { icon: "receipt", sub: `Invoices past their ${cfg.terms}-day terms, by days overdue` }, h("div", { class: "nf-stats" }, ...AGING.map((b) => { const xs = od.filter((x) => x.bucket === b); return h("div", { class: "nf-stat" + (b === "90+" && xs.length ? " danger" : "") }, el("b", null, $m(xs.reduce((n, x) => n + x.amount, 0), 0)), el("span", null, `${b} days · ${xs.length} invoice${xs.length === 1 ? "" : "s"}`)); }))));
+  const seg = h("div", { class: "nf-seg nf-filter", role: "tablist" }, h("button", { type: "button", role: "tab", "aria-selected": String(ui.ff === "all"), class: ui.ff === "all" ? "on" : "", onclick: () => { ui.ff = "all"; ui.fn = 40; draw(); } }, "All", el("span", "nf-count", String(items.length))),
+    ...kinds.map((k) => h("button", { type: "button", role: "tab", "aria-selected": String(ui.ff === k), class: ui.ff === k ? "on" : "", onclick: () => { ui.ff = k; ui.fn = 40; draw(); } }, FU[k][1], el("span", "nf-count", String(items.filter((x) => x.kind === k).length)))));
+  const row = (x) => { const f = fuState(db, x.key), last = f.log[0];
+    return h("div", { class: "nf-fu" }, ico(FU[x.kind][0], "nf-fu-ic k-" + x.kind),
+      h("button", { class: "nf-fu-main", type: "button", onclick: () => go(x.rec) }, el("b", null, x.title), el("small", null, x.sub), last ? el("small", "nf-fu-last", `Last: ${last.how.toLowerCase()} ${fmtW(last.at)} by ${last.by}`) : null, ui.fsn && f.snooze ? el("small", "nf-fu-last", "Snoozed until " + fmtD(f.snooze)) : null),
+      h("div", { class: "nf-fu-amt" }, x.amount != null ? el("b", null, $m(x.amount, 0)) : null, x.kind === "overdue" ? badge(x.bucket === "90+" || x.bucket === "61–90" ? "w_danger" : "issued", x.bucket + " days") : x.kind === "locate" ? badge("loc_" + x.state) : null),
+      h("div", { class: "nf-fu-a" }, x.msg ? btn("Message", () => msgSheet(x), "ghost", { icon: "msg" }) : null, btn("Contacted", () => contactSheet(x), "secondary", { icon: "check" }), ui.fsn ? btn("Unsnooze", () => run(() => { fuState(db, x.key); db.followups[x.key] = Object.assign(fuState(db, x.key), { snooze: null }); }), "ghost") : btn("Snooze", () => snoozeSheet(x), "ghost", { icon: "clock" }))); };
+  const shown = list.slice(0, ui.fn);
+  v.append(layout([panel(null, null, seg, list.length ? h("div", { class: "nf-fulist" }, ...shown.map(row)) : empty("check", ui.fsn ? "Nothing snoozed" : "All caught up", ui.fsn ? "" : "Nothing needs a follow-up right now."),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 40 more", () => { ui.fn += 40; draw(); }, "secondary")) : null)],
+    [panel("Rules", { icon: "gear", sub: "When something shows up here" }, (() => { const qd = h("input", { type: "number", min: "1", value: cfg.quoteDays }), tm = h("input", { type: "number", min: "0", value: cfg.terms }), ld = h("input", { type: "number", min: "1", value: db.settings.locateDays });
+      return h("div", { class: "nf-form one" }, h("label", {}, el("span", null, "Quote with no answer after (days)"), qd), h("label", {}, el("span", null, "Invoice payment terms (days)"), tm), h("label", {}, el("span", null, "Locate valid for (days, if the ticket has no date)"), ld),
+        h("div", { class: "nf-form-a" }, btn("Save rules", () => run(() => { cfg.quoteDays = Math.max(1, Number(qd.value) || 7); cfg.terms = Math.max(0, Number(tm.value) || 0); db.settings.locateDays = Math.max(1, Number(ld.value) || 60); audit(db, "settings", "", `Follow-up rules: quotes after ${cfg.quoteDays} days, terms ${cfg.terms} days, locates ${db.settings.locateDays} days`); }), "secondary"))); })()),
+      callout("info", "lock", el("p", null, "Sandbox: no email or text is ever sent. Messages are there to copy."))]));
+}
+function msgSheet(x) {
+  const ta = h("textarea", { rows: "6", readonly: true }); ta.value = x.msg;
+  C.openSheet([h("h2", { text: "Message for " + x.client }), el("p", "note", "Copy this into a text or email. Nothing is sent from the sandbox."), ta,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => { ta.select(); const done = () => C.toast("Copied. Nothing was sent.");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.msg).then(done, () => { document.execCommand("copy"); done(); }); else { document.execCommand("copy"); done(); } } }, "Copy"))]);
+}
+function contactSheet(x) {
+  const how = h("select", {}, ...["Called", "Left a voicemail", "Texted", "Emailed", "Spoke in person"].map((t) => h("option", { value: t }, t)));
+  C.openSheet([h("h2", { text: "Log a follow-up" }), el("p", "note", `${x.title}. It leaves the list for 3 days.`), h("div", { class: "fields" }, h("label", { class: "full" }, "How", how)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.contacted(db, x, how.value)); } }, "Log it"))]);
+}
+function snoozeSheet(x) {
+  C.openSheet([h("h2", { text: "Snooze" }), el("p", "note", x.title), h("div", { class: "nf-snz" }, ...[[1, "Tomorrow"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"]].map(([n, l]) => h("button", { class: "secondary", type: "button", onclick: () => { C.closeSheet(); run(() => A.snooze(db, x.key, n)); } }, l))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"))]);
+}
+
+// ----- Crew calendar: a week per crew; drag a stage to another day or crew (tap to move on a phone)
+function doMove(x, date, crewId) { if (x.date === (date || null) && (x.crewId || "") === (crewId || "")) return; let w = null; run(() => { w = A.moveStage(db, x, date, crewId); }); if (w) C.toast(w, 5000); }
+function moveSheet(x) {
+  const j = get("jobs", x.jobId) || {}, date = h("input", { type: "date", value: x.date || "" }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...db.crews.map((c) => h("option", { value: c.id, selected: c.id === x.crewId }, c.name)));
+  C.openSheet([h("h2", { text: `${x.name} · ${j.title || ""}` }), x.completedAt ? el("p", "note", "Completed stages stay where they are.") : el("p", "note", digs(db, x) ? "Digging stage: it can be booked without a locate, but not completed." : "Moving the date clears the client's confirmation."),
+    h("div", { class: "fields" }, h("label", {}, "Date", date), h("label", {}, "Crew", crew)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { C.closeSheet(); go({ type: "visits", id: x.id }); } }, "Open stage"), h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"),
+      x.completedAt ? null : h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); doMove(x, date.value, crew.value); } }, "Save"))]);
+}
+function weekView(v) {
+  ui.wk = ui.wk || monday(today()); const t = today(), days = Array.from({ length: 7 }, (_, i) => addDays(ui.wk, i)), end = days[6];
+  const crewIds = new Set(db.crews.map((c) => c.id)), rowOf = (x) => (crewIds.has(x.crewId) ? x.crewId : "");
+  const vs = db.visits.filter((x) => x.date && x.date >= ui.wk && x.date <= end), open = new Set(db.jobs.filter((j) => j.status === "open").map((j) => j.id));
+  const unsched = db.visits.filter((x) => !x.date && open.has(x.jobId)).sort((a, b) => (a.order ?? 500) - (b.order ?? 500));
+  const chip = (x) => { const j = get("jobs", x.jobId) || {}, p = get("properties", j.propertyId) || {}, bad = digs(db, x) && !x.completedAt && !locOk(db, x);
+    const b = h("div", { class: `nf-wchip s-${visitState(x)}${bad ? " bad" : ""}`, role: "button", tabindex: "0", draggable: x.completedAt ? "false" : "true", title: `${x.name} · ${j.title || ""}${bad ? " · no valid locate" : ""}`, onclick: () => moveSheet(x), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); moveSheet(x); } } },
+      h("b", {}, bad ? ico("alert") : null, x.name), el("small", null, `${p.city || ""} · ${(get("clients", j.clientId) || {}).name || ""}`));
+    b.addEventListener("dragstart", (e) => { e.dataTransfer.setData("text/plain", x.id); e.dataTransfer.effectAllowed = "move"; b.classList.add("drag"); });
+    b.addEventListener("dragend", () => b.classList.remove("drag")); return b; };
+  const drop = (node, date, crewId) => { node.addEventListener("dragover", (e) => { e.preventDefault(); node.classList.add("over"); }); node.addEventListener("dragleave", () => node.classList.remove("over"));
+    node.addEventListener("drop", (e) => { e.preventDefault(); node.classList.remove("over"); const x = get("visits", e.dataTransfer.getData("text/plain")); if (x) doMove(x, date, crewId); }); return node; };
+  const rows = [...db.crews.map((c) => [c.id, c.name]), ["", "No crew"]];
+  const grid = h("div", { class: "nf-week" }, el("div", "nf-wk-h corner", "Crew"),
+    ...days.map((d) => h("div", { class: "nf-wk-h" + (d === t ? " today" : "") }, el("b", null, new Date(d + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short" })), el("small", null, new Date(d + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })))),
+    ...rows.flatMap(([id, name]) => { const mine = vs.filter((x) => rowOf(x) === id); return [h("div", { class: "nf-wk-crew" }, id ? avatar(name, "sm") : ico("users"), h("span", {}, el("b", null, name), el("small", null, `${mine.length} stage${mine.length === 1 ? "" : "s"}`))),
+      ...days.map((d) => drop(h("div", { class: "nf-wk-cell" + (d === t ? " today" : "") + (d < t ? " past" : "") }, ...mine.filter((x) => x.date === d).map(chip)), d, id))]; }));
+  const lbl = `${new Date(ui.wk + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })} – ${new Date(end + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })}`;
+  const bad = vs.filter((x) => digs(db, x) && !x.completedAt && !locOk(db, x)).length;
+  v.append(panel(null, null, h("div", { class: "nf-wk-bar" }, h("div", { class: "nf-inline" }, h("button", { class: "nf-icbtn", type: "button", "aria-label": "Previous week", onclick: () => { ui.wk = addDays(ui.wk, -7); draw(); } }, ico("left")), h("button", { class: "nf-icbtn", type: "button", "aria-label": "Next week", onclick: () => { ui.wk = addDays(ui.wk, 7); draw(); } }, ico("chev")), el("b", null, lbl)),
+      h("div", { class: "nf-inline" }, bad ? h("span", { class: "nf-badge danger" }, el("i"), `${bad} without a valid locate`) : null, btn("This week", () => { ui.wk = monday(today()); draw(); }, "ghost"))),
+    h("div", { class: "nf-weekwrap" }, grid), el("p", "nf-muted nf-foot", "Drag a stage to another day or crew. On a phone, tap it to move it. Completed stages stay put.")));
+  const shown = ui.trayAll ? unsched : unsched.slice(0, 24);
+  v.append(panel("To be scheduled", { icon: "inbox", sub: `${unsched.length} stage${unsched.length === 1 ? "" : "s"} on active jobs with no date. Drag one onto the week, or drag a booked stage here to take it off.` },
+    drop(h("div", { class: "nf-tray" }, ...(shown.length ? shown.map(chip) : [el("p", "nf-muted", "Nothing waiting.")])), null, ""), unsched.length > shown.length ? btn(`Show all ${unsched.length}`, () => { ui.trayAll = true; draw(); }, "secondary") : null));
+}
+
+// ----- Lead sources (Settings) and the pickers on client and request forms
+const sourceSelect = (val) => h("select", {}, h("option", { value: "" }, "Not asked"), ...db.settings.leadSources.map((x) => h("option", { value: x, selected: x === val }, x)), val && !db.settings.leadSources.includes(val) ? h("option", { value: val, selected: true }, val) : null);
+function sourceStats() {
+  const X = ix(), m = new Map(), row = (k) => m.get(k) || m.set(k, { name: k, clients: 0, quoted: 0, won: 0, invoiced: 0 }).get(k);
+  db.settings.leadSources.forEach(row);
+  db.clients.forEach((c) => { const r = row(c.leadSource || ""); r.clients++; if ((X.quotes.get(c.id) || []).some((q) => q.status !== "draft")) r.quoted++; if ((X.jobs.get(c.id) || []).length) r.won++; r.invoiced += (X.invs.get(c.id) || []).filter((i) => i.issuedAt).reduce((n, i) => n + i.subtotal, 0); });
+  return [...m.values()];
+}
+function sourcesSettings(v) {
+  const st = sourceStats(), max = Math.max(1, ...st.map((r) => r.invoiced)), tot = st.reduce((n, r) => n + r.invoiced, 0);
+  v.append(pageHead("Lead sources", "How clients heard about you. Pick one on each new client or request; this page shows which sources turn into work.", [btn("New source", () => sourceSheet(), "primary", { icon: "plus" })]));
+  v.append(panel(null, null, table([{ l: "Source" }, { l: "Clients", cls: "num" }, { l: "Quoted", cls: "num hide-sm" }, { l: "Won", cls: "num" }, { l: "Close rate", cls: "num" }, { l: "Invoiced (before tax)", cls: "hide-sm" }, { l: "", cls: "chev" }],
+    st.sort((a, b) => b.invoiced - a.invoiced || b.clients - a.clients).map((r) => ({ go: r.name ? () => sourceSheet(r.name) : null, cls: r.name ? "" : "muted", cells: [h("b", {}, r.name || "Not recorded"), r.clients.toLocaleString("en-CA"), r.quoted.toLocaleString("en-CA"), r.won.toLocaleString("en-CA"),
+      r.quoted ? Math.round(100 * r.won / r.quoted) + "%" : "—", h("span", { class: "nf-srcbar" }, h("span", { class: "nf-bar" }, h("i", { style: `width:${Math.round(100 * r.invoiced / max)}%` })), el("b", null, $m(r.invoiced, 0)), el("small", null, tot ? Math.round(100 * r.invoiced / tot) + "%" : "")), r.name ? ico("chev") : ""] })),
+    "minmax(0,1.2fr) 80px 80px 70px 90px minmax(0,1.6fr) 24px"), el("p", "nf-muted nf-foot", "Quoted: clients with a quote sent. Won: clients with at least one job. Close rate = won ÷ quoted.")));
+}
+function sourceSheet(name) {
+  const S2 = db.settings, inp = h("input", { type: "text", value: name || "", placeholder: "e.g. Kijiji" }), n = name ? db.clients.filter((c) => c.leadSource === name).length : 0;
+  const del = name ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Remove "${name}" from the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`)) return; C.closeSheet(); run(() => { S2.leadSources = S2.leadSources.filter((x) => x !== name); audit(db, "settings", "", `Lead source "${name}" removed from the list`); }); } }, "Remove") : null;
+  C.openSheet([h("h2", { text: name ? "Edit lead source" : "New lead source" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", inp)), name ? el("p", "note", `Renaming updates the ${n} client${n === 1 ? "" : "s"} who have it.`) : null,
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const x = inp.value.trim(); if (!x) return C.toast("Enter a name.");
+      if (x !== name && S2.leadSources.includes(x)) return C.toast("That source is already on the list."); C.closeSheet();
+      run(() => { if (name) { S2.leadSources = S2.leadSources.map((y) => (y === name ? x : y)); db.clients.forEach((c) => { if (c.leadSource === name) c.leadSource = x; }); audit(db, "settings", "", `Lead source "${name}" renamed "${x}"`); } else { S2.leadSources.push(x); audit(db, "settings", "", `Lead source "${x}" added`); } }); } }, "Save"))]);
+}
+
+// ----- Duplicate check on the client and property forms
+function dupeWatch(fields, exceptId) {
+  const box = h("div", { class: "nf-dupes", "aria-live": "polite" }); let last = [], tm = null;
+  const paint = () => { last = dupesFor(db, fields(), exceptId);
+    box.replaceChildren(...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
+      h("ul", { class: "nf-dupe-list" }, ...last.slice(0, 5).map((d) => h("li", {}, h("button", { class: "nf-link", type: "button", onclick: () => { C.closeSheet(); ui.stack = []; go({ type: "clients", id: d.c.id }); } }, "Open " + d.c.name), el("small", null, " · " + d.why.join(", "))))),
+      last.length > 5 ? el("small", null, `and ${last.length - 5} more`) : null)] : [])); };
+  return { box, kick: () => { clearTimeout(tm); tm = setTimeout(paint, 180); }, list: () => { clearTimeout(tm); paint(); return last; } };
+}
+
 // ---------- forms (sheets) and checks ----------
 function newClientSheet() {
-  const name = h("input", { type: "text", placeholder: "Client name" }), phone = h("input", { type: "tel" }), bill = h("input", { type: "text", placeholder: "Billing address" }), lab = h("input", { type: "text", value: "Home" }), street = h("input", { type: "text", placeholder: "Work address" }), city = h("input", { type: "text", value: "Ottawa" });
-  C.openSheet([h("h2", { text: "New client (sandbox)" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", { class: "full" }, "Billing address (where invoices go)", bill),
-    el("div", "section-title full", "First property (where the work is)"), h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street)),
+  const name = h("input", { type: "text", placeholder: "Client name" }), phone = h("input", { type: "tel" }), email = h("input", { type: "email" }), bill = h("input", { type: "text", placeholder: "Billing address" }), lab = h("input", { type: "text", value: "Home" }), street = h("input", { type: "text", placeholder: "Work address" }), city = h("input", { type: "text", value: "Ottawa" }), src = sourceSelect("");
+  const dw = dupeWatch(() => ({ name: name.value, phone: phone.value, email: email.value, street: street.value || bill.value })); [name, phone, email, street, bill].forEach((x) => x.addEventListener("input", dw.kick));
+  C.openSheet([h("h2", { text: "New client (sandbox)" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "How they heard about us", src), h("label", { class: "full" }, "Billing address (where invoices go)", bill),
+    el("div", "section-title full", "First property (where the work is)"), h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street)), dw.box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => {
       if (!name.value.trim() || !street.value.trim()) { C.toast("Enter the name and the work address."); return; }
-      const c = { id: nid("cl"), company: COMPANY, name: name.value.trim(), phone: phone.value.trim(), email: "", billing: { street: bill.value.trim(), city: "", postal: "" } };
+      const dup = dw.list(); if (dup.length && !confirm(`This may already be a client: ${dup.slice(0, 3).map((d) => `${d.c.name} (${d.why.join(", ")})`).join("; ")}${dup.length > 3 ? "…" : ""}.\n\nAdd a new client anyway?`)) return;
+      const c = { id: nid("cl"), company: COMPANY, name: name.value.trim(), phone: phone.value.trim(), email: email.value.trim(), billing: { street: bill.value.trim(), city: "", postal: "" }, leadSource: src.value || null };
       db.clients.push(c); db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: "" });
       audit(db, "client", c.id, `Client ${c.name} added`); save(); C.closeSheet(); go({ type: "clients", id: c.id }); } }, "Add client"))]);
 }
 function editClient(c) {
-  const phone = h("input", { type: "tel", value: c.phone || "" }), bill = h("input", { type: "text", value: c.billing.street || "" });
-  C.openSheet([h("h2", { text: c.name }), h("div", { class: "fields" }, h("label", {}, "Phone", phone), h("label", { class: "full" }, "Billing street", bill)),
+  const phone = h("input", { type: "tel", value: c.phone || "" }), email = h("input", { type: "email", value: c.email || "" }), bill = h("input", { type: "text", value: c.billing.street || "" }), src = sourceSelect(c.leadSource || "");
+  const dw = dupeWatch(() => ({ phone: phone.value, email: email.value }), c.id); [phone, email].forEach((x) => x.addEventListener("input", dw.kick));
+  C.openSheet([h("h2", { text: c.name }), h("div", { class: "fields" }, h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "Billing street", bill), h("label", { class: "full" }, "How they heard about us", src)), dw.box,
     c.source ? el("p", "note", "This client came from Jobber. Your edit is kept: if Jobber changes the same field later, the sync shows a conflict instead of overwriting you.") : null,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { c.phone = phone.value.trim(); c.billing.street = bill.value.trim(); audit(db, "client", c.id, `${c.name}: phone / billing edited here`); save(); C.closeSheet(); draw(); } }, "Save"))]);
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const dup = dw.list(); if (dup.length && !confirm(`${dup[0].c.name} has the ${dup[0].why.join(" and ").replace(/same /g, "")} too. Save anyway?`)) return;
+      c.phone = phone.value.trim(); c.email = email.value.trim(); c.billing.street = bill.value.trim(); c.leadSource = src.value || null; audit(db, "client", c.id, `${c.name}: contact details edited here`); save(); C.closeSheet(); draw(); } }, "Save"))]);
 }
 function addProperty(c) {
   const lab = h("input", { type: "text", placeholder: "e.g. Cottage" }), street = h("input", { type: "text" }), city = h("input", { type: "text" }), acc = h("input", { type: "text", placeholder: "Gate code, pets, parking…" });
-  C.openSheet([h("h2", { text: "New property for " + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", { class: "full" }, "Access notes (crews see these)", acc)),
+  const mine = () => db.properties.find((p) => p.clientId === c.id && street.value.trim() && normStreet(p.street) === normStreet(street.value)), dw = dupeWatch(() => ({ street: street.value }), c.id), own = h("div", { class: "nf-dupes" });
+  street.addEventListener("input", () => { dw.kick(); const m = mine(); own.replaceChildren(...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address: ${m.label}.`))] : [])); });
+  C.openSheet([h("h2", { text: "New property for " + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", { class: "full" }, "Access notes (crews see these)", acc)), own, dw.box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!street.value.trim()) return C.toast("Enter the street.");
+      const m = mine(), dup = dw.list(); if (m && !confirm(`${c.name} already has this address (${m.label}). Add it again?`)) return; if (!m && dup.length && !confirm(`This address is already on file for ${dup.map((d) => d.c.name).slice(0, 3).join(", ")}. Add it here too?`)) return;
       db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: acc.value.trim() }); save(); C.closeSheet(); draw(); } }, "Add"))]);
 }
 function newRequest(p) {
-  const issue = h("textarea", { rows: "3", placeholder: "What the client says is wrong" }), date = h("input", { type: "date" }), win = h("input", { type: "text", value: "1:00–3:00 p.m." });
-  C.openSheet([h("h2", { text: "New request · " + p.label }), h("div", { class: "fields" }, h("label", { class: "full" }, "Issue", issue), h("label", {}, "Assessment date (optional)", date), h("label", {}, "Arrival window", win)),
+  const cl = get("clients", p.clientId) || {}, issue = h("textarea", { rows: "3", placeholder: "What the client says is wrong" }), date = h("input", { type: "date" }), win = h("input", { type: "text", value: "1:00–3:00 p.m." }), src = sourceSelect(cl.leadSource || "");
+  C.openSheet([h("h2", { text: "New request · " + p.label }), h("div", { class: "fields" }, h("label", { class: "full" }, "Issue", issue), h("label", {}, "Assessment date (optional)", date), h("label", {}, "Arrival window", win), h("label", { class: "full" }, "How they heard about us (this time)", src)),
     el("p", "note", "Photos would attach here. In the sandbox they're placeholders."),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!issue.value.trim()) return C.toast("Describe the issue.");
-      const r = { id: nid("rq"), company: COMPANY, clientId: p.clientId, propertyId: p.id, issue: issue.value.trim(), photos: ["Client photo"], assessment: date.value ? { date: date.value, window: win.value, crewId: db.crews[0].id } : null, status: "new", created: [] };
-      db.requests.push(r); audit(db, "request", r.id, "Request added"); save(); C.closeSheet(); go({ type: "requests", id: r.id }); } }, "Add request"))]);
+      const r = { id: nid("rq"), company: COMPANY, clientId: p.clientId, propertyId: p.id, issue: issue.value.trim(), photos: ["Client photo"], assessment: date.value ? { date: date.value, window: win.value, crewId: db.crews[0].id } : null, status: "new", created: [], at: Date.now(), leadSource: src.value || null };
+      if (src.value && !cl.leadSource) cl.leadSource = src.value; db.requests.push(r); audit(db, "request", r.id, "Request added"); save(); C.closeSheet(); go({ type: "requests", id: r.id }); } }, "Add request"))]);
 }
 
 function editQuoteLines(q) {
@@ -1125,17 +1565,19 @@ function editQuoteLines(q) {
     h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove"))));
   paint();
   const pick = h("select", {}, h("option", { value: "" }, "+ Add from the master list (today's price)"), ...db.catalog.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => h("option", { value: c.id }, `${c.name} · ${$m(c.price)}/${c.unit}`)));
+  const tpl = h("select", { "aria-label": "Start from a template" }, h("option", { value: "" }, "Start from a template…"), ...db.settings.workTypes.filter((w) => w.items && w.items.length).map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length} item${w.items.length === 1 ? "" : "s"})`)));
+  tpl.addEventListener("change", () => { const w = db.settings.workTypes.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return; if (lines.length && !confirm(`Add the ${w.name} lines to the ${lines.length} already here?`)) return; lines.push(...templateLines(db, w)); paint(); });
   pick.addEventListener("change", () => { const c = db.catalog.find((x) => x.id === pick.value); if (c) { lines.push({ id: nid("l"), itemId: c.id, name: c.name, desc: c.desc || "", qty: 1, unit: c.price, total: null, optional: false }); paint(); } pick.value = ""; });
-  C.openSheet([h("h2", { text: `${qLabel(q)} · lines` }), el("p", "note", "Name · Qty · Unit price. A new version is saved each time; earlier versions are kept."), list, pick,
+  C.openSheet([h("h2", { text: `${qLabel(q)} · lines` }), el("p", "note", "Name · Qty · Unit price. A new version is saved each time; earlier versions are kept."), tpl, list, pick,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.reviseQuote(db, q, lines.map((l) => Object.assign(l, { total: lineTotal(l) })))); } }, "Save version"))]);
 }
 function approveSheet(q) {
-  const ver = curVersion(q), sig = h("input", { type: "text", placeholder: "Client's name as signed" }), dep = h("input", { type: "number", value: "30", min: "0", max: "100" });
+  const ver = curVersion(q), sf = signFields({}), dep = h("input", { type: "number", value: "30", min: "0", max: "100" });
   const opts = ver.lines.filter((l) => l.optional).map((l) => ({ l, box: h("input", { type: "checkbox" }) }));
   C.openSheet([h("h2", { text: `Approve ${qLabel(q)} v${ver.v}` }), opts.length ? el("div", "section-title", "Optional items the client accepted") : null, ...opts.map((o) => h("label", { class: "check" }, o.box, ` ${o.l.name} · ${$m(lineTotal(o.l))}`)),
-    h("div", { class: "fields" }, h("label", {}, "Signature", sig), h("label", {}, "Deposit %", dep)), el("p", "note", "Approving freezes this version: lines, accepted options, tax, signature and deposit are stored apart from the drafts."),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!sig.value.trim()) return C.toast("Enter the signature name."); C.closeSheet();
-      run(() => A.approveQuote(db, q, { signature: sig.value.trim(), acceptedIds: opts.filter((o) => o.box.checked).map((o) => o.l.id), depositPct: dep.value })); } }, "Approve"))]);
+    h("div", { class: "fields" }, h("label", {}, "Deposit %", dep)), el("div", "section-title", "Client signature"), ...sf.nodes, el("p", "note", "Approving freezes this version: lines, accepted options, tax, signature and deposit are stored apart from the drafts."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const sg = sf.read(); if (!sg) return; C.closeSheet();
+      run(() => A.approveQuote(db, q, { signature: sg.name, sigImg: sg.img, acceptedIds: opts.filter((o) => o.box.checked).map((o) => o.l.id), depositPct: dep.value })); } }, "Approve"))]);
 }
 function convertSheet(q) {
   const lines = q.approved.lines.filter((l) => l.accepted && (lineTotal(l) || 0) !== 0), alloc = {}, titles = { A: "Job A", B: "Job B", C: "Job C" };
@@ -1197,7 +1639,9 @@ function runChecks() {
     const applied = r2(i1.depositApplied.concat(i2.depositApplied).reduce((n, d) => n + d.amount, 0));
     ok("One accepted quote feeds two jobs without duplicating scope or deposits", jobs.length === 2 && jobSum === q.approved.subtotal && twice && applied === q.approved.deposit.amount,
       `Jobs ${jobs.map((j) => $m(A.jobBudget(s, j))).join(" + ")} = ${$m(jobSum)} = approved subtotal ${$m(q.approved.subtotal)}. Second conversion refused: ${twice ? "yes" : "NO"}. Deposit ${$m(q.approved.deposit.amount)} applied ${$m(applied)} in total across both invoices.`);
-    const vs = stagesOf(s, jobs[1].id); Object.assign(vs[0], { date: today(), crewId: s.crews[0].id }); vs[0].checklist.forEach((c, i) => A.tick(s, vs[0], i, true)); A.completeStage(s, vs[0]);
+    const vs = stagesOf(s, jobs[1].id), loc = {}; { const warn = A.moveStage(s, vs[0], today(), s.crews[0].id); loc.booked = vs[0].date === today() && !!warn; } vs[0].checklist.forEach((c, i) => A.tick(s, vs[0], i, true));
+    try { A.completeStage(s, vs[0]); } catch (e) { loc.refused = /locate/i.test(e.message) && !vs[0].completedAt; }
+    A.setLocate(s, jobs[1], { ticket: "OOC-TEST-1", requested: addDays(today(), -5), marked: addDays(today(), -2), utilities: { gas: true, hydro: true, water: true, telecom: true } }); A.completeStage(s, vs[0]); loc.done = !!vs[0].completedAt;
     ok("A job with several stages stays open after the first stage", jobs[1].status === "open" && vs.length === 3 && !!vs[0].completedAt, `${vs.length} stages, "${vs[0].name}" completed → job is "${jobs[1].status}".`);
     const names = (j) => stagesOf(s, j.id).map((x) => x.name), exc = s.settings.stages.find((x) => x.id === "st_exc"), before = { a: names(jobs[0]), b: names(jobs[1]) };
     const co = A.changeOrder(s, jobs[1], [{ id: "cot", name: "Exterior drain tile, north wall", qty: 1, unit: 2600, total: 2600 }]); A.approveCO(s, co, "Gina Test");
@@ -1229,6 +1673,43 @@ function runChecks() {
     const count = () => ["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments"].map((t) => s[t].length).join(",");
     const c0 = count(), r1 = syncApply(s, syncPlan(s)), r2x = syncApply(s, syncPlan(s));
     ok("Running the same import twice creates no duplicates", r1.insert === 0 && r2x.insert === 0 && r2x.update === 0 && count() === c0, `Record counts ${c0} before and after; runs: ${r1.insert} new / ${r2x.insert} new, ${r2x.update} updates.`);
+    { const t = today(), all = { gas: true, hydro: true, water: true, telecom: true }, fj = (L) => ({ id: "fake", status: "open", locate: L });
+      const st = {
+        expired: locateState(s, fj({ ticket: "T1", requested: addDays(t, -75), marked: addDays(t, -70), utilities: all }), t),
+        ticketDate: locateState(s, fj({ ticket: "T2", requested: addDays(t, -10), marked: addDays(t, -3), expires: addDays(t, 5), utilities: all }), t),
+        valid: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), t),
+        farOut: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), addDays(t, 70)),
+        partial: locateState(s, fj({ ticket: "T4", requested: addDays(t, -2), marked: addDays(t, -1), utilities: { gas: true, hydro: true, water: false, telecom: true } }), t) };
+      ok("Digging needs a locate that's valid on the day", loc.refused && loc.done && st.expired === "expired" && st.ticketDate === "expiring" && st.valid === "valid" && st.farOut === "expired" && st.partial === "requested" && loc.booked,
+        `Excavation with no ticket: completing refused (${loc.refused ? "yes" : "NO"}); booking it was still allowed (${loc.booked ? "yes" : "NO"}). With ticket OOC-TEST-1 marked 2 days ago it completed (${loc.done ? "yes" : "NO"}). Marked 70 days ago: ${st.expired}. The ticket's own expiry in 5 days: ${st.ticketDate}. Marked 3 days ago: ${st.valid} today, ${st.farOut} for a dig 70 days out. Water not marked yet: ${st.partial}.`); }
+    { const nj = s.jobs.find((j) => j.clientId === "cl_north"), n0 = s.warranties.length; A.completeJob(s, nj); const w = s.warranties.find((x) => x.jobId === nj.id);
+      let twice = false; try { A.completeJob(s, nj); } catch (e) { twice = true; }
+      const names = w ? w.items.map((it) => `${it.name}: ${wtyText(it)}${it.transferable ? " (transferable)" : ""}`) : [];
+      const dig = A.newJob(s, { clientId: nj.clientId, propertyId: nj.propertyId, title: "Dig only", lines: [{ id: "dg", name: "Excavation & backfill", qty: 1, unit: 2400, total: 2400 }] }); A.completeJob(s, dig);
+      A.transferWarranty(s, w, "New Owner (sample)", today()); const pier = w.items.find((it) => it.name === "Push pier"), crack = w.items.find((it) => /crack/i.test(it.name));
+      const r = A.claimWarranty(s, w, "Damp spot by the north corner");
+      ok("Completing a job starts its warranty; transfers and claims follow the terms", w && s.warranties.length === n0 + 1 && twice && names.length === 2 && !names.some((x) => /Excavation/.test(x)) && w.holder === "New Owner (sample)" && itemActive(pier, today()) && crack.endedAt === today() && r.warrantyId === w.id && r.propertyId === nj.propertyId && w.claims.length === 1 && !s.warranties.some((x) => x.jobId === dig.id),
+        `${w ? w.number : "none"} covers ${names.join("; ")}. Excavation carries no warranty, and a dig-only job got none. Completing twice refused: ${twice ? "yes" : "NO"}. After the transfer to ${w && w.holder}: push piers still covered, crack repair ended ${crack && crack.endedAt} (not transferable). The claim opened a request at the same property, linked to the warranty.`); }
+    { const d = (f) => dupesFor(s, f).map((x) => `${x.c.name} (${x.why.join(", ")})`);
+      const a = d({ phone: "(613) 555-0199" }), b = d({ street: "75 riverside drive" }), c = d({ name: "northside property MGMT (sample)" }), e = d({ email: "OFFICE@northside.example" }), none = d({ name: "Brand New Person", phone: "343-555-0100", street: "1 Nowhere Lane" });
+      ok("A new client that matches an existing one is flagged", [a, b, c, e].every((x) => x.length === 1 && x[0].startsWith("Northside")) && !none.length,
+        `Phone typed as (613) 555-0199 → ${a.join("; ")}. "75 riverside drive" → ${b.join("; ")}. Name in other case → ${c[0]}. Email in capitals → ${e[0]}. A new person at a new address → ${none.length ? none.join("; ") : "no match"}.`); }
+    { const wt = s.settings.workTypes.find((x) => x.id === "wt_wp"), ls = templateLines(s, wt), cat = s.catalog.find((c) => c.id === "cat6"), was = cat.price;
+      cat.price = 205; const ls2 = templateLines(s, wt); cat.price = was; const plan = stagePlan(s.settings, ls).map((x) => x.def.name), mats = materialsFor(s, ls).rows.map((r) => `${r.qty} ${r.mat.unit} ${r.mat.name.toLowerCase()}`);
+      ok("A quote template brings its line items, stages and materials", ls.length === 1 && ls[0].qty === 30 && ls[0].unit === 195 && ls[0].total === 5850 && ls2[0].unit === 205 && JSON.stringify(plan) === '["Excavation","Waterproofing","Backfill"]' && mats.length === 3,
+        `"${wt.name}" template → ${ls.map((l) => `${l.name} ${l.qty} × ${$m(l.unit)}`).join(", ")}. Stages: ${plan.join(" → ")}. Materials: ${mats.join(", ")}. Template lines use today's price (${$m(ls2[0].unit)} after a price change) and become plain quote lines, so a sent quote never moves.`); }
+    { const inv = s.invoices.find((i) => i.clientId === "cl_north" && i.issuedAt); inv.issuedAt = Date.now() - 864e5 * 75;
+      const key = "overdue:" + inv.id, f1 = followUps(s), item = f1.find((x) => x.key === key), ask = f1.some((x) => x.kind === "assess" && x.id === "rq_gina2");
+      A.snooze(s, key, 3); const hid = fuHidden(s, key); s.followups[key].snooze = null; A.contacted(s, item, "Called"); const logged = s.followups[key].log.length === 1 && fuHidden(s, key);
+      A.recordPayment(s, inv, A.invBalance(s, inv).due); const gone = !followUps(s).some((x) => x.key === key);
+      ok("Follow-ups: overdue aging, snooze, logged calls, and paid invoices drop off", item && item.bucket === "31–60" && ask && hid && logged && gone && !!item.msg,
+        `Invoice issued 75 days ago on 30-day terms → ${item && item.age} days overdue, in the ${item && item.bucket} column. Gina's request with no assessment is listed: ${ask ? "yes" : "NO"}. Snoozed → hidden: ${hid ? "yes" : "NO"}. "Called" logged and off the list for 3 days: ${logged ? "yes" : "NO"}. Paid in full → gone: ${gone ? "yes" : "NO"}. Message text is only shown to copy.`); }
+    { const IMG = "data:image/png;base64,iVBORw0KGgo=", r = s.requests.find((x) => x.id === "rq_gina2"), q = A.requestToQuote(s, r);
+      A.reviseQuote(s, q, [{ id: "sg1", name: "Crack injection", qty: 1, unit: 450, total: 450 }]); A.sendQuote(s, q); A.approveQuote(s, q, { signature: "Gina Test", acceptedIds: [], depositPct: 0, sigImg: IMG });
+      const j = s.jobs.find((x) => x.clientId === "cl_north"), co = A.changeOrder(s, j, [{ id: "sg2", name: "Extra port", qty: 1, unit: 20, total: 20 }]); A.approveCO(s, co, "Marc Sample", IMG); A.signOff(s, j, "Marc Sample", IMG);
+      let edit = false; try { q.approved.signature = null; } catch (e) { edit = true; }
+      ok("Signatures are kept with the approval, the change order and the sign-off", q.approved.signature.img === IMG && q.approved.signature.name === "Gina Test" && co.sigImg === IMG && j.signoff.img === IMG && j.signoff.name === "Marc Sample" && Object.isFrozen(q.approved) && q.approved.signature !== null,
+        `Quote approval: ${q.approved.signature.name} + drawn signature, inside the frozen approved copy (can't be replaced: ${q.approved.signature ? "yes" : "NO"}). Change order #${co.number}: ${co.signature} + signature. Job sign-off: ${j.signoff.name} + signature.`); }
   } catch (e) { ok("Checks crashed", false, e.message); }
   db = saved; return out;
 }
@@ -1443,6 +1924,56 @@ const CSS = `
 .nf-alloc { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .nf-alloc select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .nf-prev { display: grid; gap: 10px; } .nf-prev-job { border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .nf-prev-job input { width: 100%; font-weight: 700; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--surface); color: var(--fg); }
 .nf-prev-l { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 4px 0; } .nf-prev-l.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-weight: 600; }
+/* v86: locates, warranties, follow-ups, week calendar, signatures, lead sources, duplicates */
+.t-warranties { color: var(--ok); }
+.nf-callout.danger { background: color-mix(in srgb, var(--out) 11%, var(--surface)); } .nf-callout.danger > .nf-ic { color: var(--out); }
+.nf-inline { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nf-chip.util.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); } .nf-chip.util.pend { background: var(--low-soft); color: var(--fg); font-weight: 600; }
+.nf-locline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .86rem; }
+.nf-visit-main .nf-badge { margin-top: 4px; }
+.nf-form.one { grid-template-columns: 1fr; }
+/* certificate */
+.nf-cert-wrap .nf-pb { padding: 0; }
+.nf-cert { margin: 14px; padding: 26px 24px 22px; border: 1px solid var(--line); outline: 3px double color-mix(in srgb, var(--ok) 45%, var(--line)); outline-offset: -9px; border-radius: 10px; display: grid; gap: 18px; background: var(--surface); }
+.nf-cert-top { display: grid; justify-items: center; text-align: center; gap: 2px; } .nf-cert-top > .nf-ic { width: 34px; height: 34px; color: var(--ok); margin-bottom: 4px; }
+.nf-cert-top h2 { margin: 2px 0 0; font-family: Georgia, "Times New Roman", serif; font-weight: 600; font-size: 1.6rem; letter-spacing: .01em; } .nf-cert-top small { color: var(--muted); font-family: var(--f-mono); font-size: .8rem; }
+.nf-cert-fine { margin: 0; font-size: .8rem; color: var(--muted); }
+.nf-cert-sign { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; } .nf-cert-sign > div { display: grid; gap: 4px; min-width: 160px; } .nf-cert-sign > div:last-child { text-align: right; } .nf-cert-sign small { color: var(--muted); font-size: .78rem; border-top: 1px solid var(--muted); padding-top: 4px; }
+@media (max-width: 560px) { .nf-cert { margin: 8px; padding: 22px 14px 18px; } .nf-cert-top h2 { font-size: 1.3rem; } }
+.nf-rules li.no .nf-ic { color: var(--out); }
+/* signatures */
+.nf-padwrap { display: grid; gap: 6px; margin: 10px 0 4px; } .nf-pad { width: 100%; aspect-ratio: 3 / 1; height: auto; display: block; touch-action: none; background: #fff; border: 1.5px dashed #a9b1bb; border-radius: 12px; cursor: crosshair; }
+.nf-padwrap.on .nf-pad { border-style: solid; border-color: #6b7580; } .nf-pad-f { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .8rem; color: var(--muted); }
+.nf-sig-img { display: block; width: 100%; max-width: 260px; aspect-ratio: 3 / 1; object-fit: contain; background: #fff; border-radius: 8px; margin-bottom: 4px; } .nf-sig-name.typed { font-family: inherit; font-size: .95rem; font-weight: 700; border-bottom: 0; padding-bottom: 0; }
+.nf-signoff { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; margin-top: 12px; } .nf-signoff p { margin: 0; }
+.nf-sign.one { grid-template-columns: minmax(0, 300px); margin-top: 12px; }
+/* follow-ups */
+.nf-fulist { display: grid; margin-top: 12px; }
+.nf-fu { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.nf-fu-ic { width: 34px; height: 34px; padding: 8px; border-radius: 10px; background: var(--sunk); color: var(--muted); } .nf-fu-ic.k-overdue, .nf-fu-ic.k-locate { color: var(--out); } .nf-fu-ic.k-deposit, .nf-fu-ic.k-quote { color: var(--nf-info); } .nf-fu-ic.k-claim { color: var(--ok); }
+.nf-fu-main { display: grid; gap: 2px; text-align: left; border: 0; background: none; padding: 0; color: var(--fg); min-width: 0; } .nf-fu-main b { overflow-wrap: anywhere; } .nf-fu-main small { color: var(--muted); font-size: .82rem; } .nf-fu-main .nf-fu-last { color: var(--accent-ink); }
+.nf-fu-main:hover b { text-decoration: underline; } .nf-fu-amt { display: grid; justify-items: end; gap: 4px; } .nf-fu-a { display: flex; gap: 6px; flex-wrap: wrap; grid-column: 2 / -1; margin-top: -4px; }
+@media (max-width: 760px) { .nf-fu { grid-template-columns: 34px minmax(0, 1fr); } .nf-fu-amt { grid-column: 2; justify-items: start; grid-auto-flow: column; align-items: center; justify-content: start; }  }
+.nf-snz { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.nf-stat.danger b { color: var(--out); }
+/* week calendar */
+.nf-wk-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.nf-weekwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.nf-week { display: grid; grid-template-columns: 150px repeat(7, minmax(112px, 1fr)); min-width: 940px; }
+.nf-wk-h { padding: 8px 10px; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); display: grid; background: color-mix(in srgb, var(--sunk) 50%, var(--surface)); } .nf-wk-h.corner { border-left: 0; font-size: .78rem; font-weight: 700; color: var(--muted); align-content: center; }
+.nf-wk-h b { font-size: .84rem; } .nf-wk-h small { color: var(--muted); font-size: .76rem; } .nf-wk-h.today { box-shadow: inset 0 -2px 0 var(--accent); } .nf-wk-h.today b { color: var(--accent-ink); }
+.nf-wk-crew { display: flex; align-items: flex-start; gap: 8px; padding: 10px; border-bottom: 1px solid var(--line); } .nf-wk-crew b { display: block; font-size: .86rem; } .nf-wk-crew small { color: var(--muted); font-size: .76rem; } .nf-wk-crew > .nf-ic { width: 26px; height: 26px; padding: 4px; color: var(--muted); }
+.nf-wk-cell { min-height: 92px; padding: 6px; display: grid; gap: 6px; align-content: start; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); transition: background .12s; } .nf-wk-cell.today { background: color-mix(in srgb, var(--accent) 6%, transparent); } .nf-wk-cell.past { background: color-mix(in srgb, var(--sunk) 35%, transparent); }
+.nf-wk-cell.over, .nf-tray.over { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: 2px dashed var(--accent); outline-offset: -3px; }
+.nf-wchip { display: grid; gap: 1px; text-align: left; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); border-left: 3px solid var(--nf-info); background: var(--surface); color: var(--fg); font-size: .78rem; cursor: grab; min-width: 0; box-shadow: var(--nf-shadow); }
+.nf-wchip b { display: flex; align-items: center; gap: 4px; font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .nf-wchip small { color: var(--muted); font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nf-wchip .nf-ic { width: 13px; height: 13px; color: var(--out); flex: none; }
+.nf-wchip.s-confirmed { border-left-color: var(--accent); } .nf-wchip.s-inprog { border-left-color: var(--nf-teal); } .nf-wchip.s-done { border-left-color: var(--ok); opacity: .6; cursor: pointer; } .nf-wchip.s-unscheduled { border-left-color: var(--low); }
+.nf-wchip.bad { border-color: color-mix(in srgb, var(--out) 55%, var(--line)); border-left-color: var(--out); } .nf-wchip.drag { opacity: .4; } .nf-wchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; } .nf-wchip:hover { border-color: var(--muted); }
+.nf-tray { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; min-height: 60px; padding: 4px; border-radius: 10px; margin-bottom: 8px; }
+/* lead sources */
+.nf-srcbar { display: grid; grid-template-columns: minmax(40px, 1fr) auto 36px; gap: 8px; align-items: center; } .nf-srcbar .nf-bar { height: 8px; } .nf-srcbar small { color: var(--muted); font-size: .76rem; text-align: right; }
+/* duplicates */
+.nf-dupes:empty { display: none; } .nf-dupes { margin: 4px 0 8px; } .nf-dupe-list { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; } .nf-dupe-list small { color: var(--muted); }
 `;
 
 // ---------- entry ----------
@@ -1453,7 +1984,7 @@ export function renderNewFeature(view, ctx) {
   const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
   if (db) return mount();
   view.replaceChildren(h("p", { class: "note", text: "Loading the sandbox…" }));
-  loading = loading || load().then((d) => { db = d && d.v === 4 ? migrate(d) : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
+  loading = loading || load().then((d) => { db = d && d.v === 5 ? migrate(d) : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
   loading.then(() => { if (view.isConnected || !root) mount(); });
 }
 export const _test = { A, seed, bulk, margins: () => { const b = {}; db.jobs.filter((j) => j.status === "complete").forEach((j) => { const c = db.time.filter((t) => t.jobId === j.id).reduce((n, t) => n + t.hours * t.rate, 0) + db.materials.filter((m) => m.jobId === j.id).reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0), bud = A.jobBudget(db, j), k = bud ? Math.floor(100 * (bud - c) / bud / 10) * 10 : "x"; b[k] = (b[k] || 0) + 1; }); return b; }, size: () => JSON.stringify(db || {}).length, counts: () => db && Object.fromEntries(["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments", "time", "materials"].map((k) => [k, db[k].length])), syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };

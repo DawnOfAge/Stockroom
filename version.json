@@ -1,10 +1,13 @@
 {
-  "version": 85,
+  "version": 86,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox: Settings › Line items is a master list of what you sell. Each item has a unit, today's price, a description and the materials one unit uses (e.g. 0.14 membrane roll per ft). Settings › Materials lists the materials and their cost",
-    "Quotes add lines from the master list, and quotes and jobs show a Materials panel: what the lines need, how many to order, estimated cost and its share of the price. On jobs it sits next to what Stockroom actually issued",
-    "Test data is rebuilt so issued materials follow the master list"
+    "New Feature sandbox: Locates & permits. Excavation and Window well stages need an Ontario One Call locate that's valid on the dig date (60 days from marking unless the ticket says otherwise). They can be booked without one but not completed. Shown on jobs, the schedule, the crew phone view and a Jobs filter",
+    "Warranties start automatically when a job is completed, using terms set per line item (years or lifetime, transferable or not). Each has a certificate page, a transfer to a new owner, and claims that open a linked request. New Warranties tab",
+    "Follow-ups tab: quotes with no answer, deposits not received, overdue invoices (30/60/90+ days), completed work not invoiced, requests with no assessment, locate problems and open warranty claims. Copy a message, log the call, or snooze. Nothing is sent",
+    "Schedule › Crew week: each crew's week on one grid. Drag a stage to another day or crew; on a phone, tap to move it. Unscheduled stages sit in a tray below",
+    "Quote templates per work type (Settings › Stages), signatures drawn on the phone for quote approval, change orders and job sign-off, lead sources with a report (Settings › Lead sources), and a duplicate check on new clients and properties",
+    "The sandbox's sample data is rebuilt once with all of the above. Still sample data on this device only: nothing reaches Jobber or Firestore"
   ],
   "releases": [
     {
