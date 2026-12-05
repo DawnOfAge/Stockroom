@@ -1297,6 +1297,25 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 .pr-note { margin: 4px 2px 20px; }
 @media (min-width: 900px) { .pr-types { flex-wrap: wrap; overflow: visible; } }
 @media print { .pr-card, .pr-kpi { break-inside: avoid; } .pr-tscroll { overflow: visible; } .pr-table th, .pr-table td { white-space: normal; } }
+/* v60 checklist done */
+.ckdone { position: fixed; inset: 0; z-index: 96; display: flex; align-items: center; justify-content: center; padding: 22px; background: rgba(238,241,243,.72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: ckdFade .25s ease-out both; }
+.ckdone.out { animation: ckdFade .2s ease-in reverse both; }
+.ckdone .confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.ckd-card { position: relative; z-index: 1; width: 100%; max-width: 360px; background: #fff; color: #17212b; border-radius: 28px; padding: 30px 22px 22px; text-align: center; box-shadow: 0 24px 60px rgba(23,33,43,.2); animation: ckdPop .45s cubic-bezier(.2,1.4,.4,1) both; }
+.ckd-ic svg { width: 128px; height: 128px; display: block; margin: 0 auto 10px; }
+.ckd-fill { fill: #e7f6ec; transform-origin: 60px 60px; animation: ckdGrow .35s ease-out both; }
+.ckd-ring { fill: none; stroke: #1fb24a; stroke-width: 8; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transform: rotate(-90deg); transform-origin: 60px 60px; animation: ckdDraw .45s .1s ease-out forwards; }
+.ckd-chk { fill: none; stroke: #1fb24a; stroke-width: 10; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; stroke-dashoffset: 1; animation: ckdDraw .3s .45s ease-out forwards; }
+.ckd-t { font-weight: 800; font-size: 1.35rem; } .ckd-s { color: #5b6875; margin-top: 4px; font-size: .95rem; line-height: 1.4; }
+.ckd-chips { display: flex; justify-content: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.ckd-chip { background: #e7f6ec; color: #15893a; font-weight: 700; font-size: .82rem; padding: 6px 11px; border-radius: 999px; }
+.ckd-chip.hot { background: #fff1e0; color: #a85a00; animation: ckdPop .4s .7s cubic-bezier(.2,1.5,.4,1) both; }
+.ckd-done { margin-top: 18px; width: 100%; background: #17212b; color: #fff; border: 0; border-radius: 14px; padding: 14px; font-weight: 700; font-size: 1rem; }
+@keyframes ckdFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ckdPop { from { opacity: 0; transform: scale(.82); } to { opacity: 1; transform: scale(1); } }
+@keyframes ckdGrow { from { transform: scale(.3); } to { transform: scale(1); } }
+@keyframes ckdDraw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .ckd-card, .ckd-fill, .ckd-chip.hot { animation: none; } .ckd-ring, .ckd-chk { animation-duration: .01s; animation-delay: 0s; } }
 /* v59 job page (Job List) */
 .jv-hero { position: relative; overflow: hidden; border-radius: 20px; padding: 18px 18px 16px; margin: 10px 0 12px; color: #fff; background: linear-gradient(135deg, #17212b 0%, #24323f 60%, #3a2a17 100%); box-shadow: var(--shadow); }
 .jv-hero::after { content: ""; position: absolute; right: -60px; top: -60px; width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(closest-side, rgba(247,148,30,.35), transparent); pointer-events: none; }

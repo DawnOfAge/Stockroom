@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 59; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 60; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -4422,16 +4422,19 @@ function renderCkFill(view) {
   const sub = h("button", { class: "primary cl-submit", type: "button", onclick: async () => {
     const pr = problem(items); if (pr) return showErr(pr);
     if (c.signoff && (sig.isEmpty() || !confirmBox.checked)) return showErr({ m: "Sign at the bottom and tick the confirmation." });
+    ckPrimeSound();
+    const qCount = () => { const qs = ckQuestions(items).filter(vis); return { total: qs.length, answered: qs.filter((it) => ckAnswered(it, d.answers[it.id])).length }; };
     if (preview) {
       Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
       const flagList = ckQuestions(items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
       F.run = { name: c.name || "Untitled checklist", userName: S.me.name, role: S.me.role, period: dayKey(), date: dayKey(), status: "complete", answers: d.answers, notes: d.notes, items: ckSnap(items), flags: flagList.length, flagList, completedAt: Date.now(), signature: c.signoff ? sig.toDataURL() : null };
-      F.stage = "sent"; F.page = 0; renderCkFill($("view")); window.scrollTo(0, 0); return;
+      F.stage = "sent"; F.page = 0; renderCkFill($("view")); window.scrollTo(0, 0); showCkDone(Object.assign({ name: c.name || "Untitled checklist", preview: true }, qCount())); return;
     }
     clearTimeout(ckSaveTimer); sub.disabled = true; sub.textContent = "Sending…";
     // Drop answers to questions that ended up hidden.
     Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
-    if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { toast("Checklist sent. Thanks!"); go("checklist"); }
+    const qc = qCount();
+    if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { go("checklist"); showCkDone(Object.assign({ name: c.name || "Checklist" }, qc)); }
     else { sub.disabled = false; sub.textContent = "Submit checklist"; }
   } }, "Submit checklist");
   const notesBox = h("label", { class: "cl-notes" }, "Notes", notes);
@@ -4490,6 +4493,69 @@ function ckPhotoBox(photos, max, onChange) {
 }
 // Items as saved with a run: without the big instruction pictures.
 const ckSnap = (items) => (items || []).map((i) => { const o = Object.assign({}, i); delete o.image; return o; });
+// ---- Checklist done: card with drawn check, confetti rain, ding, streak (v60)
+let ckAudio = null;
+// Call from the tap itself: phones only allow sound that starts from a tap.
+function ckPrimeSound() { try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; if (!ckAudio) ckAudio = new AC(); if (ckAudio.state === "suspended") ckAudio.resume(); } catch (e) {} }
+function ckDing() {
+  try { const a = ckAudio; if (!a) return; const t = a.currentTime + 0.02;
+    const out = a.createGain(); out.gain.value = 0.22; out.connect(a.destination);
+    [[1318.5, 0], [1975.5, 0.11]].forEach(([f, d]) => {   // E6 then B6: a short, bright "ding-ding"
+      [1, 2].forEach((m, k) => { const o = a.createOscillator(), g = a.createGain(); o.type = "sine"; o.frequency.value = f * m;
+        g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(k ? 0.12 : 0.9, t + d + 0.008); g.gain.exponentialRampToValueAtTime(0.0008, t + d + (k ? 0.25 : 0.7));
+        o.connect(g); g.connect(out); o.start(t + d); o.stop(t + d + 0.75); }); });
+  } catch (e) {}
+}
+// Workdays in a row (ending today) with at least one checklist sent. Weekends only count if something was sent.
+function ckDayStreak(uid) {
+  const days = new Set(S.ckRuns.filter((r) => r.uid === uid && r.status === "complete" && r.completedAt).map((r) => dayKey(new Date(r.completedAt))));
+  days.add(dayKey());
+  let n = 0, k = dayKey();
+  for (let i = 0; i < 400; i++) { if (days.has(k)) n++; else if (!isWeekend(k)) break; k = addDays(k, -1); }
+  return n;
+}
+function rainConfetti(canvas) {
+  const ctx = canvas.getContext("2d"); let W, H, raf; const t0 = performance.now();
+  const resize = () => { const d = Math.min(window.devicePixelRatio || 1, 2); W = canvas.width = innerWidth * d; H = canvas.height = innerHeight * d; };
+  resize(); window.addEventListener("resize", resize);
+  const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const colors = ["#1fb24a", "#f7941e", "#257de0", "#ec4647", "#f2c200", "#6a4ce2", "#00b894", "#ee7fac"];
+  const parts = [];
+  const add = (n, spread) => { for (let i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: -Math.random() * H * spread - 20, vx: (Math.random() - .5) * W / 500, vy: H / 260 + Math.random() * H / 220,
+    w: 7 + Math.random() * 7, h: 10 + Math.random() * 9, r: Math.random() * 6, vr: (Math.random() - .5) * .25, sw: Math.random() * 6, c: colors[(Math.random() * colors.length) | 0] }); };
+  add(reduce ? 40 : 170, 0.9);
+  const step = (t) => {
+    ctx.clearRect(0, 0, W, H); const age = t - t0;
+    for (const p of parts) { p.sw += 0.07; p.x += p.vx + Math.sin(p.sw) * 0.9; p.y += p.vy; p.r += p.vr; if (p.y > H + 30) p.dead = true;
+      ctx.save(); ctx.globalAlpha = age > 3800 ? Math.max(0, 1 - (age - 3800) / 900) : 1; ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.scale(1, Math.cos(p.sw)); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); }
+    if (age < 4700 && parts.some((p) => !p.dead)) raf = requestAnimationFrame(step); else ctx.clearRect(0, 0, W, H);
+  };
+  raf = requestAnimationFrame(step);
+  return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); };
+}
+function showCkDone({ name, answered, total, preview }) {
+  if ($("celebrate")) $("celebrate").remove();
+  const first = String((S.me && S.me.name) || "").trim().split(/\s+/)[0];
+  const streak = preview ? 0 : ckDayStreak(S.user.uid);
+  const canvas = h("canvas", { class: "confetti" });
+  const svg = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="ckd-fill"/><circle cx="60" cy="60" r="52" class="ckd-ring" pathLength="1"/><path d="M38 62 l15 15 l30 -32" class="ckd-chk" pathLength="1"/></svg>`;
+  const ic = h("div", { class: "ckd-ic" }); ic.innerHTML = svg;
+  let stop = () => {};
+  const close = () => { stop(); box.classList.add("out"); setTimeout(() => box.remove(), 220); };
+  const chips = [total ? `✓ ${answered} of ${total} answered` : "", streak >= 2 ? `🔥 ${streak} days in a row` : ""].filter(Boolean);
+  const box = h("div", { id: "celebrate", class: "ckdone", role: "dialog", "aria-modal": "true", "aria-label": "Checklist complete" }, canvas,
+    h("div", { class: "ckd-card" }, ic,
+      el("div", "ckd-t", first ? `Nice work, ${first}!` : "Nice work!"),
+      el("div", "ckd-s", preview ? `${name} (preview, nothing was sent).` : `${name} is done and sent to the office.`),
+      chips.length ? h("div", { class: "ckd-chips" }, ...chips.map((c) => el("span", "ckd-chip" + (c.startsWith("🔥") ? " hot" : ""), c))) : null,
+      h("button", { class: "ckd-done", type: "button", onclick: close }, "Done")));
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.body.append(box);
+  box.querySelector(".ckd-done").focus({ preventScroll: true });
+  stop = rainConfetti(canvas);
+  setTimeout(ckDing, 520);   // as the check finishes drawing
+  try { if (navigator.vibrate) navigator.vibrate([18, 60, 28]); } catch (e) {}
+}
 async function ckSaveRun(c, w, d, status, signature) {
   const flagList = ckQuestions(c.items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
   const data = { checklistId: c.id, name: c.name, uid: S.user.uid, userName: S.me.name || "", role: S.me.role, crewId: S.me.crewId || "", period: w.period, date: w.start, end: w.end || null, freq: c.freq,

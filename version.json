@@ -1,17 +1,19 @@
 {
-  "version": 59,
+  "version": 60,
   "date": "2026-12-05",
   "notes": [
-    "New in Admin Tools: Production reports. Eleven ready-made reports: Jobs closed, Labour costs, Materials costs, Checklist completion, Crew attendance, Disciplinary, Gas usage, Warranty costs, Hours worked, Banked hours and Upcoming jobs",
-    "Pick the dates (this week, last month, quarter, year to date, last 12 months or your own) and a crew. Headline numbers show the change from the previous period, with highlights, a chart (tap a column for details), breakdowns you can tap to filter, and a sortable table",
-    "Download any table as a spreadsheet, or print / save the whole report as a PDF",
-    "Gas usage: crews can log fill-ups in My Truck › Maintenance, and you can import a fuel card statement (CSV)",
-    "Banked hours: record hours banked, used or paid out on each employee (new Banked hours tab on the profile)",
-    "Job List: import jobs straight from a Jobber export (Reports › Jobs › Export to CSV, all columns). Every column is kept, including your custom fields, and re-importing only changes what's different",
-    "Tapping a job now opens a full job page: client, money and invoiced amount, timeline, line items, crew, instructions, plus anything linked in the Toolkit (schedule, subcontractor jobs, warranty, change orders)",
-    "Firestore rules updated for fuel fill-ups: paste the new rules file into Firebase"
+    "Finishing a checklist now gets a proper celebration: a green check draws itself in, confetti falls and a short ding plays (phones on silent stay quiet)",
+    "Shows how many questions were answered and your streak, how many workdays in a row you've sent a checklist"
   ],
   "releases": [
+    {
+      "version": 60,
+      "date": "2026-12-05",
+      "notes": [
+        "Finishing a checklist now gets a proper celebration: a green check draws itself in, confetti falls and a short ding plays (phones on silent stay quiet)",
+        "Shows how many questions were answered and your streak, how many workdays in a row you've sent a checklist"
+      ]
+    },
     {
       "version": 59,
       "date": "2026-12-05",
