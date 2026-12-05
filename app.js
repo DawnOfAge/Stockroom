@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 65; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 66; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -6931,6 +6931,52 @@ const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer"
 // Fields a Jobber import sets (or clears) every time, unless you changed them by hand since the last import.
 const JB_OWNED = ["customer", "title", "value", "type", "address", "street", "billingAddress", "propertyName", "createdDate", "startDate", "endDate", "closedDate", "completedDate", "status", "statusSource",
   "jobberStatus", "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "labourCost", "labourHours", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+/* Line items on the job page, one entry each like Jobber's Product / Service list: picture, name, description, quantity, unit price, total.
+   Reads the original "Line items" cell when it was stored, so jobs imported earlier are split again with these rules. */
+function jvSplitTop(s) {   // split on , ; | only outside brackets, and only where a new item starts (capital, digit, * or P-)
+  const out = []; let depth = 0, cur = "";
+  for (let i = 0; i < s.length; i++) { const c = s[i];
+    if (c === "(" || c === "[") depth++; else if ((c === ")" || c === "]") && depth) depth--;
+    if (depth === 0 && (c === "," || c === ";" || c === "|") && /^\s+[A-Z0-9*"'(]/.test(s.slice(i + 1, i + 3)) && !(c === "," && /\d$/.test(cur) && /^\s?\d{3}\b/.test(s.slice(i + 1)))) { out.push(cur); cur = ""; continue; }
+    cur += c; }
+  out.push(cur); return out.map((x) => x.trim()).filter(Boolean);
+}
+function jvParseItem(t) {
+  const it = { name: t.trim(), desc: "", qty: null, unit: null, total: null };
+  const money = (x) => jbMoney(String(x).replace(/^\$/, ""));
+  let m = it.name.match(/^(.*?)\s*[(\[]\s*(\d+(?:\.\d+)?)\s*(?:×|x|X|\*|@)\s*\$?\s*([\d,]+(?:\.\d+)?)\s*(?:=\s*\$?\s*([\d,]+(?:\.\d+)?))?\s*[)\]]\s*$/);
+  if (m) { it.name = m[1]; it.qty = num(m[2]); it.unit = money(m[3]); it.total = m[4] ? money(m[4]) : null; }
+  else if ((m = it.name.match(/^(.*?)\s*[-–:]\s*(\d+(?:\.\d+)?)\s*(?:×|x|X|@)\s*\$\s*([\d,]+(?:\.\d+)?)\s*$/))) { it.name = m[1]; it.qty = num(m[2]); it.unit = money(m[3]); }
+  else if ((m = it.name.match(/^(.*?)\s*[-–:]\s*\$\s*([\d,]+(?:\.\d+)?)\s*$/))) { it.name = m[1]; it.total = money(m[2]); }
+  if (it.total == null && it.qty != null && it.unit != null) it.total = Math.round(it.qty * it.unit * 100) / 100;
+  return it;
+}
+function jvLineItems(j) {
+  const rawKey = j.jobber && Object.keys(j.jobber).find((k) => JB_MAP.lineItems.includes(jbNorm(k)));
+  const text = rawKey && String(j.jobber[rawKey]).trim() ? String(j.jobber[rawKey]) : (j.lineItems || []).join("\n");
+  const items = [];
+  String(text).replace(/\r/g, "").split("\n").forEach((line) => {
+    const t = line.trim(); if (!t) return;
+    // a line starting with - • * or a small letter belongs to the item above (its description)
+    if (items.length && (/^[-•*–]/.test(t) || /^[a-z]/.test(t) || /^\s/.test(line))) { const p = items[items.length - 1]; p.desc = (p.desc ? p.desc + "\n" : "") + t; return; }
+    const priced = /[(\[]\s*\d+(?:\.\d+)?\s*(?:×|x|X|@)\s*\$/.test(t);   // "Name (2 × $10.00), Next (1 × $5.00)": split only after the brackets
+    (priced ? t.split(/(?<=[)\]])\s*[,;|]\s+/).map((x) => x.trim()).filter(Boolean) : jvSplitTop(t)).forEach((x) => items.push(jvParseItem(x)));
+  });
+  return items.slice(0, 200);
+}
+const JV_ITEM_PIC = `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="48" height="48" rx="8" fill="#e4e9ee"/><rect x="10" y="20" width="28" height="18" rx="2" fill="#b9c1c8"/><path d="M10 20 24 11 38 20" fill="#c97b52"/><path d="M10 29H38M17 20V29M24 29V38M31 20V29" stroke="#a2aab2" stroke-width="1.4"/><path d="M26 21l-2 4 2 2-3 4" fill="none" stroke="#4a4f54" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+function jvLineItemList(j) {
+  const items = jvLineItems(j); if (!items.length) return null;
+  const anyNums = items.some((x) => x.qty != null || x.unit != null || x.total != null);
+  return h("div", { class: "jv-li-list" },
+    anyNums ? h("div", { class: "jv-li-head" }, el("span", null, "Line item"), el("span", null, "Qty"), el("span", null, "Unit price"), el("span", null, "Total")) : h("div", { class: "jv-li-head names" }, el("span", null, "Line items")),
+    ...items.map((x) => { const pic = el("span", "jv-li-pic"); pic.innerHTML = JV_ITEM_PIC; pic.title = "Stock picture";
+      return h("div", { class: "jv-li" + (anyNums ? "" : " names") },
+        h("div", { class: "jv-li-main" }, pic, h("div", {}, el("b", null, x.name), x.desc ? h("p", { class: "jv-li-desc" }, x.desc) : null)),
+        anyNums ? el("span", "jv-li-n q", x.qty != null ? String(x.qty) : "") : null,
+        anyNums ? el("span", "jv-li-n u", x.unit != null ? money(x.unit) : "") : null,
+        anyNums ? el("b", "jv-li-n t", x.total != null ? money(x.total) : "") : null); }));
+}
 /* Job photos: a stock picture holds the spot until photos can come over from Jobber or be added in the Toolkit. */
 const JV_STOCK_PHOTO = `<svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Stock picture of a house foundation">
 <defs><linearGradient id="jvsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe0f2"/><stop offset="1" stop-color="#eaf5fb"/></linearGradient></defs>
@@ -7319,7 +7365,7 @@ function renderJobView(view) {
   const team = String(j.visitsAssignedTo || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const crews = [...new Set(sched.map((s) => s.crewName || prCrewName(s.crewId)))];
   grid.append(h("section", { class: "jv-card jv-wide" }, el("h3", null, "The work"),
-      (j.lineItems || []).length ? h("ul", { class: "jv-items" }, ...j.lineItems.map((t) => h("li", {}, el("span", "jv-ic", "•"), el("span", null, t)))) : null,
+      jvLineItemList(j),
       team.length || crews.length ? h("div", { class: "jv-chips" }, ...crews.map((c) => el("span", "jv-chip crew", c)), ...team.map((t) => el("span", "jv-chip", t))) : null,
       j.instructions ? h("p", { class: "jv-pre" }, j.instructions) : null,
       jvPhotoSlot()));

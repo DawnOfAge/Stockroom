@@ -1,11 +1,21 @@
 {
-  "version": 65,
+  "version": 66,
   "date": "2026-12-05",
   "notes": [
-    "Job page: The work now has a Photos spot with a stock picture, ready for job photos later (Jobber's CSV exports don't include photos)",
-    "The work section now shows on every job, even ones with no line items or crew yet"
+    "Job page: each line item is now its own entry, like Jobber's Product / Service list: picture, name, description, quantity, unit price and total",
+    "Line items are split again from the original Jobber column, so jobs already imported get the new layout without a re-import",
+    "Each line item has a stock picture for now"
   ],
   "releases": [
+    {
+      "version": 66,
+      "date": "2026-12-05",
+      "notes": [
+        "Job page: each line item is now its own entry, like Jobber's Product / Service list: picture, name, description, quantity, unit price and total",
+        "Line items are split again from the original Jobber column, so jobs already imported get the new layout without a re-import",
+        "Each line item has a stock picture for now"
+      ]
+    },
     {
       "version": 65,
       "date": "2026-12-05",
