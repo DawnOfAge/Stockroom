@@ -1,11 +1,21 @@
 {
-  "version": 80,
+  "version": 81,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox redesigned to look professional: clean toolbar and tabs, record headers with status badges and key numbers, proper tables, a workflow tracker beside every record, a real-looking invoice, a pipeline board with totals and a day-by-day schedule",
-    "It works exactly the same as before, still sample data only"
+    "New Feature sandbox: visits are now Stages. A job's stages come from its line items (for example a waterproofing line gives Excavation → Waterproofing → Backfill), each stage once and in order",
+    "Each stage has its own checklist, set up in the new Settings tab (stage library, work types, and a box to try a line item). Crews tick the checklist on their phone, and a stage can't be marked done until it's all checked",
+    "Fixed the search bar and the closeout checklist rows in the sandbox"
   ],
   "releases": [
+    {
+      "version": 81,
+      "date": "2026-12-05",
+      "notes": [
+        "New Feature sandbox: visits are now Stages. A job's stages come from its line items (for example a waterproofing line gives Excavation → Waterproofing → Backfill), each stage once and in order",
+        "Each stage has its own checklist, set up in the new Settings tab (stage library, work types, and a box to try a line item). Crews tick the checklist on their phone, and a stage can't be marked done until it's all checked",
+        "Fixed the search bar and the closeout checklist rows in the sandbox"
+      ]
+    },
     {
       "version": 80,
       "date": "2026-12-05",

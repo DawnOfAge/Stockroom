@@ -54,7 +54,8 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
    jobs        { id, number (internal), clientId, propertyId, quoteId, requestId, title, lines[{ id, srcQuoteId, srcLineId, name, qty, unit, total }],
                  kind: oneoff|recurring, status: open|complete|closed, readyForInvoicing{at,by}|null, internal[], checklist[], photos[] }
    changeOrders{ id, number, jobId, quoteId, lines[], status: draft|approved, approvedAt }
-   visits      { id, jobId, date|null, crewStart, crewEnd, arrival, crewId, confirmedAt, completedAt, seriesId }
+   visits      (shown as Stages) { id, jobId, stageId, name, order, from[], checklist[{ t, done, by, at }], date|null, crewStart, crewEnd, arrival, crewId, confirmedAt, completedAt }
+   settings    { stages[{ id, name, checklist[] }], workTypes[{ id, name, match[], stages[] }], fallback }   ← line items → work types → stages
    time        { id, employee, rate, jobId, visitId, date, hours }
    materials   { id, jobId, visitId, kind: issue|return, item, qty, unitCost, at }       ← movement history, never edited
    invoices    { id, number, clientId, propertyId, kind: progress|final, jobIds[], visitIds[], lines[{ jobId, desc, amount }],
@@ -75,6 +76,42 @@ const curVersion = (q) => q.versions[q.versions.length - 1];
 const qLabel = (q) => `Quote #${q.number}`;
 const jLabel = (j) => `Job ${j.number}`;
 const iLabel = (i) => `Invoice #${i.number}`;
+
+// ---------- stages: a job's line items decide its stages; each stage brings its checklist from Settings ----------
+function defaultSettings() {
+  const st = (id, name, checklist) => ({ id, name, checklist });
+  return {
+    stages: [
+      st("st_exc", "Excavation", ["Locates (Ontario One Call) on site and still valid", "Gas, hydro and water lines marked and kept clear", "Trench sloped or shored for the depth", "Landscaping, walkways and window wells protected", "Dug down to the footing and footing cleaned", "Before photos taken"]),
+      st("st_crack", "Crack injection", ["Crack cleaned and ports set", "Surface seal cured", "Injected until material shows at the next port", "Ports removed and surface finished", "Photos taken"]),
+      st("st_pier", "Pier installation", ["Brackets fastened to the footing as per plan", "Piers driven to load-bearing soil", "Install pressure recorded for every pier", "Lift monitored at each corner", "Photos of every pier taken"]),
+      st("st_wp", "Waterproofing", ["Wall cleaned, dry and cracks patched", "Membrane applied with proper overlaps", "Termination bar sealed at grade", "Dimple board installed over the membrane", "Photos taken before backfill"]),
+      st("st_tile", "Drain tile", ["Weeping tile laid on the footing with slope to the outlet", "Filter sock on and clear stone around the pipe", "Connected to the sump or outlet", "Water test: flows to the outlet"]),
+      st("st_sump", "Sump & discharge", ["Pit set level and secured", "Pump and check valve installed", "Discharge line run and clamped", "Outlet at least 2 m from the foundation", "Pump tested with water"]),
+      st("st_ww", "Window well", ["Well fastened to the foundation", "Gravel base in the well", "Cover fitted"]),
+      st("st_back", "Backfill", ["Inspection photos taken before backfill", "Backfilled in lifts and compacted", "Grade slopes away from the house", "Site cleaned and debris removed", "After photos taken"]),
+      st("st_gen", "Work", ["Work done as quoted", "Site cleaned", "Photos taken"])],
+    workTypes: [
+      { id: "wt_wp", name: "Exterior waterproofing", match: ["membrane", "waterproof"], stages: ["st_exc", "st_wp", "st_back"] },
+      { id: "wt_tile", name: "Drain tile", match: ["drain tile", "weeping"], stages: ["st_exc", "st_tile", "st_back"] },
+      { id: "wt_pier", name: "Piering", match: ["pier", "underpin"], stages: ["st_exc", "st_pier", "st_back"] },
+      { id: "wt_dig", name: "Excavation only", match: ["excavat", "backfill"], stages: ["st_exc", "st_back"] },
+      { id: "wt_crack", name: "Crack repair", match: ["crack", "injection"], stages: ["st_crack"] },
+      { id: "wt_sump", name: "Sump & discharge", match: ["sump", "discharge"], stages: ["st_sump"] },
+      { id: "wt_ww", name: "Window well", match: ["window well"], stages: ["st_ww"] }],
+    fallback: "st_gen",
+  };
+}
+const workTypesFor = (st, name) => { const n = String(name || "").toLowerCase(); return st.workTypes.filter((w) => w.match.some((k) => k && n.includes(String(k).toLowerCase()))); };
+// Stages the lines call for, in stage-library order, each once. Lines with quantity or total 0 add nothing.
+function stagePlan(st, lines) {
+  const want = new Map(), live = lines.filter((l) => l.qty !== 0 && lineTotal(l) !== 0);
+  live.forEach((l) => workTypesFor(st, l.name).forEach((w) => w.stages.forEach((id) => { if (!want.has(id)) want.set(id, []); if (!want.get(id).includes(l.name)) want.get(id).push(l.name); })));
+  if (!want.size && live.length && st.fallback) want.set(st.fallback, live.map((l) => l.name));
+  return st.stages.filter((x) => want.has(x.id)).map((def) => ({ def, from: want.get(def.id) }));
+}
+const stagesOf = (s, jobId) => s.visits.filter((x) => x.jobId === jobId).sort((a, b) => (a.order ?? 500) - (b.order ?? 500) || (a.date || "9").localeCompare(b.date || "9"));
+const whoAmI = () => (C && C.me && C.me.name) || "You";
 
 // ---------- workflow actions (all checks run through these same functions) ----------
 const A = {
@@ -123,6 +160,7 @@ const A = {
     keys.forEach((k) => { jobs[k] = A.newJob(s, { clientId: q.clientId, propertyId: q.propertyId, quoteId: q.id, requestId: q.requestId, title: (titles && titles[k]) || `Job ${k}`, lines: [] }); });
     lines.forEach((l) => { const k = alloc[l.id]; if (!k) return; if (q.lineToJob[l.id]) throw new Error("A line can only go on one job.");
       jobs[k].lines.push({ id: nid("jl"), srcQuoteId: q.id, srcLineId: l.id, name: l.name, desc: l.desc || "", qty: l.qty, unit: l.unit, total: lineTotal(l) }); q.lineToJob[l.id] = jobs[k].id; });
+    Object.values(jobs).forEach((j) => A.buildStages(s, j));
     q.jobIds = Object.values(jobs).map((j) => j.id); q.status = "converted"; q.convertedAt = Date.now();
     const req = q.requestId && get("requests", q.requestId); if (req) req.created.push(...q.jobIds.map((id) => ({ type: "jobs", id })));
     audit(s, "quote", q.id, `${qLabel(q)} converted into ${q.jobIds.length} job${q.jobIds.length === 1 ? "" : "s"}: ${Object.values(jobs).map(jLabel).join(", ")}`);
@@ -132,18 +170,27 @@ const A = {
     const co = { id: nid("co"), number: nextNo(s, "co"), company: COMPANY, jobId: j.id, quoteId: j.quoteId, lines: clone(lines), status: "draft", createdAt: Date.now(), approvedAt: null };
     s.changeOrders.push(co); audit(s, "changeOrder", co.id, `Change order #${co.number} drafted on ${jLabel(j)}${j.quoteId ? " (quote stays as approved)" : ""}`); return co;
   },
-  approveCO(s, co, signature) { co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); },
-  addVisits(s, j, o) {
-    const out = []; const series = o.repeat && o.count > 1 ? nid("ser") : null;
-    for (let i = 0; i < (series ? o.count : 1); i++) {
-      const date = o.date ? addDays(o.date, i * (o.repeat === "weekly" ? 7 : o.repeat === "monthly" ? 30 : 1)) : null;
-      const v = { id: nid("v"), company: COMPANY, jobId: j.id, date, crewStart: o.crewStart || "07:00", crewEnd: o.crewEnd || "15:30", arrival: o.arrival || "8:00–10:00 a.m.", crewId: o.crewId || "", confirmedAt: null, completedAt: null, seriesId: series };
-      s.visits.push(v); out.push(v);
-    }
-    if (series) j.kind = "recurring";
-    audit(s, "visit", out[0].id, `${out.length} visit${out.length === 1 ? "" : "s"} added to ${jLabel(j)}${o.date ? "" : " (not scheduled yet)"}`); return out;
+  approveCO(s, co, signature) { co.status = "approved"; co.approvedAt = Date.now(); co.signature = signature; audit(s, "changeOrder", co.id, `Change order #${co.number} approved by ${signature}`); const j = s.jobs.find((x) => x.id === co.jobId); if (j) A.buildStages(s, j); },
+  // Adds the stages the job's lines call for (job lines + approved change orders). Never removes or repeats one.
+  buildStages(s, j) {
+    const lines = j.lines.concat(...s.changeOrders.filter((c) => c.jobId === j.id && c.status === "approved").map((c) => c.lines));
+    const have = s.visits.filter((v) => v.jobId === j.id);
+    const added = stagePlan(s.settings, lines).filter((p) => !have.some((v) => v.stageId === p.def.id)).map((p) => A.addStage(s, j, p.def, { from: p.from, quiet: true }));
+    if (added.length) audit(s, "job", j.id, `${added.length === 1 ? "Stage" : "Stages"} set from the line items on ${jLabel(j)}: ${added.map((x) => x.name).join(", ")}`);
+    return added;
   },
-  completeVisit(s, v) { if (!v.date) throw new Error("Schedule the visit first."); v.completedAt = Date.now(); audit(s, "visit", v.id, `Visit on ${fmtD(v.date)} completed. The job stays open until you complete it.`); },
+  addStage(s, j, def, o = {}) {
+    const lib = s.settings.stages.findIndex((x) => x.id === def.id);
+    const v = { id: nid("v"), company: COMPANY, jobId: j.id, stageId: def.id || null, name: def.name, from: o.from || [], order: lib >= 0 ? lib : 100 + s.visits.filter((x) => x.jobId === j.id).length,
+      checklist: (def.checklist || []).map((t) => ({ t, done: false, by: null, at: null })), date: o.date || null, crewStart: o.crewStart || "07:00", crewEnd: o.crewEnd || "15:30", arrival: o.arrival || "8:00–10:00 a.m.", crewId: o.crewId || "", confirmedAt: null, completedAt: null };
+    s.visits.push(v); if (!o.quiet) audit(s, "visit", v.id, `Stage "${v.name}" added to ${jLabel(j)}${v.date ? " for " + fmtD(v.date) : ""}`); return v;
+  },
+  tick(s, v, i, on, by) { const c = v.checklist[i]; c.done = !!on; c.by = on ? by || whoAmI() : null; c.at = on ? Date.now() : null; },
+  completeStage(s, v, force) {
+    if (!v.date) throw new Error("Schedule the stage first.");
+    const left = v.checklist.filter((c) => !c.done).length; if (left && !force) throw new Error(`${left} checklist item${left === 1 ? " is" : "s are"} still open.`);
+    v.completedAt = Date.now(); audit(s, "visit", v.id, `Stage "${v.name}" completed${left ? ` with ${left} checklist item${left === 1 ? "" : "s"} open` : ""}. The job stays open until you complete it.`);
+  },
   completeJob(s, j) { j.status = "complete"; j.completedAt = Date.now(); audit(s, "job", j.id, `${jLabel(j)} marked complete`); },
   readyForInvoicing(s, j) { j.readyForInvoicing = { at: Date.now(), by: (C && C.me && C.me.name) || "You" }; audit(s, "job", j.id, `${jLabel(j)} handed off: ready for invoicing (nothing sent)`); },
   // Budget = job lines + approved change orders. Billed = what earlier invoices put on this job.
@@ -224,7 +271,7 @@ function syncPlan(s) {
   P.jobs.forEach((j) => {
     see("jobs", j.id, { title: j.title, lines: j.lineItems.map((x) => ({ name: x.name, qty: x.quantity, unit: x.unitPrice, total: x.totalPrice })) }, (m) => ({ number: "JB-" + j.jobNumber, clientId: m(k("clients", j.clientId)), propertyId: m(k("properties", j.propertyId)), quoteId: null, requestId: null, title: j.title, kind: "oneoff", status: j.status === "archived" ? "closed" : "open", readyForInvoicing: null, internal: [], checklist: [], photos: [],
       lines: j.lineItems.map((x) => ({ id: nid("jl"), srcLineId: x.id, name: x.name, qty: x.quantity, unit: x.unitPrice, total: x.totalPrice })) }));
-    j.visits.forEach((v) => see("visits", v.id, { date: v.date }, (m) => ({ jobId: m(k("jobs", j.id)), date: v.date, crewStart: "", crewEnd: "", arrival: "", crewId: "", confirmedAt: null, completedAt: v.completed ? Date.parse(v.date) : null, seriesId: null })));
+    j.visits.forEach((v) => see("visits", v.id, { date: v.date }, (m) => ({ jobId: m(k("jobs", j.id)), stageId: null, name: "Visit (from Jobber)", order: null, from: [], checklist: [], date: v.date, crewStart: "", crewEnd: "", arrival: "", crewId: "", confirmedAt: null, completedAt: v.completed ? Date.parse(v.date) : null })));
   });
   P.invoices.forEach((i) => see("invoices", i.id, { total: i.total }, (m) => ({ number: i.invoiceNumber, clientId: m(k("clients", i.clientId)), propertyId: m(k("properties", i.propertyId)), kind: "final", jobIds: i.jobIds.map((x) => m(k("jobs", x))), visitIds: [],
     lines: i.jobIds.map((x) => ({ jobId: m(k("jobs", x)), desc: "From Jobber", amount: i.subtotal })), subtotal: i.subtotal, tax: i.tax, total: i.total, depositApplied: [], issuedAt: Date.parse(i.issuedAt), createdAt: Date.parse(i.issuedAt), jobberPaid: i.paid })));
@@ -253,7 +300,7 @@ function syncApply(s, ops) {
 // ---------- sample data ----------
 function seed() {
   const crews = (C && C.crews && C.crews.length ? C.crews.filter((c) => c.active !== false).slice(0, 3).map((c) => ({ id: "c_" + c.id, name: c.name })) : []);
-  const s = { v: 1, company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
+  const s = { v: 2, settings: defaultSettings(), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
     clients: [], properties: [], requests: [], quotes: [], jobs: [], changeOrders: [], visits: [], time: [], materials: [], invoices: [], payments: [], audit: [],
     catalog: [{ id: "cat1", name: "Sump discharge line extension", unit: "ft", price: 55 }, { id: "cat2", name: "Discharge elbow & clamps", unit: "ea", price: 15 }, { id: "cat3", name: "Window well cover", unit: "ea", price: 120 }, { id: "cat4", name: "Crack injection", unit: "ea", price: 450 }, { id: "cat5", name: "Push pier", unit: "ea", price: 1850 }],
     jobber: { payload: jobberSample(), index: {}, snap: {}, runs: [] } };
@@ -271,9 +318,12 @@ function seed() {
   A.sendQuote(s, q); A.approveQuote(s, q, { signature: "Marc Sample", acceptedIds: ["l3"], depositPct: 25 }); A.recordDeposit(s, q, q.approved.deposit.amount);
   const [job] = A.convertQuote(s, q, { l1: "A", l2: "A", l3: "A" }, { A: "Pier stabilization, Building B" });
   job.internal.push({ at: Date.now() - 864e5 * 5, by: "Office", text: "Super is fine with early starts. Margin target 45%." });
-  const v1 = A.addVisits(s, job, { date: addDays(today(), -6), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m." })[0];
-  A.addVisits(s, job, { date: addDays(today(), 2), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m." }); A.addVisits(s, job, { date: null });
-  v1.confirmedAt = Date.now() - 864e5 * 8; A.completeVisit(s, v1);
+  // Its stages came from the lines: Excavation, Crack injection, Pier installation, Backfill. The first is done.
+  const stg = stagesOf(s, job.id), v1 = stg[0];
+  Object.assign(v1, { date: addDays(today(), -6), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m.", confirmedAt: Date.now() - 864e5 * 8 });
+  v1.checklist.forEach((c, i) => A.tick(s, v1, i, true, "Sample Foreman")); A.completeStage(s, v1);
+  Object.assign(stg[1], { date: addDays(today(), 1), crewId: (s.crews[1] || s.crews[0]).id });
+  Object.assign(stg[2], { date: addDays(today(), 2), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m." }); A.tick(s, stg[2], 0, true, "Office");
   [["Sample Foreman", 34], ["Sample Labourer", 24]].forEach(([n, rate]) => s.time.push({ id: nid("t"), employee: n, rate, jobId: job.id, visitId: v1.id, date: v1.date, hours: 8 }));
   s.materials.push({ id: nid("m"), jobId: job.id, visitId: v1.id, kind: "issue", item: "Pier bracket kit", qty: 6, unitCost: 610, at: Date.now() - 864e5 * 6 }, { id: nid("m"), jobId: job.id, visitId: v1.id, kind: "issue", item: "Hydraulic cement (bag)", qty: 5, unitCost: 22.5, at: Date.now() - 864e5 * 6 }, { id: nid("m"), jobId: job.id, visitId: v1.id, kind: "return", item: "Hydraulic cement (bag)", qty: 1, unitCost: 22.5, at: Date.now() - 864e5 * 5 });
   job.photos.push({ stage: "Before", label: "NE corner" }, { stage: "During", label: "Piers 1–3" });
@@ -292,7 +342,7 @@ const tab = (t) => { ui.tab = t; ui.stack = []; draw(); window.scrollTo(0, 0); }
 const run = (f) => { try { f(); save(); draw(); } catch (e) { C.toast(e.message, 4500); } };
 const kv = (pairs) => h("dl", { class: "nf-kv" }, ...pairs.filter((p) => p[1] != null && p[1] !== "").flatMap(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)]));
 const recLabel = (type, x) => type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) + " · " + x.title : type === "invoices" ? iLabel(x) : type === "requests" ? "Request · " + (x.issue.length > 56 ? x.issue.slice(0, 54) + "…" : x.issue) : type === "visits" ? "Visit · " + fmtD(x.date) : type === "changeOrders" ? `Change order #${x.number}` : type === "properties" ? x.label + " · " + x.street : type === "clients" ? x.name : type;
-const short = (type, x) => !x ? "…" : type === "clients" ? x.name : type === "properties" ? x.label : type === "requests" ? "Request" : type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) : type === "visits" ? "Visit " + fmtD(x.date) : type === "invoices" ? iLabel(x) : `Change order #${x.number}`;
+const short = (type, x) => !x ? "…" : type === "clients" ? x.name : type === "properties" ? x.label : type === "requests" ? "Request" : type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) : type === "visits" ? x.name || "Stage" : type === "invoices" ? iLabel(x) : `Change order #${x.number}`;
 
 // Icons (stroke, 24px grid)
 const ICON = {
@@ -325,16 +375,21 @@ const ICON = {
   truck: '<path d="M2 6h12v10H2zM14 9.5h4.2L22 13v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
   x: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  list: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="m3.5 6 1.3 1.3L7.2 5M3.5 12l1.3 1.3 2.4-2.3M3.5 18l1.3 1.3 2.4-2.3"/>',
+  up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
   db: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
 };
 const ico = (k, cls) => { const s = el("span", "nf-ic" + (cls ? " " + cls : "")); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ""}</svg>`; return s; };
-const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Visit", "calendar"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"] };
-const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["schedule", "Schedule", "calendar"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
+const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Stage", "layers"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"] };
+const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["schedule", "Schedule", "calendar"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
 const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"], changes: ["warn", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["info", "New"],
-  open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], unscheduled: ["warn", "Unscheduled"],
+  open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], inprog: ["accent", "In progress"], unscheduled: ["warn", "Unscheduled"],
   issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"] };
 const badge = (k, text) => { const b = BADGE[k] || ["neutral", k]; return h("span", { class: "nf-badge " + b[0] }, el("i"), text || b[1]); };
-const visitState = (x) => x.completedAt ? "done" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
+const visitState = (x) => x.completedAt ? "done" : x.checklist && x.checklist.some((c) => c.done) ? "inprog" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
+const chkCount = (x) => `${(x.checklist || []).filter((c) => c.done).length} of ${(x.checklist || []).length}`;
 const invState = (i) => { const b = A.invBalance(db, i); return !i.issuedAt ? (b.due <= 0 ? "covered" : "invdraft") : b.due <= 0 ? "paid" : "issued"; };
 const btn = (label, onclick, kind, o) => h("button", { class: "nf-btn " + (kind || "secondary"), type: "button", onclick, disabled: o && o.disabled }, o && o.icon ? ico(o.icon) : null, label);
 const AV = ["info", "violet", "teal", "accent", "ok"];
@@ -385,8 +440,8 @@ function tracker(type, x) {
   step("requests", "Request", f.request ? [node("requests", f.request, f.request.issue.length > 44 ? f.request.issue.slice(0, 42) + "…" : f.request.issue, f.request.assessment ? "Assessment " + fmtD(f.request.assessment.date) : "", badge(f.request.status))] : [], "None (optional)");
   step("quotes", "Quote", f.quote ? [node("quotes", f.quote, qLabel(f.quote), $m((f.quote.approved || quoteSums(curVersion(f.quote).lines)).total), badge(f.quote.status))] : [], "None (optional)");
   step("jobs", f.jobs.length > 1 ? `Jobs (${f.jobs.length})` : "Job", f.jobs.map((j) => node("jobs", j, j.title, `${jLabel(j)} · ${$m(A.jobBudget(db, j))}`, badge(j.status))), "Not converted yet");
-  const vd = f.visits.filter((v) => v.completedAt).length;
-  step("visits", `Visits${f.visits.length ? ` · ${vd} of ${f.visits.length} done` : ""}`, f.visits.slice().sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).slice(0, 4).map((v) => node("visits", v, fmtD(v.date), crewName(v.crewId), badge(visitState(v)))), "None booked");
+  const vd = f.visits.filter((v) => v.completedAt).length, vs = f.jobs.flatMap((j) => stagesOf(db, j.id));
+  step("visits", `Stages${vs.length ? ` · ${vd} of ${vs.length} done` : ""}`, vs.slice(0, 8).map((v) => node("visits", v, (f.jobs.length > 1 ? (get("jobs", v.jobId) || {}).title + " · " : "") + v.name, v.date ? `${fmtD(v.date)}${v.crewId ? " · " + crewName(v.crewId) : ""}` : "Not scheduled", badge(visitState(v)))), "No stages yet");
   step("invoices", "Invoices", f.invoices.map((i) => node("invoices", i, iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${$m(i.total)}`, badge(invState(i)))), "Nothing billed yet");
   return panel("Workflow", { icon: "columns", sub: "Where this came from and what it led to" }, h("ol", { class: "nf-steps" }, ...steps));
 }
@@ -417,7 +472,7 @@ function draw() {
   if (top) { body.append(crumbs()); const x = get(top.type, top.id); if (!x) { body.append(empty("info", "Not found", "That record isn't here any more.")); return; }
     ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage }[top.type])(body, x); return; }
   if (!office()) return crewHome(body);
-  ({ clients: clientsTab, pipeline: pipelineTab, schedule: scheduleTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
+  ({ clients: clientsTab, pipeline: pipelineTab, schedule: scheduleTab, settings: settingsTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
 }
 
 // ----- Clients
@@ -454,8 +509,8 @@ function propertyWork(p) {
   const groups = [
     ["requests", "Requests", db.requests.filter((x) => x.propertyId === p.id).map((r) => ({ go: () => go({ type: "requests", id: r.id }), cells: [cellMain(r.issue, r.assessment ? "Assessment " + fmtD(r.assessment.date) : "No assessment booked"), badge(r.status), "", ico("chev")] }))],
     ["quotes", "Quotes", db.quotes.filter((x) => x.propertyId === p.id).map((q) => ({ go: () => go({ type: "quotes", id: q.id }), cells: [cellMain(qLabel(q), q.approved ? "Approved " + new Date(q.approved.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : `Version ${curVersion(q).v}`), badge(q.status), $m((q.approved || quoteSums(curVersion(q).lines)).total), ico("chev")] }))],
-    ["jobs", "Jobs", jobs.map((j) => { const vs = db.visits.filter((x) => x.jobId === j.id); return { go: () => go({ type: "jobs", id: j.id }), cells: [cellMain(j.title, `${jLabel(j)} · ${vs.filter((x) => x.completedAt).length} of ${vs.length} visits done`), badge(j.status), $m(A.jobBudget(db, j)), ico("chev")] }; })],
-    ["visits", "Visits", db.visits.filter((x) => jobs.some((j) => j.id === x.jobId)).sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [cellMain(fmtD(x.date), `${(get("jobs", x.jobId) || {}).title} · ${crewName(x.crewId)}`), badge(visitState(x)), "", ico("chev")] }))],
+    ["jobs", "Jobs", jobs.map((j) => { const vs = db.visits.filter((x) => x.jobId === j.id); return { go: () => go({ type: "jobs", id: j.id }), cells: [cellMain(j.title, `${jLabel(j)} · ${vs.filter((x) => x.completedAt).length} of ${vs.length} stages done`), badge(j.status), $m(A.jobBudget(db, j)), ico("chev")] }; })],
+    ["visits", "Stages", jobs.filter((j) => j.status === "open").flatMap((j) => stagesOf(db, j.id)).map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [cellMain(x.name, `${(get("jobs", x.jobId) || {}).title} · ${x.date ? fmtD(x.date) + (x.crewId ? " · " + crewName(x.crewId) : "") : "Not scheduled"}`), badge(visitState(x)), "", ico("chev")] }))],
     ["invoices", "Invoices", db.invoices.filter((x) => x.propertyId === p.id).map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${A.invBalance(db, i).due > 0 ? $m(A.invBalance(db, i).due) + " due" : "nothing due"}`), badge(invState(i)), $m(i.total), ico("chev")] }))],
   ];
   const body = groups.filter((g) => g[2].length);
@@ -512,24 +567,24 @@ function quotePage(v, q) {
 
 // ----- Job
 function jobPage(v, j) {
-  const vs = db.visits.filter((x) => x.jobId === j.id).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
+  const vs = stagesOf(db, j.id);
   const cos = db.changeOrders.filter((c) => c.jobId === j.id), budget = A.jobBudget(db, j), billed = A.jobBilled(db, j);
   const tm = db.time.filter((t) => t.jobId === j.id), lab = r2(tm.reduce((n, t) => n + t.hours * t.rate, 0));
   const mat = db.materials.filter((m) => m.jobId === j.id), matCost = r2(mat.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0));
   const done = vs.filter((x) => x.completedAt).length, margin = budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) : null;
   const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
-  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some visits aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
+  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
   v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
-    actions: [completeBtn, btn("Add visit", () => visitSheet(j), "secondary", { icon: "calendar" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
-    kpis: [["Contract value", $m(budget), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Visits", `${done} of ${vs.length}`, vs.length && done < vs.length ? "job stays open" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
+    actions: [completeBtn, btn("Add stage", () => stageSheet(j), "secondary", { icon: "layers" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
+    kpis: [["Contract value", $m(budget), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
   const scope = panel("Scope", { icon: "file", sub: j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines", action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
     j.lines.length ? table(LINE_COLS, lineRows(j.lines, false), LINE_TPL, { foot: ["Job lines", "", "", $m(j.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))] }) : el("p", "nf-muted", "No lines."),
     ...cos.map((co) => h("div", { class: "nf-sub" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), el("b", null, `Change order #${co.number}`), badge(co.status === "approved" ? "approved" : "codraft"), co.status !== "approved" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "secondary") : null),
       table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))));
-  const visits = panel("Visits", { icon: "calendar", sub: "Crew bookings. Completing a visit doesn't complete the job.", action: btn("Add visit", () => visitSheet(j), "ghost", { icon: "plus" }) },
-    vs.length ? table([{ l: "Date" }, { l: "Crew", cls: "hide-sm" }, { l: "Crew on site", cls: "hide-sm" }, { l: "Client window", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
-      vs.map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [h("b", {}, fmtD(x.date)), x.crewId ? crewName(x.crewId) : "—", x.date ? `${x.crewStart}–${x.crewEnd}` : "—", x.date ? x.arrival : "—", badge(visitState(x)), ico("chev")] })), "minmax(0,1.1fr) minmax(0,1fr) 110px minmax(0,1.1fr) 130px 28px")
-      : empty("calendar", "No visits booked", "Book the crew's days on site.", btn("Add visit", () => visitSheet(j), "primary", { icon: "plus" })));
+  const visits = panel("Stages", { icon: "layers", sub: "Set by the line items. Each stage has its own checklist from Settings.", action: btn("Add stage", () => stageSheet(j), "ghost", { icon: "plus" }) },
+    vs.length ? table([{ l: "#" }, { l: "Stage" }, { l: "When", cls: "hide-sm" }, { l: "Checklist", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
+      vs.map((x, i) => ({ go: () => go({ type: "visits", id: x.id }), cells: [el("span", "nf-num" + (x.completedAt ? " done" : ""), String(i + 1)), cellMain(x.name, x.from && x.from.length ? "From: " + x.from.join(", ") : x.stageId ? "Added by hand" : ""), x.date ? cellMain(fmtD(x.date), x.crewId ? crewName(x.crewId) : "No crew yet") : el("span", "nf-muted", "Not scheduled"), x.checklist.length ? chkCount(x) : "—", badge(visitState(x)), ico("chev")] })), "30px minmax(0,2fr) minmax(0,1fr) 76px 116px 24px")
+      : empty("layers", "No stages yet", "Stages come from the line items. None of this job's lines match a work type in Settings.", btn("Add stage", () => stageSheet(j), "primary", { icon: "plus" })));
   const costing = panel("Job costing", { icon: "dollar", sub: "Time and Stockroom movements linked to this job" },
     h("div", { class: "nf-costbar" }, ...[["Contract", budget, ""], ["Labour", lab, "lab"], ["Materials", matCost, "mat"], ["Left", r2(budget - lab - matCost), "left"]].map(([l, n, c]) => h("div", { class: c }, el("span", null, l), el("b", null, $m(n))))),
     budget ? h("div", { class: "nf-stack", role: "img", "aria-label": `Labour ${$m(lab)}, materials ${$m(matCost)}, left ${$m(budget - lab - matCost)}` }, ...[["lab", lab], ["mat", matCost], ["left", Math.max(0, budget - lab - matCost)]].map(([c, n]) => h("i", { class: c, style: `flex:${Math.max(0, n)}` }))) : null,
@@ -555,13 +610,19 @@ function jobPage(v, j) {
 const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}; return `Hi ${String(c.name || "").split(" ")[0]}, ProCore Foundation Repair is booked at ${p.street} on ${fmtD(x.date)}. Our crew will arrive between ${String(x.arrival || "").replace(/\.$/, "")}. Reply to this message if you need to change it.`; };
 
 function visitPage(v, x) {
-  const j = get("jobs", x.jobId) || {};
-  v.append(recHead({ type: "visits", title: x.date ? fmtD(x.date) : "Unscheduled visit", badges: [badge(visitState(x))], sub: [j.id ? link("jobs", j.id, j.title) : null, ...where(j).slice(1)],
-    actions: [!x.confirmedAt && x.date ? btn("Client confirmed", () => run(() => { x.confirmedAt = Date.now(); audit(db, "visit", x.id, "Client confirmed the visit"); }), "secondary", { icon: "check" }) : null, !x.completedAt ? btn("Complete visit", () => run(() => A.completeVisit(db, x)), "primary", { icon: "check" }) : null],
-    kpis: [["Crew", x.crewId ? crewName(x.crewId) : "Not assigned"], ["Crew on site", x.date ? `${x.crewStart}–${x.crewEnd}` : "—"], ["Client window", x.arrival || "—"], ["Confirmed", x.confirmedAt ? fmtW(x.confirmedAt) : "Not yet"]] }));
+  const j = get("jobs", x.jobId) || {}, all = stagesOf(db, x.jobId), n = all.findIndex((y) => y.id === x.id) + 1, left = x.checklist.filter((c) => !c.done).length;
+  const finish = () => { if (left && !confirm(`${left} checklist item${left === 1 ? " is" : "s are"} still open. Complete the stage anyway?`)) return; run(() => A.completeStage(db, x, true)); };
+  v.append(recHead({ type: "visits", title: x.name, eyebrow: `Stage ${n} of ${all.length}${j.number ? " · " + jLabel(j) : ""}`, badges: [badge(visitState(x))], sub: [j.id ? link("jobs", j.id, j.title) : null, ...where(j).slice(1)],
+    actions: [!x.confirmedAt && x.date ? btn("Client confirmed", () => run(() => { x.confirmedAt = Date.now(); audit(db, "visit", x.id, `Client confirmed the ${x.name.toLowerCase()} date`); }), "secondary", { icon: "check" }) : null, !x.completedAt ? btn("Complete stage", finish, "primary", { icon: "check" }) : null],
+    kpis: [["Date", x.date ? fmtD(x.date) : "Not scheduled"], ["Crew", x.crewId ? crewName(x.crewId) : "Not assigned"], ["Checklist", x.checklist.length ? chkCount(x) : "—", left && x.checklist.length ? `${left} open` : x.checklist.length ? "all done" : null, x.checklist.length && !left ? "ok" : ""], ["Client window", x.arrival || "—"]] }));
+  const chk = panel("Checklist", { icon: "list", sub: x.stageId ? "Copied from Settings when the stage was made. Editing Settings won't change it." : "Imported from Jobber: no checklist." },
+    x.checklist.length ? h("div", { class: "nf-checklist" }, ...x.checklist.map((c, i) => h("label", { class: "nf-chk-row" + (c.done ? " on" : "") }, h("input", { type: "checkbox", checked: c.done, disabled: !!x.completedAt, onchange: (e) => run(() => A.tick(db, x, i, e.target.checked)) }),
+      h("span", {}, el("b", null, c.t), el("small", null, c.done ? `${c.by} · ${fmtW(c.at)}` : "Open"))))) : el("p", "nf-muted", "No checklist on this stage."),
+    x.from && x.from.length ? callout("info", "info", el("p", null, "This stage is here because of: " + x.from.join(", "))) : null);
   const date = h("input", { type: "date", value: x.date || "" }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...db.crews.map((c) => h("option", { value: c.id, selected: c.id === x.crewId }, c.name)));
-  v.append(layout([panel("Booking", { icon: "calendar" }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "Date"), date), h("label", {}, el("span", null, "Crew"), crew)),
-      h("div", { class: "nf-form-a" }, btn("Save booking", () => run(() => { x.date = date.value || null; x.crewId = crew.value; audit(db, "visit", x.id, "Visit rescheduled to " + fmtD(x.date)); }), "primary"))),
+  const s1 = h("input", { type: "time", value: x.crewStart || "07:00" }), s2 = h("input", { type: "time", value: x.crewEnd || "15:30" });
+  v.append(layout([chk, panel("Booking", { icon: "calendar" }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "Date"), date), h("label", {}, el("span", null, "Crew"), crew), h("label", {}, el("span", null, "On site from"), s1), h("label", {}, el("span", null, "Until"), s2)),
+      h("div", { class: "nf-form-a" }, btn("Save booking", () => run(() => { x.date = date.value || null; x.crewId = crew.value; x.crewStart = s1.value; x.crewEnd = s2.value; audit(db, "visit", x.id, `${x.name} booked for ${fmtD(x.date)}`); }), "primary"))),
     j.id && x.date ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent from the sandbox." }, h("div", { class: "nf-msg" }, el("p", null, clientMsg(j, x)))) : null],
     [tracker("visits", x), sideClient(j), sideActivity([x.id])]));
 }
@@ -604,26 +665,73 @@ function pipelineTab(v) {
         h("div", { class: "nf-kcard-top" }, el("span", null, cn(x)), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b, el("small", null, p.label || ""))); }) : [el("p", "nf-col-empty", "Nothing here")])); })));
 }
 function scheduleTab(v) {
-  const vs = db.visits.slice().sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999")), t = today(), groups = new Map();
+  const open = new Set(db.jobs.filter((j) => j.status === "open").map((j) => j.id));
+  const vs = db.visits.filter((x) => x.date || open.has(x.jobId)).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.order ?? 500) - (b.order ?? 500)), t = today(), groups = new Map();
   vs.forEach((x) => { const k = x.date || "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
   const label = (k) => k === "none" ? "To be scheduled" : k === t ? "Today · " + fmtD(k) : k === addDays(t, 1) ? "Tomorrow · " + fmtD(k) : new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: k.slice(0, 4) !== t.slice(0, 4) ? "numeric" : undefined });
-  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming visits · ${vs.filter((x) => !x.date).length} to schedule`));
+  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming stages · ${vs.filter((x) => !x.date).length} to schedule`));
   [...groups.entries()].forEach(([k, list]) => v.append(h("section", { class: "nf-day" + (k !== "none" && k < t ? " past" : "") + (k === t ? " today" : "") }, el("h3", null, label(k)),
     h("div", { class: "nf-day-list" }, ...list.map((x) => { const j = get("jobs", x.jobId) || {}, p = get("properties", j.propertyId) || {};
-      return h("button", { class: "nf-visit", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "nf-visit-time" }, el("b", null, x.date ? x.crewStart : "—"), el("small", null, x.date ? x.crewEnd : "")),
-        h("span", { class: "nf-visit-main" }, el("b", null, j.title), h("small", {}, ico("pin"), `${p.street || ""}, ${p.city || ""}`)), x.crewId ? el("span", "nf-crew", crewName(x.crewId)) : null, badge(visitState(x))); })))));
+      return h("button", { class: "nf-visit", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "nf-visit-time" }, el("b", null, x.date ? x.crewStart || "—" : "—"), el("small", null, x.date ? x.crewEnd : "")),
+        h("span", { class: "nf-visit-main" }, el("b", null, `${x.name} · ${j.title}`), h("small", {}, ico("pin"), `${p.street || ""}, ${p.city || ""}`)), x.crewId ? el("span", "nf-crew", crewName(x.crewId)) : null, badge(visitState(x))); })))));
 }
 // ----- Crew view: only their visits, only what they need on site.
 function crewHome(v) {
   const mine = db.visits.filter((x) => x.crewId === ui.as).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-  v.append(pageHead("My visits · " + crewName(ui.as), "What this crew sees on their phone"), callout("info", "lock", el("p", null, "Only this crew's visits. No prices, pay rates, margins, internal notes or billing.")));
-  if (!mine.length) v.append(empty("calendar", "No visits", "Nothing booked for this crew."));
-  v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [], checklist: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {};
+  v.append(pageHead("My stages · " + crewName(ui.as), "What this crew sees on their phone"), callout("info", "lock", el("p", null, "Only this crew's stages and checklists. No prices, pay rates, margins, internal notes or billing.")));
+  if (!mine.length) v.append(empty("layers", "Nothing booked", "No stages booked for this crew."));
+  v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, left = x.checklist.filter((k) => !k.done).length;
     return h("article", { class: "nf-crewcard" + (x.completedAt ? " done" : "") }, h("header", {}, h("div", {}, el("b", null, fmtD(x.date)), el("small", null, `On site ${x.crewStart}–${x.crewEnd}`)), badge(visitState(x))),
-      el("h3", null, j.title), h("div", { class: "nf-addr" }, ico("pin"), `${p.street}, ${p.city}`), el("small", "nf-muted", "Client: " + c.name),
+      el("h3", null, x.name), el("small", "nf-muted", j.title), h("div", { class: "nf-addr" }, ico("pin"), `${p.street}, ${p.city}`), el("small", "nf-muted", "Client: " + c.name),
       p.access ? callout("warn", "alert", el("p", null, p.access)) : null,
-      el("div", "nf-label", "Scope"), h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))),
-      el("div", "nf-label", "Closeout checklist"), h("ul", { class: "nf-scope chk" }, ...j.checklist.map((c2) => h("li", { class: c2.by ? "on" : "" }, ico(c2.by ? "check" : "x"), el("span", null, c2.t))))); })));
+      x.checklist.length ? h("div", {}, el("div", "nf-label", `Checklist · ${chkCount(x)}`), h("div", { class: "nf-checklist" }, ...x.checklist.map((k, i) => h("label", { class: "nf-chk-row" + (k.done ? " on" : "") }, h("input", { type: "checkbox", checked: k.done, disabled: !!x.completedAt, onchange: (e) => run(() => A.tick(db, x, i, e.target.checked, crewName(ui.as))) }), h("span", {}, el("b", null, k.t)))))) : null,
+      el("div", "nf-label", "Job scope"), h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))),
+      !x.completedAt && x.date ? btn(left ? `${left} item${left === 1 ? "" : "s"} left to check` : "Mark stage done", () => run(() => A.completeStage(db, x)), "primary", { icon: "check", disabled: !!left }) : null); })));
+}
+// ----- Settings: stage library, checklists, and which line items bring which stages
+function settingsTab(v) {
+  const st = db.settings, nameOf = (id) => (st.stages.find((x) => x.id === id) || { name: "?" }).name;
+  v.append(pageHead("Stages & checklists", "Line items decide a job's stages, and each stage brings its own checklist. Changes apply to stages made from now on; jobs already set up keep theirs.",
+    [btn("New stage", () => stageDefSheet(), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(), "primary", { icon: "plus" })]));
+  const move = (i, d) => run(() => { const k = i + d; if (k < 0 || k >= st.stages.length) return; [st.stages[i], st.stages[k]] = [st.stages[k], st.stages[i]]; });
+  const lib = h("ol", { class: "nf-lib" }, ...st.stages.map((x, i) => { const used = st.workTypes.filter((w) => w.stages.includes(x.id)).map((w) => w.name);
+    return h("li", { class: "nf-libcard" }, h("header", {}, el("span", "nf-num", String(i + 1)), h("div", { class: "nf-lib-t" }, el("b", null, x.name), el("small", null, `${x.checklist.length} checks`)),
+      h("div", { class: "nf-lib-a" }, h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move up", disabled: i === 0, onclick: () => move(i, -1) }, ico("up")), h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move down", disabled: i === st.stages.length - 1, onclick: () => move(i, 1) }, ico("down")), btn("Edit", () => stageDefSheet(x), "secondary", { icon: "edit" }))),
+      h("div", { class: "nf-lib-meta" }, el("span", null, used.length ? "Used by" : x.id === st.fallback ? "Default stage" : "Not used by a work type yet"), ...used.map((u) => el("span", "nf-tag", u))),
+      h("ul", { class: "nf-lib-list" }, ...x.checklist.map((t) => h("li", {}, ico("check"), el("span", null, t))))); }));
+  const types = table([{ l: "Work type" }, { l: "Line items containing", cls: "hide-sm" }, { l: "Stages" }, { l: "", cls: "chev" }],
+    st.workTypes.map((w) => ({ go: () => workTypeSheet(w), cells: [h("b", {}, w.name), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
+    "minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr) 28px");
+  const tryIn = h("input", { type: "search", placeholder: "e.g. Exterior membrane, north wall", value: ui.tryLine || "" }), out = h("div", { class: "nf-try" });
+  const paint = () => { const n = tryIn.value.trim(); ui.tryLine = n; if (!n) { out.replaceChildren(el("p", "nf-muted", "Type a line item to see which stages it makes.")); return; }
+    const w = workTypesFor(st, n), plan = stagePlan(st, [{ name: n, qty: 1, total: 1 }]);
+    out.replaceChildren(el("small", null, w.length ? "Work type: " + w.map((x) => x.name).join(", ") : "No work type matches. The job gets the default stage."), h("ol", { class: "nf-try-list" }, ...plan.map((x) => h("li", {}, el("b", null, x.def.name), el("small", null, x.def.checklist.length + " checks"))))); };
+  tryIn.addEventListener("input", paint); paint();
+  const fb = h("select", { class: "nf-select", onchange: (e) => run(() => { st.fallback = e.target.value; }) }, ...st.stages.map((x) => h("option", { value: x.id, selected: x.id === st.fallback }, x.name)));
+  v.append(layout([panel("Work types", { icon: "brief", sub: "A line item whose name contains one of these words gets the work type's stages. A job with several work types gets each stage once, in library order." }, types),
+      panel("Stage library", { icon: "layers", sub: "The order here is the order stages run on a job." }, lib)],
+    [panel("Try a line item", { icon: "search" }, h("label", { class: "nf-search" }, ico("search"), tryIn), out),
+      panel("Default stage", { icon: "info", sub: "Used when none of a job's lines match a work type" }, fb),
+      callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))]));
+}
+function stageDefSheet(x) {
+  const st = db.settings, name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }); list.value = x ? x.checklist.join("\n") : "";
+  const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean); if (!n) return C.toast("Give the stage a name.");
+    C.closeSheet(); run(() => { if (x) { x.name = n; x.checklist = items; } else st.stages.splice(Math.max(0, st.stages.length - 1), 0, { id: nid("st"), name: n, checklist: items }); audit(db, "settings", "", `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); }); };
+  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); run(() => { st.stages = st.stages.filter((y) => y !== x); st.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); audit(db, "settings", "", `Stage "${x.name}" deleted`); }); } }, "Delete") : null;
+  C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)),
+    el("p", "note", "Jobs that already have this stage keep the checklist they were given."), h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
+}
+function workTypeSheet(w) {
+  const st = db.settings, name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Interior waterproofing" }), words = h("input", { type: "text", value: w ? w.match.join(", ") : "", placeholder: "e.g. interior membrane, dimple" });
+  const boxes = st.stages.map((x) => ({ x, b: h("input", { type: "checkbox", checked: !!(w && w.stages.includes(x.id)) }) }));
+  const save1 = () => { const n = name.value.trim(), m = words.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean), ids = boxes.filter((b) => b.b.checked).map((b) => b.x.id);
+    if (!n || !m.length || !ids.length) return C.toast("Give it a name, at least one word to match and at least one stage.");
+    C.closeSheet(); run(() => { if (w) Object.assign(w, { name: n, match: m, stages: ids }); else st.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids }); audit(db, "settings", "", `Work type "${n}" ${w ? "updated" : "added"}`); }); };
+  const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); run(() => { st.workTypes = st.workTypes.filter((y) => y !== w); audit(db, "settings", "", `Work type "${w.name}" deleted`); }); } }, "Delete") : null;
+  C.openSheet([h("h2", { text: w ? "Edit work type" : "New work type" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Line items containing (comma between words)", words)),
+    el("p", "note", "Stages it adds (they run in stage-library order):"), ...boxes.map(({ x, b }) => h("label", { class: "check" }, b, " " + x.name)),
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 
 // ----- Jobber sync
@@ -643,7 +751,7 @@ function syncTab(v) {
         ["Catalog prices go up", "Discharge line $55 → $62/ft, elbow kit $15 → $18. Sold quotes and jobs keep their prices.", () => { s.payload.productsOrServices[0].defaultUnitPrice = 62; s.payload.productsOrServices[1].defaultUnitPrice = 18; db.catalog[0].price = 62; db.catalog[1].price = 18; audit(db, "catalog", "", "Catalog: discharge line now $62/ft, elbow kit $18"); }],
         ["Client phone changes", "Gina's phone is updated in Jobber. Shows as an update, or a conflict if you edited it here.", () => { s.payload.clients[0].phone = "613-555-0177"; }],
         ["Approved quote edited in Jobber", "Someone changes a line on Gina's approved quote. The approved copy here stays locked.", () => { s.payload.quotes[0].lineItems[0].quantity = 18; s.payload.quotes[0].lineItems[0].totalPrice = 990; }],
-        ["Visit added in Jobber", "A new visit on the 2024 rental job comes in as a new record.", () => { s.payload.jobs[0].visits.push({ id: gid("Visit", 800 + s.payload.jobs[0].visits.length + 2), date: "2024-07-02", completed: true }); }]].map(([t, d, f]) =>
+        ["Visit added in Jobber", "A new visit on the 2024 rental job comes in as a stage (no checklist).", () => { s.payload.jobs[0].visits.push({ id: gid("Visit", 800 + s.payload.jobs[0].visits.length + 2), date: "2024-07-02", completed: true }); }]].map(([t, d, f]) =>
         h("div", { class: "nf-scen-c" }, el("b", null, t), el("p", null, d), btn("Simulate", () => run(f), "secondary"))))) ],
     [panel("Connection", { icon: "db" }, kv([["Account", s.payload.account], ["Mode", "Read-only"], ["Writes to Jobber", "Never"], ["Messages / invoices sent", "Never"], ["Token", "Server-side in the real app"]])),
       panel("Import rules", { icon: "info" }, h("ul", { class: "nf-rules" }, ...["Match on Jobber's IDs, scoped to this account", "Quantities, unit prices and totals come from Jobber's line data as-is", "Blanks stay blank; zeros stay zero", "Today's catalog prices never fill in history", "Edits made here are kept; a change on both sides is a conflict", "Approved quotes are locked", "Every run is recorded in Activity"].map((t) => h("li", {}, ico("check"), el("span", null, t))))),
@@ -673,7 +781,7 @@ function planTab(v) {
      Quote   versions[] + approved (frozen: lines, options, tax, signature, deposit)
              lineToJob{}: each approved line lands on exactly one job
      Job     lines (copied from the quote) + change orders ─▶ budget
-             ├ Visits (date | unscheduled, crew hours, client window, confirmed, completed)
+             ├ Stages (from line items → work types in Settings; checklist; date | unscheduled, crew, completed)
              ├ Time entries (employee, visit, job)   ├ Material movements (issue / return)
              ├ Photos by stage, closeout checklist   └ Internal notes
      Invoice one property · lines → jobs/visits · deposit applied once · issued
@@ -757,12 +865,16 @@ function coSheet(j) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!name.value.trim() || unit.value === "") return C.toast("Enter the item and price."); C.closeSheet();
       run(() => A.changeOrder(db, j, [{ id: nid("col"), name: name.value.trim(), qty: Number(qty.value), unit: Number(unit.value), total: r2(Number(qty.value) * Number(unit.value)) }])); } }, "Draft change order"))]);
 }
-function visitSheet(j) {
-  const date = h("input", { type: "date" }), crew = h("select", {}, ...db.crews.map((c) => h("option", { value: c.id }, c.name))), s1 = h("input", { type: "time", value: "07:00" }), s2 = h("input", { type: "time", value: "15:30" }), win = h("input", { type: "text", value: "8:00–9:00 a.m." });
-  const rep = h("select", {}, h("option", { value: "" }, "One-off"), h("option", { value: "daily" }, "Several days in a row"), h("option", { value: "weekly" }, "Weekly (recurring)"), h("option", { value: "monthly" }, "Monthly (recurring)")), count = h("input", { type: "number", value: "3", min: "1", max: "24" });
-  C.openSheet([h("h2", { text: "Add visits · " + j.title }), h("div", { class: "fields" }, h("label", {}, "Date (leave blank = unscheduled)", date), h("label", {}, "Crew", crew), h("label", {}, "Crew on site from", s1), h("label", {}, "until", s2), h("label", { class: "full" }, "Client arrival window (what the client sees)", win), h("label", {}, "Repeat", rep), h("label", {}, "How many", count)),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet();
-      run(() => A.addVisits(db, j, { date: date.value || null, crewId: date.value ? crew.value : "", crewStart: s1.value, crewEnd: s2.value, arrival: win.value, repeat: date.value ? rep.value : "", count: Number(count.value) || 1 })); } }, "Add"))]);
+function stageSheet(j) {
+  const st = db.settings, have = new Set(db.visits.filter((x) => x.jobId === j.id).map((x) => x.stageId));
+  const pick = h("select", {}, ...st.stages.map((x) => h("option", { value: x.id }, x.name + (have.has(x.id) ? " (already on this job)" : ""))), h("option", { value: "" }, "Custom stage…"));
+  const first = st.stages.find((x) => !have.has(x.id)); if (first) pick.value = first.id;
+  const custom = h("input", { type: "text", placeholder: "Custom stage name" }), date = h("input", { type: "date" }), crew = h("select", {}, h("option", { value: "" }, "No crew yet"), ...db.crews.map((c) => h("option", { value: c.id }, c.name)));
+  C.openSheet([h("h2", { text: "Add stage · " + j.title }), el("p", "note", "Stages normally come from the line items. Add one here for extra work. Library stages bring their checklist."),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Stage", pick), h("label", { class: "full" }, "Custom name (only for a custom stage)", custom), h("label", {}, "Date (optional)", date), h("label", {}, "Crew", crew)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => {
+      const def = pick.value ? st.stages.find((x) => x.id === pick.value) : { id: null, name: custom.value.trim(), checklist: [] }; if (!def.name) return C.toast("Name the custom stage.");
+      C.closeSheet(); run(() => A.addStage(db, j, def, { date: date.value || null, crewId: crew.value })); } }, "Add stage"))]);
 }
 function invoiceSheet(j) {
   const jobs = db.jobs.filter((x) => x.propertyId === j.propertyId && x.status !== "closed"), boxes = jobs.map((x) => ({ x, b: h("input", { type: "checkbox", checked: x.id === j.id }) }));
@@ -792,8 +904,13 @@ function runChecks() {
     const applied = r2(i1.depositApplied.concat(i2.depositApplied).reduce((n, d) => n + d.amount, 0));
     ok("One accepted quote feeds two jobs without duplicating scope or deposits", jobs.length === 2 && jobSum === q.approved.subtotal && twice && applied === q.approved.deposit.amount,
       `Jobs ${jobs.map((j) => $m(A.jobBudget(s, j))).join(" + ")} = ${$m(jobSum)} = approved subtotal ${$m(q.approved.subtotal)}. Second conversion refused: ${twice ? "yes" : "NO"}. Deposit ${$m(q.approved.deposit.amount)} applied ${$m(applied)} in total across both invoices.`);
-    const vs = A.addVisits(s, jobs[1], { date: today(), crewId: s.crews[0].id, repeat: "daily", count: 3 }); A.completeVisit(s, vs[0]);
-    ok("A job with several visits stays open after the first visit", jobs[1].status === "open" && vs.length === 3, `${vs.length} visits, 1 completed → job is "${jobs[1].status}".`);
+    const vs = stagesOf(s, jobs[1].id); Object.assign(vs[0], { date: today(), crewId: s.crews[0].id }); vs[0].checklist.forEach((c, i) => A.tick(s, vs[0], i, true)); A.completeStage(s, vs[0]);
+    ok("A job with several stages stays open after the first stage", jobs[1].status === "open" && vs.length === 3 && !!vs[0].completedAt, `${vs.length} stages, "${vs[0].name}" completed → job is "${jobs[1].status}".`);
+    const names = (j) => stagesOf(s, j.id).map((x) => x.name), exc = s.settings.stages.find((x) => x.id === "st_exc"), before = { a: names(jobs[0]), b: names(jobs[1]) };
+    const co = A.changeOrder(s, jobs[1], [{ id: "cot", name: "Exterior drain tile, north wall", qty: 1, unit: 2600, total: 2600 }]); A.approveCO(s, co, "Gina Test");
+    const n0 = vs[0].checklist.length; exc.checklist.push("A new check added later"); const kept = vs[0].checklist.length === n0 && n0 === exc.checklist.length - 1; exc.checklist.pop();
+    ok("Stages come from the line items, each once, with its checklist from Settings", JSON.stringify(before.a) === '["Sump & discharge"]' && JSON.stringify(before.b) === '["Excavation","Waterproofing","Backfill"]' && JSON.stringify(names(jobs[1])) === '["Excavation","Waterproofing","Drain tile","Backfill"]' && kept && !names(jobs[0]).includes("Window well"),
+      `Discharge job: ${before.a.join(", ")}. Membrane job: ${before.b.join(" → ")}. A drain tile change order adds only Drain tile: ${names(jobs[1]).join(" → ")}. Excavation has ${n0} checks; adding one in Settings leaves this job's ${vs[0].checklist.length}. The qty-0 window well line makes no stage.`);
     s.jobber.payload.productsOrServices[0].defaultUnitPrice = 62; s.jobber.payload.productsOrServices[1].defaultUnitPrice = 18; s.catalog[0].price = 62; s.catalog[1].price = 18; syncApply(s, syncPlan(s));
     const after = (ls) => ls.filter((l) => /discharge/i.test(l.name)).map((l) => `${l.qty} × ${$m(l.unit)}`);
     const qa = after(q.approved.lines), ja = after(jobs[0].lines);
@@ -895,9 +1012,30 @@ const CSS = `
 .nf-totals > div { display: flex; justify-content: space-between; gap: 16px; } .nf-totals span { color: var(--muted); } .nf-totals .strong { font-weight: 700; } .nf-totals .strong span { color: var(--fg); }
 .nf-totals .grand { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; font-size: 1.15rem; } .nf-totals .grand span { color: var(--fg); font-weight: 700; }
 .nf-totals > div > :last-child { white-space: nowrap; } .nf-step-rec .nf-badge { flex: none; } .nf-step-rec > span { flex: 1 1 auto; } .nf-ph-a .nf-btn.ghost { height: 32px; padding: 0 10px; }
+/* label fixes: the app styles every label as a column */
+.nf label.nf-search { display: flex; flex-direction: row; align-items: center; gap: 8px; height: 42px; padding: 0 12px; margin: 0; font-size: .95rem; font-weight: 400; color: var(--muted); }
+.nf .nf-search input { flex: 1; height: 100%; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font-size: .95rem; color: var(--fg); }
+.nf .nf-search input::-webkit-search-cancel-button { cursor: pointer; } .nf-search:focus-within { border-color: var(--fg); }
+.nf label.nf-chk-row { flex-direction: row; font-size: inherit; font-weight: 400; color: var(--fg); } .nf label.nf-chk-row input { flex: none; padding: 0; }
+.nf-chk-row input:disabled { opacity: .7; }
+/* stages */
+.nf-num { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: .78rem; font-weight: 700; background: var(--sunk); color: var(--muted); flex: none; } .nf-num.done { background: var(--ok-soft); color: var(--ok); }
+.nf-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; } .nf-flow-sep { width: 13px; height: 13px; color: var(--muted); opacity: .6; }
+.nf-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 7px; background: var(--nf-teal-soft); color: var(--nf-teal); font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.nf-lib { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); }
+.nf-libcard { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.nf-libcard header { display: flex; gap: 10px; align-items: flex-start; } .nf-lib-t { flex: 1; min-width: 0; } .nf-lib-t b { display: block; } .nf-lib-t small { color: var(--muted); font-size: .76rem; }
+.nf-lib-a { display: flex; gap: 2px; align-items: center; } .nf-lib-a .nf-btn { height: 30px; padding: 0 10px; margin-left: 4px; }
+.nf-icbtn { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--muted); } .nf-icbtn:hover:not(:disabled) { background: var(--sunk); color: var(--fg); } .nf-icbtn:disabled { opacity: .3; } .nf-icbtn .nf-ic { width: 16px; height: 16px; }
+.nf-lib-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: .84rem; } .nf-lib-list li { display: flex; gap: 7px; align-items: flex-start; } .nf-lib-list .nf-ic { width: 15px; height: 15px; margin-top: 1px; color: var(--nf-teal); }
+.nf-lib-meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .76rem; color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--line); } .nf-tag { padding: 2px 7px; border-radius: 6px; background: var(--sunk); color: var(--fg); font-weight: 600; }
+.nf-lib-t b { overflow-wrap: normal; }
+.nf-try { display: grid; gap: 8px; margin-top: 10px; } .nf-try > small { color: var(--muted); font-size: .8rem; }
+.nf-try-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: s; } .nf-try-list li { counter-increment: s; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.nf-try-list li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--nf-teal-soft); color: var(--nf-teal); } .nf-try-list small { margin-left: auto; color: var(--muted); font-size: .76rem; }
+.nf-crewcard > .nf-btn { justify-self: start; margin-top: 4px; }
 /* clients */
-.nf-search { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); }
-.nf-search input { flex: 1; border: 0; background: none; outline: none; font-size: .95rem; color: var(--fg); min-width: 0; }
+.nf-search { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .nf-seg { display: flex; gap: 6px; flex-wrap: wrap; } .nf-seg button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; font-size: .88rem; }
 .nf-seg button.on { background: var(--fg); border-color: var(--fg); color: var(--bg); } .nf-seg button.add { border-style: dashed; } .nf-seg .nf-ic { width: 15px; height: 15px; }
 .nf-groups { display: grid; gap: 18px; } .nf-group-h { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: .88rem; padding-bottom: 4px; border-bottom: 1px solid var(--line); } .nf-group-h .nf-ic { width: 16px; height: 16px; }
@@ -993,7 +1131,7 @@ const CSS = `
 export function renderNewFeature(view, ctx) {
   C = ctx;
   if (!document.getElementById("nf-style")) { const st = document.createElement("style"); st.id = "nf-style"; st.textContent = CSS; document.head.append(st); }
-  if (!db) { db = load(); if (!db || db.v !== 1) { db = seed(); save(); } }
+  if (!db) { db = load(); if (!db || db.v !== 2) { db = seed(); save(); } }
   view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw();
 }
 export const _test = { A, seed, syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };
