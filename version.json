@@ -1,13 +1,25 @@
 {
-  "version": 57,
-  "date": "2026-12-04",
+  "version": 58,
+  "date": "2026-12-05",
   "notes": [
-    "New account type: Subcontractor. Subcontractors get their own simple app with just Jobs and Invoices, and can't see anything else in the Toolkit",
-    "Jobs: each subcontractor sees only the jobs the office gives them, with the address (tap for maps), dates, agreed price, contact and scope of work. They can start a job, mark it done and leave a note for the office",
-    "Invoices: subcontractors send invoices from the app (lines, HST, a photo of their own invoice) and see when they're approved, sent back or paid",
-    "Office: Admin Tools has a new Subcontractors group to assign jobs (or fill one in from the Job List) and review, approve, send back and mark invoices paid"
+    "Subcontractor jobs now open as their own page with a big Check in button. The check-in saves the time and, if the phone allows it, the location",
+    "Set an arrival time on each job (or the subcontractor sets it). If nobody has checked in 10 minutes after that time, it shows on your Home screen under Needs attention, and on the job",
+    "Scope checklist: list the work one item per line when you assign a job. The subcontractor ticks items off as they go and you see the progress",
+    "Photos: subcontractors can post photos on their jobs (before, during and after). You see them all on the job page",
+    "Firestore rules updated: paste the new rules file into Firebase"
   ],
   "releases": [
+    {
+      "version": 58,
+      "date": "2026-12-05",
+      "notes": [
+        "Subcontractor jobs now open as their own page with a big Check in button. The check-in saves the time and, if the phone allows it, the location",
+        "Set an arrival time on each job (or the subcontractor sets it). If nobody has checked in 10 minutes after that time, it shows on your Home screen under Needs attention, and on the job",
+        "Scope checklist: list the work one item per line when you assign a job. The subcontractor ticks items off as they go and you see the progress",
+        "Photos: subcontractors can post photos on their jobs (before, during and after). You see them all on the job page",
+        "Firestore rules updated: paste the new rules file into Firebase"
+      ]
+    },
     {
       "version": 57,
       "date": "2026-12-04",

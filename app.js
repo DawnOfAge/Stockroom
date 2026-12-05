@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 57; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 58; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -221,7 +221,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopTruckLines(); }
+function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -311,19 +311,19 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isSub()) return ["home", "subjobs", "subinv"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
+  if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -332,6 +332,7 @@ function curSection() {
 }
 function atToolActive(x) {
   if (["employees", "crews", "joblist", "checkadmin"].includes(x.key)) return S.view === x.key;
+  if (x.key === "subjobs") return (S.view === "admintools" && S.atTab === "subjobs") || S.view === "subjob";
   if (x.key === "checklists") return (S.view === "admintools" && S.atTab === "checklists") || S.view === "cledit" || (S.view === "clfill" && S.ckFill && S.ckFill.preview);
   if (x.key === "trucks") return (S.view === "admintools" && S.atTab === "trucks") || (S.view === "mytruck" && !!S.fleetTruck);
   return S.view === "admintools" && S.atTab === x.key;
@@ -345,7 +346,7 @@ function renderDeskNav() {
     h("span", { class: "dn-ic" }, homeIcon(key)), el("span", "dn-l", label), tagEl(tag));
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
-  if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
+  if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
     out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
     if (sct.key === "stockroom" && cur === "stockroom") {
@@ -418,10 +419,12 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
-window.addEventListener("online", render); window.addEventListener("offline", render);
+window.addEventListener("online", render);
+// Late check-ins and arrival reminders change with the clock, not just with data: refresh once a minute.
+setInterval(() => { const ae = document.activeElement; if (S.me && $("sheet").hidden && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) && (S.view === "home" || S.view === "subjob" || S.view === "subjobs" || (S.view === "admintools" && S.atTab === "subjobs"))) render(); }, 60e3); window.addEventListener("offline", render);
 
 /* ================================================================
    Items
@@ -5925,7 +5928,7 @@ function atToolGroups() {
       V("admin", "s-jobs", "Jobs / POs", "Jobs that checkouts are charged to", null, () => { S.adminTab = "jobs"; }),
       V("admin", "s-data", "Data", "Import, export and backups", null, () => { S.adminTab = "data"; })]],
     ["Subcontractors", [
-      T("subjobs", "Subcontractor jobs", (() => { const o = S.subJobs.filter(sjOpen).length; return o ? `${o} open · assign work to subcontractors` : "Assign work to subcontractors"; })()),
+      T("subjobs", "Subcontractor jobs", (() => { const o = S.subJobs.filter(sjOpen).length; return o ? `${o} open · assign work to subcontractors` : "Assign work to subcontractors"; })(), (() => { const n = S.subJobs.filter((j) => sjLate(j)).length; return n ? ["out", `${n} not checked in`] : null; })()),
       T("subinv", "Subcontractor invoices", (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? `${n} waiting for review` : "Review, approve and mark paid"; })(), (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? ["out", `${n} to review`] : null; })())]],
     ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
@@ -7607,6 +7610,7 @@ const COMING_SOON = [
 ];
 function attentionItems() {
   const a = [];
+  if (isAdmin()) S.subJobs.filter((j) => sjLate(j)).forEach((j) => a.push({ cls: "out", text: `${j.subName || "Subcontractor"} hasn't checked in · ${sjLabel(j)} · due ${fmtClock(j.arriveAt)}`, go: () => openSubJob(j) }));
   if (isAdmin()) { const nn = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid);
     if (nn.length === 1) a.push({ text: `Change order request from ${nn[0].createdByName} · ${coJob(nn[0])}`, cls: "out", go: () => { go("onsite"); openChangeOrder(nn[0]); } });
     else if (nn.length) a.push({ text: `${nn.length} change order requests to review`, cls: "out", go: () => go("onsite") }); }
@@ -7717,7 +7721,11 @@ function renderSubHome(view) {
     h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.sub), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   const nw = S.subJobs.filter((j) => j.status === "assigned"), back = S.subInv.filter((i) => i.status === "rejected");
-  const att = [...nw.map((j) => ({ cls: "out", text: `New job: ${sjLabel(j)}`, go: () => openSubJob(j) })), ...back.map((i) => ({ cls: "out", text: `Invoice ${i.number} was sent back`, go: () => openSubInvoice(i) }))];
+  const soon = S.subJobs.filter((j) => sjOpen(j) && j.arriveAt && !sjCheckedToday(j) && j.arriveAt - Date.now() < 3 * 3600e3 && Date.now() - j.arriveAt < 12 * 3600e3);
+  const noTime = S.subJobs.filter((j) => sjOpen(j) && !j.arriveAt);
+  const att = [...soon.map((j) => ({ cls: "out", text: sjLate(j) ? `You haven't checked in at ${sjLabel(j)}` : `Check in at ${sjLabel(j)} · ${fmtArrive(j.arriveAt)}`, go: () => openSubJob(j) })),
+    ...nw.filter((j) => !soon.includes(j)).map((j) => ({ cls: "out", text: `New job: ${sjLabel(j)}`, go: () => openSubJob(j) })),
+    ...noTime.filter((j) => j.status !== "assigned").map((j) => ({ cls: "low", text: `Tell the office when you'll be at ${sjLabel(j)}`, go: () => openSubJob(j) })), ...back.map((i) => ({ cls: "out", text: `Invoice ${i.number} was sent back`, go: () => openSubInvoice(i) }))];
   if (att.length) view.append(el("div", "section-title", "Needs attention"),
     h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
   view.append(el("div", "section-title", "Sections"), h("div", { class: "section-list" }, ...subSections().map((sct) => h("button", { class: "section-row", type: "button", onclick: sct.go },
@@ -7728,10 +7736,11 @@ function renderSubHome(view) {
 
 // ---- Jobs (the subcontractor's list)
 function sjRow(j, onclick, showSub) {
-  const st = SJ_STATUS[j.status] || ["", j.status];
+  const st = sjLate(j) ? ["out", "Not checked in"] : SJ_STATUS[j.status] || ["", j.status], sc = sjScope(j);
+  const when = sjOpen(j) && j.arriveAt ? (sjCheckedToday(j) ? `Checked in ${fmtClock(sjLastIn(j).at)}` : `Arriving ${fmtArrive(j.arriveAt)}`) : sjDates(j);
   return h("button", { class: "row cl-hrow sj-row", type: "button", onclick },
     h("span", { class: "sds-row-main" }, el("b", null, sjLabel(j) + (showSub ? " · " + (j.subName || "") : "")),
-      el("small", null, [sjWhere(j), sjDates(j)].filter(Boolean).join(" · ") || "No details yet")),
+      el("small", null, [sjWhere(j), when, sc.n ? `${sc.d}/${sc.n} done` : ""].filter(Boolean).join(" · ") || "No details yet")),
     el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
 }
 function renderSubJobs(view) {
@@ -7746,31 +7755,139 @@ function renderSubJobs(view) {
   if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: f === "open" ? "No open jobs" : "Nothing here yet" }), h("p", { text: "When the ProCore office gives you a job, it shows up here." }))); return; }
   view.append(h("div", { class: "rows sj-list" }, ...list.map((j) => sjRow(j, () => openSubJob(j)))));
 }
-function openSubJob(j0) {
-  const j = S.subJobs.find((x) => x.id === j0.id) || j0;
-  const st = SJ_STATUS[j.status] || ["", j.status];
-  const kv = (k, v) => v ? [h("dt", { text: k }), h("dd", {}, v)] : [];
-  const note = h("textarea", { class: "sub-ta", rows: "3", maxlength: "1000", placeholder: "Anything the office should know" }); note.value = j.subNote || "";
-  const setStatus = async (status, extra) => {
-    try { await fb.updateDoc(ref("subJobs", j.id), Object.assign({ status, updatedAt: Date.now() }, extra)); toast(status === "started" ? "Marked as started" : "Marked as done"); closeSheet(); }
+// ---- One job, as its own page: arrival + check-in, scope checklist, photos, details.
+const SJ_LATE_MIN = 10;
+const fmtClock = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+const fmtArrive = (ms) => new Date(ms).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const sjLastIn = (j) => (j.checkIns || []).slice(-1)[0];
+const sjInSince = (j, t) => (j.checkIns || []).some((c) => c.at >= t);
+// Late: the arrival time was more than 10 minutes ago and nobody has checked in for that visit.
+const sjLate = (j, now) => sjOpen(j) && !!j.arriveAt && (now || Date.now()) > j.arriveAt + SJ_LATE_MIN * 60e3 && !sjInSince(j, j.arriveAt - 12 * 3600e3);
+const sjCheckedToday = (j) => { const c = sjLastIn(j); return !!c && dayKey(new Date(c.at)) === dayKey(); };
+const sjScope = (j) => { const it = j.scopeItems || []; return { n: it.length, d: it.filter((x) => x.done).length }; };
+function openSubJob(j) { S.sjId = j.id; go("subjob"); }
+let sjPhotoUnsub = null;
+function stopSjPhotos() { if (sjPhotoUnsub) sjPhotoUnsub(); sjPhotoUnsub = null; S.sjPhotosFor = null; S.sjPhotos = []; S.sjPhotosLoaded = false; }
+function watchSjPhotos(id) {
+  if (S.sjPhotosFor === id) return;
+  stopSjPhotos(); S.sjPhotosFor = id;
+  sjPhotoUnsub = fb.onSnapshot(fb.query(fb.collection(db, "subJobs", id, "photos"), fb.orderBy("at", "asc")), (s) => {
+    S.sjPhotos = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.sjPhotosLoaded = true; if (S.view === "subjob") render();
+  }, (e) => { console.warn(e); S.sjPhotosLoaded = true; });
+}
+async function sjCheckIn(j, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Checking in…"; }
+  const pos = await new Promise((res) => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition((p) => res(p), () => res(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }); });
+  const c = { at: Date.now(), by: S.me.name };
+  if (pos) { c.lat = Math.round(pos.coords.latitude * 1e5) / 1e5; c.lng = Math.round(pos.coords.longitude * 1e5) / 1e5; c.acc = Math.round(pos.coords.accuracy || 0); }
+  if (j.arriveAt && c.at > j.arriveAt + SJ_LATE_MIN * 60e3 && j.arriveAt > c.at - 12 * 3600e3) c.lateMin = Math.round((c.at - j.arriveAt) / 60e3);
+  try {
+    await fb.updateDoc(ref("subJobs", j.id), Object.assign({ checkIns: (j.checkIns || []).concat([c]), updatedAt: Date.now() }, j.status === "assigned" ? { status: "started", startedAt: c.at } : {}));
+    toast(`Checked in at ${fmtClock(c.at)}`);
+  } catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = "Check in"; } }
+}
+function openArrival(j) {
+  const cur = j.arriveAt ? new Date(j.arriveAt) : null;
+  const d = inp("date", cur ? dayKey(cur) : (j.startDate && j.startDate >= dayKey() ? j.startDate : dayKey()));
+  const t = inp("time", cur ? `${String(cur.getHours()).padStart(2, "0")}:${String(cur.getMinutes()).padStart(2, "0")}` : "07:00");
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "When will you be there?" }),
+    h("p", { class: "note", text: `The office is told if nobody checks in ${SJ_LATE_MIN} minutes after this time.` }),
+    h("div", { class: "fields" }, h("label", {}, "Day", d), h("label", {}, "Time", t)), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      if (!d.value || !t.value) { err.textContent = "Pick the day and the time."; err.hidden = false; return; }
+      const at = new Date(`${d.value}T${t.value}`).getTime();
+      try { await fb.updateDoc(ref("subJobs", j.id), { arriveAt: at, arriveSetBy: S.me.name, arriveSetAt: Date.now(), updatedAt: Date.now() }); closeSheet(); toast(`Arrival set: ${fmtArrive(at)}`); }
+      catch (e) { err.textContent = errText(e); err.hidden = false; }
+    } }, "Save"))]);
+}
+async function sjAddPhotos(j, files) {
+  let n = 0;
+  for (const f of files) {
+    try { const photo = await shrinkImage(f, 1600); await fb.setDoc(fb.doc(fb.collection(db, "subJobs", j.id, "photos")), { photo, at: Date.now(), uid: S.user.uid, by: S.me.name }); n++; }
     catch (e) { toast(errText(e)); }
-  };
+  }
+  if (n) toast(`${n} photo${n === 1 ? "" : "s"} posted`);
+}
+function renderSubJob(view) {
+  const office = !isSub();
+  view.replaceChildren();
+  view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => { S.sjId = null; if (office) { S.atTab = "subjobs"; go("admintools"); } else go("subjobs"); } }, office ? "‹ Subcontractor jobs" : "‹ Jobs"));
+  const j = S.subJobs.find((x) => x.id === S.sjId);
+  if (!j) { $("viewTitle").textContent = "Job"; view.append(h("div", { class: "empty" }, h("h2", { text: S.subJobsLoaded ? "This job isn't here any more" : "Loading…" }))); return; }
+  $("viewTitle").textContent = j.title || "Job";
+  watchSjPhotos(j.id);
+  const st = SJ_STATUS[j.status] || ["", j.status], open = sjOpen(j), late = sjLate(j), last = sjLastIn(j), sc = sjScope(j);
+  // Header: what, where, status
+  view.append(h("section", { class: "sj-head" },
+    h("div", { class: "sj-head-top" }, h("div", {}, el("div", "sj-title", sjLabel(j)), office ? el("div", "t2", j.subName || "") : null),
+      h("div", { class: "sj-tags" }, late ? el("span", "tag out", "Not checked in") : null, el("span", "tag " + st[0], st[1]))),
+    j.customer ? el("div", "sj-cust", j.customer) : null,
+    j.address ? h("a", { class: "sj-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null));
+  // Arrival + check-in
+  const arr = h("section", { class: "sj-card sj-arrive" + (late ? " late" : "") });
+  arr.append(h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, office ? "Arriving" : "You'll be there"), el("b", null, j.arriveAt ? fmtArrive(j.arriveAt) : "Not set yet")),
+    open ? h("button", { class: "secondary", type: "button", onclick: () => openArrival(j) }, j.arriveAt ? "Change" : "Set time") : null));
+  if (late) arr.append(h("p", { class: "sj-late", text: office ? `No check-in. ${Math.round((Date.now() - j.arriveAt) / 60e3)} minutes past the arrival time.` : "You haven't checked in yet. The office has been told." }));
+  if (!office && open) {
+    if (sjCheckedToday(j)) arr.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Checked in today at ${fmtClock(last.at)}`),
+      h("button", { class: "linkish", type: "button", onclick: (e) => sjCheckIn(j, e.currentTarget) }, "Check in again")));
+    else { const b = h("button", { class: "primary sj-checkin", type: "button", onclick: (e) => sjCheckIn(j, e.currentTarget) }, "Check in"); arr.append(b, h("p", { class: "note", text: "Tap when you arrive on site. Your location is saved with the check-in if your phone allows it." })); }
+  }
+  const ins = (j.checkIns || []).slice().reverse();
+  if (ins.length && (office || ins.length > 1)) arr.append(el("div", "section-title", "Check-ins"), h("div", { class: "sj-ins" }, ...ins.slice(0, office ? 20 : 5).map((c) =>
+    h("div", { class: "sj-in" }, el("span", null, new Date(c.at).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })),
+      c.lateMin ? el("span", "tag low", `${c.lateMin} min late`) : el("span", "tag ok", "On time"),
+      c.lat != null ? h("a", { href: `https://www.google.com/maps/search/?api=1&query=${c.lat},${c.lng}`, target: "_blank", rel: "noopener" }, "Location ↗") : el("span", "t2", "No location")))));
+  view.append(arr);
+  // Scope of work
+  const items = (j.scopeItems || []).map((x) => Object.assign({}, x));
+  const scope = h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Scope of work"), sc.n ? el("span", "tag " + (sc.d === sc.n ? "ok" : "acc"), `${sc.d} of ${sc.n} done`) : null));
+  if (sc.n) {
+    scope.append(h("div", { class: "sj-prog" }, h("span", { style: `width:${Math.round(sc.d / sc.n * 100)}%` })));
+    const canTick = !office && open;
+    scope.append(h("div", { class: "sj-scope-list" }, ...items.map((it, k) => h("label", { class: "sj-item" + (it.done ? " done" : "") },
+      h("input", { type: "checkbox", checked: !!it.done, disabled: canTick ? null : "", onchange: async (e) => {
+        items[k] = Object.assign({}, it, { done: e.target.checked, doneAt: e.target.checked ? Date.now() : null, doneBy: e.target.checked ? S.me.name : null });
+        try { await fb.updateDoc(ref("subJobs", j.id), { scopeItems: items, updatedAt: Date.now() }); } catch (x) { toast(errText(x)); e.target.checked = !e.target.checked; }
+      } }), h("span", {}, el("span", "sj-item-t", it.t), it.done && it.doneAt ? el("small", null, `Done ${new Date(it.doneAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`) : null)))));
+  } else if (!j.scope) scope.append(h("p", { class: "note", text: office ? "No scope yet. Edit the job to add a checklist." : "The office hasn't added a scope of work yet." }));
+  if (j.scope) scope.append(h("p", { class: "sj-scope", text: j.scope }));
+  view.append(scope);
+  // Photos
+  const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+  file.addEventListener("change", () => { const fs = [...file.files]; file.value = ""; if (fs.length) sjAddPhotos(j, fs); });
+  const ph = S.sjPhotosFor === j.id ? S.sjPhotos : [];
+  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`),
+      !office && j.status !== "cancelled" ? h("button", { class: "primary", type: "button", onclick: () => file.click() }, "+ Add photos") : null), file,
+    ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
+      h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.photo), k) }, h("img", { src: p.photo, alt: "", loading: "lazy" })),
+      el("small", null, `${p.by || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
+      (p.uid === S.user.uid || office) ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(fb.doc(db, "subJobs", j.id, "photos", p.id)).catch((e) => toast(errText(e))); } }, "×") : null)))
+      : h("p", { class: "note", text: !S.sjPhotosLoaded ? "Loading photos…" : office ? "No photos yet." : "Post photos as you work: before, during and after." })));
+  // Details
+  const kv = (k, v) => v ? [h("dt", { text: k }), h("dd", {}, v)] : [];
+  view.append(h("section", { class: "sj-card" }, el("h3", null, "Details"), h("dl", { class: "kv" }, ...kv("Job number", j.jobNumber), ...kv("Type of job", j.type),
+    ...kv("Start", j.startDate ? fmtDay(j.startDate, { weekday: "long", month: "long", day: "numeric" }) : ""), ...kv("Due", j.dueDate ? fmtDay(j.dueDate, { weekday: "long", month: "long", day: "numeric" }) : ""),
+    ...kv("Agreed price", j.amount != null && j.amount !== "" ? money(j.amount) + " + HST" : ""),
+    ...kv("Contact", j.contactName || j.contactPhone ? h("span", {}, j.contactName || "", j.contactPhone ? h("a", { href: "tel:" + j.contactPhone.replace(/[^\d+]/g, ""), style: "margin-left:6px" }, j.contactPhone) : null) : ""),
+    ...kv("Started", j.startedAt ? fmtWhen(j.startedAt) : ""), ...kv("Finished", j.doneAt ? fmtWhen(j.doneAt) : ""))));
+  // Note
+  if (office) { if (j.subNote) view.append(h("section", { class: "sj-card" }, el("h3", null, "Note from " + (j.subName || "the subcontractor")), h("p", { class: "sj-scope", text: j.subNote }))); }
+  else {
+    const note = h("textarea", { class: "sub-ta", rows: "3", maxlength: "1000", placeholder: "Anything the office should know", oninput: () => { S.sjDraft = { id: j.id, v: note.value }; } }); note.value = S.sjDraft && S.sjDraft.id === j.id ? S.sjDraft.v : j.subNote || "";
+    view.append(h("section", { class: "sj-card" }, el("h3", null, "Note to the office"), note, h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: async () => {
+      try { await fb.updateDoc(ref("subJobs", j.id), { subNote: note.value.trim(), updatedAt: Date.now() }); S.sjDraft = null; toast("Note saved"); } catch (e) { toast(errText(e)); } } }, "Save note"))));
+  }
   const invs = S.subInv.filter((i) => i.jobId === j.id);
-  openSheet([h("h2", { text: sjLabel(j) }), h("div", {}, el("span", "tag " + st[0], st[1])),
-    h("dl", { class: "kv sj-kv" }, ...kv("Customer", j.customer), ...kv("Address", j.address ? h("a", { href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : ""),
-      ...kv("Type of job", j.type), ...kv("Start", j.startDate ? fmtDay(j.startDate, { weekday: "long", month: "long", day: "numeric" }) : ""), ...kv("Due", j.dueDate ? fmtDay(j.dueDate, { weekday: "long", month: "long", day: "numeric" }) : ""),
-      ...kv("Agreed price", j.amount != null && j.amount !== "" ? money(j.amount) + " + HST" : ""),
-      ...kv("Contact", j.contactName || j.contactPhone ? h("span", {}, j.contactName || "", j.contactPhone ? h("a", { href: "tel:" + j.contactPhone.replace(/[^\d+]/g, ""), style: "margin-left:6px" }, j.contactPhone) : null) : "")),
-    j.scope ? h("div", {}, el("div", "section-title", "Scope of work"), h("p", { class: "sj-scope", text: j.scope })) : null,
-    el("div", "section-title", "Note to the office"), note,
-    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: async () => {
-      try { await fb.updateDoc(ref("subJobs", j.id), { subNote: note.value.trim(), updatedAt: Date.now() }); toast("Note saved"); } catch (e) { toast(errText(e)); } } }, "Save note")),
-    invs.length ? h("div", {}, el("div", "section-title", "Invoices for this job"), h("div", { class: "rows" }, ...invs.map((i) => siRow(i, () => openSubInvoice(i))))) : null,
-    h("div", { class: "actions" },
-      j.status === "assigned" ? h("button", { class: "primary", type: "button", onclick: () => setStatus("started", { startedAt: Date.now() }) }, "Start job") : null,
-      j.status === "started" ? h("button", { class: "primary", type: "button", onclick: () => { if (confirm("Mark this job as done?")) setStatus("done", { doneAt: Date.now() }); } }, "Mark job done") : null,
-      j.status !== "cancelled" ? h("button", { class: j.status === "done" ? "primary" : "secondary", type: "button", onclick: () => { closeSheet(); openSubInvoiceForm(null, j); } }, "Create invoice") : null,
-      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+  if (invs.length) view.append(el("div", "section-title", "Invoices for this job"), h("div", { class: "rows" }, ...invs.map((i) => siRow(i, () => openSubInvoice(i, office)))));
+  // Actions
+  view.append(h("div", { class: "btn-row sj-actions" },
+    office ? h("button", { class: "primary", type: "button", onclick: () => openSubJobForm(j) }, "Edit job") : null,
+    !office && j.status === "started" ? h("button", { class: "primary", type: "button", onclick: async () => {
+      const left = sc.n - sc.d; if (!confirm(left ? `${left} scope item${left === 1 ? " isn't" : "s aren't"} ticked off. Mark the job done anyway?` : "Mark this job as done?")) return;
+      try { await fb.updateDoc(ref("subJobs", j.id), { status: "done", doneAt: Date.now(), updatedAt: Date.now() }); toast("Marked as done"); } catch (e) { toast(errText(e)); } } }, "Mark job done") : null,
+    !office && j.status !== "cancelled" ? h("button", { class: j.status === "done" ? "primary" : "secondary", type: "button", onclick: () => openSubInvoiceForm(null, j) }, "Create invoice") : null));
 }
 
 // ---- Invoices (the subcontractor's list and form)
@@ -7904,7 +8021,7 @@ function adminSubJobs(box) {
   box.append(h("div", { class: "toolbar" }, subSel), h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.sjAdminFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
   const list = sets[f];
-  box.append(list.length ? h("div", { class: "rows" }, ...list.map((j) => sjRow(j, () => openSubJobForm(j), true))) : h("p", { class: "note", text: S.subJobsLoaded ? "No jobs here." : "Loading…" }));
+  box.append(list.length ? h("div", { class: "rows" }, ...list.map((j) => sjRow(j, () => openSubJob(j), true))) : h("p", { class: "note", text: S.subJobsLoaded ? "No jobs here." : "Loading…" }));
 }
 function openSubJobForm(j) {
   const subs = subUsers().filter((u) => u.active || (j && j.subUid === u.id));
@@ -7914,6 +8031,9 @@ function openSubJobForm(j) {
   const jn = inp("text", j ? j.jobNumber : "", { maxlength: "40" }), cust = inp("text", j ? j.customer : "", { maxlength: "100" }), addr = inp("text", j ? j.address : "", { maxlength: "160" });
   const type = inp("text", j ? j.type : "", { maxlength: "60" });
   const start = inp("date", j ? j.startDate : ""), due = inp("date", j ? j.dueDate : "");
+  const arrD = j && j.arriveAt ? new Date(j.arriveAt) : null;
+  const arrive = inp("time", arrD ? `${String(arrD.getHours()).padStart(2, "0")}:${String(arrD.getMinutes()).padStart(2, "0")}` : "");
+  const items = h("textarea", { rows: "5", maxlength: "4000", placeholder: "One step per line, e.g.\nExcavate north wall to footing\nInstall membrane\nBackfill and compact" }); items.value = j ? (j.scopeItems || []).map((x) => x.t).join("\n") : "";
   const amt = inp("number", j && j.amount != null ? j.amount : "", { inputmode: "decimal", min: "0", step: "0.01", placeholder: "Optional" });
   const cn = inp("text", j ? j.contactName : S.me.name, { maxlength: "80" }), cp = inp("tel", j ? j.contactPhone : "", { maxlength: "30" });
   const scope = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What they're doing, materials, access, anything they need to know" }); scope.value = j ? j.scope || "" : "";
@@ -7925,8 +8045,8 @@ function openSubJobForm(j) {
     h("div", { class: "fields" }, h("label", { class: "full" }, "Subcontractor", sub), S.jobBook.length ? h("label", { class: "full" }, "Job List", fromList) : null,
       h("label", { class: "full" }, "What they're doing", title), h("label", {}, "Job number", jn), h("label", {}, "Type of job", type),
       h("label", { class: "full" }, "Customer", cust), h("label", { class: "full" }, "Address", addr),
-      h("label", {}, "Start", start), h("label", {}, "Due", due), h("label", {}, "Agreed price (before HST)", amt), j ? h("label", {}, "Status", status) : null,
-      h("label", {}, "Office contact", cn), h("label", {}, "Contact phone", cp), h("label", { class: "full" }, "Scope of work", scope)), err,
+      h("label", {}, "Start", start), h("label", {}, "Arrival time", arrive), h("label", {}, "Due", due), h("label", {}, "Agreed price (before HST)", amt), j ? h("label", {}, "Status", status) : null,
+      h("label", {}, "Office contact", cn), h("label", {}, "Contact phone", cp), h("label", { class: "full" }, "Scope checklist (they tick these off)", items), h("label", { class: "full" }, "Other details", scope)), err,
     h("div", { class: "actions" },
       j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm("Delete this job? The subcontractor will no longer see it.")) return; await fb.deleteDoc(ref("subJobs", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
@@ -7936,6 +8056,10 @@ function openSubJobForm(j) {
         const data = { subUid: u.id, subName: u.name, title: title.value.trim(), jobNumber: jn.value.trim(), customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(),
           startDate: start.value || "", dueDate: due.value || "", amount: amt.value === "" ? null : Math.round(num(amt.value) * 100) / 100, contactName: cn.value.trim(), contactPhone: cp.value.trim(), scope: scope.value.trim(), updatedAt: Date.now() };
         if (j) data.status = status.value;
+        const old = j ? j.scopeItems || [] : [];
+        data.scopeItems = items.value.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 60).map((t) => { const o = old.find((x) => x.t === t); return o ? o : { t, done: false }; });
+        if (start.value && arrive.value) { const at = new Date(`${start.value}T${arrive.value}`).getTime(); if (!j || at !== j.arriveAt) Object.assign(data, { arriveAt: at, arriveSetBy: S.me.name, arriveSetAt: Date.now() }); }
+        else if (j && j.arriveAt && !arrive.value) data.arriveAt = null;
         try {
           if (j) await fb.updateDoc(ref("subJobs", j.id), data);
           else await fb.setDoc(newRef("subJobs"), Object.assign(data, { status: "assigned", subNote: "", createdAt: Date.now(), createdBy: S.me.name }));

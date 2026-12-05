@@ -324,11 +324,24 @@ service cloud.firestore {
     match /subJobs/{id} {
       allow read: if isAdmin() || (isSub() && resource.data.subUid == request.auth.uid);
       allow create, delete: if isAdmin();
-      // The subcontractor may start / finish their own job and leave a note, nothing else.
+      // The subcontractor may start / finish their own job, check in, say when they'll arrive, tick off
+      // scope items (same number of items) and leave a note. Nothing else (not the price, not the scope text).
       allow update: if isAdmin()
         || (isSub() && resource.data.subUid == request.auth.uid && resource.data.status in ['assigned', 'started']
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'subNote', 'updatedAt'])
-            && request.resource.data.status in ['assigned', 'started', 'done']);
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'subNote', 'updatedAt', 'checkIns', 'arriveAt', 'arriveSetBy', 'arriveSetAt', 'scopeItems'])
+            && request.resource.data.status in ['assigned', 'started', 'done']
+            && (!('checkIns' in request.resource.data) || (request.resource.data.checkIns is list && request.resource.data.checkIns.size() >= resource.data.get('checkIns', []).size()))
+            && (!('scopeItems' in request.resource.data) || request.resource.data.scopeItems.size() == resource.data.get('scopeItems', []).size()));
+
+      // Job photos: the subcontractor posts them on their own job; the office sees them all.
+      match /photos/{ph} {
+        allow read: if isAdmin() || (isSub() && get(/databases/$(database)/documents/subJobs/$(id)).data.subUid == request.auth.uid);
+        allow create: if isAdmin()
+          || (isSub() && get(/databases/$(database)/documents/subJobs/$(id)).data.subUid == request.auth.uid
+              && request.resource.data.uid == request.auth.uid && request.resource.data.photo is string && request.resource.data.photo.size() < 900000);
+        allow delete: if isAdmin() || (isSub() && resource.data.uid == request.auth.uid);
+        allow update: if false;
+      }
     }
     match /subInvoices/{id} {
       allow read: if isAdmin() || (isSub() && resource.data.subUid == request.auth.uid);
