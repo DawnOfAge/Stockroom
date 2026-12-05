@@ -288,61 +288,402 @@ function seed() {
 // ---------- screens ----------
 const office = () => ui.as === "office";
 const go = (rec) => { ui.stack.push(rec); draw(); window.scrollTo(0, 0); };
-const back = () => { ui.stack.pop(); draw(); };
 const tab = (t) => { ui.tab = t; ui.stack = []; draw(); window.scrollTo(0, 0); };
 const run = (f) => { try { f(); save(); draw(); } catch (e) { C.toast(e.message, 4500); } };
-const chip = (type, id, text, cls) => h("button", { class: "nf-chip " + (cls || type), type: "button", onclick: () => go({ type, id }) }, text);
-const STATUS = { draft: ["", "Draft"], sent: ["acc", "Sent"], changes: ["low", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["acc", "New"], open: ["acc", "Open"], complete: ["ok", "Complete"], closed: ["", "Closed"] };
-const tag = (st) => { const t = STATUS[st] || ["", st]; return el("span", "tag " + t[0], t[1]); };
-const card = (title, ...kids) => h("section", { class: "jv-card nf-card" }, title ? h("div", { class: "nf-card-h" }, el("h3", null, title)) : null, ...kids);
-const kv = (pairs) => h("dl", { class: "kv" }, ...pairs.filter((p) => p[1] != null && p[1] !== "").flatMap(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)]));
+const kv = (pairs) => h("dl", { class: "nf-kv" }, ...pairs.filter((p) => p[1] != null && p[1] !== "").flatMap(([k, v]) => [h("dt", { text: k }), h("dd", {}, v)]));
 const recLabel = (type, x) => type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) + " · " + x.title : type === "invoices" ? iLabel(x) : type === "requests" ? "Request · " + (x.issue.length > 56 ? x.issue.slice(0, 54) + "…" : x.issue) : type === "visits" ? "Visit · " + fmtD(x.date) : type === "changeOrders" ? `Change order #${x.number}` : type === "properties" ? x.label + " · " + x.street : type === "clients" ? x.name : type;
+const short = (type, x) => !x ? "…" : type === "clients" ? x.name : type === "properties" ? x.label : type === "requests" ? "Request" : type === "quotes" ? qLabel(x) : type === "jobs" ? jLabel(x) : type === "visits" ? "Visit " + fmtD(x.date) : type === "invoices" ? iLabel(x) : `Change order #${x.number}`;
 
-// Where a record came from and what it made: every link opens.
-function chain(type, x) {
-  const from = [], made = [];
-  const add = (arr, t, id) => { const r = id && get(t, id); if (r && !arr.some((a) => a.id === id)) arr.push({ t, id, r }); };
-  if (x.clientId) add(from, "clients", x.clientId); if (x.propertyId) add(from, "properties", x.propertyId);
-  if (type === "quotes") { add(from, "requests", x.requestId); x.jobIds.forEach((id) => add(made, "jobs", id)); }
-  if (type === "requests") x.created.forEach((c) => add(made, c.type, c.id));
-  if (type === "jobs") { add(from, "requests", x.requestId); add(from, "quotes", x.quoteId); db.changeOrders.filter((c) => c.jobId === x.id).forEach((c) => add(made, "changeOrders", c.id)); db.invoices.filter((i) => i.jobIds.includes(x.id)).forEach((i) => add(made, "invoices", i.id)); }
-  if (type === "invoices") x.jobIds.forEach((id) => { add(from, "jobs", id); const j = get("jobs", id); if (j) add(from, "quotes", j.quoteId); });
-  if (type === "changeOrders") { add(from, "jobs", x.jobId); add(from, "quotes", x.quoteId); }
-  if (type === "visits") { const j = get("jobs", x.jobId); add(from, "jobs", x.jobId); if (j) { add(from, "clients", j.clientId); add(from, "properties", j.propertyId); } }
-  return h("div", { class: "nf-chain" },
-    from.length ? h("div", {}, el("small", null, "Came from"), ...from.map((a) => chip(a.t, a.id, recLabel(a.t, a.r)))) : null,
-    made.length ? h("div", {}, el("small", null, "Created"), ...made.map((a) => chip(a.t, a.id, recLabel(a.t, a.r)))) : null,
-    x.source ? h("div", {}, el("small", null, "Source"), el("span", "nf-src", "Jobber (read-only copy) · " + x.source.key.split(":")[1])) : null);
+// Icons (stroke, 24px grid)
+const ICON = {
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  columns: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="11" rx="1.5"/><rect x="17" y="4" width="4" height="7" rx="1.5"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.6L4 8M4 13a8 8 0 0 0 14.3 4.6L20 16"/><path d="M4 3.5V8h4.5M20 20.5V16h-4.5"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8.2 12.2 2.6 2.6 5-5.6"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+  home: '<path d="M3 11.2 12 4l9 7.2"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
+  inbox: '<path d="M3 13h5l1.2 3h5.6l1.2-3h5"/><path d="M5.5 5h13L21 13v6H3v-6z"/>',
+  file: '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  brief: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/>',
+  receipt: '<path d="M6 3h12v18l-3-1.8-3 1.8-3-1.8L6 21z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="m9 6 6 6-6 6"/>',
+  edit: '<path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17z"/>',
+  pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  phone: '<path d="M5 4h3.5l2 5L8 10.5a11 11 0 0 0 5.5 5.5L15 13.5l5 2V19a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',
+  swap: '<path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/>',
+  alert: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/>',
+  camera: '<path d="M4 8h3.2L9 5h6l1.8 3H20v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>',
+  msg: '<path d="M4 5h16v11H9l-5 4z"/>',
+  dollar: '<path d="M12 3v18M16.5 7H10a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6H7"/>',
+  truck: '<path d="M2 6h12v10H2zM14 9.5h4.2L22 13v3h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+  x: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+  db: '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+};
+const ico = (k, cls) => { const s = el("span", "nf-ic" + (cls ? " " + cls : "")); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ""}</svg>`; return s; };
+const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Visit", "calendar"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"] };
+const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["schedule", "Schedule", "calendar"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
+const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"], changes: ["warn", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["info", "New"],
+  open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], unscheduled: ["warn", "Unscheduled"],
+  issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"] };
+const badge = (k, text) => { const b = BADGE[k] || ["neutral", k]; return h("span", { class: "nf-badge " + b[0] }, el("i"), text || b[1]); };
+const visitState = (x) => x.completedAt ? "done" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
+const invState = (i) => { const b = A.invBalance(db, i); return !i.issuedAt ? (b.due <= 0 ? "covered" : "invdraft") : b.due <= 0 ? "paid" : "issued"; };
+const btn = (label, onclick, kind, o) => h("button", { class: "nf-btn " + (kind || "secondary"), type: "button", onclick, disabled: o && o.disabled }, o && o.icon ? ico(o.icon) : null, label);
+const AV = ["info", "violet", "teal", "accent", "ok"];
+const avatar = (name, cls) => { let x = 0; for (const ch of String(name)) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return el("span", `nf-av ${AV[x % AV.length]} ${cls || ""}`, String(name || "?").split(/\s+/).filter((w) => /\w/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("")); };
+const panel = (title, o, ...kids) => h("section", { class: "nf-panel" + (o && o.cls ? " " + o.cls : "") }, title ? h("header", { class: "nf-ph" }, h("div", { class: "nf-ph-t" }, o && o.icon ? ico(o.icon) : null, h("div", {}, el("h3", null, title), o && o.sub ? el("p", null, o.sub) : null)), o && o.action ? h("div", { class: "nf-ph-a" }, ...[].concat(o.action)) : null) : null, h("div", { class: "nf-pb" }, ...kids));
+const empty = (icon, title, text, action) => h("div", { class: "nf-empty" }, ico(icon), el("b", null, title), text ? el("p", null, text) : null, action || null);
+const callout = (kind, icon, ...kids) => h("div", { class: "nf-callout " + kind }, ico(icon), h("div", {}, ...kids));
+const link = (type, id, text) => h("button", { class: "nf-link", type: "button", onclick: () => go({ type, id }) }, text);
+const pageHead = (title, sub, actions) => h("div", { class: "nf-pagehead" }, h("div", {}, el("h1", null, title), sub ? el("p", null, sub) : null), actions && actions.length ? h("div", { class: "nf-acts" }, ...actions) : null);
+const layout = (main, side) => h("div", { class: "nf-layout" }, h("div", { class: "nf-main" }, ...main.filter(Boolean)), h("aside", { class: "nf-side" }, ...side.filter(Boolean)));
+// Table: cols [{ l, cls: "num" | "hide-sm" … }], rows [{ cells, go?, cls? }]
+function table(cols, rows, tpl, o) {
+  const t = h("div", { class: "nf-table" + (o && o.cls ? " " + o.cls : ""), style: `--cols:${tpl}` }, h("div", { class: "nf-tr nf-thead" }, ...cols.map((c) => el("span", c.cls || "", c.l))));
+  rows.forEach((r) => t.append(h(r.go ? "button" : "div", { class: "nf-tr" + (r.go ? " click" : "") + (r.cls ? " " + r.cls : ""), type: r.go ? "button" : null, onclick: r.go || null }, ...r.cells.map((c, i) => h("span", { class: (cols[i] && cols[i].cls) || "" }, c)))));
+  if (o && o.foot) t.append(h("div", { class: "nf-tr nf-tfoot" }, ...o.foot.map((c, i) => h("span", { class: (cols[i] && cols[i].cls) || "" }, c))));
+  return t;
 }
+const cellMain = (title, sub, lead) => h("span", { class: "nf-cell" }, lead || null, h("span", {}, el("b", null, title), sub ? el("small", null, sub) : null));
+function recHead({ type, title, eyebrow, sub, badges, actions, kpis, lead }) {
+  const [tl, ic] = TYPE[type];
+  return h("header", { class: "nf-rh" },
+    h("div", { class: "nf-rh-top" },
+      h("div", { class: "nf-rh-id" }, lead || ico(ic, "nf-tile t-" + type),
+        h("div", { class: "nf-rh-text" }, el("div", "nf-eyebrow", eyebrow || tl), h("div", { class: "nf-rh-title" }, el("h1", null, title), ...(badges || []).filter(Boolean)),
+          sub && sub.length ? h("div", { class: "nf-rh-sub" }, ...sub.filter(Boolean).map((s) => h("span", {}, s))) : null)),
+      actions && actions.filter(Boolean).length ? h("div", { class: "nf-acts" }, ...actions.filter(Boolean)) : null),
+    kpis && kpis.length ? h("div", { class: "nf-kpis" }, ...kpis.map(([l, v, note, cls]) => h("div", { class: "nf-kpi " + (cls || "") }, el("span", null, l), el("b", null, v), note ? el("small", null, note) : null))) : null);
+}
+const where = (x) => { const c = get("clients", x.clientId), p = get("properties", x.propertyId); return [c ? link("clients", c.id, c.name) : null, p ? h("span", { class: "nf-addr" }, ico("pin"), `${p.street}, ${p.city}`) : null]; };
+
+// The workflow a record belongs to, start to finish.
+function flowOf(type, x) {
+  let quote = null, request = null, jobs = [];
+  if (type === "quotes") quote = x; if (type === "requests") request = x; if (type === "jobs") jobs = [x];
+  if (type === "visits" || type === "changeOrders") jobs = [get("jobs", x.jobId)].filter(Boolean);
+  if (type === "invoices") jobs = x.jobIds.map((id) => get("jobs", id)).filter(Boolean);
+  if (!quote && jobs[0] && jobs[0].quoteId) quote = get("quotes", jobs[0].quoteId);
+  if (!request) request = get("requests", (quote && quote.requestId) || (jobs[0] && jobs[0].requestId));
+  if (request && !quote) { const q = request.created.find((c) => c.type === "quotes"); if (q) quote = get("quotes", q.id); }
+  if ((type === "quotes" || type === "requests") && quote && quote.jobIds.length) jobs = quote.jobIds.map((id) => get("jobs", id)).filter(Boolean);
+  if (type === "requests" && !jobs.length) jobs = request.created.filter((c) => c.type === "jobs").map((c) => get("jobs", c.id)).filter(Boolean);
+  return { request, quote, jobs, visits: db.visits.filter((v) => jobs.some((j) => j.id === v.jobId)), invoices: db.invoices.filter((i) => i.jobIds.some((id) => jobs.some((j) => j.id === id))) };
+}
+function tracker(type, x) {
+  const f = flowOf(type, x), steps = [];
+  const node = (t, r, title, meta, b) => h("button", { class: "nf-step-rec" + (r.id === x.id ? " cur" : ""), type: "button", onclick: () => r.id !== x.id && go({ type: t, id: r.id }) }, h("span", {}, el("b", null, title), meta ? el("small", null, meta) : null), b || null);
+  const step = (t, label, kids, none) => steps.push(h("li", { class: "nf-step" + (kids.length ? " has" : "") }, ico(TYPE[t][1], "nf-step-ic t-" + t), h("div", { class: "nf-step-b" }, el("span", "nf-step-l", label), ...(kids.length ? kids : [el("small", "nf-step-none", none)]))));
+  step("requests", "Request", f.request ? [node("requests", f.request, f.request.issue.length > 44 ? f.request.issue.slice(0, 42) + "…" : f.request.issue, f.request.assessment ? "Assessment " + fmtD(f.request.assessment.date) : "", badge(f.request.status))] : [], "None (optional)");
+  step("quotes", "Quote", f.quote ? [node("quotes", f.quote, qLabel(f.quote), $m((f.quote.approved || quoteSums(curVersion(f.quote).lines)).total), badge(f.quote.status))] : [], "None (optional)");
+  step("jobs", f.jobs.length > 1 ? `Jobs (${f.jobs.length})` : "Job", f.jobs.map((j) => node("jobs", j, j.title, `${jLabel(j)} · ${$m(A.jobBudget(db, j))}`, badge(j.status))), "Not converted yet");
+  const vd = f.visits.filter((v) => v.completedAt).length;
+  step("visits", `Visits${f.visits.length ? ` · ${vd} of ${f.visits.length} done` : ""}`, f.visits.slice().sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).slice(0, 4).map((v) => node("visits", v, fmtD(v.date), crewName(v.crewId), badge(visitState(v)))), "None booked");
+  step("invoices", "Invoices", f.invoices.map((i) => node("invoices", i, iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${$m(i.total)}`, badge(invState(i)))), "Nothing billed yet");
+  return panel("Workflow", { icon: "columns", sub: "Where this came from and what it led to" }, h("ol", { class: "nf-steps" }, ...steps));
+}
+function sideClient(x) {
+  const c = get("clients", x.clientId), p = get("properties", x.propertyId); if (!c) return null;
+  return panel("Client", { icon: "user" }, h("button", { class: "nf-who", type: "button", onclick: () => go({ type: "clients", id: c.id }) }, avatar(c.name), h("span", {}, el("b", null, c.name), el("small", null, c.phone || ""))),
+    p ? h("div", { class: "nf-site" }, el("span", "nf-label", "Service property"), el("b", null, p.label), el("span", null, `${p.street}, ${p.city}`), p.access ? el("small", null, "Access: " + p.access) : null) : null);
+}
+function sideActivity(ids) {
+  const set = new Set(ids), items = db.audit.filter((a) => set.has(a.ref)).slice(0, 8);
+  return panel("Activity", { icon: "clock" }, items.length ? h("ol", { class: "nf-feed" }, ...items.map((a) => h("li", {}, el("span", null, a.text), el("small", null, `${fmtW(a.at)} · ${a.by}`)))) : el("p", "nf-muted", "Nothing yet."));
+}
+const crumbs = () => { const items = [h("button", { type: "button", onclick: () => tab(ui.tab) }, (TABS.find((t) => t[0] === ui.tab) || ["", "Home"])[1])];
+  ui.stack.forEach((s, i) => { items.push(ico("chev", "nf-sep")); const x = get(s.type, s.id); items.push(i === ui.stack.length - 1 ? el("span", "cur", short(s.type, x)) : h("button", { type: "button", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); draw(); } }, short(s.type, x))); });
+  return h("nav", { class: "nf-crumbs", "aria-label": "Breadcrumb" }, ...items); };
 
 function draw() {
   if (!root) return; root.replaceChildren();
-  const crewOpts = db.crews.map((c) => h("option", { value: c.id, selected: ui.as === c.id }, "Crew view: " + c.name));
+  const asSel = h("select", { class: "nf-select", "aria-label": "View as", onchange: (e) => { ui.as = e.target.value; ui.stack = []; if (ui.as === "office") ui.tab = "clients"; draw(); } },
+    h("option", { value: "office", selected: office() }, "Office view"), ...db.crews.map((c) => h("option", { value: c.id, selected: ui.as === c.id }, "Crew view · " + c.name)));
   root.append(h("div", { class: "nf-top" },
-    h("div", { class: "nf-banner" }, el("b", null, "New Feature · sandbox"), el("span", null, "Sample data on this device only. Nothing here changes the real app, Jobber, or your clients.")),
-    h("div", { class: "nf-tools" },
-      h("select", { class: "nf-as", onchange: (e) => { ui.as = e.target.value; ui.stack = []; ui.tab = ui.as === "office" ? "clients" : "crew"; draw(); } }, h("option", { value: "office", selected: office() }, "Office view"), ...crewOpts),
-      h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = seed(); save(); ui = { tab: "clients", stack: [], as: "office" }; draw(); C.toast("Sample data reset"); } }, "Reset sample data"))));
-  if (office()) {
-    root.append(h("div", { class: "nf-tabs" }, ...[["clients", "Clients"], ["pipeline", "Work"], ["schedule", "Schedule"], ["sync", "Jobber sync"], ["checks", "Checks"], ["plan", "Plan"], ["log", "History"]].map(([k, l]) =>
-      h("button", { class: "nf-tab" + (ui.tab === k && !ui.stack.length ? " on" : ""), type: "button", onclick: () => tab(k) }, l))));
-  }
+    h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow"), el("small", null, "Clients, quotes, jobs and billing"))),
+      h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox", "Sandbox · sample data on this device"), asSel,
+        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = seed(); save(); ui = { tab: "clients", stack: [], as: "office" }; draw(); C.toast("Sample data reset"); }, "ghost", { icon: "refresh" }))),
+    office() ? h("nav", { class: "nf-nav" }, ...TABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + (ui.tab === k ? " on" : ""), type: "button", onclick: () => tab(k) }, ico(i), el("span", null, l)))) : null));
   const body = h("div", { class: "nf-body" }); root.append(body);
   const top = ui.stack[ui.stack.length - 1];
-  if (top) { body.append(h("button", { class: "linkish ft-back", type: "button", onclick: back }, "‹ Back"));
-    const x = get(top.type, top.id); if (!x) { body.append(el("p", "note", "That record isn't here any more.")); return; }
+  if (top) { body.append(crumbs()); const x = get(top.type, top.id); if (!x) { body.append(empty("info", "Not found", "That record isn't here any more.")); return; }
     ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage }[top.type])(body, x); return; }
   if (!office()) return crewHome(body);
   ({ clients: clientsTab, pipeline: pipelineTab, schedule: scheduleTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
 }
 
 // ----- Clients
+const clientMoney = (c) => { const invs = db.invoices.filter((i) => i.clientId === c.id); return { owing: r2(invs.reduce((n, i) => n + Math.max(0, A.invBalance(db, i).due), 0)), billed: r2(invs.reduce((n, i) => n + i.total, 0)) }; };
 function clientsTab(v) {
-  v.append(h("div", { class: "nf-row-h" }, el("h2", null, "Clients"), h("button", { class: "primary", type: "button", onclick: newClientSheet }, "+ New client")));
-  v.append(h("div", { class: "rows" }, ...db.clients.map((c) => { const props = db.properties.filter((p) => p.clientId === c.id);
-    const open = db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length, due = db.invoices.filter((i) => i.clientId === c.id).reduce((n, i) => n + Math.max(0, A.invBalance(db, i).due), 0);
-    return h("button", { class: "row", type: "button", onclick: () => go({ type: "clients", id: c.id }) }, h("span", { class: "sds-row-main" }, el("b", null, c.name), el("small", null, `${props.length} propert${props.length === 1 ? "y" : "ies"} · ${open} open job${open === 1 ? "" : "s"}${due > 0 ? " · " + $m(due) + " owing" : ""}`)), c.source ? el("span", "tag", "From Jobber") : null, el("span", "chev", "›")); })));
+  v.append(pageHead("Clients", `${db.clients.length} clients · ${db.properties.length} properties`, [btn("New client", newClientSheet, "primary", { icon: "plus" })]));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name or address", value: ui.q || "" }));
+  const box = h("div"); const inp = search.querySelector("input");
+  const paint = () => { const s = (ui.q || "").toLowerCase().trim();
+    const list = db.clients.filter((c) => !s || (c.name + " " + db.properties.filter((p) => p.clientId === c.id).map((p) => p.street + " " + p.city).join(" ")).toLowerCase().includes(s));
+    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Active jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num" }, { l: "", cls: "chev" }],
+      list.map((c) => { const props = db.properties.filter((p) => p.clientId === c.id), open = db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length, m = clientMoney(c);
+        return { go: () => go({ type: "clients", id: c.id }), cells: [cellMain(c.name, [c.email, c.source ? "Synced from Jobber" : "Added in Stockroom"].filter(Boolean).join(" · "), avatar(c.name)), props.map((p) => p.label).join(", "), String(open), m.owing > 0 ? h("b", { class: "nf-warn-t" }, $m(m.owing)) : el("span", "nf-muted", "—"), ico("chev")] }; }),
+      "minmax(0,2.2fr) minmax(0,1.2fr) 110px 130px 28px") : empty("search", "No clients match", "Try another name or street.")); };
+  inp.addEventListener("input", () => { ui.q = inp.value; paint(); });
+  v.append(panel(null, null, search, box)); paint();
 }
+function clientPage(v, c) {
+  const props = db.properties.filter((p) => p.clientId === c.id), m = clientMoney(c), open = db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length;
+  ui.propOf = ui.propOf || {}; if (!props.some((p) => p.id === ui.propOf[c.id])) ui.propOf[c.id] = props[0] && props[0].id; const p = get("properties", ui.propOf[c.id]);
+  const dep = db.payments.filter((x) => x.clientId === c.id && x.kind === "deposit").reduce((n, x) => n + x.amount - x.applied.reduce((k, a) => k + a.amount, 0), 0);
+  v.append(recHead({ type: "clients", lead: avatar(c.name, "lg"), title: c.name, badges: [c.source ? badge("jobber") : null], sub: [c.phone ? h("span", { class: "nf-addr" }, ico("phone"), c.phone) : null, c.email ? h("span", { class: "nf-addr" }, ico("mail"), c.email) : null],
+    actions: [btn("Edit", () => editClient(c), "secondary", { icon: "edit" }), p ? btn("New request", () => newRequest(p), "primary", { icon: "plus" }) : null],
+    kpis: [["Properties", String(props.length)], ["Active jobs", String(open)], ["Outstanding", $m(m.owing), null, m.owing > 0 ? "warn" : ""], ["Billed to date", $m(m.billed)], ["Unapplied deposits", $m(dep)]] }));
+  const switcher = h("div", { class: "nf-seg", role: "tablist" }, ...props.map((x) => h("button", { type: "button", role: "tab", "aria-selected": String(x.id === ui.propOf[c.id]), class: x.id === ui.propOf[c.id] ? "on" : "", onclick: () => { ui.propOf[c.id] = x.id; draw(); } }, ico("home"), x.label)),
+    h("button", { type: "button", class: "add", onclick: () => addProperty(c) }, ico("plus"), "Add property"));
+  v.append(layout([switcher, p ? propertyWork(p) : empty("home", "No properties yet", "Add the address where the work happens.")],
+    [panel("Billing", { icon: "receipt", sub: "Invoices go here. Work addresses are kept per property.", action: btn("Edit", () => editClient(c), "ghost") }, kv([["Bill to", [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", ") || "—"], ["Phone", c.phone], ["Email", c.email]])),
+      c.source ? panel("Source", { icon: "refresh" }, el("p", "nf-muted", "Read-only copy from Jobber, matched by Jobber's client ID. Your edits here are kept; if Jobber changes the same field, the sync flags a conflict.")) : null,
+      sideActivity([c.id, ...db.requests.filter((r) => r.clientId === c.id).map((r) => r.id), ...db.quotes.filter((q) => q.clientId === c.id).map((q) => q.id), ...db.jobs.filter((j) => j.clientId === c.id).map((j) => j.id)])]));
+}
+function propertyWork(p) {
+  const jobs = db.jobs.filter((x) => x.propertyId === p.id);
+  const groups = [
+    ["requests", "Requests", db.requests.filter((x) => x.propertyId === p.id).map((r) => ({ go: () => go({ type: "requests", id: r.id }), cells: [cellMain(r.issue, r.assessment ? "Assessment " + fmtD(r.assessment.date) : "No assessment booked"), badge(r.status), "", ico("chev")] }))],
+    ["quotes", "Quotes", db.quotes.filter((x) => x.propertyId === p.id).map((q) => ({ go: () => go({ type: "quotes", id: q.id }), cells: [cellMain(qLabel(q), q.approved ? "Approved " + new Date(q.approved.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : `Version ${curVersion(q).v}`), badge(q.status), $m((q.approved || quoteSums(curVersion(q).lines)).total), ico("chev")] }))],
+    ["jobs", "Jobs", jobs.map((j) => { const vs = db.visits.filter((x) => x.jobId === j.id); return { go: () => go({ type: "jobs", id: j.id }), cells: [cellMain(j.title, `${jLabel(j)} · ${vs.filter((x) => x.completedAt).length} of ${vs.length} visits done`), badge(j.status), $m(A.jobBudget(db, j)), ico("chev")] }; })],
+    ["visits", "Visits", db.visits.filter((x) => jobs.some((j) => j.id === x.jobId)).sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [cellMain(fmtD(x.date), `${(get("jobs", x.jobId) || {}).title} · ${crewName(x.crewId)}`), badge(visitState(x)), "", ico("chev")] }))],
+    ["invoices", "Invoices", db.invoices.filter((x) => x.propertyId === p.id).map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${A.invBalance(db, i).due > 0 ? $m(A.invBalance(db, i).due) + " due" : "nothing due"}`), badge(invState(i)), $m(i.total), ico("chev")] }))],
+  ];
+  const body = groups.filter((g) => g[2].length);
+  return panel(`${p.label}`, { icon: "home", sub: `${p.street}, ${p.city}${p.access ? " · Access: " + p.access : ""}`, action: btn("New request", () => newRequest(p), "secondary", { icon: "plus" }) },
+    body.length ? h("div", { class: "nf-groups" }, ...body.map(([t, l, rows]) => h("div", { class: "nf-group" }, h("div", { class: "nf-group-h" }, ico(TYPE[t][1], "t-" + t), el("span", null, l), el("span", "nf-count", String(rows.length))),
+      table([{ l: "" }, { l: "" }, { l: "", cls: "num" }, { l: "", cls: "chev" }], rows, "minmax(0,1fr) auto 120px 28px", { cls: "bare" })))) : empty("inbox", "No work here yet", "Start with a request for this property.", btn("New request", () => newRequest(p), "primary", { icon: "plus" })));
+}
+function propertyPage(v, p) {
+  const c = get("clients", p.clientId);
+  v.append(recHead({ type: "properties", title: `${p.label} · ${p.street}`, sub: [c ? link("clients", c.id, c.name) : null, `${p.city}`] }), layout([propertyWork(p)], [sideClient({ clientId: p.clientId, propertyId: p.id })]));
+}
+
+// ----- Request
+function requestPage(v, r) {
+  const done = r.created.length > 0;
+  v.append(recHead({ type: "requests", title: r.issue, badges: [badge(r.status)], sub: where(r),
+    actions: done ? [] : [btn("Go straight to a job", () => run(() => { const j = A.requestToJob(db, r); ui.stack.push({ type: "jobs", id: j.id }); }), "secondary"), btn("Create quote", () => run(() => { const q = A.requestToQuote(db, r); ui.stack.push({ type: "quotes", id: q.id }); }), "primary", { icon: "file" })] }));
+  v.append(layout([
+    panel("Details", { icon: "inbox" }, kv([["Issue", r.issue], ["Assessment", r.assessment ? `${fmtD(r.assessment.date)} · ${r.assessment.window} · ${crewName(r.assessment.crewId)}` : "None booked"], ["Status", done ? "Converted. This request stays linked to what it became." : "Waiting for the next step"]])),
+    panel("Photos", { icon: "camera", sub: `${(r.photos || []).length} from the client` }, (r.photos || []).length ? h("div", { class: "nf-photos" }, ...r.photos.map((x) => h("figure", {}, el("div", "nf-shot"), el("figcaption", null, x)))) : el("p", "nf-muted", "No photos.")),
+    !done ? panel("Next step", { icon: "chev" }, h("div", { class: "nf-choices" },
+      h("button", { class: "nf-choice", type: "button", onclick: () => run(() => { const q = A.requestToQuote(db, r); ui.stack.push({ type: "quotes", id: q.id }); }) }, ico("file", "t-quotes"), el("b", null, "Create a quote"), el("small", null, "Price it, send it, get it approved and signed.")),
+      h("button", { class: "nf-choice", type: "button", onclick: () => run(() => { const j = A.requestToJob(db, r); ui.stack.push({ type: "jobs", id: j.id }); }) }, ico("brief", "t-jobs"), el("b", null, "Go straight to a job"), el("small", null, "For small or urgent work. A quote isn't required.")))) : null],
+    [tracker("requests", r), sideClient(r), sideActivity([r.id])]));
+}
+
+// ----- Quote
+function lineRows(lines, approved) {
+  return lines.map((l) => ({ cls: l.optional && approved && !l.accepted ? "muted" : "", cells: [cellMain(l.name, [l.desc, l.optional ? (approved ? (l.accepted ? "Optional · accepted" : "Optional · declined") : "Optional") : "", l.qty === 0 ? "Removed (quantity 0)" : ""].filter(Boolean).join(" · ")),
+    l.qty == null ? "—" : String(l.qty), l.unit == null ? "—" : $m(l.unit), h("b", {}, lineTotal(l) == null ? "—" : $m(lineTotal(l)))] }));
+}
+const LINE_COLS = [{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Unit price", cls: "num hide-sm" }, { l: "Total", cls: "num" }];
+const LINE_TPL = "minmax(0,1fr) 70px 120px 120px";
+const totals = (rows) => h("div", { class: "nf-totals" }, ...rows.filter(Boolean).map(([l, v, cls]) => h("div", { class: cls || "" }, el("span", null, l), el("b", null, v))));
+function quotePage(v, q) {
+  const locked = q.status === "approved" || q.status === "converted", ver = curVersion(q), shown = q.approved ? q.approved.lines : ver.lines, sums = q.approved || quoteSums(ver.lines), dep = A.depositLeft(db, q.id);
+  const acts = [];
+  if (!locked) acts.push(btn(q.status === "changes" ? "New version" : "Edit lines", () => editQuoteLines(q), "secondary", { icon: "edit" }));
+  if (q.status === "draft" || q.status === "changes") acts.push(btn("Mark as sent", () => run(() => A.sendQuote(db, q)), "primary", { disabled: !ver.lines.length }));
+  if (q.status === "sent") acts.push(btn("Changes requested", () => { const n = prompt("What changes did the client ask for?"); if (n) run(() => A.requestChanges(db, q, n)); }, "secondary"), btn("Mark approved", () => approveSheet(q), "primary", { icon: "check" }));
+  if (q.status === "approved") { if (!dep) acts.push(btn("Record deposit", () => run(() => A.recordDeposit(db, q, q.approved.deposit.amount)), "secondary", { icon: "dollar" })); acts.push(btn("Convert to jobs", () => convertSheet(q), "primary", { icon: "brief" })); }
+  v.append(recHead({ type: "quotes", title: qLabel(q), eyebrow: q.source ? "Quote · synced from Jobber" : "Quote", badges: [badge(q.status), el("span", "nf-ver", q.approved ? `v${q.approved.v} approved` : `v${ver.v}`)], sub: where(q), actions: acts,
+    kpis: [["Total", $m(sums.total)], ["Subtotal", $m(sums.subtotal)], ["Deposit", q.approved ? `${$m(q.approved.deposit.amount)}` : "—", q.approved ? `${q.approved.deposit.pct}% · ${dep ? "received" : "not received"}` : null, q.approved && !dep ? "warn" : ""], ["Jobs created", String(q.jobIds.length)]] }));
+  const main = [];
+  if (q.status === "changes" && q.changeNote) main.push(callout("warn", "msg", el("b", null, "Client asked for changes"), el("p", null, q.changeNote)));
+  main.push(panel("Line items", { icon: "file", sub: q.approved ? `Approved version v${q.approved.v}. Locked: prices stay as approved even if the catalog changes.` : `Draft version v${ver.v}`, action: q.approved ? h("span", { class: "nf-lock" }, ico("lock"), "Locked") : null },
+    shown.length ? table(LINE_COLS, lineRows(shown, !!q.approved), LINE_TPL) : empty("file", "No line items yet", "Add items from the catalog.", btn("Edit lines", () => editQuoteLines(q), "primary", { icon: "plus" })),
+    shown.length ? totals([["Subtotal", $m(sums.subtotal)], [`Tax (${TAX}%)`, $m(sums.tax)], ["Total", $m(sums.total), "grand"]]) : null));
+  if (q.approved) main.push(panel("Approval", { icon: "check" }, h("div", { class: "nf-sign" }, h("div", { class: "nf-sig" }, el("span", "nf-sig-name", q.approved.signature.name), el("small", null, "Signed " + fmtW(q.approved.signature.at))),
+    kv([["Accepted options", q.approved.lines.filter((l) => l.optional && l.accepted).map((l) => l.name).join(", ") || "None"], ["Declined options", q.approved.lines.filter((l) => l.optional && !l.accepted).map((l) => l.name).join(", ") || "None"], ["Deposit required", `${q.approved.deposit.pct}% · ${$m(q.approved.deposit.amount)}`], ["Deposit received", dep ? `${$m(dep.p.amount)} on ${fmtW(dep.p.at)} · ${$m(dep.left)} not applied yet` : "Not yet"]])),
+    q.status === "converted" ? callout("info", "info", el("p", null, "Converted. This quote can't be changed; new scope goes on a change order from the job.")) : null));
+  v.append(layout(main, [tracker("quotes", q), panel("Versions", { icon: "clock" }, h("ol", { class: "nf-feed" }, ...q.versions.slice().reverse().map((x) => h("li", {}, el("span", null, `Version ${x.v}${q.approved && q.approved.v === x.v ? " · approved" : ""}${x.from ? " · from Jobber" : ""}`), el("small", null, `${x.lines.length} lines · ${$m(quoteSums(x.lines).total)} · ${fmtW(x.at)}`))))), sideClient(q), sideActivity([q.id])]));
+}
+
+// ----- Job
+function jobPage(v, j) {
+  const vs = db.visits.filter((x) => x.jobId === j.id).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
+  const cos = db.changeOrders.filter((c) => c.jobId === j.id), budget = A.jobBudget(db, j), billed = A.jobBilled(db, j);
+  const tm = db.time.filter((t) => t.jobId === j.id), lab = r2(tm.reduce((n, t) => n + t.hours * t.rate, 0));
+  const mat = db.materials.filter((m) => m.jobId === j.id), matCost = r2(mat.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0));
+  const done = vs.filter((x) => x.completedAt).length, margin = budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) : null;
+  const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
+  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some visits aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
+  v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
+    actions: [completeBtn, btn("Add visit", () => visitSheet(j), "secondary", { icon: "calendar" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
+    kpis: [["Contract value", $m(budget), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Visits", `${done} of ${vs.length}`, vs.length && done < vs.length ? "job stays open" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
+  const scope = panel("Scope", { icon: "file", sub: j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines", action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
+    j.lines.length ? table(LINE_COLS, lineRows(j.lines, false), LINE_TPL, { foot: ["Job lines", "", "", $m(j.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))] }) : el("p", "nf-muted", "No lines."),
+    ...cos.map((co) => h("div", { class: "nf-sub" }, h("div", { class: "nf-sub-h" }, ico("swap", "t-changeOrders"), el("b", null, `Change order #${co.number}`), badge(co.status === "approved" ? "approved" : "codraft"), co.status !== "approved" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "secondary") : null),
+      table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))));
+  const visits = panel("Visits", { icon: "calendar", sub: "Crew bookings. Completing a visit doesn't complete the job.", action: btn("Add visit", () => visitSheet(j), "ghost", { icon: "plus" }) },
+    vs.length ? table([{ l: "Date" }, { l: "Crew", cls: "hide-sm" }, { l: "Crew on site", cls: "hide-sm" }, { l: "Client window", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
+      vs.map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [h("b", {}, fmtD(x.date)), x.crewId ? crewName(x.crewId) : "—", x.date ? `${x.crewStart}–${x.crewEnd}` : "—", x.date ? x.arrival : "—", badge(visitState(x)), ico("chev")] })), "minmax(0,1.1fr) minmax(0,1fr) 110px minmax(0,1.1fr) 130px 28px")
+      : empty("calendar", "No visits booked", "Book the crew's days on site.", btn("Add visit", () => visitSheet(j), "primary", { icon: "plus" })));
+  const costing = panel("Job costing", { icon: "dollar", sub: "Time and Stockroom movements linked to this job" },
+    h("div", { class: "nf-costbar" }, ...[["Contract", budget, ""], ["Labour", lab, "lab"], ["Materials", matCost, "mat"], ["Left", r2(budget - lab - matCost), "left"]].map(([l, n, c]) => h("div", { class: c }, el("span", null, l), el("b", null, $m(n))))),
+    budget ? h("div", { class: "nf-stack", role: "img", "aria-label": `Labour ${$m(lab)}, materials ${$m(matCost)}, left ${$m(budget - lab - matCost)}` }, ...[["lab", lab], ["mat", matCost], ["left", Math.max(0, budget - lab - matCost)]].map(([c, n]) => h("i", { class: c, style: `flex:${Math.max(0, n)}` }))) : null,
+    h("div", { class: "nf-split" },
+      h("div", {}, el("div", "nf-label", "Labour"), tm.length ? table([{ l: "Employee" }, { l: "Hours", cls: "num" }, { l: "Cost", cls: "num" }], tm.map((t) => ({ cells: [cellMain(t.employee, `${fmtD(t.date)} · ${$m(t.rate)}/h`), String(t.hours), $m(t.hours * t.rate)] })), "minmax(0,1fr) 60px 100px", { foot: ["Total", String(tm.reduce((n, t) => n + t.hours, 0)), $m(lab)] }) : el("p", "nf-muted", "No time entries yet.")),
+      h("div", {}, el("div", "nf-label", "Materials"), mat.length ? table([{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Cost", cls: "num" }], mat.map((m) => ({ cls: m.kind === "return" ? "muted" : "", cells: [cellMain(m.item, `${m.kind === "issue" ? "Issued" : "Returned"} ${fmtW(m.at)}`), (m.kind === "return" ? "−" : "") + m.qty, (m.kind === "return" ? "−" : "") + $m(m.qty * m.unitCost)] })), "minmax(0,1fr) 60px 100px", { foot: ["Net", "", $m(matCost)] }) : el("p", "nf-muted", "Nothing issued yet."))));
+  const closeout = panel("Closeout", { icon: "camera", sub: "Stage photos and checklist sign-off" },
+    h("div", { class: "nf-photos" }, ...["Before", "During", "After"].map((st) => { const ph = j.photos.find((x) => x.stage === st); return h("figure", { class: ph ? "" : "empty" }, ph ? el("div", "nf-shot") : h("div", { class: "nf-shot" }, ico("camera")), el("figcaption", null, ph ? `${st} · ${ph.label}` : `${st} · none yet`)); })),
+    h("div", { class: "nf-checklist" }, ...j.checklist.map((c) => h("label", { class: "nf-chk-row" + (c.by ? " on" : "") }, h("input", { type: "checkbox", checked: !!c.by, onchange: (e) => { c.by = e.target.checked ? ((C.me && C.me.name) || "You") : null; c.at = e.target.checked ? Date.now() : null; save(); draw(); } }), h("span", {}, el("b", null, c.t), c.by ? el("small", null, `Signed off by ${c.by} · ${fmtW(c.at)}`) : el("small", null, "Not signed off"))))));
+  const noteIn = h("textarea", { rows: "2", placeholder: "Add an internal note (crews and the client never see these)" });
+  const next = vs.find((x) => x.date && !x.completedAt);
+  const comms = panel("Communications", { icon: "msg" },
+    el("div", "nf-label", "Internal notes"), j.internal.length ? h("ol", { class: "nf-notes" }, ...j.internal.map((n) => h("li", {}, avatar(n.by, "sm"), h("div", {}, h("div", { class: "nf-note-h" }, el("b", null, n.by), el("small", null, fmtW(n.at))), el("p", null, n.text))))) : el("p", "nf-muted", "No notes yet."),
+    h("div", { class: "nf-compose" }, noteIn, btn("Add note", () => { const t = noteIn.value.trim(); if (!t) return; j.internal.push({ at: Date.now(), by: (C.me && C.me.name) || "You", text: t }); save(); draw(); }, "secondary")),
+    next ? h("div", { class: "nf-msg" }, h("div", { class: "nf-msg-h" }, el("span", "nf-label", "Client message preview"), el("small", null, "Not sent · no internal numbers")), el("p", null, clientMsg(j, next))) : null);
+  const billing = panel("Billing", { icon: "receipt", action: [!j.readyForInvoicing ? btn("Ready for invoicing", () => run(() => A.readyForInvoicing(db, j)), "ghost") : null, btn("New invoice", () => invoiceSheet(j), "secondary", { icon: "plus" })].filter(Boolean) },
+    h("div", { class: "nf-progress" }, h("div", { class: "nf-progress-top" }, el("span", null, `${$m(billed)} invoiced of ${$m(budget)}`), el("b", null, budget ? Math.round(100 * billed / budget) + "%" : "—")), h("div", { class: "nf-bar" }, h("i", { style: `width:${budget ? Math.min(100, 100 * billed / budget) : 0}%` }))),
+    kv([["Left to bill", $m(budget - billed)], ["Deposit on the quote", dep ? `${$m(dep.p.amount)} received · ${$m(dep.left)} still to apply` : "None"], ["Ready for invoicing", j.readyForInvoicing ? `Handed off ${fmtW(j.readyForInvoicing.at)} by ${j.readyForInvoicing.by}` : "Not yet"]]),
+    invs.length ? table([{ l: "Invoice" }, { l: "Status" }, { l: "Total", cls: "num" }, { l: "Due", cls: "num hide-sm" }, { l: "", cls: "chev" }], invs.map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), i.kind === "final" ? "Final" : "Progress"), badge(invState(i)), $m(i.total), $m(Math.max(0, A.invBalance(db, i).due)), ico("chev")] })), "minmax(0,1fr) 170px 110px 110px 28px") : null);
+  v.append(layout([scope, visits, costing, closeout, comms, billing], [tracker("jobs", j), sideClient(j), sideActivity([j.id, ...vs.map((x) => x.id), ...invs.map((i) => i.id), ...cos.map((c) => c.id)])]));
+}
+// Client-facing text: property and time window only. No internal job number, notes, prices or margins.
+const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}; return `Hi ${String(c.name || "").split(" ")[0]}, ProCore Foundation Repair is booked at ${p.street} on ${fmtD(x.date)}. Our crew will arrive between ${String(x.arrival || "").replace(/\.$/, "")}. Reply to this message if you need to change it.`; };
+
+function visitPage(v, x) {
+  const j = get("jobs", x.jobId) || {};
+  v.append(recHead({ type: "visits", title: x.date ? fmtD(x.date) : "Unscheduled visit", badges: [badge(visitState(x))], sub: [j.id ? link("jobs", j.id, j.title) : null, ...where(j).slice(1)],
+    actions: [!x.confirmedAt && x.date ? btn("Client confirmed", () => run(() => { x.confirmedAt = Date.now(); audit(db, "visit", x.id, "Client confirmed the visit"); }), "secondary", { icon: "check" }) : null, !x.completedAt ? btn("Complete visit", () => run(() => A.completeVisit(db, x)), "primary", { icon: "check" }) : null],
+    kpis: [["Crew", x.crewId ? crewName(x.crewId) : "Not assigned"], ["Crew on site", x.date ? `${x.crewStart}–${x.crewEnd}` : "—"], ["Client window", x.arrival || "—"], ["Confirmed", x.confirmedAt ? fmtW(x.confirmedAt) : "Not yet"]] }));
+  const date = h("input", { type: "date", value: x.date || "" }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...db.crews.map((c) => h("option", { value: c.id, selected: c.id === x.crewId }, c.name)));
+  v.append(layout([panel("Booking", { icon: "calendar" }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "Date"), date), h("label", {}, el("span", null, "Crew"), crew)),
+      h("div", { class: "nf-form-a" }, btn("Save booking", () => run(() => { x.date = date.value || null; x.crewId = crew.value; audit(db, "visit", x.id, "Visit rescheduled to " + fmtD(x.date)); }), "primary"))),
+    j.id && x.date ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent from the sandbox." }, h("div", { class: "nf-msg" }, el("p", null, clientMsg(j, x)))) : null],
+    [tracker("visits", x), sideClient(j), sideActivity([x.id])]));
+}
+function invoicePage(v, i) {
+  const b = A.invBalance(db, i), pays = db.payments.filter((p) => p.kind === "payment" && p.applied.some((a) => a.invoiceId === i.id)), c = get("clients", i.clientId) || { billing: {} }, p = get("properties", i.propertyId) || {};
+  v.append(recHead({ type: "invoices", title: iLabel(i), eyebrow: `Invoice · ${i.kind === "final" ? "final" : "progress"}${i.source ? " · from Jobber" : ""}`, badges: [badge(invState(i))], sub: where(i),
+    actions: [!i.issuedAt ? btn("Issue invoice", () => run(() => A.issueInvoice(db, i)), "primary", { icon: "receipt" }) : null, i.issuedAt && b.due > 0 ? btn("Record payment", () => { const a = prompt("Amount received", String(b.due)); if (a) run(() => A.recordPayment(db, i, Number(a))); }, "primary", { icon: "dollar" }) : null],
+    kpis: [["Invoice total", $m(i.total)], ["Deposit applied", $m(b.dep)], ["Paid", $m(b.paid)], ["Balance due", $m(Math.max(0, b.due)), null, b.due > 0 ? "warn" : "ok"]] }));
+  const doc = h("div", { class: "nf-doc" },
+    h("div", { class: "nf-doc-top" }, h("div", {}, el("span", "nf-label", "Bill to"), el("b", null, c.name), el("span", null, [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", "))),
+      h("div", {}, el("span", "nf-label", "Service address"), el("b", null, p.label), el("span", null, `${p.street}, ${p.city}`)),
+      h("div", {}, el("span", "nf-label", "Issued"), el("b", null, i.issuedAt ? new Date(i.issuedAt).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" }) : "Not issued yet"))),
+    table([{ l: "Description" }, { l: "Amount", cls: "num" }], i.lines.map((l) => ({ cells: [cellMain(l.desc, jLabel(get("jobs", l.jobId) || { number: "?" })), $m(l.amount)] })), "minmax(0,1fr) 140px"),
+    totals([["Subtotal", $m(i.subtotal)], [`Tax (${TAX}%)`, $m(i.tax)], ["Invoice total", $m(i.total), "strong"],
+      ...i.depositApplied.map((d) => [`Less deposit received ${fmtW((db.payments.find((x) => x.id === d.paymentId) || {}).at || Date.now())} (applied once)`, "−" + $m(d.amount)]),
+      ...pays.map((x) => [`Less payment ${fmtW(x.at)}`, "−" + $m(x.applied.find((a) => a.invoiceId === i.id).amount)]), ["Balance due", $m(Math.max(0, b.due)), "grand"]]));
+  const ev = [["Ready for invoicing", i.jobIds.map((id) => get("jobs", id)).filter((j) => j && j.readyForInvoicing).map((j) => j.readyForInvoicing.at)[0]], ["Invoice drafted", i.createdAt], ["Invoice issued", i.issuedAt], ...pays.map((x) => [`Payment ${$m(x.amount)}`, x.at])];
+  v.append(layout([panel("Invoice", { icon: "receipt", sub: "Linked to the jobs below, never matched by client name." }, doc)],
+    [panel("Billing events", { icon: "clock", sub: "Each step is recorded separately" }, h("ol", { class: "nf-timeline" }, ...ev.map(([l, at]) => h("li", { class: at ? "on" : "" }, el("b", null, l), el("small", null, at ? fmtW(at) : "Not yet"))))), tracker("invoices", i), sideActivity([i.id, ...pays.map((x) => x.id)])]));
+}
+function coPage(v, co) {
+  const j = get("jobs", co.jobId) || {};
+  v.append(recHead({ type: "changeOrders", title: `Change order #${co.number}`, badges: [badge(co.status === "approved" ? "approved" : "codraft")], sub: [j.id ? link("jobs", j.id, j.title) : null],
+    actions: [co.status !== "approved" ? btn("Mark approved", () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); }, "primary") : null], kpis: [["Value", $m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))], ["Approved", co.approvedAt ? fmtW(co.approvedAt) : "Not yet"]] }),
+    layout([panel("Lines", { icon: "swap", sub: "New scope. The original quote isn't changed." }, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL))], [tracker("changeOrders", co)]));
+}
+
+// ----- Pipeline, schedule
+function pipelineTab(v) {
+  const cn = (x) => (get("clients", x.clientId) || {}).name || "";
+  const cols = [
+    ["requests", "Requests", db.requests.filter((r) => r.status === "new"), (r) => [r.issue, null, badge(r.status)]],
+    ["quotes", "Quotes", db.quotes.filter((q) => q.status !== "converted"), (q) => [qLabel(q), (q.approved || quoteSums(curVersion(q).lines)).total, badge(q.status)]],
+    ["jobs", "Active jobs", db.jobs.filter((j) => j.status === "open"), (j) => [j.title, A.jobBudget(db, j), j.readyForInvoicing ? badge("ready") : badge(j.status)]],
+    ["invoices", "Awaiting payment", db.invoices.filter((i) => A.invBalance(db, i).due > 0), (i) => [iLabel(i), A.invBalance(db, i).due, badge(invState(i))]]];
+  v.append(pageHead("Pipeline", "Everything in progress, from the first call to the last payment"));
+  v.append(h("div", { class: "nf-board" }, ...cols.map(([t, l, items, f]) => { const sum = items.reduce((n, x) => n + (f(x)[1] || 0), 0);
+    return h("section", { class: "nf-col" }, h("header", {}, ico(TYPE[t][1], "t-" + t), el("b", null, l), el("span", "nf-count", String(items.length)), sum ? el("span", "nf-col-sum", $m(sum, 0)) : null),
+      ...(items.length ? items.map((x) => { const [title, amt, b] = f(x), p = get("properties", x.propertyId) || {}; return h("button", { class: "nf-kcard", type: "button", onclick: () => go({ type: t, id: x.id }) },
+        h("div", { class: "nf-kcard-top" }, el("span", null, cn(x)), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b, el("small", null, p.label || ""))); }) : [el("p", "nf-col-empty", "Nothing here")])); })));
+}
+function scheduleTab(v) {
+  const vs = db.visits.slice().sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999")), t = today(), groups = new Map();
+  vs.forEach((x) => { const k = x.date || "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+  const label = (k) => k === "none" ? "To be scheduled" : k === t ? "Today · " + fmtD(k) : k === addDays(t, 1) ? "Tomorrow · " + fmtD(k) : new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: k.slice(0, 4) !== t.slice(0, 4) ? "numeric" : undefined });
+  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming visits · ${vs.filter((x) => !x.date).length} to schedule`));
+  [...groups.entries()].forEach(([k, list]) => v.append(h("section", { class: "nf-day" + (k !== "none" && k < t ? " past" : "") + (k === t ? " today" : "") }, el("h3", null, label(k)),
+    h("div", { class: "nf-day-list" }, ...list.map((x) => { const j = get("jobs", x.jobId) || {}, p = get("properties", j.propertyId) || {};
+      return h("button", { class: "nf-visit", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "nf-visit-time" }, el("b", null, x.date ? x.crewStart : "—"), el("small", null, x.date ? x.crewEnd : "")),
+        h("span", { class: "nf-visit-main" }, el("b", null, j.title), h("small", {}, ico("pin"), `${p.street || ""}, ${p.city || ""}`)), x.crewId ? el("span", "nf-crew", crewName(x.crewId)) : null, badge(visitState(x))); })))));
+}
+// ----- Crew view: only their visits, only what they need on site.
+function crewHome(v) {
+  const mine = db.visits.filter((x) => x.crewId === ui.as).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  v.append(pageHead("My visits · " + crewName(ui.as), "What this crew sees on their phone"), callout("info", "lock", el("p", null, "Only this crew's visits. No prices, pay rates, margins, internal notes or billing.")));
+  if (!mine.length) v.append(empty("calendar", "No visits", "Nothing booked for this crew."));
+  v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [], checklist: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {};
+    return h("article", { class: "nf-crewcard" + (x.completedAt ? " done" : "") }, h("header", {}, h("div", {}, el("b", null, fmtD(x.date)), el("small", null, `On site ${x.crewStart}–${x.crewEnd}`)), badge(visitState(x))),
+      el("h3", null, j.title), h("div", { class: "nf-addr" }, ico("pin"), `${p.street}, ${p.city}`), el("small", "nf-muted", "Client: " + c.name),
+      p.access ? callout("warn", "alert", el("p", null, p.access)) : null,
+      el("div", "nf-label", "Scope"), h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))),
+      el("div", "nf-label", "Closeout checklist"), h("ul", { class: "nf-scope chk" }, ...j.checklist.map((c2) => h("li", { class: c2.by ? "on" : "" }, ico(c2.by ? "check" : "x"), el("span", null, c2.t))))); })));
+}
+
+// ----- Jobber sync
+function syncTab(v) {
+  const s = db.jobber, ops = syncPlan(db), n = (op) => ops.filter((o) => o.op === op).length, changed = ops.filter((o) => o.op !== "same");
+  const nameOf = (o) => o.localId && get(o.type, o.localId) ? recLabel(o.type, get(o.type, o.localId)) : o.fields.name || o.fields.title || o.fields.issue || o.fields.label || o.fields.date || "";
+  const what = (o) => o.op === "insert" ? "New in Jobber: will be added" : [...(o.changes || []).map((c) => `${c.f}: ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}`), ...(o.conflicts || []).map((c) => `${c.f}: ${c.why}`), o.why || ""].filter(Boolean).join(" · ");
+  const OPB = { insert: ["info", "New"], update: ["accent", "Update"], conflict: ["danger", "Conflict"] };
+  v.append(pageHead("Jobber sync", "Read-only. Records are matched by Jobber's own IDs, never by names or display numbers.", [btn("Run sync", () => run(() => { const r = syncApply(db, syncPlan(db)); C.toast(`Sync: ${r.insert} new, ${r.update} updated, ${r.conflict} conflicts`, 3500); }), "primary", { icon: "refresh" })]));
+  v.append(layout([
+    panel("Next run preview", { icon: "refresh", sub: "Nothing is written until you run it" },
+      h("div", { class: "nf-stats" }, ...[["New", n("insert"), "info"], ["Updates", n("update"), "accent"], ["Conflicts", n("conflict"), "danger"], ["Unchanged", n("same"), "neutral"]].map(([l, c, k]) => h("div", { class: "nf-stat " + k }, el("b", null, String(c)), el("span", null, l)))),
+      changed.length ? table([{ l: "Change" }, { l: "Record" }, { l: "Details", cls: "hide-sm" }], changed.map((o) => ({ cells: [h("span", { class: "nf-badge " + OPB[o.op][0] }, el("i"), OPB[o.op][1]), cellMain(nameOf(o), o.type.replace(/s$/, "")), el("small", "nf-muted", what(o))] })), "120px minmax(0,1fr) minmax(0,1.4fr)")
+        : empty("check", "Everything matches", "Running the sync again changes nothing.")),
+    panel("Simulate a change in Jobber", { icon: "db", sub: "Edits the simulated Jobber data only, so you can see what the next run does" },
+      h("div", { class: "nf-scen" }, ...[
+        ["Catalog prices go up", "Discharge line $55 → $62/ft, elbow kit $15 → $18. Sold quotes and jobs keep their prices.", () => { s.payload.productsOrServices[0].defaultUnitPrice = 62; s.payload.productsOrServices[1].defaultUnitPrice = 18; db.catalog[0].price = 62; db.catalog[1].price = 18; audit(db, "catalog", "", "Catalog: discharge line now $62/ft, elbow kit $18"); }],
+        ["Client phone changes", "Gina's phone is updated in Jobber. Shows as an update, or a conflict if you edited it here.", () => { s.payload.clients[0].phone = "613-555-0177"; }],
+        ["Approved quote edited in Jobber", "Someone changes a line on Gina's approved quote. The approved copy here stays locked.", () => { s.payload.quotes[0].lineItems[0].quantity = 18; s.payload.quotes[0].lineItems[0].totalPrice = 990; }],
+        ["Visit added in Jobber", "A new visit on the 2024 rental job comes in as a new record.", () => { s.payload.jobs[0].visits.push({ id: gid("Visit", 800 + s.payload.jobs[0].visits.length + 2), date: "2024-07-02", completed: true }); }]].map(([t, d, f]) =>
+        h("div", { class: "nf-scen-c" }, el("b", null, t), el("p", null, d), btn("Simulate", () => run(f), "secondary"))))) ],
+    [panel("Connection", { icon: "db" }, kv([["Account", s.payload.account], ["Mode", "Read-only"], ["Writes to Jobber", "Never"], ["Messages / invoices sent", "Never"], ["Token", "Server-side in the real app"]])),
+      panel("Import rules", { icon: "info" }, h("ul", { class: "nf-rules" }, ...["Match on Jobber's IDs, scoped to this account", "Quantities, unit prices and totals come from Jobber's line data as-is", "Blanks stay blank; zeros stay zero", "Today's catalog prices never fill in history", "Edits made here are kept; a change on both sides is a conflict", "Approved quotes are locked", "Every run is recorded in Activity"].map((t) => h("li", {}, ico("check"), el("span", null, t))))),
+      panel("Run history", { icon: "clock" }, s.runs.length ? h("ol", { class: "nf-feed" }, ...s.runs.slice(0, 8).map((r) => h("li", {}, el("span", null, `${r.insert} new · ${r.update} updated · ${r.conflict} conflicts · ${r.same} unchanged`), el("small", null, fmtW(r.at))))) : el("p", "nf-muted", "Never run."))]));
+}
+function checksTab(v) {
+  const res = runChecks(), pass = res.filter((r) => r.pass).length;
+  v.append(pageHead("Acceptance checks", "Run on a fresh copy of the sample data, through the same code the screens use. Your sandbox data isn't touched.", [btn("Run again", draw, "secondary", { icon: "refresh" })]));
+  v.append(panel(null, null, h("div", { class: "nf-score" + (pass === res.length ? " ok" : " bad") }, h("div", {}, el("b", null, `${pass} of ${res.length}`), el("span", null, pass === res.length ? "All checks passing" : "Some checks failing")), h("div", { class: "nf-bar" }, h("i", { style: `width:${100 * pass / res.length}%` }))),
+    h("ol", { class: "nf-checks" }, ...res.map((r, i) => h("li", { class: r.pass ? "pass" : "fail" }, ico(r.pass ? "check" : "x"), h("div", {}, h("div", { class: "nf-check-h" }, el("span", "nf-check-n", String(i + 1).padStart(2, "0")), el("b", null, r.name), badge(r.pass ? "paid" : "changes", r.pass ? "Pass" : "Fail")), el("p", null, r.detail)))))));
+}
+function logTab(v) {
+  v.append(pageHead("Activity", "Every action in the sandbox, newest first"));
+  const byDay = new Map(); db.audit.slice(0, 150).forEach((a) => { const k = new Date(a.at).toDateString(); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(a); });
+  v.append(panel(null, null, ...[...byDay.entries()].map(([k, list]) => h("div", { class: "nf-logday" }, el("div", "nf-label", new Date(k).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })), h("ol", { class: "nf-feed" }, ...list.map((a) => h("li", {}, el("span", null, a.text), el("small", null, `${new Date(a.at).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" })} · ${a.by}`))))))));
+}
+function planTab(v) {
+  const list = (items) => h("ul", { class: "nf-rules" }, ...items.map((t) => h("li", {}, ico("chev"), el("span", null, t))));
+  v.append(pageHead("Plan", "What changes in the app if you like the sandbox, and in what order"));
+  v.append(h("div", { class: "nf-plan" },
+    panel("1 · What I'd keep", { icon: "check" }, list(["Stockroom as it is: items, checkouts and returns (already linked by job number), trucks, tools, orders.", "Time clock and the Jobber timesheet import: entries get a visit ID as well as the job number.", "Line items (price book) and the frozen copy on each job: it becomes the approved quote's lines.", "Job costing, Job Scheduling (becomes visits), checklists, write-ups, change orders, warranty, crews and roles."])),
+    panel("2 · What I'd add, and why", { icon: "plus" }, list(["Clients and Properties as their own records. Today a job stores a customer name and address, so billing and site get mixed and two sites of one client can't be told apart.", "Requests, Quotes (versions plus a frozen approved copy), Visits, Invoices and Payments, each linked by ID to where it came from.", "Change orders linked to the job and the original quote (today they're linked by PO text).", "An audit trail on every record, and import keys (account + Jobber ID) instead of job numbers or names.", "A server function for the Jobber connection, so the token never sits on a phone."])),
+    panel("3 · Record model", { icon: "db" }, el("pre", "nf-pre", `Company
+ └ Client (billing)  ──1..n──▶  Property (work address, access)
+     Property ─▶ Request (issue, photos, assessment) ─▶ Quote? ─▶ Job(s)
+                                         └──────────────────▶ Job (no quote)
+     Quote   versions[] + approved (frozen: lines, options, tax, signature, deposit)
+             lineToJob{}: each approved line lands on exactly one job
+     Job     lines (copied from the quote) + change orders ─▶ budget
+             ├ Visits (date | unscheduled, crew hours, client window, confirmed, completed)
+             ├ Time entries (employee, visit, job)   ├ Material movements (issue / return)
+             ├ Photos by stage, closeout checklist   └ Internal notes
+     Invoice one property · lines → jobs/visits · deposit applied once · issued
+     Payment deposit (on the quote) | payment (on an invoice) · applied[]`)),
+    panel("4 · Screens", { icon: "columns" }, list(["Home › Clients › Client: billing, then each property with its requests, quotes, jobs, visits and invoices.", "Every record has a Workflow panel linking where it came from and what it led to.", "Request › Create a quote or Go straight to a job. Quote › versions › Sent › Changes / Approved (signature, options, deposit) › Convert, with a preview per job.", "Job › scope and change orders, visits, costing, closeout, notes, billing (ready for invoicing › invoice › payment).", "Crews: their visits only (address, access, scope without prices, checklist).", "Admin › Jobber sync: preview, run, conflicts listed."])),
+    panel("5 · Migration (nothing changes in production until you say so)", { icon: "refresh" }, h("ol", { class: "nf-numbered" }, ...["Read-only Jobber sync into new collections keyed by account + Jobber ID. Today's Job List keeps working.", "Link existing records: Job List entries, scheduled days, punches, checkouts and change orders get the new job ID next to the job number. Preview and audit first; nothing is overwritten.", "Switch screens one at a time (client page, job page, schedule → visits), keeping the old screen until you're happy.", "New Firestore rules: crews read only their visits and what they need; pay, margins, internal notes and billing stay admin-only.", "Only then: creating quotes, jobs and invoices here, if Stockroom becomes the replacement."].map((t) => el("li", null, t)))),
+    panel("6 · Questions for you", { icon: "msg", sub: "The sandbox assumes the answers shown" }, ...[["Companion to Jobber, or eventual replacement?", "Companion first: read-only from Jobber, built so it can replace Jobber later."], ["Who approves quotes, schedules crews, closes jobs and releases invoices?", "Admins do all four; foremen complete visits and sign checklists."], ["What must work offline, and will other companies use the app?", "Crew side (visits, checklist, photos, time, materials) offline, office side online. One company, but every record carries a company ID."]].map(([q, a]) => h("div", { class: "nf-qa" }, el("b", null, q), h("p", {}, el("span", "nf-label", "Sandbox assumes"), a))))));
+}
+
+// ---------- forms (sheets) and checks ----------
 function newClientSheet() {
   const name = h("input", { type: "text", placeholder: "Client name" }), phone = h("input", { type: "tel" }), bill = h("input", { type: "text", placeholder: "Billing address" }), lab = h("input", { type: "text", value: "Home" }), street = h("input", { type: "text", placeholder: "Work address" }), city = h("input", { type: "text", value: "Ottawa" });
   C.openSheet([h("h2", { text: "New client (sandbox)" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", { class: "full" }, "Billing address (where invoices go)", bill),
@@ -352,18 +693,6 @@ function newClientSheet() {
       const c = { id: nid("cl"), company: COMPANY, name: name.value.trim(), phone: phone.value.trim(), email: "", billing: { street: bill.value.trim(), city: "", postal: "" } };
       db.clients.push(c); db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: "" });
       audit(db, "client", c.id, `Client ${c.name} added`); save(); C.closeSheet(); go({ type: "clients", id: c.id }); } }, "Add client"))]);
-}
-function clientPage(v, c) {
-  const props = db.properties.filter((p) => p.clientId === c.id);
-  const invs = db.invoices.filter((i) => i.clientId === c.id), owing = r2(invs.reduce((n, i) => n + A.invBalance(db, i).due, 0));
-  const dep = db.payments.filter((p) => p.clientId === c.id && p.kind === "deposit").reduce((n, p) => n + p.amount - p.applied.reduce((m, a) => m + a.amount, 0), 0);
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", c.source ? "Client · from Jobber" : "Client"), el("h2", "jv-title", c.name),
-    h("div", { class: "jv-stats" }, h("div", {}, el("small", null, "Properties"), el("b", null, String(props.length))), h("div", {}, el("small", null, "Open jobs"), el("b", null, String(db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length))),
-      h("div", {}, el("small", null, "Owing"), el("b", null, $m(owing))), h("div", {}, el("small", null, "Deposits not applied yet"), el("b", null, $m(dep))))));
-  v.append(card("Billing (kept apart from work addresses)", kv([["Phone", c.phone], ["Email", c.email], ["Bill to", [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", ")]]),
-    h("button", { class: "secondary", type: "button", onclick: () => editClient(c) }, "Edit")));
-  props.forEach((p) => v.append(propertyBlock(p)));
-  v.append(h("button", { class: "secondary", type: "button", onclick: () => addProperty(c) }, "+ Add a property"));
 }
 function editClient(c) {
   const phone = h("input", { type: "tel", value: c.phone || "" }), bill = h("input", { type: "text", value: c.billing.street || "" });
@@ -377,21 +706,6 @@ function addProperty(c) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!street.value.trim()) return C.toast("Enter the street.");
       db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: acc.value.trim() }); save(); C.closeSheet(); draw(); } }, "Add"))]);
 }
-function propertyBlock(p) {
-  const by = (t) => db[t].filter((x) => x.propertyId === p.id);
-  const jobs = by("jobs"), visits = db.visits.filter((x) => jobs.some((j) => j.id === x.jobId));
-  const row = (type, x, sub, st) => h("button", { class: "row", type: "button", onclick: () => go({ type, id: x.id }) }, h("span", { class: "sds-row-main" }, el("b", null, recLabel(type, x)), sub ? el("small", null, sub) : null), st ? tag(st) : null, el("span", "chev", "›"));
-  const grp = (label, items) => h("div", { class: "nf-grp" }, el("div", "nf-grp-h", `${label} (${items.length})`), items.length ? h("div", { class: "rows" }, ...items) : el("small", "nf-none", "None"));
-  return h("section", { class: "jv-card nf-prop" }, h("div", { class: "nf-card-h" }, h("div", {}, el("h3", null, `${p.label} · ${p.street}, ${p.city}`), p.access ? el("small", "t2", "Access: " + p.access) : null),
-      h("button", { class: "secondary", type: "button", onclick: () => newRequest(p) }, "+ Request")),
-    h("div", { class: "nf-grps" },
-      grp("Requests", by("requests").map((r) => row("requests", r, r.assessment ? "Assessment " + fmtD(r.assessment.date) : "No assessment", r.status))),
-      grp("Quotes", by("quotes").map((q) => row("quotes", q, $m((q.approved || quoteSums(curVersion(q).lines)).total), q.status))),
-      grp("Jobs", jobs.map((j) => row("jobs", j, `${db.visits.filter((x) => x.jobId === j.id).length} visits · ${$m(A.jobBudget(db, j))}`, j.status))),
-      grp("Visits", visits.sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map((x) => row("visits", x, (get("jobs", x.jobId) || {}).title + " · " + crewName(x.crewId), x.completedAt ? "complete" : null))),
-      grp("Invoices", by("invoices").map((i) => { const b = A.invBalance(db, i); return row("invoices", i, `${$m(i.total)} · ${b.due > 0 ? $m(b.due) + " due" : "paid"}`, null); }))));
-}
-function propertyPage(v, p) { v.append(chain("properties", p), propertyBlock(p)); }
 function newRequest(p) {
   const issue = h("textarea", { rows: "3", placeholder: "What the client says is wrong" }), date = h("input", { type: "date" }), win = h("input", { type: "text", value: "1:00–3:00 p.m." });
   C.openSheet([h("h2", { text: "New request · " + p.label }), h("div", { class: "fields" }, h("label", { class: "full" }, "Issue", issue), h("label", {}, "Assessment date (optional)", date), h("label", {}, "Arrival window", win)),
@@ -401,40 +715,6 @@ function newRequest(p) {
       db.requests.push(r); audit(db, "request", r.id, "Request added"); save(); C.closeSheet(); go({ type: "requests", id: r.id }); } }, "Add request"))]);
 }
 
-// ----- Request
-function requestPage(v, r) {
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", "Request"), el("h2", "jv-title", r.issue), h("div", { class: "jv-tags" }, tag(r.status))), chain("requests", r));
-  v.append(card("Intake", kv([["Assessment", r.assessment ? `${fmtD(r.assessment.date)} · ${r.assessment.window} · ${crewName(r.assessment.crewId)}` : "None booked"]]),
-    h("div", { class: "nf-photos" }, ...(r.photos || []).map((x) => h("figure", {}, el("div", "nf-ph"), el("figcaption", null, x))))));
-  const hasQ = r.created.some((x) => x.type === "quotes"), hasJ = r.created.some((x) => x.type === "jobs");
-  v.append(card("Next step", el("p", "note", "A quote isn't required. Small or emergency work can go straight to a job. The request stays linked either way."),
-    h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", disabled: hasQ || hasJ, onclick: () => run(() => { const q = A.requestToQuote(db, r); ui.stack.push({ type: "quotes", id: q.id }); }) }, "Make a quote"),
-      h("button", { class: "secondary", type: "button", disabled: hasQ || hasJ, onclick: () => run(() => { const j = A.requestToJob(db, r); ui.stack.push({ type: "jobs", id: j.id }); }) }, "Go straight to a job"))));
-}
-
-// ----- Quote
-function quotePage(v, q) {
-  const locked = q.status === "approved" || q.status === "converted", ver = curVersion(q), shown = q.approved ? q.approved.lines : ver.lines, sums = q.approved || quoteSums(ver.lines);
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", qLabel(q) + (q.source ? " · from Jobber" : "")), el("h2", "jv-title", (get("properties", q.propertyId) || {}).street || ""),
-    h("div", { class: "jv-tags" }, tag(q.status)), h("div", { class: "jv-stats" }, h("div", {}, el("small", null, "Total"), el("b", null, $m(sums.total))), h("div", {}, el("small", null, "Version"), el("b", null, q.approved ? `v${q.approved.v} (approved)` : `v${ver.v}`)),
-      q.approved ? h("div", {}, el("small", null, "Deposit"), el("b", null, `${q.approved.deposit.pct}% · ${$m(q.approved.deposit.amount)}`)) : null)), chain("quotes", q));
-  v.append(card(q.approved ? `Approved version (v${q.approved.v}) · locked` : `Lines · v${ver.v}`, linesTable(shown, !!q.approved), totalsBox(sums),
-    q.approved ? el("p", "note", `Signed by ${q.approved.signature.name} (${fmtW(q.approved.signature.at)}). This version never changes: prices here stay as approved even if the catalog changes. New scope goes on a change order.`) : null,
-    q.changeNote && q.status === "changes" ? el("p", "nf-warn", "Client asked: " + q.changeNote) : null));
-  const dep = A.depositLeft(db, q.id);
-  const acts = h("div", { class: "btn-row" });
-  if (!locked) acts.append(h("button", { class: "secondary", type: "button", onclick: () => editQuoteLines(q) }, q.status === "changes" ? "Make a new version" : "Edit lines"));
-  if (q.status === "draft" || q.status === "changes") acts.append(h("button", { class: "primary", type: "button", disabled: !ver.lines.length, onclick: () => run(() => A.sendQuote(db, q)) }, "Mark as sent"));
-  if (q.status === "sent") acts.append(h("button", { class: "secondary", type: "button", onclick: () => { const n = prompt("What changes did the client ask for?"); if (n) run(() => A.requestChanges(db, q, n)); } }, "Client asked for changes"), h("button", { class: "primary", type: "button", onclick: () => approveSheet(q) }, "Client approved"));
-  if (q.status === "approved") { if (!dep) acts.append(h("button", { class: "secondary", type: "button", onclick: () => run(() => A.recordDeposit(db, q, q.approved.deposit.amount)) }, `Deposit received (${$m(q.approved.deposit.amount)})`)); acts.append(h("button", { class: "primary", type: "button", onclick: () => convertSheet(q) }, "Convert to job(s)")); }
-  v.append(card("Status and money", kv([["Deposit", dep ? `${$m(dep.p.amount)} received ${fmtW(dep.p.at)} · ${$m(dep.left)} not applied yet` : q.approved ? "Not received yet" : "—"], ["Versions", q.versions.map((x) => "v" + x.v).join(", ")]]), acts));
-}
-function linesTable(lines, approved) {
-  return h("div", { class: "nf-lines" }, h("div", { class: "nf-li nf-li-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Unit"), el("span", null, "Total")),
-    ...lines.map((l) => h("div", { class: "nf-li" + (l.optional && approved && !l.accepted ? " off" : "") }, h("span", {}, el("b", null, l.name), l.optional ? el("small", "nf-opt", approved ? (l.accepted ? "Optional · accepted" : "Optional · not accepted") : "Optional") : null, l.qty === 0 ? el("small", "nf-opt", "Removed (qty 0)") : null),
-      el("span", "n", l.qty == null ? "—" : String(l.qty)), el("span", "n", l.unit == null ? "—" : $m(l.unit)), el("b", "n", lineTotal(l) == null ? "—" : $m(lineTotal(l))))));
-}
-const totalsBox = (s) => h("div", { class: "nf-tot" }, h("div", {}, el("span", null, "Subtotal"), el("b", null, $m(s.subtotal))), h("div", {}, el("span", null, `Tax (${TAX}%)`), el("b", null, $m(s.tax))), h("div", { class: "big" }, el("span", null, "Total"), el("b", null, $m(s.total))));
 function editQuoteLines(q) {
   const lines = clone(curVersion(q).lines); const list = h("div", { class: "nf-edit" });
   const paint = () => list.replaceChildren(...lines.map((l, i) => h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, oninput: (e) => { l.name = e.target.value; } }),
@@ -470,51 +750,6 @@ function convertSheet(q) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => { const js = A.convertQuote(db, q, alloc, titles); ui.stack.push({ type: "jobs", id: js[0].id }); }); } }, "Create jobs"))]);
 }
 
-// ----- Job
-function jobPage(v, j) {
-  const vs = db.visits.filter((x) => x.jobId === j.id).sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
-  const cos = db.changeOrders.filter((c) => c.jobId === j.id), budget = A.jobBudget(db, j), billed = A.jobBilled(db, j);
-  const tm = db.time.filter((t) => t.jobId === j.id), lab = r2(tm.reduce((n, t) => n + t.hours * t.rate, 0));
-  const mat = db.materials.filter((m) => m.jobId === j.id), matCost = r2(mat.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0));
-  const prop = get("properties", j.propertyId) || {}, done = vs.filter((x) => x.completedAt).length;
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", jLabel(j) + " · internal number"), el("h2", "jv-title", j.title), h("div", { class: "jv-who" }, el("b", null, (get("clients", j.clientId) || {}).name), el("span", null, `${prop.label} · ${prop.street}, ${prop.city}`)),
-    h("div", { class: "jv-tags" }, tag(j.status), j.readyForInvoicing ? el("span", "tag low", "Ready for invoicing") : null, j.kind === "recurring" ? el("span", "tag", "Recurring") : null),
-    h("div", { class: "jv-stats" }, h("div", {}, el("small", null, "Budget"), el("b", null, $m(budget))), h("div", {}, el("small", null, "Visits done"), el("b", null, `${done} of ${vs.length}`)), h("div", {}, el("small", null, "Billed"), el("b", null, $m(billed))),
-      h("div", {}, el("small", null, "Margin so far"), el("b", null, budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) + "%" : "No costs yet")))), chain("jobs", j));
-  // Scope
-  v.append(card("Scope (from the approved quote)", j.lines.length ? linesTable(j.lines, false) : el("p", "note", "No lines yet."),
-    ...cos.map((co) => h("div", { class: "nf-co" }, h("div", { class: "nf-card-h" }, el("b", null, `Change order #${co.number}`), tag(co.status === "approved" ? "approved" : "draft")), linesTable(co.lines, false),
-      co.status !== "approved" ? h("button", { class: "secondary", type: "button", onclick: () => { const n = prompt("Client's name as signed"); if (n) run(() => A.approveCO(db, co, n)); } }, "Client approved") : null)),
-    h("button", { class: "secondary", type: "button", onclick: () => coSheet(j) }, "+ Change order (new scope)")));
-  // Visits
-  v.append(card("Visits (crew bookings)", el("p", "note", "Completing a visit doesn't complete the job. Crew hours, the client's arrival window, confirmation and completion are kept separately."),
-    h("div", { class: "rows" }, ...vs.map((x) => h("button", { class: "row", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "sds-row-main" }, el("b", null, fmtD(x.date)), el("small", null, x.date ? `${crewName(x.crewId)} · crew ${x.crewStart}–${x.crewEnd} · client window ${x.arrival}` : "Unscheduled")),
-      x.completedAt ? el("span", "tag ok", "Completed") : x.confirmedAt ? el("span", "tag acc", "Confirmed") : x.date ? el("span", "tag", "Booked") : el("span", "tag low", "To schedule"), el("span", "chev", "›")))),
-    h("button", { class: "secondary", type: "button", onclick: () => visitSheet(j) }, "+ Add visit(s)")));
-  // Labour + materials
-  v.append(h("div", { class: "nf-two" },
-    card("Labour", tm.length ? h("div", { class: "nf-lines" }, ...tm.map((t) => h("div", { class: "nf-li" }, h("span", {}, el("b", null, t.employee), el("small", null, fmtD(t.date) + " · visit")), el("span", "n", t.hours + " h"), el("span", "n", $m(t.rate) + "/h"), el("b", "n", $m(t.hours * t.rate)))), h("div", { class: "nf-li nf-li-h" }, el("span", null, "Total"), el("span"), el("span"), el("b", "n", $m(lab)))) : el("p", "note", "No time yet. Time entries link to the employee, the visit and the job.")),
-    card("Materials (Stockroom movements)", mat.length ? h("div", { class: "nf-lines" }, ...mat.map((m) => h("div", { class: "nf-li" + (m.kind === "return" ? " ret" : "") }, h("span", {}, el("b", null, m.item), el("small", null, (m.kind === "issue" ? "Issued " : "Returned ") + fmtW(m.at))), el("span", "n", (m.kind === "return" ? "−" : "") + m.qty), el("span", "n", $m(m.unitCost)), el("b", "n", (m.kind === "return" ? "−" : "") + $m(m.qty * m.unitCost)))), h("div", { class: "nf-li nf-li-h" }, el("span", null, "Net"), el("span"), el("span"), el("b", "n", $m(matCost)))) : el("p", "note", "Nothing issued yet."),
-      el("p", "note", "Each issue and return is a separate history entry; nothing is edited in place."))));
-  // Photos, checklist, communications
-  v.append(h("div", { class: "nf-two" },
-    card("Stage photos & closeout checklist", h("div", { class: "nf-photos" }, ...["Before", "During", "After"].map((st) => { const p = j.photos.find((x) => x.stage === st); return h("figure", { class: p ? "" : "empty" }, el("div", "nf-ph"), el("figcaption", null, p ? `${st}: ${p.label}` : `${st}: none yet`)); })),
-      h("div", { class: "nf-check" }, ...j.checklist.map((c) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!c.by, onchange: (e) => { c.by = e.target.checked ? ((C.me && C.me.name) || "You") : null; c.at = e.target.checked ? Date.now() : null; save(); draw(); } }), ` ${c.t}${c.by ? ` · signed off by ${c.by}` : ""}`)))),
-    card("Communications (internal: crews never see this)", ...j.internal.map((n) => h("div", { class: "nf-note" }, el("small", null, `${n.by} · ${fmtW(n.at)}`), el("p", null, n.text))),
-      h("button", { class: "secondary", type: "button", onclick: () => { const t = prompt("Internal note"); if (t) { j.internal.push({ at: Date.now(), by: (C.me && C.me.name) || "You", text: t }); save(); draw(); } } }, "+ Internal note"),
-      vs.find((x) => x.date && !x.completedAt) ? h("div", { class: "nf-msg" }, el("small", null, "Client message preview (not sent)"), el("p", null, clientMsg(j, vs.find((x) => x.date && !x.completedAt)))) : null)));
-  // Billing
-  const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
-  const allChecked = j.checklist.every((c) => c.by), allVisits = vs.length && vs.every((x) => x.completedAt);
-  v.append(card("Billing", kv([["Budget", `${$m(budget)} (job lines${cos.some((c) => c.status === "approved") ? " + approved change orders" : ""})`], ["Billed so far", $m(billed)], ["Left to bill", $m(budget - billed)], ["Deposit on the quote", dep ? `${$m(dep.p.amount)} · ${$m(dep.left)} not applied yet` : "None"], ["Costs so far", `${$m(lab)} labour + ${$m(matCost)} materials`]]),
-    h("div", { class: "rows" }, ...invs.map((i) => { const b = A.invBalance(db, i); return h("button", { class: "row", type: "button", onclick: () => go({ type: "invoices", id: i.id }) }, h("span", { class: "sds-row-main" }, el("b", null, `${iLabel(i)} · ${i.kind}`), el("small", null, `${$m(i.total)} · ${i.issuedAt ? "issued" : "draft"} · ${b.due > 0 ? $m(b.due) + " due" : "paid"}`)), el("span", "chev", "›")); })),
-    h("div", { class: "btn-row" },
-      !j.readyForInvoicing ? h("button", { class: "secondary", type: "button", onclick: () => run(() => A.readyForInvoicing(db, j)) }, "Ready for invoicing (hand-off)") : null,
-      h("button", { class: "primary", type: "button", onclick: () => invoiceSheet(j) }, "+ Invoice"),
-      j.status === "open" ? h("button", { class: "secondary", type: "button", onclick: () => { if (!allVisits && !confirm("Some visits aren't completed. Complete the job anyway?")) return; if (!allChecked && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); } }, "Complete job") : null)));
-}
-// Client-facing text: property and time window only. No internal job number, notes, prices or margins.
-const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}; return `Hi ${String(c.name || "").split(" ")[0]}, ProCore Foundation Repair is booked at ${p.street} on ${fmtD(x.date)}. Our crew will arrive between ${String(x.arrival || "").replace(/\.$/, "")}. Reply to this message if you need to change it.`; };
 function coSheet(j) {
   const name = h("input", { type: "text", placeholder: "New work" }), qty = h("input", { type: "number", value: "1", step: "any" }), unit = h("input", { type: "number", step: "any" });
   C.openSheet([h("h2", { text: "Change order · " + j.title }), el("p", "note", j.quoteId ? "The approved quote isn't touched. This change order points to the job and the original quote." : "Points to this job."),
@@ -529,16 +764,6 @@ function visitSheet(j) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet();
       run(() => A.addVisits(db, j, { date: date.value || null, crewId: date.value ? crew.value : "", crewStart: s1.value, crewEnd: s2.value, arrival: win.value, repeat: date.value ? rep.value : "", count: Number(count.value) || 1 })); } }, "Add"))]);
 }
-function visitPage(v, x) {
-  const j = get("jobs", x.jobId);
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", "Visit"), el("h2", "jv-title", fmtD(x.date)), h("div", { class: "jv-tags" }, x.completedAt ? el("span", "tag ok", "Completed") : x.confirmedAt ? el("span", "tag acc", "Confirmed with client") : el("span", "tag", x.date ? "Booked" : "Unscheduled"))), chain("visits", x));
-  const date = h("input", { type: "date", value: x.date || "" }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...db.crews.map((c) => h("option", { value: c.id, selected: c.id === x.crewId }, c.name)));
-  v.append(card("Booking", h("div", { class: "fields" }, h("label", {}, "Date", date), h("label", {}, "Crew", crew)), kv([["Crew hours", x.crewStart ? `${x.crewStart}–${x.crewEnd}` : "—"], ["Client arrival window", x.arrival || "—"], ["Confirmed with client", x.confirmedAt ? fmtW(x.confirmedAt) : "Not yet"], ["Completed", x.completedAt ? fmtW(x.completedAt) : "Not yet"]]),
-    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => run(() => { x.date = date.value || null; x.crewId = crew.value; audit(db, "visit", x.id, "Visit rescheduled to " + fmtD(x.date)); }) }, "Save booking"),
-      !x.confirmedAt && x.date ? h("button", { class: "secondary", type: "button", onclick: () => run(() => { x.confirmedAt = Date.now(); audit(db, "visit", x.id, "Client confirmed the visit"); }) }, "Client confirmed") : null,
-      !x.completedAt ? h("button", { class: "primary", type: "button", onclick: () => run(() => A.completeVisit(db, x)) }, "Visit complete") : null),
-    j && x.date ? h("div", { class: "nf-msg" }, el("small", null, "Client message preview (not sent)"), el("p", null, clientMsg(j, x))) : null));
-}
 function invoiceSheet(j) {
   const jobs = db.jobs.filter((x) => x.propertyId === j.propertyId && x.status !== "closed"), boxes = jobs.map((x) => ({ x, b: h("input", { type: "checkbox", checked: x.id === j.id }) }));
   const kind = h("select", {}, h("option", { value: "progress" }, "Progress (part of the job)"), h("option", { value: "final" }, "Final (what's left)")), pct = h("input", { type: "number", value: "50", min: "1", max: "100" }), dep = h("input", { type: "checkbox", checked: true });
@@ -547,67 +772,6 @@ function invoiceSheet(j) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet();
       run(() => { const inv = A.createInvoice(db, { jobIds: boxes.filter((o) => o.b.checked).map((o) => o.x.id), kind: kind.value, pct: pct.value, applyDeposit: dep.checked }); ui.stack.push({ type: "invoices", id: inv.id }); }); } }, "Draft invoice"))]);
 }
-function invoicePage(v, i) {
-  const b = A.invBalance(db, i), pays = db.payments.filter((p) => p.kind === "payment" && p.applied.some((a) => a.invoiceId === i.id));
-  v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", iLabel(i) + " · " + i.kind + (i.source ? " · from Jobber" : "")), el("h2", "jv-title", $m(i.total)), h("div", { class: "jv-tags" }, el("span", "tag " + (!i.issuedAt ? "" : b.due <= 0 ? "ok" : "low"), !i.issuedAt ? (b.due <= 0 ? "Draft · covered by the deposit" : "Draft") : b.due <= 0 ? "Paid" : "Issued"))), chain("invoices", i));
-  v.append(card("How the balance is worked out", h("div", { class: "nf-lines" }, ...i.lines.map((l) => h("div", { class: "nf-li" }, h("span", {}, el("b", null, l.desc), el("small", null, jLabel(get("jobs", l.jobId) || { number: "?" }))), el("span"), el("span"), el("b", "n", $m(l.amount))))),
-    h("div", { class: "nf-tot" }, h("div", {}, el("span", null, "Subtotal"), el("b", null, $m(i.subtotal))), h("div", {}, el("span", null, `Tax (${TAX}%)`), el("b", null, $m(i.tax))), h("div", {}, el("span", null, "Invoice total"), el("b", null, $m(i.total))),
-      ...i.depositApplied.map((d) => h("div", {}, el("span", null, `Less deposit (received ${fmtW((db.payments.find((p) => p.id === d.paymentId) || {}).at || Date.now())}, applied once)`), el("b", null, "−" + $m(d.amount)))),
-      ...pays.map((p) => h("div", {}, el("span", null, `Less payment ${fmtW(p.at)}`), el("b", null, "−" + $m(p.applied.find((a) => a.invoiceId === i.id).amount)))),
-      h("div", { class: "big" }, el("span", null, "Balance due"), el("b", null, $m(b.due))))));
-  v.append(card("Events", kv([["Job ready for invoicing", i.jobIds.map((id) => get("jobs", id)).filter((j) => j && j.readyForInvoicing).map((j) => fmtW(j.readyForInvoicing.at)).join(", ") || "—"], ["Invoice issued", i.issuedAt ? fmtW(i.issuedAt) : "Not yet"], ["Cash collected", pays.length ? pays.map((p) => `${$m(p.amount)} on ${fmtW(p.at)}`).join(" · ") : "None yet"]]),
-    h("div", { class: "btn-row" }, !i.issuedAt ? h("button", { class: "primary", type: "button", onclick: () => run(() => A.issueInvoice(db, i)) }, "Issue invoice") : null,
-      i.issuedAt && b.due > 0 ? h("button", { class: "secondary", type: "button", onclick: () => { const a = prompt("Amount received", String(b.due)); if (a) run(() => A.recordPayment(db, i, Number(a))); } }, "Record payment") : null)));
-}
-function coPage(v, co) { v.append(h("section", { class: "jv-hero nf-hero" }, el("div", "jv-num", "Change order #" + co.number), el("h2", "jv-title", $m(co.lines.reduce((n, l) => n + lineTotal(l), 0))), h("div", { class: "jv-tags" }, tag(co.status === "approved" ? "approved" : "draft"))), chain("changeOrders", co), card("Lines", linesTable(co.lines, false))); }
-
-// ----- Work pipeline, schedule
-function pipelineTab(v) {
-  const col = (title, items) => h("section", { class: "nf-col" }, el("h3", null, `${title} (${items.length})`), ...items);
-  const it = (type, x, sub, st) => h("button", { class: "nf-pcard", type: "button", onclick: () => go({ type, id: x.id }) }, el("b", null, recLabel(type, x)), el("small", null, sub), st ? tag(st) : null);
-  const cn = (x) => (get("clients", x.clientId) || {}).name;
-  v.append(h("div", { class: "nf-pipe" },
-    col("Requests", db.requests.filter((r) => r.status === "new").map((r) => it("requests", r, cn(r), r.status))),
-    col("Quotes", db.quotes.filter((q) => q.status !== "converted").map((q) => it("quotes", q, cn(q), q.status))),
-    col("Jobs", db.jobs.filter((j) => j.status === "open").map((j) => it("jobs", j, cn(j) + (j.readyForInvoicing ? " · ready for invoicing" : ""), j.status))),
-    col("Invoices owing", db.invoices.filter((i) => A.invBalance(db, i).due > 0).map((i) => it("invoices", i, `${cn(i)} · ${$m(A.invBalance(db, i).due)} due`, null)))));
-}
-function scheduleTab(v) {
-  const vs = db.visits.slice().sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
-  v.append(el("h2", null, "Visits"), h("div", { class: "rows" }, ...vs.map((x) => { const j = get("jobs", x.jobId) || {}; return h("button", { class: "row", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "sds-row-main" }, el("b", null, `${fmtD(x.date)} · ${crewName(x.crewId)}`), el("small", null, `${j.title} · ${(get("properties", j.propertyId) || {}).street || ""}`)), x.completedAt ? el("span", "tag ok", "Completed") : x.date ? null : el("span", "tag low", "To schedule"), el("span", "chev", "›")); })));
-}
-// ----- Crew view: only their visits, only what they need on site.
-function crewHome(v) {
-  const mine = db.visits.filter((x) => x.crewId === ui.as).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-  v.append(h("div", { class: "nf-banner crew" }, el("b", null, "What " + crewName(ui.as) + " sees"), el("span", null, "Only their visits. No prices, pay rates, margins, internal notes or billing.")));
-  if (!mine.length) v.append(el("p", "note", "No visits for this crew."));
-  mine.forEach((x) => { const j = get("jobs", x.jobId) || { lines: [], checklist: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {};
-    v.append(card(`${fmtD(x.date)} · on site ${x.crewStart}–${x.crewEnd}`, kv([["Job", j.title], ["Client", c.name], ["Address", `${p.street}, ${p.city}`], ["Access", p.access]]),
-      el("div", "section-title", "Scope"), h("ul", { class: "nf-ul" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => el("li", null, `${l.name}${l.qty != null ? " × " + l.qty : ""}`))),
-      el("div", "section-title", "Closeout checklist"), h("ul", { class: "nf-ul" }, ...j.checklist.map((c2) => el("li", null, (c2.by ? "✓ " : "☐ ") + c2.t))),
-      x.completedAt ? el("span", "tag ok", "Completed") : el("p", "note", "Crews mark their visit complete and sign the checklist from here (sandbox shows it read-only).")));
-  });
-}
-
-// ----- Jobber sync
-function syncTab(v) {
-  const s = db.jobber, ops = syncPlan(db), n = (op) => ops.filter((o) => o.op === op);
-  v.append(card("Read-only Jobber sync (simulated)", el("p", "note", `Connected account: ${s.payload.account}. Records are matched by Jobber's own ids scoped to this account, never by names or display numbers. Line quantities, unit prices and totals come from Jobber's line data as they are: blanks stay blank, zeros stay zero, today's catalog prices are never used to fill history. Nothing is written to Jobber and no messages or invoices go out. In the real app the Jobber token would live in a server function, not on the phone.`),
-    kv([["Last run", s.runs[0] ? `${fmtW(s.runs[0].at)} · ${s.runs[0].insert} new, ${s.runs[0].update} updated, ${s.runs[0].conflict} conflicts, ${s.runs[0].same} unchanged` : "Never"], ["Runs", String(s.runs.length)]])));
-  const row = (o) => h("div", { class: "nf-op " + o.op }, el("span", "tag " + ({ insert: "acc", update: "low", conflict: "out", same: "" })[o.op], { insert: "New", update: "Update", conflict: "Conflict", same: "Same" }[o.op]), h("span", {}, el("b", null, `${o.type.replace(/s$/, "")} · ${o.localId && get(o.type, o.localId) ? recLabel(o.type, get(o.type, o.localId)) : o.fields.name || o.fields.title || o.fields.issue || o.fields.label || o.fields.date || ""}`),
-    ...(o.changes || []).map((c) => el("small", null, `${c.f}: ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}`)), ...(o.conflicts || []).map((c) => el("small", "nf-warn", `${c.f}: ${c.why}`)), o.why ? el("small", "nf-warn", o.why) : null));
-  v.append(card(`Preview of the next run: ${n("insert").length} new · ${n("update").length} updates · ${n("conflict").length} conflicts · ${n("same").length} unchanged`,
-    h("div", { class: "nf-ops" }, ...ops.filter((o) => o.op !== "same").map(row)), ops.every((o) => o.op === "same") ? el("p", "note", "Everything matches. Running again changes nothing.") : null,
-    h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => run(() => { const r = syncApply(db, syncPlan(db)); C.toast(`Sync: ${r.insert} new, ${r.update} updated, ${r.conflict} conflicts`, 3500); }) }, "Run sync"))));
-  v.append(card("Pretend something changed in Jobber", el("p", "note", "Each button edits the simulated Jobber data only, so you can see what the next sync does."),
-    h("div", { class: "btn-row" },
-      h("button", { class: "secondary", type: "button", onclick: () => run(() => { s.payload.productsOrServices[0].defaultUnitPrice = 62; s.payload.productsOrServices[1].defaultUnitPrice = 18; db.catalog[0].price = 62; db.catalog[1].price = 18; audit(db, "catalog", "", "Catalog: discharge line now $62/ft, elbow kit $18"); }) }, "Raise catalog prices"),
-      h("button", { class: "secondary", type: "button", onclick: () => run(() => { s.payload.clients[0].phone = "613-555-0177"; }) }, "Gina's phone changes in Jobber"),
-      h("button", { class: "secondary", type: "button", onclick: () => run(() => { s.payload.quotes[0].lineItems[0].quantity = 18; s.payload.quotes[0].lineItems[0].totalPrice = 990; }) }, "Someone edits Gina's approved quote in Jobber"),
-      h("button", { class: "secondary", type: "button", onclick: () => run(() => { s.payload.jobs[0].visits.push({ id: gid("Visit", 800 + s.payload.jobs[0].visits.length + 2), date: "2024-07-02", completed: true }); }) }, "A visit is added in Jobber"))));
-}
-
-// ----- Acceptance checks: run on a fresh copy of the sample data, through the same functions the screens use.
 function runChecks() {
   const saved = db; const s = seed(); db = s; const out = [];
   const ok = (name, pass, detail) => out.push({ name, pass: !!pass, detail });
@@ -645,95 +809,184 @@ function runChecks() {
   } catch (e) { ok("Checks crashed", false, e.message); }
   db = saved; return out;
 }
-function checksTab(v) {
-  const res = runChecks(), pass = res.filter((r) => r.pass).length;
-  v.append(card(`Acceptance checks: ${pass} of ${res.length} pass`, el("p", "note", "Run on a fresh copy of the sample data through the same code the screens use. Your sandbox data isn't touched."),
-    h("div", { class: "nf-checks" }, ...res.map((r) => h("div", { class: "nf-chk " + (r.pass ? "pass" : "fail") }, el("span", "nf-chk-i", r.pass ? "✓" : "✗"), h("div", {}, el("b", null, r.name), el("small", null, r.detail))))),
-    h("button", { class: "secondary", type: "button", onclick: draw }, "Run again")));
-}
-function logTab(v) { v.append(card("History (audit trail)", h("div", { class: "nf-log" }, ...db.audit.slice(0, 120).map((a) => h("div", {}, el("small", null, `${fmtW(a.at)} · ${a.by}`), el("span", null, a.text)))))); }
-
-// ----- Plan: what stays, what's added, record model, screens, migration, open questions
-function planTab(v) {
-  const list = (items) => h("ul", { class: "nf-ul" }, ...items.map((t) => el("li", null, t)));
-  v.append(card("What I'd keep", list([
-    "Stockroom as it is: items, checkouts and returns (already linked by job number), trucks, tools, orders.",
-    "Time clock and Jobber timesheet import: entries get a visit id as well as the job number.",
-    "Line items (price book) and the per-job frozen copy: becomes the approved quote's lines.",
-    "Job page costing (labour, materials, profit), Job Scheduling (becomes visits), checklists, write-ups, change orders, warranty, crews, roles."])),
-    card("What I'd add, and why", list([
-      "Clients and Properties as their own records. Today the Job List stores a customer name and address on each job; billing and site get mixed and two sites of one client can't be told apart.",
-      "Requests, Quotes (versions + a frozen approved copy), Visits, Invoices and Payments, each linked by id to where it came from.",
-      "Change orders linked to the job and the original quote (today they're linked by PO text).",
-      "An audit trail on every record, and import keys (account + Jobber id) instead of job numbers or names.",
-      "A server function for the Jobber connection so the token never sits on a phone."])),
-    card("Record model", el("pre", { class: "nf-pre" }, `Company
- └ Client (billing)          ── 1..n ─▶ Property (work address, access)
-     Property ─▶ Request (issue, photos, assessment) ─▶ Quote? ─▶ Job(s)
-                                         └────────────────────▶ Job (no quote)
-     Quote: versions[] + approved (frozen: lines, options, tax, signature, deposit)
-            lineToJob{} so each approved line lands on one job only
-     Job: lines (copied from the quote) + change orders ─▶ budget
-          ├ Visits (date | unscheduled, crew hours, client window, confirmed, completed)
-          ├ Time entries (employee, visit, job)      ├ Material movements (issue / return)
-          ├ Photos by stage, closeout checklist      └ Internal notes
-     Invoice (one property): lines → jobs/visits, deposit applied (once), issued
-     Payment: deposit (on the quote) | payment (on an invoice), applied[]`)),
-    card("Screen flow", list(["Home › Clients › Client (billing + each property with its requests, quotes, jobs, visits, invoices).", "Any record shows Came from / Created chips that open the linked records.",
-      "Request › Make a quote or Go straight to a job. Quote › versions › Sent › Changes / Approved (sign, options, deposit) › Convert (preview per job).", "Job › scope, change orders, visits, labour, materials, photos and checklist, internal notes, billing (ready for invoicing › invoice › payment).",
-      "Crews: My visits only (address, access, scope without prices, checklist).", "Admin › Jobber sync: preview › run, conflicts listed."])),
-    card("Migration plan (nothing changes in production until you say so)", list(["1. Read-only Jobber sync into new collections (clients, properties, requests, quotes, jobs, visits, invoices, payments) keyed by account + Jobber id. Today's Job List keeps working.",
-      "2. Link existing records: Job List entries, Job Scheduling days, punches, checkouts and change orders get the new job id next to the job number. Preview and audit first; nothing is overwritten.",
-      "3. Switch screens one at a time (client page, job page, schedule → visits), with the old screen still there until you're happy.", "4. New Firestore rules for the new collections: crews read only their visits and the job details they need; pay, margins, internal notes and billing stay admin-only.", "5. Only then: creating quotes, jobs and invoices here (if Stockroom becomes the replacement)."])),
-    card("Questions for you (the sandbox assumes the answer shown)", list(["1. Companion to Jobber or eventual replacement? Sandbox assumes companion first: read-only from Jobber, built so it can replace Jobber later.",
-      "2. Who can approve quotes, schedule crews, close jobs and release invoices? Sandbox assumes: admin does all four; foremen complete visits and sign checklists.",
-      "3. What must work offline, and will other companies use the app? Sandbox assumes: crew side (visits, checklist, photos, time, materials) offline; office side online; one company, but every record carries a company id so others could be added."])));
-}
 
 // ---------- styles ----------
 const CSS = `
-.nf-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 0 10px; }
-.nf-banner { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: var(--accent-soft); border: 1px dashed var(--accent); flex: 1 1 320px; }
-.nf-banner span { font-size: .85rem; color: var(--muted); } .nf-banner.crew { margin-bottom: 12px; }
-.nf-tools { display: flex; gap: 8px; flex-wrap: wrap; } .nf-as { padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); }
-.nf-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 12px; }
-.nf-tab { flex: none; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 600; }
-.nf-tab.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.nf-row-h, .nf-card-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; } .nf-row-h h2 { margin: 0; } .nf-card-h h3 { margin: 0; }
-.nf-hero .jv-num { position: relative; z-index: 1; display: inline-block; font-size: .8rem; color: rgba(255,255,255,.7); }
-.nf-chain { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--sunk); }
-.nf-chain > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } .nf-chain small { width: 76px; color: var(--muted); font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
-.nf-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 4px 10px; font-size: .82rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nf-chip.quotes { border-color: #8bb6ef; } .nf-chip.jobs { border-color: var(--accent); } .nf-chip.invoices { border-color: #7fd18f; }
-.nf-src { font-size: .82rem; color: var(--muted); }
-.nf-grps { display: grid; gap: 10px; } @media (min-width: 900px) { .nf-grps { grid-template-columns: 1fr 1fr; } }
-.nf-grp-h { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 6px; } .nf-none { color: var(--muted); }
-.nf-lines { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
-.nf-li { display: grid; grid-template-columns: minmax(0, 1fr) 60px 90px 100px; gap: 8px; padding: 9px 12px; align-items: center; font-variant-numeric: tabular-nums; } .nf-li + .nf-li { border-top: 1px solid var(--line); }
-.nf-li small { display: block; color: var(--muted); font-size: .78rem; } .nf-li .n { text-align: right; } .nf-li.off { opacity: .55; } .nf-li.ret { color: var(--muted); }
-.nf-li-h { background: var(--sunk); font-size: .8rem; font-weight: 700; color: var(--muted); } .nf-opt { color: var(--accent-ink) !important; }
-@media (max-width: 560px) { .nf-li { grid-template-columns: minmax(0, 1fr) auto auto; } .nf-li > :nth-child(3) { display: none; } }
-.nf-tot { display: grid; gap: 4px; margin: 4px 0 10px; } .nf-tot > div { display: flex; justify-content: space-between; gap: 10px; } .nf-tot span { color: var(--muted); } .nf-tot .big { border-top: 1px solid var(--line); padding-top: 6px; font-size: 1.1rem; } .nf-tot .big span { color: var(--fg); font-weight: 700; }
-.nf-warn { color: var(--low); } .nf-co { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; }
-.nf-two { display: grid; gap: 0 12px; } @media (min-width: 900px) { .nf-two { grid-template-columns: 1fr 1fr; } }
-.nf-photos { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; } .nf-photos figure { margin: 0; width: 110px; } .nf-photos figcaption { font-size: .75rem; color: var(--muted); margin-top: 4px; }
-.nf-ph { height: 76px; border-radius: 10px; background: linear-gradient(135deg, #9aa7b2, #6d7a86); } .nf-photos figure.empty .nf-ph { background: var(--sunk); border: 1px dashed var(--line); }
-.nf-check { display: grid; gap: 6px; } .nf-note { border-left: 3px solid var(--accent); padding: 4px 10px; margin-bottom: 8px; } .nf-note p { margin: 2px 0 0; } .nf-note small, .nf-msg small { color: var(--muted); }
-.nf-msg { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--sunk); } .nf-msg p { margin: 4px 0 0; }
-.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; } .nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px auto auto; gap: 6px; align-items: center; } .nf-edit-row input[type=text], .nf-edit-row input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
+  --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
+@media (prefers-color-scheme: dark) { .nf { --nf-info: #7aa9ff; --nf-info-soft: #182841; --nf-violet: #b19cff; --nf-violet-soft: #272040; --nf-teal: #4fd1bf; --nf-teal-soft: #12302c; --nf-shadow: 0 1px 2px rgba(0,0,0,.35); --nf-lab: #338ced; --nf-mat: #e76624; --nf-left: #00a888; } }
+.nf * { box-sizing: border-box; }
+.nf-ic { display: inline-flex; width: 18px; height: 18px; flex: none; } .nf-ic svg { width: 100%; height: 100%; }
+.t-requests { color: var(--nf-violet); } .t-quotes { color: var(--nf-info); } .t-jobs { color: var(--accent-ink); } .t-visits { color: var(--nf-teal); } .t-invoices { color: var(--ok); } .t-changeOrders { color: var(--low); } .t-clients, .t-properties { color: var(--muted); }
+/* top bar */
+.nf-top { margin: 6px 0 18px; border-bottom: 1px solid var(--line); }
+.nf-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; }
+.nf-brand { display: flex; align-items: center; gap: 10px; } .nf-brand b { display: block; font-size: 1.05rem; } .nf-brand small { color: var(--muted); font-size: .8rem; }
+.nf-logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--fg); color: var(--bg); font-weight: 800; }
+.nf-top-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nf-sandbox { font-size: .74rem; font-weight: 700; letter-spacing: .02em; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
+.nf-select { height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: .9rem; }
+.nf-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; } .nf-nav::-webkit-scrollbar { display: none; }
+.nf-nav-i { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 10px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; font-size: .9rem; }
+.nf-nav-i:hover { color: var(--fg); } .nf-nav-i.on { color: var(--fg); border-bottom-color: var(--accent); } .nf-nav-i .nf-ic { width: 17px; height: 17px; }
+/* buttons */
+.nf-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 10px; font-weight: 600; font-size: .9rem; border: 1px solid transparent; white-space: nowrap; }
+.nf-btn .nf-ic { width: 16px; height: 16px; }
+.nf-btn.primary { background: var(--fg); color: var(--bg); } .nf-btn.primary:hover:not(:disabled) { opacity: .9; }
+.nf-btn.secondary { background: var(--surface); color: var(--fg); border-color: var(--line); box-shadow: var(--nf-shadow); } .nf-btn.secondary:hover:not(:disabled) { background: var(--sunk); }
+.nf-btn.ghost { background: none; color: var(--fg); } .nf-btn.ghost:hover:not(:disabled) { background: var(--sunk); }
+.nf-btn:disabled { opacity: .45; }
+.nf-link { background: none; border: 0; padding: 0; color: var(--fg); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; } .nf-link:hover { text-decoration-color: currentColor; }
+/* badges, avatars */
+.nf-badge { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: .74rem; font-weight: 700; white-space: nowrap; background: var(--sunk); color: var(--muted); }
+.nf-badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.nf-badge.info { background: var(--nf-info-soft); color: var(--nf-info); } .nf-badge.ok { background: var(--ok-soft); color: var(--ok); } .nf-badge.warn { background: var(--low-soft); color: var(--low); } .nf-badge.danger { background: var(--out-soft); color: var(--out); } .nf-badge.accent { background: var(--accent-soft); color: var(--accent-ink); }
+.nf-av { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; font-weight: 700; }
+.nf-av.lg { width: 52px; height: 52px; font-size: 1.05rem; } .nf-av.sm { width: 28px; height: 28px; font-size: .7rem; }
+.nf-av.info { background: var(--nf-info-soft); color: var(--nf-info); } .nf-av.violet { background: var(--nf-violet-soft); color: var(--nf-violet); } .nf-av.teal { background: var(--nf-teal-soft); color: var(--nf-teal); } .nf-av.accent { background: var(--accent-soft); color: var(--accent-ink); } .nf-av.ok { background: var(--ok-soft); color: var(--ok); }
+/* page + record headers */
+.nf-pagehead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.nf-pagehead h1, .nf-rh h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.015em; } .nf-pagehead p { margin: 4px 0 0; color: var(--muted); font-size: .92rem; max-width: 70ch; }
+.nf-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.nf-crumbs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; font-size: .86rem; }
+.nf-crumbs button { background: none; border: 0; padding: 0; color: var(--muted); font-weight: 500; } .nf-crumbs button:hover { color: var(--fg); } .nf-crumbs .cur { color: var(--fg); font-weight: 600; } .nf-sep { width: 14px; height: 14px; color: var(--muted); opacity: .6; }
+.nf-rh { background: var(--surface); border: 1px solid var(--line); border-radius: var(--nf-r); box-shadow: var(--nf-shadow); margin-bottom: 16px; overflow: hidden; }
+.nf-rh-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 18px 20px; flex-wrap: wrap; }
+.nf-rh-id { display: flex; gap: 14px; min-width: 0; flex: 1 1 360px; }
+.nf-tile { width: 52px; height: 52px; padding: 13px; border-radius: 14px; background: var(--sunk); }
+.nf-rh-text { min-width: 0; } .nf-eyebrow { font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.nf-rh-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-rh-title h1 { overflow-wrap: anywhere; }
+.nf-ver { font-size: .78rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+.nf-rh-sub { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; color: var(--muted); font-size: .9rem; }
+.nf-addr { display: inline-flex; align-items: center; gap: 5px; } .nf-addr .nf-ic { width: 15px; height: 15px; }
+.nf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--sunk) 45%, var(--surface)); }
+.nf-kpi { padding: 12px 20px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); min-width: 0; } .nf-kpi:last-child { border-right: 0; }
+.nf-kpi span { font-size: .74rem; font-weight: 600; color: var(--muted); } .nf-kpi b { font-size: 1.15rem; letter-spacing: -.01em; } .nf-kpi small { font-size: .76rem; color: var(--muted); }
+.nf-kpi.warn b { color: var(--low); } .nf-kpi.ok b { color: var(--ok); }
+/* layout + panels */
+.nf-layout { display: grid; gap: 16px; align-items: start; } @media (min-width: 1000px) { .nf-layout { grid-template-columns: minmax(0, 1fr) 330px; } }
+.nf-main, .nf-side { display: grid; gap: 16px; min-width: 0; }
+.nf-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--nf-r); box-shadow: var(--nf-shadow); min-width: 0; }
+.nf-ph { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px 0; flex-wrap: wrap; }
+.nf-ph-t { display: flex; gap: 10px; align-items: flex-start; min-width: 0; } .nf-ph-t > .nf-ic { margin-top: 2px; color: var(--muted); }
+.nf-ph h3 { margin: 0; font-size: .98rem; } .nf-ph p { margin: 2px 0 0; color: var(--muted); font-size: .84rem; }
+.nf-ph-a { display: flex; gap: 6px; flex-wrap: wrap; }
+.nf-pb { padding: 14px 18px 18px; display: grid; gap: 14px; min-width: 0; }
+.nf-panel > .nf-pb:only-child { padding-top: 18px; }
+.nf-muted { color: var(--muted); margin: 0; } .nf-warn-t { color: var(--low); }
+.nf-label { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.nf-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; font-size: .9rem; } .nf-kv dt { color: var(--muted); } .nf-kv dd { margin: 0; overflow-wrap: anywhere; }
+.nf-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 26px 12px; color: var(--muted); } .nf-empty > .nf-ic { width: 30px; height: 30px; padding: 6px; box-sizing: content-box; background: var(--sunk); border-radius: 12px; }
+.nf-empty b { color: var(--fg); } .nf-empty p { margin: 0 0 6px; font-size: .88rem; }
+.nf-callout { display: flex; gap: 10px; padding: 12px 14px; border-radius: 12px; font-size: .9rem; } .nf-callout p { margin: 2px 0 0; } .nf-callout > .nf-ic { margin-top: 1px; }
+.nf-callout.info { background: var(--nf-info-soft); color: var(--fg); } .nf-callout.info > .nf-ic { color: var(--nf-info); } .nf-callout.warn { background: var(--low-soft); } .nf-callout.warn > .nf-ic { color: var(--low); }
+/* tables */
+.nf-table { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; min-width: 0; }
+.nf-tr { display: grid; grid-template-columns: var(--cols); gap: 12px; align-items: center; padding: 11px 14px; width: 100%; text-align: left; background: none; border: 0; color: var(--fg); font: inherit; font-size: .92rem; }
+.nf-tr + .nf-tr { border-top: 1px solid var(--line); } .nf-tr > span { min-width: 0; overflow-wrap: anywhere; }
+.nf-tr.click { cursor: pointer; } .nf-tr.click:hover { background: color-mix(in srgb, var(--sunk) 60%, transparent); }
+.nf-thead { background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); font-size: .74rem; font-weight: 700; color: var(--muted); letter-spacing: .03em; text-transform: uppercase; padding-top: 8px; padding-bottom: 8px; }
+.nf-tfoot { background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); font-weight: 700; }
+.nf-tr .num { text-align: right; } .nf-tr .chev { color: var(--muted); display: flex; justify-content: flex-end; } .nf-tr.muted { color: var(--muted); } .nf-tr.muted b { font-weight: 500; }
+.nf-table.bare { border: 0; border-radius: 0; } .nf-table.bare .nf-thead { display: none; } .nf-table.bare .nf-tr { padding-left: 0; padding-right: 0; } .nf-table.bare .nf-tr + .nf-tr { border-top: 1px solid var(--line); }
+.nf-cell { display: flex; align-items: center; gap: 10px; min-width: 0; } .nf-cell > span { min-width: 0; } .nf-cell b { display: block; font-weight: 600; overflow-wrap: anywhere; } .nf-cell small { display: block; color: var(--muted); font-size: .8rem; margin-top: 1px; }
+@media (max-width: 680px) { .nf-tr { grid-template-columns: minmax(0, 1fr) auto auto; } .nf-tr .hide-sm { display: none; } .nf-tr .chev { display: none; } .nf-thead { display: none; } }
+.nf-totals { display: grid; gap: 6px; margin-left: auto; width: min(100%, 380px); font-size: .92rem; }
+.nf-totals > div { display: flex; justify-content: space-between; gap: 16px; } .nf-totals span { color: var(--muted); } .nf-totals .strong { font-weight: 700; } .nf-totals .strong span { color: var(--fg); }
+.nf-totals .grand { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; font-size: 1.15rem; } .nf-totals .grand span { color: var(--fg); font-weight: 700; }
+.nf-totals > div > :last-child { white-space: nowrap; } .nf-step-rec .nf-badge { flex: none; } .nf-step-rec > span { flex: 1 1 auto; } .nf-ph-a .nf-btn.ghost { height: 32px; padding: 0 10px; }
+/* clients */
+.nf-search { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--muted); }
+.nf-search input { flex: 1; border: 0; background: none; outline: none; font-size: .95rem; color: var(--fg); min-width: 0; }
+.nf-seg { display: flex; gap: 6px; flex-wrap: wrap; } .nf-seg button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; font-size: .88rem; }
+.nf-seg button.on { background: var(--fg); border-color: var(--fg); color: var(--bg); } .nf-seg button.add { border-style: dashed; } .nf-seg .nf-ic { width: 15px; height: 15px; }
+.nf-groups { display: grid; gap: 18px; } .nf-group-h { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: .88rem; padding-bottom: 4px; border-bottom: 1px solid var(--line); } .nf-group-h .nf-ic { width: 16px; height: 16px; }
+.nf-count { font-size: .72rem; font-weight: 700; color: var(--muted); background: var(--sunk); border-radius: 999px; padding: 1px 8px; }
+.nf-who { display: flex; align-items: center; gap: 10px; width: 100%; background: none; border: 0; padding: 0; text-align: left; color: var(--fg); } .nf-who b { display: block; } .nf-who small { color: var(--muted); }
+.nf-site { display: grid; gap: 2px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .9rem; } .nf-site small { color: var(--muted); margin-top: 4px; }
+/* workflow tracker */
+.nf-steps { list-style: none; margin: 0; padding: 0; display: grid; }
+.nf-step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; position: relative; padding-bottom: 14px; }
+.nf-step:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--line); }
+.nf-step-ic { width: 32px; height: 32px; padding: 7px; border-radius: 50%; background: var(--sunk); box-sizing: border-box; } .nf-step:not(.has) .nf-step-ic { color: var(--muted); opacity: .6; }
+.nf-step-b { display: grid; gap: 6px; min-width: 0; padding-top: 5px; } .nf-step-l { font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); } .nf-step-none { color: var(--muted); font-size: .84rem; }
+.nf-step-rec { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.nf-step-rec:hover { background: var(--sunk); } .nf-step-rec.cur { border-color: var(--fg); box-shadow: inset 3px 0 0 var(--accent); cursor: default; }
+.nf-step-rec > span { min-width: 0; } .nf-step-rec b { display: block; font-size: .86rem; font-weight: 600; overflow-wrap: anywhere; } .nf-step-rec small { display: block; color: var(--muted); font-size: .76rem; }
+.nf-feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; } .nf-feed li { display: grid; gap: 1px; font-size: .86rem; padding-left: 12px; border-left: 2px solid var(--line); } .nf-feed small { color: var(--muted); font-size: .76rem; }
+/* quote */
+.nf-lock { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; font-weight: 700; color: var(--muted); } .nf-lock .nf-ic { width: 15px; height: 15px; }
+.nf-sign { display: grid; gap: 16px; } @media (min-width: 700px) { .nf-sign { grid-template-columns: 240px minmax(0, 1fr); } }
+.nf-sig { border: 1px dashed var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; justify-content: flex-end; min-height: 96px; background: color-mix(in srgb, var(--sunk) 40%, transparent); }
+.nf-sig-name { font-family: "Segoe Script", "Bradley Hand", "Brush Script MT", cursive; font-size: 1.6rem; border-bottom: 1px solid var(--muted); padding-bottom: 4px; } .nf-sig small { color: var(--muted); margin-top: 6px; font-size: .78rem; }
+/* job */
+.nf-sub { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-sub-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-sub-h .nf-btn { margin-left: auto; height: 32px; }
+.nf-costbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .nf-costbar > div { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); display: grid; gap: 2px; }
+.nf-costbar span { font-size: .74rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; } .nf-costbar b { font-size: 1.02rem; }
+.nf-costbar .lab span::before, .nf-costbar .mat span::before, .nf-costbar .left span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; } .nf-costbar .lab span::before { background: var(--nf-lab); } .nf-costbar .mat span::before { background: var(--nf-mat); } .nf-costbar .left span::before { background: var(--nf-left); }
+@media (max-width: 560px) { .nf-costbar { grid-template-columns: 1fr 1fr; } }
+.nf-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--sunk); } .nf-stack i.lab { background: var(--nf-lab); } .nf-stack i.mat { background: var(--nf-mat); } .nf-stack i.left { background: var(--nf-left); }
+.nf-split { display: grid; gap: 16px; } @media (min-width: 760px) { .nf-split { grid-template-columns: 1fr 1fr; } } .nf-split .nf-label { margin-bottom: 8px; }
+.nf-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } .nf-photos figure { margin: 0; } .nf-photos figcaption { font-size: .78rem; color: var(--muted); margin-top: 6px; }
+.nf-shot { aspect-ratio: 4 / 3; border-radius: 10px; background: linear-gradient(135deg, #8d9aa6, #5d6a76); display: grid; place-items: center; color: var(--muted); }
+.nf-photos figure.empty .nf-shot { background: var(--sunk); border: 1px dashed var(--line); } .nf-shot .nf-ic { width: 22px; height: 22px; }
+.nf-checklist { display: grid; gap: 8px; } .nf-chk-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.nf-chk-row input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ok); } .nf-chk-row b { display: block; font-weight: 600; font-size: .9rem; } .nf-chk-row small { color: var(--muted); font-size: .78rem; } .nf-chk-row.on { background: var(--ok-soft); border-color: transparent; }
+.nf-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } .nf-notes li { display: flex; gap: 10px; } .nf-note-h { display: flex; gap: 8px; align-items: baseline; } .nf-note-h small { color: var(--muted); font-size: .76rem; } .nf-notes p { margin: 2px 0 0; font-size: .9rem; }
+.nf-compose { display: grid; gap: 8px; } .nf-compose textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; resize: vertical; } .nf-compose .nf-btn { justify-self: end; }
+.nf-msg { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--nf-info-soft) 60%, var(--surface)); } .nf-msg-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .nf-msg-h small { color: var(--muted); font-size: .76rem; } .nf-msg p { margin: 6px 0 0; font-size: .92rem; }
+.nf-progress-top { display: flex; justify-content: space-between; font-size: .88rem; color: var(--muted); margin-bottom: 6px; } .nf-progress-top b { color: var(--fg); }
+.nf-bar { height: 8px; border-radius: 999px; background: var(--sunk); overflow: hidden; } .nf-bar i { display: block; height: 100%; background: var(--ok); border-radius: 999px; }
+.nf-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; } .nf-form label { display: grid; gap: 6px; font-size: .84rem; font-weight: 600; color: var(--muted); }
+.nf-form input, .nf-form select { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; } .nf-form-a { display: flex; justify-content: flex-end; }
+/* invoice */
+.nf-doc { display: grid; gap: 16px; } .nf-doc-top { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.nf-doc-top > div { display: grid; gap: 3px; font-size: .9rem; } .nf-doc-top span:not(.nf-label) { color: var(--muted); }
+.nf-timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; } .nf-timeline li { position: relative; padding: 0 0 14px 24px; display: grid; } .nf-timeline li::before { content: ""; position: absolute; left: 4px; top: 4px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); }
+.nf-timeline li:not(:last-child)::after { content: ""; position: absolute; left: 9px; top: 18px; bottom: 0; width: 2px; background: var(--line); } .nf-timeline li.on::before { background: var(--ok); border-color: var(--ok); } .nf-timeline b { font-size: .88rem; } .nf-timeline small { color: var(--muted); font-size: .78rem; } .nf-timeline li:not(.on) b { color: var(--muted); font-weight: 500; }
+/* request */
+.nf-choices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.nf-choice { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); } .nf-choice:hover { border-color: var(--fg); } .nf-choice .nf-ic { width: 24px; height: 24px; margin-bottom: 4px; } .nf-choice small { color: var(--muted); }
+/* pipeline */
+.nf-board { display: grid; gap: 14px; } @media (min-width: 900px) { .nf-board { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.nf-col { background: color-mix(in srgb, var(--sunk) 60%, var(--bg)); border-radius: var(--nf-r); padding: 10px; display: grid; gap: 8px; align-content: start; }
+.nf-col header { display: flex; align-items: center; gap: 8px; padding: 4px 4px 6px; } .nf-col header b { font-size: .9rem; } .nf-col-sum { margin-left: auto; font-size: .82rem; font-weight: 700; color: var(--muted); }
+.nf-kcard { display: grid; gap: 6px; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); box-shadow: var(--nf-shadow); } .nf-kcard:hover { border-color: var(--muted); }
+.nf-kcard-top { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; color: var(--muted); } .nf-kcard-top b { color: var(--fg); } .nf-kcard-t { font-size: .9rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.nf-kcard-f { display: flex; justify-content: space-between; align-items: center; gap: 8px; } .nf-kcard-f small { color: var(--muted); font-size: .76rem; } .nf-col-empty { color: var(--muted); font-size: .84rem; text-align: center; margin: 8px 0; }
+/* schedule */
+.nf-day { margin-bottom: 18px; } .nf-day h3 { font-size: .82rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; } .nf-day.today h3 { color: var(--accent-ink); } .nf-day.past { opacity: .75; }
+.nf-day-list { display: grid; gap: 8px; } .nf-visit { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); box-shadow: var(--nf-shadow); }
+.nf-visit:hover { border-color: var(--muted); } .nf-visit-time { display: grid; border-right: 1px solid var(--line); padding-right: 10px; } .nf-visit-time small { color: var(--muted); font-size: .78rem; }
+.nf-visit-main b { display: block; font-weight: 600; } .nf-visit-main small { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: .8rem; } .nf-visit-main .nf-ic { width: 14px; height: 14px; }
+.nf-crew { font-size: .78rem; font-weight: 600; padding: 4px 9px; border-radius: 8px; background: var(--sunk); }
+@media (max-width: 600px) { .nf-visit { grid-template-columns: 56px minmax(0, 1fr); } .nf-visit .nf-crew { grid-column: 2; justify-self: start; } .nf-visit .nf-badge { grid-column: 2; justify-self: start; } }
+/* crew */
+.nf-crewlist { display: grid; gap: 14px; margin-top: 14px; } @media (min-width: 900px) { .nf-crewlist { grid-template-columns: 1fr 1fr; } }
+.nf-crewcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--nf-r); padding: 16px; display: grid; gap: 8px; box-shadow: var(--nf-shadow); } .nf-crewcard.done { opacity: .7; }
+.nf-crewcard header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; } .nf-crewcard header small { display: block; color: var(--muted); font-size: .8rem; } .nf-crewcard h3 { margin: 4px 0 0; font-size: 1.05rem; }
+.nf-scope { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .nf-scope li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); font-size: .9rem; }
+.nf-scope.chk li { justify-content: flex-start; align-items: center; } .nf-scope.chk li .nf-ic { color: var(--muted); width: 16px; height: 16px; } .nf-scope.chk li.on .nf-ic { color: var(--ok); }
+/* sync, checks, plan */
+.nf-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .nf-stat { padding: 12px; border-radius: 10px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); display: grid; gap: 2px; } .nf-stat b { font-size: 1.4rem; } .nf-stat span { font-size: .78rem; font-weight: 600; color: var(--muted); }
+.nf-stat.info b { color: var(--nf-info); } .nf-stat.accent b { color: var(--accent-ink); } .nf-stat.danger b { color: var(--out); } @media (max-width: 560px) { .nf-stats { grid-template-columns: 1fr 1fr; } }
+.nf-scen { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } .nf-scen-c { display: grid; gap: 6px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 12px; } .nf-scen-c p { margin: 0 0 4px; color: var(--muted); font-size: .84rem; } .nf-scen-c .nf-btn { justify-self: start; height: 34px; }
+.nf-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: .9rem; } .nf-rules li { display: flex; gap: 8px; } .nf-rules .nf-ic { width: 16px; height: 16px; margin-top: 2px; color: var(--ok); }
+.nf-score { display: grid; gap: 10px; padding-bottom: 6px; } .nf-score > div:first-child { display: flex; align-items: baseline; gap: 10px; } .nf-score b { font-size: 1.8rem; letter-spacing: -.02em; } .nf-score span { color: var(--muted); } .nf-score.bad .nf-bar i { background: var(--out); }
+.nf-checks { list-style: none; margin: 0; padding: 0; display: grid; } .nf-checks li { display: flex; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); } .nf-checks li > .nf-ic { width: 22px; height: 22px; margin-top: 1px; } .nf-checks .pass > .nf-ic { color: var(--ok); } .nf-checks .fail > .nf-ic { color: var(--out); }
+.nf-check-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .nf-check-n { font-family: var(--f-mono); font-size: .76rem; color: var(--muted); } .nf-checks p { margin: 4px 0 0; color: var(--muted); font-size: .86rem; }
+.nf-logday { display: grid; gap: 10px; } .nf-logday + .nf-logday { margin-top: 18px; }
+.nf-plan { display: grid; gap: 16px; max-width: 900px; min-width: 0; } .nf-plan > *, .nf-pb > * { min-width: 0; }
+.nf-numbered { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: .9rem; }
+.nf-qa { padding: 12px 0; border-top: 1px solid var(--line); } .nf-qa:first-child { border-top: 0; padding-top: 0; } .nf-qa p { margin: 6px 0 0; font-size: .9rem; } .nf-qa .nf-label { margin-bottom: 2px; }
+.nf-pre { white-space: pre; overflow-x: auto; max-width: 100%; font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); padding: 14px; border-radius: 10px; margin: 0; }
+/* sheets (forms that open from the sandbox) */
+.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; } .nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px auto auto; gap: 6px; align-items: center; }
+.nf-edit-row input[type=text], .nf-edit-row input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
 @media (max-width: 560px) { .nf-edit-row { grid-template-columns: 1fr 1fr; } .nf-edit-row > :first-child { grid-column: 1 / -1; } }
-.nf-alloc { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); } .nf-alloc select { padding: 6px; border-radius: 8px; }
-.nf-prev { display: grid; gap: 10px; } .nf-prev-job { border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .nf-prev-job input { width: 100%; font-weight: 700; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; background: var(--surface); }
-.nf-prev-l { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 3px 0; } .nf-prev-l.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; }
-.nf-pipe { display: grid; gap: 12px; } @media (min-width: 900px) { .nf-pipe { grid-template-columns: repeat(4, 1fr); } }
-.nf-col { background: var(--sunk); border-radius: 14px; padding: 10px; } .nf-col h3 { margin: 2px 4px 8px; font-size: .95rem; }
-.nf-pcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; } .nf-pcard small { color: var(--muted); }
-.nf-ops { display: grid; gap: 6px; max-height: 420px; overflow: auto; margin-bottom: 10px; } .nf-op { display: flex; gap: 10px; align-items: flex-start; } .nf-op small { display: block; font-size: .8rem; color: var(--muted); overflow-wrap: anywhere; } .nf-op small.nf-warn { color: var(--low); }
-.nf-checks { display: grid; gap: 8px; margin-bottom: 10px; } .nf-chk { display: flex; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); } .nf-chk small { display: block; color: var(--muted); margin-top: 2px; }
-.nf-chk-i { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff; } .nf-chk.pass .nf-chk-i { background: #2b7a3d; } .nf-chk.fail .nf-chk-i { background: #d40000; } .nf-chk.fail { border-color: var(--out); }
-.nf-log { display: grid; gap: 6px; } .nf-log > div { display: flex; flex-direction: column; } .nf-log small { color: var(--muted); }
-.nf-ul { margin: 0 0 6px; padding-left: 20px; } .nf-ul li { margin: 3px 0; }
-.nf-pre { white-space: pre; overflow-x: auto; font-family: var(--f-mono); font-size: .8rem; background: var(--sunk); padding: 12px; border-radius: 10px; margin: 0; }
+.nf-alloc { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .nf-alloc select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.nf-prev { display: grid; gap: 10px; } .nf-prev-job { border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .nf-prev-job input { width: 100%; font-weight: 700; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--surface); color: var(--fg); }
+.nf-prev-l { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 4px 0; } .nf-prev-l.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-weight: 600; }
 `;
 
 // ---------- entry ----------
