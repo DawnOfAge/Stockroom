@@ -1,12 +1,8 @@
 {
-  "version": 87,
+  "version": 88,
   "date": "2026-12-05",
   "notes": [
-    "New Feature is now Workflow (beta), admins only. It opens on Live data, with the sample sandbox one tap away",
-    "Clients and properties, live: Build from Job List groups your jobs into clients (same phone or email = same client) and properties (same street = same property). Unclear cases are listed for you to decide before anything is saved",
-    "Client pages show each property with its jobs; tap a job to open it in the Job List. Add or edit clients and properties with duplicate warnings, and merge two clients (nothing is deleted)",
-    "After each Jobber import, Link new jobs adds them to the right clients. The Job List itself is not changed",
-    "Needs the v76 rules published"
+    "Workflow (beta): Import from Jobber (CSV) button on the live Clients and Build screens. It's the same import as Admin Tools \u203a Job List; after it, Link new jobs adds them to clients"
   ],
   "releases": [
     {

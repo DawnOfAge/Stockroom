@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 87; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 88; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -7627,7 +7627,7 @@ async function jbWrite(ops, res, file, prev) {
     if (ok) prog.textContent = `Saved ${Math.min(i + CH, ops.length)} of ${ops.length}…`; else failed.push(...part.map((p) => Object.assign(p, { why })));
   }
   const saved = done + ops.length - failed.length; S.jbRaw = {};
-  if (!failed.length) { closeSheet(); toast(`Imported ${saved} job${saved === 1 ? "" : "s"}${res.rejected.length ? `, ${res.rejected.length} rejected` : ""}.`, 4000); return; }
+  if (!failed.length) { closeSheet(); if (S.view === "newfeature") render(); toast(`Imported ${saved} job${saved === 1 ? "" : "s"}${res.rejected.length ? `, ${res.rejected.length} rejected` : ""}.`, 4000); return; }
   openSheet([h("h2", { text: "Some jobs weren't saved" }), h("p", { class: "note", text: `${saved} saved, ${failed.length} not saved. Saving again is safe; nothing is doubled.` }),
     h("ul", { class: "jb-imp-fail" }, ...failed.slice(0, 40).map((p) => h("li", { text: `Job ${p.r.jobNumber} (row ${p.line}): ${p.why}` }))),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"),
@@ -8863,7 +8863,7 @@ function renderNewFeatureView(view) {
   if (!view.querySelector(".nf")) view.replaceChildren(h("p", { class: "note", text: "Loading…" }));
   // Admins only (the view is admin-only and the rules refuse anyone else). Live mode reads and writes the wf* collections.
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
-    fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j) }))
+    fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {

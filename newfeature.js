@@ -1742,6 +1742,8 @@ function liveStart() {
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfClients"), (s) => { L.clients = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.cOk = true; redraw(); }, fail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfProperties"), (s) => { L.props = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.pOk = true; redraw(); }, fail));
 }
+// Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
+const impBtn = (kind) => C.importJobs ? btn("Import from Jobber (CSV)", () => C.importJobs(), kind || "secondary", { icon: "file" }) : null;
 const liveJobs = () => (C.jobBook ? C.jobBook() : []) || [];
 const lix = () => IXL || (IXL = (() => { const props = new Map(), job = new Map(), linked = new Map();
   L.props.forEach((p) => { if (!props.has(p.clientId)) props.set(p.clientId, []); props.get(p.clientId).push(p); });
@@ -1827,8 +1829,9 @@ function drawLive(body) {
 function liveClientsTab(v) {
   const X = lix(), un = liveJobs().filter((j) => linkable(j) && !X.linked.has(String(j.jobNumber))).length; ui.lcn = ui.lcn || 50;
   v.append(pageHead("Clients", `${X.clients.length.toLocaleString("en-CA")} clients · ${L.props.length.toLocaleString("en-CA")} properties · live records, admins only`,
-    [un ? btn(`Link ${un} new job${un === 1 ? "" : "s"} from the Job List`, () => { ui.ltab = "lbuild"; draw(); }, X.clients.length ? "secondary" : "primary", { icon: "refresh" }) : null, btn("New client", liveNewClient, "primary", { icon: "plus" })].filter(Boolean)));
-  if (!X.clients.length) return v.append(panel(null, null, empty("users", "No clients yet", `Build them from your Job List (${liveJobs().length.toLocaleString("en-CA")} jobs). You'll see every match before anything is saved.`, btn("Build from Job List", () => { ui.ltab = "lbuild"; draw(); }, "primary", { icon: "refresh" }))));
+    [impBtn(), un ? btn(`Link ${un} new job${un === 1 ? "" : "s"} from the Job List`, () => { ui.ltab = "lbuild"; draw(); }, X.clients.length ? "secondary" : "primary", { icon: "refresh" }) : null, btn("New client", liveNewClient, "primary", { icon: "plus" })].filter(Boolean)));
+  if (!X.clients.length) return v.append(panel(null, null, empty("users", "No clients yet", liveJobs().length ? `Build them from your Job List (${liveJobs().length.toLocaleString("en-CA")} jobs). You'll see every match before anything is saved.` : "Your Job List is empty. Import Jobber's jobs report (CSV) first, then build clients from it.",
+    h("div", { class: "nf-inline" }, liveJobs().length ? btn("Build from Job List", () => { ui.ltab = "lbuild"; draw(); }, "primary", { icon: "refresh" }) : null, impBtn(liveJobs().length ? "secondary" : "primary")))));
   const val = (c) => (c.jobNumbers || []).reduce((n, k) => n + (Number((X.job.get(String(k)) || {}).value) || 0), 0);
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name, address, phone, email or job #", value: ui.lq || "" })), box = h("div");
   const hay = new Map(X.clients.map((c) => [c.id, [c.name, c.phone, c.email, c.leadSource, ...(c.jobNumbers || []), ...(X.props.get(c.id) || []).map((p) => `${p.label} ${p.street} ${p.city}`)].join(" ").toLowerCase()]));
@@ -1913,11 +1916,11 @@ function liveDupes(fields, exceptId) {
 function liveBuildTab(v) {
   ui.ldec = ui.ldec || {}; const jobs = liveJobs();
   v.append(pageHead("Build from Job List", "Groups your Job List into clients and properties. Same phone or email = same client; jobs at the same street = same property. Nothing is saved until you tap Build.",
-    [btn("Back to clients", () => { ui.ltab = "lclients"; draw(); }, "secondary")]));
+    [impBtn(), btn("Back to clients", () => { ui.ltab = "lclients"; draw(); }, "secondary")]));
   if (C.jbLoaded && !C.jbLoaded()) return v.append(empty("refresh", "Loading the Job List…", ""));
   const plan = planBuild(jobs, L.clients, L.props, ui.ldec), nProps = plan.create.reduce((n, c) => n + c.props.length, 0) + plan.attach.reduce((n, a) => n + a.props.filter((p) => !p.propId).length, 0);
   const linked = plan.create.reduce((n, c) => n + c.jobNumbers.length, 0) + plan.attach.reduce((n, a) => n + a.jobNumbers.length, 0);
-  if (!linked) return v.append(panel(null, null, empty("check", "Everything is linked", `All ${jobs.length.toLocaleString("en-CA")} jobs in the Job List belong to a client. After your next Jobber import, come back here to link the new jobs.`)));
+  if (!linked) return v.append(panel(null, null, empty("check", "Everything is linked", jobs.length ? `All ${jobs.length.toLocaleString("en-CA")} jobs in the Job List belong to a client. After your next Jobber import, come back here to link the new jobs.` : "The Job List is empty. Import Jobber's jobs report first.", impBtn("primary"))));
   v.append(panel(null, null, h("div", { class: "nf-stats" }, ...[["New clients", plan.create.length, "info"], ["Added to existing", plan.attach.length, "accent"], ["New properties", nProps, "neutral"], ["Jobs linked", linked, "neutral"]].map(([l, n, k]) => h("div", { class: "nf-stat " + k }, el("b", null, n.toLocaleString("en-CA")), el("span", null, l)))),
     plan.noName.length ? callout("warn", "alert", el("p", null, `${plan.noName.length} job${plan.noName.length === 1 ? " has" : "s have"} no client name, phone or email, so ${plan.noName.length === 1 ? "it isn't" : "they aren't"} linked: ${plan.noName.slice(0, 10).join(", ")}${plan.noName.length > 10 ? "…" : ""}`)) : null,
     h("div", { class: "nf-form-a" }, btn(`Build ${plan.create.length.toLocaleString("en-CA")} clients and link ${linked.toLocaleString("en-CA")} jobs`, async (ev) => { const bt = ev.currentTarget; bt.disabled = true;
