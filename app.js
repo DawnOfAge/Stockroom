@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 62; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 63; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -5172,11 +5172,18 @@ const normName = (s) => (s || "").toLowerCase().replace(/\(.*?\)/g, " ").replace
 // A spreadsheet saved as CSV: a header row, then one person per row. Recognised columns:
 // Name (required), Hourly pay, Cell/Phone, Phone for clients, Email, Fuel tag/Gas tag, Insured to drive,
 // Gender, Address, Hire date, Emergency contact, Emergency phone, Notes. Other columns are ignored.
-function parseCsv(text) {
+function csvSep(text) {
+  // The separator that appears most in the first few lines (outside quotes): , ; or tab.
+  const n = { ",": 0, ";": 0, "\t": 0 }; let q = false, lines = 0;
+  for (let i = 0; i < text.length && i < 40000 && lines < 6; i++) { const c = text[i]; if (c === '"') q = !q; else if (!q && c === "\n") lines++; else if (!q && c in n) n[c]++; }
+  return n[";"] > n[","] && n[";"] >= n["\t"] ? ";" : n["\t"] > n[","] ? "\t" : ",";
+}
+function parseCsv(text, sep) {
+  sep = sep || csvSep(text);
   const rows = []; let row = [], cell = "", q = false;
   for (let i = 0; i < text.length; i++) { const c = text[i];
     if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
-    if (c === '"') q = true; else if (c === "," || c === ";" || c === "\t") { row.push(cell); cell = ""; }
+    if (c === '"') q = true; else if (c === sep) { row.push(cell); cell = ""; }
     else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
     else cell += c; }
   if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
@@ -6838,6 +6845,9 @@ function openJobBookSettings() {
 function exportJobBook() {
   const rows = [["Job number", "Title", "Customer", "Client phone", "Client email", "Address", "Billing address", "Lead source", "Salesperson", "Type", "Value", "Subtotal", "Discount", "Tax", "Invoiced", "Days of work", "Created", "Sold", "First visit", "Last visit", "Status", "Jobber status", "Completed / cancelled", "Visits assigned to", "Line items", "Instructions", "Notes"]];
   S.jobBook.slice().sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true })).forEach((j) => rows.push([j.jobNumber, j.title || "", j.customer || "", j.clientPhone || "", j.clientEmail || "", j.address || "", j.billingAddress || "", j.leadSource || "", j.salesperson || "", j.type || "", j.value ?? "", j.subtotal ?? "", j.discount ?? "", j.tax ?? "", j.invoiced ?? "", jbDays(j.value), j.createdDate || "", jbSold(j), j.startDate || "", j.endDate || "", (JB_STATUS[j.status || "open"] || [, j.status])[1], j.jobberStatus || "", j.completedDate || j.cancelledDate || "", j.visitsAssignedTo || "", (j.lineItems || []).join("; "), j.instructions || "", j.notes || ""]));
+  const jk = []; S.jobBook.forEach((j) => (j.jobberColumns || Object.keys(j.jobber || {})).forEach((k) => { if (!jk.includes(k)) jk.push(k); }));
+  if (jk.length) { rows[0] = rows[0].concat(jk.map((k) => "Jobber: " + k)); const sorted = S.jobBook.slice().sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true }));
+    for (let i = 1; i < rows.length; i++) rows[i] = rows[i].concat(jk.map((k) => ((sorted[i - 1] || {}).jobber || {})[k] ?? "")); }
   shareFile(`job-list-${dayKey()}.csv`, toCsv(rows), "text/csv");
 }
 // Import a spreadsheet (CSV) or a job list file: matched by job number.
@@ -6845,39 +6855,69 @@ function pickJobImport() {
   const f = h("input", { type: "file", accept: ".csv,.json,text/csv,application/json", hidden: "" });
   f.addEventListener("change", async () => {
     const file = f.files && f.files[0]; if (!file) return;
-    const text = await file.text(); let res = null;
+    const text = await jbReadFile(file); let res = null;
     if (/^\s*\{/.test(text)) { try { const d = JSON.parse(text); if (d.kind === "jobs" && Array.isArray(d.jobs)) res = { format: "own", name: "Job List file", cols: 0, unmapped: [], rejected: [], rows: d.jobs.filter((x) => x && x.jobNumber).map((x, i) => ({ line: i + 1, r: x })) }; } catch (e) {} }
     else res = jobsFromCsv(text);
     if (!res) res = { error: "That file isn't a job list. " + JB_HELP };
     if (res.error) { openSheet([h("h2", { text: "Can't import that file" }), h("p", { text: res.error }), h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "OK"))]); return; }
     if (!res.rows.length && !res.rejected.length) { toast("That file has no job rows.", 4000); return; }
+    if (!(await jbRulesReady())) return jbRulesSheet();
     previewJobImport(res, file.name);
   });
   document.body.append(f); f.click(); setTimeout(() => f.remove(), 60e3);
 }
-function jbDate(s) { s = String(s || "").trim(); if (!s) return ""; if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; } const d = new Date(s); return isNaN(d) ? "" : dayKey(d); }
-const jbMoney = (s) => { const t = String(s ?? "").replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1"); return t === "" || isNaN(+t) ? null : Math.round(+t * 100) / 100; };
+function jbDate(s) {
+  s = String(s || "").trim(); if (!s) return "";
+  const ok = (y, m, d) => { const t = new Date(+y, m - 1, d); return t.getFullYear() === +y && t.getMonth() === m - 1 && t.getDate() === +d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : ""; };
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T].*)?$/); if (m) return ok(m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?:\s.*)?$/);
+  if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return ok(y, +m[1], +m[2]) || ok(y, +m[2], +m[1]); }   // month/day first, day/month if that's the only valid reading
+  const d = new Date(s.replace(/(\d)(st|nd|rd|th)\b/, "$1")); return isNaN(d) ? "" : dayKey(d);
+}
+const jbMoney = (s) => { let t = String(s ?? "").replace(/[$\s\u00a0]/g, "").replace(/^\((.*)\)$/, "-$1");
+  if (/^-?[\d.]*\d,\d{1,2}$/.test(t) && !/\.\d{1,2}$/.test(t)) t = t.replace(/\./g, "").replace(",", ".");   // 1 200,00 / 1.200,00
+  t = t.replace(/,/g, ""); return t === "" || isNaN(+t) ? null : Math.round(+t * 100) / 100; };
 function jbLineItems(s) { const t = String(s || "").trim(); if (!t) return []; let parts = t.split(/\r?\n|;\s*|\s\|\s/).map((x) => x.trim()).filter(Boolean); if (parts.length === 1 && /\),\s/.test(t)) parts = t.split(/(?<=\)),\s*/).map((x) => x.trim()); return parts.slice(0, 60); }
 /* ---- Job import (v61). Three formats, told apart by their exact column names:
    Jobber "One-off jobs" report, Jobber "Recurring jobs" report, and the Job List's own export.
    Anything else is refused rather than guessed at. Jobber columns are matched by exact name only;
    every column (mapped or not) is also kept word for word in jobBookRaw/{job}, admins only. */
 const jbNorm = (s) => String(s ?? "").replace(/^﻿/, "").trim().replace(/\s+/g, " ").toLowerCase();
-const JB_FORMATS = {
-  oneoff: { name: "Jobber one-off jobs", need: ["job #", "client name", "title", "total ($)"], title: "title", kind: "One-off" },
-  recurring: { name: "Jobber recurring jobs", need: ["job #", "client name", "job title"], title: "job title", kind: "Recurring" },
-};
-// Field ← exact Jobber column names (after trimming and lower-casing).
+/* Jobber columns the app uses, by exact name (after trimming and lower-casing), most likely first.
+   A column is only ever used for one field. Everything in the file, used or not, is stored on the job
+   (jobBook.jobber, one entry per column) and word for word in jobBookRaw. */
+const JB_JOBNO = ["job #", "job number", "job no.", "job no", "job num", "job id", "job#", "#"];
 const JB_MAP = {
-  jobNumber: ["job #"], customer: ["client name"], value: ["total ($)"], type: ["job type"],
-  street1: ["service street", "service street 1"], street2: ["service street 2"], city: ["service city"], province: ["service province", "service state"], zip: ["service zip", "service postal code"],
-  bStreet1: ["billing street", "billing street 1"], bStreet2: ["billing street 2"], bCity: ["billing city"], bProvince: ["billing province", "billing state"], bZip: ["billing zip", "billing postal code"],
-  propertyName: ["service property name"], createdDate: ["created date"], startDate: ["schedule start date", "scheduled start date", "start date"],
-  endDate: ["schedule end date", "scheduled end date", "end date"], closedDate: ["closed date"],
-  clientEmail: ["client email"], clientPhone: ["client phone"], leadSource: ["lead source"], salesperson: ["salesperson"], lineItems: ["line items"],
-  subtotal: ["subtotal ($)"], discount: ["discount ($)"], tax: ["tax ($)"], invoiced: ["invoiced ($)", "total invoiced ($)"], expenses: ["expenses total ($)"],
-  visitsAssignedTo: ["visits assigned to"], instructions: ["instructions"], frequency: ["frequency", "visit frequency"],
+  title: ["title", "job title", "job name"],
+  customer: ["client name", "client", "customer name", "customer"],
+  value: ["total ($)", "total", "job total ($)", "job total", "total price ($)", "total price", "job value ($)", "job value"],
+  type: ["job type", "type of job", "service type", "work type", "type"],
+  status: ["job status", "status"],
+  street1: ["service street", "service street 1", "service address line 1", "service address 1", "property street", "street", "street 1", "address line 1"],
+  street2: ["service street 2", "service address line 2", "service address 2", "property street 2", "street 2", "address line 2"],
+  city: ["service city", "property city", "city"], province: ["service province", "service state", "property province", "province", "state"],
+  zip: ["service zip", "service postal code", "service zip code", "property postal code", "postal code", "zip", "zip code"],
+  fullAddress: ["service address", "property address", "job address", "address", "full address"],
+  bStreet1: ["billing street", "billing street 1", "billing address line 1"], bStreet2: ["billing street 2", "billing address line 2"], bCity: ["billing city"],
+  bProvince: ["billing province", "billing state"], bZip: ["billing zip", "billing postal code", "billing zip code"], bFull: ["billing address"],
+  propertyName: ["service property name", "property name"],
+  createdDate: ["created date", "date created", "created", "created at"],
+  startDate: ["schedule start date", "scheduled start date", "start date", "first visit", "first visit date", "scheduled date", "start"],
+  endDate: ["schedule end date", "scheduled end date", "end date", "last visit", "last visit date", "end"],
+  closedDate: ["closed date", "date closed", "closed", "completed date", "date completed", "completed on"],
+  clientEmail: ["client email", "client e-mail", "email", "e-mail"], clientPhone: ["client phone", "client phone number", "phone", "phone number", "mobile"],
+  leadSource: ["lead source", "source"], salesperson: ["salesperson", "sales person", "sales rep"],
+  lineItems: ["line items", "line item", "products / services", "products/services", "products & services"],
+  subtotal: ["subtotal ($)", "subtotal"], discount: ["discount ($)", "discount"], tax: ["tax ($)", "tax", "taxes ($)", "taxes"],
+  invoiced: ["invoiced ($)", "total invoiced ($)", "invoiced", "total invoiced", "invoiced total ($)"], expenses: ["expenses total ($)", "expenses ($)", "expenses", "total expenses ($)"],
+  visitsAssignedTo: ["visits assigned to", "assigned to", "assigned team", "team"], instructions: ["instructions", "job instructions", "description", "job description"],
+  frequency: ["frequency", "visit frequency", "recurrence", "repeats"],
 };
+const JB_FIELD_LABEL = { title: "Title", customer: "Client", value: "Job value", type: "Type of job", status: "Status", street1: "Street", street2: "Street (line 2)", city: "City", province: "Province",
+  zip: "Postal code", fullAddress: "Address", bStreet1: "Billing street", bStreet2: "Billing street 2", bCity: "Billing city", bProvince: "Billing province", bZip: "Billing postal code", bFull: "Billing address",
+  propertyName: "Property name", createdDate: "Created", startDate: "Start / first visit", endDate: "End / last visit", closedDate: "Closed", clientEmail: "Client email", clientPhone: "Client phone",
+  leadSource: "Lead source", salesperson: "Salesperson", lineItems: "Line items", subtotal: "Subtotal", discount: "Discount", tax: "Tax", invoiced: "Invoiced", expenses: "Expenses",
+  visitsAssignedTo: "Visits assigned to", instructions: "Instructions", frequency: "Frequency" };
 // The Job List's own export (both the 10- and 27-column versions).
 const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer", "client phone": "clientPhone", "client email": "clientEmail", address: "address", "billing address": "billingAddress",
   "lead source": "leadSource", salesperson: "salesperson", type: "type", value: "value", subtotal: "subtotal", discount: "discount", tax: "tax", invoiced: "invoiced", "days of work": "", created: "createdDate",
@@ -6885,75 +6925,95 @@ const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer"
   "line items": "lineItems", instructions: "instructions", notes: "notes" };
 // Fields a Jobber import sets (or clears) every time, unless you changed them by hand since the last import.
 const JB_OWNED = ["customer", "title", "value", "type", "address", "street", "billingAddress", "propertyName", "createdDate", "startDate", "endDate", "closedDate", "completedDate", "status", "statusSource",
-  "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+  "jobberStatus", "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
 const jbBlank = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 const jbSame = (a, b) => (jbBlank(a) && jbBlank(b)) || JSON.stringify(a) === JSON.stringify(b);
 const jbHash = (cols) => { let x = 5381; const s = JSON.stringify(cols); for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36) + ":" + s.length; };
-const JB_HELP = "Use Jobber's One-off jobs or Recurring jobs report (Export › CSV, all columns), or a file exported from this Job List.";
+const JB_HELP = "From Jobber: export your jobs as a CSV with all columns. The file needs a Job # (or Job number) column.";
+// Read a CSV the way Excel or Jobber may have saved it: UTF-8, UTF-16 or Windows-1252.
+async function jbReadFile(file) {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
+  if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { return new TextDecoder("windows-1252").decode(buf); }
+}
+// Column names used as keys on the job: never blank, never repeated, no Firestore-reserved names.
+function jbKeys(raw) {
+  const seen = {};
+  return raw.map((x, i) => { let k = String(x || "").trim().replace(/^__+|__+$/g, "").slice(0, 200) || `Column ${i + 1}`;
+    if (seen[k.toLowerCase()]) { let n = 2; while (seen[`${k} (${n})`.toLowerCase()]) n++; k = `${k} (${n})`; } seen[k.toLowerCase()] = 1; return k; });
+}
 function jobsFromCsv(text) {
   const rows = parseCsv(String(text || "").replace(/^﻿/, ""));
-  if (rows.length < 2) return { error: "That file has no job rows." };
-  const raw = rows[0].map((x) => String(x ?? "").replace(/^﻿/, "").trim()), head = raw.map(jbNorm);
+  if (!rows.length) return { error: "That file is empty." };
+  // The header row is the first row (of the first 15) with a job number column.
+  const hi = rows.slice(0, 15).findIndex((r) => r.some((x) => JB_JOBNO.includes(jbNorm(x))) || (r.map(jbNorm).includes("job number") && r.map(jbNorm).includes("customer")));
+  if (hi < 0) return { error: "Couldn't find a Job # column in the first rows of that file. " + JB_HELP };
+  const raw = rows[hi].map((x) => String(x ?? "").replace(/^﻿/, "").trim()), head = raw.map(jbNorm), keys = jbKeys(raw);
+  const body = rows.slice(hi + 1), lineOf = (n) => hi + n + 2;
   const has = (n) => head.includes(n);
-  const fmts = Object.keys(JB_FORMATS).filter((k) => JB_FORMATS[k].need.every(has));
-  const own = has("job number") && has("customer") && has("value") && !has("job #");
-  if (fmts.length + (own ? 1 : 0) > 1) return { error: "This file has the columns of more than one report (e.g. both Title and Job title), so it isn't clear which it is. Export one Jobber report at a time." };
-  if (!fmts.length && !own) {
-    const near = has("job #") ? " It has a Job # column but not Client name with Title / Job title (and Total ($) for one-off jobs)." : "";
-    return { error: "This isn't a file the Job List knows." + near + " " + JB_HELP };
-  }
   const out = [], rejected = [], seen = new Map();
-  if (own) {
+  if (has("job number") && has("customer") && has("value") && !has("job #")) {
     const idx = {}; head.forEach((x, i) => { const f = JB_OWN[x]; if (f && idx[f] == null) idx[f] = i; });
     const unmapped = raw.filter((x, i) => x && !(head[i] in JB_OWN));
-    rows.slice(1).forEach((cells, n) => { const line = n + 2; if (cells.every((c) => !String(c ?? "").trim())) return;
+    body.forEach((cells, n) => { const line = lineOf(n);
       const g = (f) => (idx[f] == null ? "" : String(cells[idx[f]] ?? "").trim());
       const jobNumber = g("jobNumber"); if (!jobNumber || !jbId(jobNumber)) { rejected.push({ line, why: "No job number" }); return; }
       if (seen.has(jbId(jobNumber))) { rejected.push({ line, jobNumber, why: `Same job number as row ${seen.get(jbId(jobNumber))}` }); return; }
-      const value = jbMoney(g("value")); if (g("value") && value == null) { rejected.push({ line, jobNumber, why: `Value "${g("value")}" isn't a number` }); return; }
       seen.set(jbId(jobNumber), line);
       const stTxt = g("status").toLowerCase(), st = Object.keys(JB_STATUS).find((k) => k === stTxt || JB_STATUS[k][1].toLowerCase() === stTxt) || "";
       const r = { jobNumber, title: g("title"), customer: g("customer"), clientPhone: g("clientPhone"), clientEmail: g("clientEmail"), address: g("address"), billingAddress: g("billingAddress"),
-        leadSource: g("leadSource"), salesperson: g("salesperson"), type: g("type"), value, subtotal: jbMoney(g("subtotal")), discount: jbMoney(g("discount")), tax: jbMoney(g("tax")), invoiced: jbMoney(g("invoiced")),
+        leadSource: g("leadSource"), salesperson: g("salesperson"), type: g("type"), value: jbMoney(g("value")), subtotal: jbMoney(g("subtotal")), discount: jbMoney(g("discount")), tax: jbMoney(g("tax")), invoiced: jbMoney(g("invoiced")),
         createdDate: jbDate(g("createdDate")), soldDate: jbDate(g("soldDate")), startDate: jbDate(g("startDate")), endDate: jbDate(g("endDate")), status: st,
         completedDate: st === "completed" ? jbDate(g("doneDate")) : "", cancelledDate: st === "cancelled" ? jbDate(g("doneDate")) : "",
         visitsAssignedTo: g("visitsAssignedTo"), lineItems: g("lineItems") ? g("lineItems").split(/;\s*/).filter(Boolean) : [], instructions: g("instructions"), notes: g("notes") };
       out.push({ line, r }); });
-    return { format: "own", name: "Job List export", rows: out, rejected, unmapped, cols: raw.length };
+    return { format: "own", name: "Job List export", rows: out, rejected, unmapped, mapping: [], cols: raw.length };
   }
-  const fmt = fmts[0], F = JB_FORMATS[fmt], idx = {}, used = new Set();
-  const dupe = Object.values(JB_MAP).flat().concat(F.title).find((n) => head.filter((x) => x === n).length > 1);
-  if (dupe) return { error: `The column "${raw[head.indexOf(dupe)]}" is in the file twice, so it isn't clear which one to use. Remove one and try again.` };
-  Object.entries(JB_MAP).forEach(([f, names]) => { const i = head.findIndex((x) => names.includes(x)); if (i >= 0) { idx[f] = i; used.add(i); } });
-  idx.title = head.indexOf(F.title); used.add(idx.title);
-  const unmapped = raw.filter((x, i) => x && !used.has(i));
+  // Jobber (any jobs export)
+  const used = new Set(), idx = {}, mapping = [];
+  const pick = (names) => { for (const n of names) { const i = head.findIndex((x, k) => x === n && !used.has(k)); if (i >= 0) { used.add(i); return i; } } return -1; };
+  idx.jobNumber = pick(JB_JOBNO);
+  Object.entries(JB_MAP).forEach(([f, names]) => { const i = pick(names); if (i >= 0) { idx[f] = i; mapping.push([JB_FIELD_LABEL[f] || f, raw[i]]); } });
+  const unmapped = keys.filter((k, i) => !used.has(i) && raw[i]);
+  const kindName = has("title") && has("total ($)") ? "Jobber one-off jobs" : has("job title") && !has("title") ? "Jobber recurring jobs" : "Jobber jobs";
   const joinA = (a) => a.filter(Boolean).join(", ");
-  rows.slice(1).forEach((cells, n) => { const line = n + 2; if (cells.every((c) => !String(c ?? "").trim())) return;
-    const g = (f) => (idx[f] == null ? "" : String(cells[idx[f]] ?? "").trim());
+  body.forEach((cells, n) => { const line = lineOf(n);
+    const g = (f) => (idx[f] == null || idx[f] < 0 ? "" : String(cells[idx[f]] ?? "").trim());
+    const all = {}; keys.forEach((k, i) => { all[k] = String(cells[i] ?? ""); });
+    const rawCols = keys.map((k, i) => ({ k: raw[i] || k, v: String(cells[i] ?? "") }));
+    if (cells.length > keys.length) cells.slice(keys.length).forEach((v, i) => { if (String(v).trim()) { all[`Extra column ${keys.length + i + 1}`] = String(v); rawCols.push({ k: `Extra column ${keys.length + i + 1}`, v: String(v) }); } });
     const jobNumber = g("jobNumber"); if (!jobNumber || !jbId(jobNumber)) { rejected.push({ line, why: "No Job #" }); return; }
-    const id = jbId(jobNumber);
-    if (seen.has(id)) { rejected.push({ line, jobNumber, why: `Same Job # as row ${seen.get(id)}` }); return; }
-    const vt = g("value"), value = jbMoney(vt); if (vt && value == null) { rejected.push({ line, jobNumber, why: `Total ($) "${vt}" isn't a number` }); return; }
-    const warn = [];
-    const d = (f) => { const t = g(f), k = jbDate(t); if (t && !k) warn.push(`"${t}" isn't a date I can read`); return k; };
-    const m = (f) => { const t = g(f), v = jbMoney(t); if (t && v == null) warn.push(`"${t}" isn't an amount`); return v; };
-    seen.set(id, line);
-    const street = [g("street1"), g("street2")].filter(Boolean).join(" "), closed = d("closedDate");
-    const r = { jobNumber, customer: g("customer"), title: g("title"), value, type: g("type"), street, address: joinA([street, g("city"), g("province"), g("zip")]),
-      billingAddress: joinA([[g("bStreet1"), g("bStreet2")].filter(Boolean).join(" "), g("bCity"), g("bProvince"), g("bZip")]), propertyName: g("propertyName"),
-      createdDate: d("createdDate"), startDate: d("startDate"), endDate: d("endDate"), closedDate: closed, completedDate: closed,
-      // Jobber's reports have no status column: closed date → completed, otherwise open. Marked as a guess.
-      status: closed ? "completed" : "open", statusSource: "inferred",
-      clientEmail: g("clientEmail"), clientPhone: g("clientPhone"), leadSource: g("leadSource"), salesperson: g("salesperson"), lineItems: jbLineItems(g("lineItems")),
+    const id = jbId(jobNumber), warn = [];
+    const d = (f) => { const t = g(f), k = jbDate(t); if (t && !k) warn.push(`${JB_FIELD_LABEL[f]} "${t}" isn't a date I can read (kept as text)`); return k; };
+    const m = (f) => { const t = g(f), v = jbMoney(t); if (t && v == null) warn.push(`${JB_FIELD_LABEL[f]} "${t}" isn't an amount (kept as text)`); return v; };
+    const street = [g("street1"), g("street2")].filter(Boolean).join(" ");
+    const address = joinA([street, g("city"), g("province"), g("zip")]) || g("fullAddress");
+    const closed = d("closedDate"), stTxt = g("status"), typeTxt = g("type");
+    const kindFromType = /^(one[- ]?off|recurring)( job)?$/i.test(typeTxt);
+    let status, statusSource;
+    if (stTxt) { status = /cancel/i.test(stTxt) ? "cancelled" : /archiv|complet|closed|done|finish/i.test(stTxt) ? "completed" : "open"; statusSource = "jobber"; }
+    else { status = closed ? "completed" : "open"; statusSource = "inferred"; }   // no status column: closed date → completed, otherwise open (a guess)
+    const r = { jobNumber, customer: g("customer"), title: g("title"), value: m("value"), type: kindFromType ? "" : typeTxt, street: street || String(address).split(",")[0].trim(), address,
+      billingAddress: joinA([[g("bStreet1"), g("bStreet2")].filter(Boolean).join(" "), g("bCity"), g("bProvince"), g("bZip")]) || g("bFull"), propertyName: g("propertyName"),
+      createdDate: d("createdDate"), startDate: d("startDate"), endDate: d("endDate"), closedDate: closed, completedDate: status === "completed" ? closed : "",
+      status, statusSource, jobberStatus: stTxt, clientEmail: g("clientEmail"), clientPhone: g("clientPhone"), leadSource: g("leadSource"), salesperson: g("salesperson"), lineItems: jbLineItems(g("lineItems")),
       subtotal: m("subtotal"), discount: m("discount"), tax: m("tax"), invoiced: m("invoiced"), expenses: m("expenses"),
-      visitsAssignedTo: g("visitsAssignedTo"), instructions: g("instructions"), frequency: g("frequency"), jobberKind: F.kind };
-    out.push({ line, r, warn, raw: raw.map((k, i) => ({ k, v: String(cells[i] ?? "") })) });
+      visitsAssignedTo: g("visitsAssignedTo"), instructions: g("instructions"), frequency: g("frequency"),
+      jobberKind: kindFromType ? typeTxt : kindName === "Jobber recurring jobs" || g("frequency") ? "Recurring" : kindName === "Jobber one-off jobs" ? "One-off" : "" };
+    // The same Job # on several rows (e.g. one row per visit or line item): combined into one job, nothing dropped.
+    if (seen.has(id)) { const p = seen.get(id);
+      Object.keys(r).forEach((k) => { if (k === "lineItems") p.r.lineItems = [...new Set(p.r.lineItems.concat(r.lineItems))].slice(0, 200); else if (jbBlank(p.r[k]) && !jbBlank(r[k])) p.r[k] = r[k]; });
+      Object.keys(all).forEach((k) => { if (!String(p.all[k] || "").trim() && String(all[k]).trim()) p.all[k] = all[k]; });
+      p.extra.push(Object.fromEntries(rawCols.filter((c) => String(c.v).trim()).map((c) => [c.k, c.v]))); p.rowsMerged++; p.warn.push(...warn); return; }
+    const entry = { line, r, warn, all, raw: rawCols, extra: [], rowsMerged: 1 }; seen.set(id, entry); out.push(entry);
   });
-  return { format: fmt, name: F.name, rows: out, rejected, unmapped, cols: raw.length };
+  out.forEach((e) => { if (e.rowsMerged > 1) e.warn.unshift(`${e.rowsMerged} rows with this Job # were combined`); e.r.jobber = e.all; delete e.all; });
+  return { format: "jobber", name: kindName, rows: out, rejected, unmapped, mapping, jobNoCol: raw[idx.jobNumber], cols: raw.length };
 }
 // What an import would do to each job, without writing anything.
 function jbPlan(res) {
-  return res.rows.map(({ r, raw, warn, line }) => {
+  return res.rows.map(({ r, raw, extra, warn, line }) => {
     const id = jbId(r.jobNumber), ex = S.jobBook.find((x) => x.id === id) || null;
     const set = {}, del = [], kept = [], fixed = [];
     if (res.format === "own") {   // own export: only filled-in cells change a job (as before)
@@ -6968,16 +7028,16 @@ function jbPlan(res) {
       if (!ex || !jbSame(cur, v)) { set[k] = v; if (ex && !last && !jbBlank(cur)) fixed.push(k); }
     });
     if (ex) {
-      ["jobberCols", "jobberStatus", "visits"].forEach((k) => { if (k in ex) del.push(k); });   // left by the v59 importer
+      ["jobberCols", "visits"].forEach((k) => { if (k in ex) del.push(k); });   // left by the v59 importer
       if (!last && ex.source === "Jobber" && "soldDate" in ex) { del.push("soldDate"); fixed.push("soldDate"); }   // v59 copied the created date here
     }
     const iv = {}; JB_OWNED.forEach((k) => { iv[k] = jbBlank(r[k]) ? null : r[k]; });
-    const rawHash = jbHash(raw);
+    const rawHash = jbHash([raw, extra || []]);
     if (!ex || ex.source !== "Jobber") set.source = "Jobber";
     if (!ex || ex.format !== res.format) set.format = res.format;
     const ivSame = !!(ex && ex.importVals) && JB_OWNED.every((k) => jbSame(ex.importVals[k], iv[k]));   // key order isn't kept by Firestore
     const changed = Object.keys(set).length || del.length || !ex || !ivSame || ex.rawHash !== rawHash;
-    return { id, ex, r, raw, line, warn: warn || [], set, del: [...new Set(del)], kept, fixed: [...new Set(fixed)], iv, rawHash, kind: !ex ? "new" : changed ? "updated" : "same" };
+    return { id, ex, r, raw, extra: extra || [], line, warn: warn || [], set, del: [...new Set(del)], kept, fixed: [...new Set(fixed)], iv, rawHash, kind: !ex ? "new" : changed ? "updated" : "same" };
   });
 }
 const JB_LABEL = { customer: "Client", title: "Title", value: "Total", type: "Job type", address: "Address", street: "Street", billingAddress: "Billing address", createdDate: "Created", startDate: "Start",
@@ -6987,7 +7047,9 @@ function previewJobImport(res, file) {
   const plan = jbPlan(res), isJ = res.format !== "own";
   const by = (k) => plan.filter((p) => p.kind === k);
   const adds = by("new"), upd = by("updated"), same = by("same");
-  const fixedN = plan.filter((p) => p.fixed.length).length, keptN = plan.filter((p) => p.kept.length).length, warnN = plan.filter((p) => p.warn.length).length;
+  const fixedN = plan.filter((p) => p.fixed.length).length, keptN = plan.filter((p) => p.kept.length).length;
+  const isComb = (w) => / rows with this Job # were combined$/.test(w);
+  const warnN = plan.filter((p) => p.warn.some((w) => !isComb(w))).length, combN = plan.filter((p) => p.warn.some(isComb)).length;
   // Effect on the crew checkout list (Jobs / POs)
   const crew = { hide: 0, rename: 0 };
   if (isJ) adds.concat(upd).forEach((p) => { const ex = S.jobs.find((x) => x.fromJobList && jbSamePo(x.po, p.r.jobNumber)); if (!ex) return;
@@ -6995,7 +7057,7 @@ function previewJobImport(res, file) {
   const tile = (k, v) => h("div", {}, el("div", "k", k), el("div", "v", String(v)));
   const desc = (p) => {
     if (p.kind === "same") return "No changes";
-    if (!p.ex) return [p.r.type, p.r.value != null ? money(p.r.value, 0) : "No total", p.r.status === "completed" ? "Closed " + p.r.closedDate : "Open (no closed date)"].filter(Boolean).join(" · ");
+    if (!p.ex) return [p.r.type, p.r.value != null ? money(p.r.value, 0) : "No total", p.r.status === "completed" ? "Completed" + (p.r.closedDate ? " " + p.r.closedDate : "") : p.r.status === "cancelled" ? "Cancelled" : p.r.statusSource === "inferred" ? "Open (no closed date)" : "Open", p.warn.length ? "⚠ " + p.warn[0] : ""].filter(Boolean).join(" · ");
     const ks = Object.keys(p.set).filter((k) => !["source", "format"].includes(k)).concat(p.del.filter((k) => JB_LABEL[k]));
     return [ks.length ? "Changes: " + [...new Set(ks)].map((k) => JB_LABEL[k] || k).slice(0, 6).join(", ") + (ks.length > 6 ? "…" : "") : "Columns kept on file updated",
       p.fixed.length ? "fixes v59 guess" : "", p.kept.length ? "keeps your edit to " + p.kept.map((k) => JB_LABEL[k] || k).join(", ") : ""].filter(Boolean).join(" · ");
@@ -7006,13 +7068,17 @@ function previewJobImport(res, file) {
     h("div", { class: "summary cl-sum" }, tile("New", adds.length), tile("Updated", upd.length), tile("Unchanged", same.length), tile("Rejected", res.rejected.length)),
     isJ ? h("ul", { class: "jb-imp-notes" },
       h("li", {}, "Job value is Jobber's ", el("b", null, "Total ($)"), " (with tax). Expenses, subtotal and revenue are kept separately."),
-      h("li", {}, "Jobber's reports have no status or sold date. A job with a closed date is marked completed; the rest are marked open, shown as a guess. Sold date is left blank."),
+      plan.some((p) => p.r.statusSource === "inferred") ? h("li", {}, "This file has no status column. A job with a closed date is marked completed; the rest are marked open, shown as a guess.") : h("li", {}, "Open / completed comes from the file's status column."),
+      h("li", {}, "Every column in the file is stored on the job, including ones the app doesn't show yet. Sold date is left blank (Jobber doesn't export one)."),
       h("li", {}, "Crews only see a job in Jobs / POs once you assign their crew to it (Edit job › Crews). They see the job #, title and street, nothing else."),
       fixedN ? h("li", {}, `${fixedN} job${fixedN === 1 ? "" : "s"} from the earlier (v59) import will be corrected.`) : null,
       keptN ? h("li", {}, `${keptN} job${keptN === 1 ? " has" : "s have"} changes you made by hand since the last import; those are kept.`) : null,
       crew.hide || crew.rename ? h("li", {}, `Jobs / POs: ${[crew.hide ? crew.hide + " hidden until a crew is assigned" : "", crew.rename ? crew.rename + " renamed to the job title" : ""].filter(Boolean).join(", ")}. Checkout history isn't changed.`) : null,
-      warnN ? h("li", {}, `${warnN} row${warnN === 1 ? " has" : "s have"} a date or amount that couldn't be read; it's left blank (the original text is kept).`) : null) : null,
-    res.unmapped.length ? h("details", { class: "jb-imp-more" }, h("summary", {}, `${res.unmapped.length} column${res.unmapped.length === 1 ? "" : "s"} kept on file but not used by the app`),
+      combN ? h("li", {}, `${combN} job${combN === 1 ? " has" : "s have"} more than one row in the file (e.g. one per visit); each was combined into one job and every row is kept.`) : null,
+      warnN ? h("li", {}, `${warnN} job${warnN === 1 ? " has" : "s have"} a date or amount that couldn't be read; it's left blank on the job and the original text is kept with the job's columns.`) : null) : null,
+    (res.mapping || []).length ? h("details", { class: "jb-imp-more" }, h("summary", {}, `How the columns were matched (${res.mapping.length})`),
+      h("ul", {}, h("li", { text: "Job # ← " + (res.jobNoCol || "Job #") }), ...res.mapping.map(([f, c]) => h("li", { text: `${f} ← ${c}` })))) : null,
+    res.unmapped.length ? h("details", { class: "jb-imp-more" }, h("summary", {}, `${res.unmapped.length} column${res.unmapped.length === 1 ? "" : "s"} stored but not shown in the app yet`),
       h("p", { class: "note", text: res.unmapped.join(" · ") })) : null,
     res.rejected.length ? h("details", { class: "jb-imp-more", open: "" }, h("summary", {}, `${res.rejected.length} row${res.rejected.length === 1 ? "" : "s"} won't be imported`),
       h("ul", {}, ...res.rejected.slice(0, 50).map((x) => h("li", { text: `Row ${x.line}${x.jobNumber ? " (Job " + x.jobNumber + ")" : ""}: ${x.why}` })))) : null,
@@ -7024,7 +7090,7 @@ function previewJobImport(res, file) {
 }
 // Writes in batches. A batch that fails is tried twice more; anything still failing is listed with a Retry button.
 async function jbWrite(ops, res, file, prev) {
-  const now = Date.now(), CH = 120, failed = [], done = prev ? prev.done : 0;
+  const now = Date.now(), CH = 100, failed = [], done = prev ? prev.done : 0;
   const prog = h("p", { class: "note", text: "Saving…" });
   openSheet([h("h2", { text: "Importing" }), prog]);
   for (let i = 0; i < ops.length; i += CH) {
@@ -7038,12 +7104,13 @@ async function jbWrite(ops, res, file, prev) {
         if (res.format !== "own") Object.assign(data, { importVals: p.iv, rawHash: p.rawHash, importFile: String(file).slice(0, 120) });
         if (!p.ex) Object.assign(data, { jobNumber: p.r.jobNumber, notes: p.r.notes || "", crewIds: [], createdAt: now });
         b.set(ref("jobBook", p.id), data, { merge: true });
-        if (p.raw) b.set(ref("jobBookRaw", p.id), { jobNumber: p.r.jobNumber, format: res.format, file: String(file).slice(0, 120), importedAt: now, cols: p.raw });
+        if (p.r.jobber) b.update(ref("jobBook", p.id), { jobber: p.r.jobber, jobberColumns: Object.keys(p.r.jobber) });   // every column of the file, replaced as a whole
+        if (p.raw) b.set(ref("jobBookRaw", p.id), { jobNumber: p.r.jobNumber, format: res.format, file: String(file).slice(0, 120), importedAt: now, cols: p.raw, extraRows: p.extra || [] });
         const merged = Object.assign({}, p.ex || { crewIds: [] }, p.set, { jobNumber: p.r.jobNumber }); p.del.forEach((k) => delete merged[k]);
         jbSyncJobs(b, merged);
       });
       try { await Promise.race([b.commit(), new Promise((_, rej) => setTimeout(() => rej(new Error("No answer from the server (connection?)")), 45000))]); ok = true; }
-      catch (e) { why = errText(e); }
+      catch (e) { why = errText(e); if (e && e.code === "permission-denied") { t = 3; why = "Firebase refused it: publish the latest rules file, then Retry."; } }
     }
     if (ok) prog.textContent = `Saved ${Math.min(i + CH, ops.length)} of ${ops.length}…`; else failed.push(...part.map((p) => Object.assign(p, { why })));
   }
@@ -7095,7 +7162,21 @@ function jcPlan() {
 }
 // Erase the whole Job List (and the Jobs / POs entries it made) so it can be imported again from scratch.
 // Hand-added Jobs / POs entries and past checkouts (which keep their own job name) are left alone.
-function openJbErase() {
+// Are the v61+ Firestore rules published? (Older rules have no jobBookRaw section, so even an admin is refused.)
+async function jbRulesReady() {
+  try { await fb.getDoc(ref("jobBookRaw", "__rules_check")); return true; }
+  catch (e) { return !(e && e.code === "permission-denied"); }
+}
+function jbRulesSheet() {
+  openSheet([h("h2", { text: "Publish the new Firebase rules first" }),
+    h("p", { text: "The Firebase rules for this project are older than this version of the app, so Firebase refuses the import (nothing was changed)." }),
+    h("ol", { class: "jb-imp-notes" }, h("li", {}, "Open the rules file I sent (firestore-rules-v63.txt) and copy all of it."),
+      h("li", {}, "Firebase console › stockroom-743b4 › Firestore Database › Rules: replace everything, then Publish."),
+      h("li", {}, "Check the first line reads: // stockroom-rules v61 (or newer). Wait a minute, then try again.")),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "OK"))]);
+}
+async function openJbErase() {
+  if (!(await jbRulesReady())) return jbRulesSheet();
   const crewN = S.jobs.filter((x) => x.fromJobList).length, n = S.jobBook.length;
   if (!n && !crewN) { toast("The job list is already empty."); return; }
   const typed = h("input", { type: "text", autocomplete: "off", placeholder: "Type ERASE", "aria-label": "Type ERASE to confirm" });
@@ -7227,9 +7308,9 @@ function renderJobView(view) {
   S.jbRaw = S.jbRaw || {};
   if (!(j.id in S.jbRaw)) { S.jbRaw[j.id] = undefined; fb.getDoc(ref("jobBookRaw", j.id)).then((s) => { S.jbRaw[j.id] = s.exists() ? s.data() : null; if (S.view === "jobview" && S.jbId === j.id) render(); }).catch(() => { S.jbRaw[j.id] = null; }); }
   const rawDoc = S.jbRaw[j.id];
-  const cols = rawDoc ? (rawDoc.cols || []).filter((c) => String(c.v).trim()) : j.jobberCols || [];
+  const cols = rawDoc ? (rawDoc.cols || []).filter((c) => String(c.v).trim()) : j.jobber ? (j.jobberColumns || Object.keys(j.jobber)).map((k) => ({ k, v: j.jobber[k] })).filter((c) => String(c.v).trim()) : j.jobberCols || [];
   if (cols.length) {
-    const mapped = new Set(Object.values(JB_MAP).flat().concat(["title", "job title"]));
+    const mapped = new Set(Object.values(JB_MAP).flat().concat(JB_JOBNO));
     const custom = rawDoc ? cols.filter((c) => !mapped.has(jbNorm(c.k))) : cols.filter((c) => c.custom);
     if (custom.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Other Jobber columns"), h("dl", { class: "kv" }, ...custom.flatMap((c) => kv(c.k, c.v)))));
     view.append(h("details", { class: "jv-card jv-all" }, h("summary", {}, el("b", null, `All ${j.source === "Jobber" ? "Jobber " : ""}columns (${cols.length})`), el("small", null, j.importedAt ? "Imported " + new Date(j.importedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "")),

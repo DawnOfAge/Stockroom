@@ -1,10 +1,27 @@
 {
-  "version": 62,
+  "version": 63,
   "date": "2026-12-05",
   "notes": [
-    "New in Job List: Erase job list. Deletes every job in the Job List (and the Jobs / POs entries it made) so you can import again from scratch. Offers a CSV copy first and asks you to type ERASE. Jobs added by hand in Jobs / POs and past checkouts are kept"
+    "Job List import now takes any Jobber jobs export (CSV with a Job # column): every column is stored on the job, including custom fields and columns the app doesn't show yet",
+    "Handles files saved by Excel (UTF-16 or Windows text, semicolon or tab separated, a title line above the headers), several rows for the same job (combined, nothing dropped), and unreadable dates or amounts (kept as text and flagged)",
+    "The import preview shows how each column was matched and which columns are stored but not shown yet. Download (CSV) now includes every Jobber column",
+    "Fixed: an unquoted ; or tab inside a cell no longer shifts the columns of that row (affected all CSV imports)",
+    "Fixed: impossible dates like 31/31/2026 are no longer stored",
+    "If the Firebase rules haven't been updated yet, Import and Erase now stop and say so, instead of failing half-way"
   ],
   "releases": [
+    {
+      "version": 63,
+      "date": "2026-12-05",
+      "notes": [
+        "Job List import now takes any Jobber jobs export (CSV with a Job # column): every column is stored on the job, including custom fields and columns the app doesn't show yet",
+        "Handles files saved by Excel (UTF-16 or Windows text, semicolon or tab separated, a title line above the headers), several rows for the same job (combined, nothing dropped), and unreadable dates or amounts (kept as text and flagged)",
+        "The import preview shows how each column was matched and which columns are stored but not shown yet. Download (CSV) now includes every Jobber column",
+        "Fixed: an unquoted ; or tab inside a cell no longer shifts the columns of that row (affected all CSV imports)",
+        "Fixed: impossible dates like 31/31/2026 are no longer stored",
+        "If the Firebase rules haven't been updated yet, Import and Erase now stop and say so, instead of failing half-way"
+      ]
+    },
     {
       "version": 62,
       "date": "2026-12-05",

@@ -1,4 +1,4 @@
-// stockroom-rules v61: check this line in the Firebase console to see which version is live.
+// stockroom-rules v63: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
