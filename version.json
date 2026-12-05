@@ -1,12 +1,21 @@
 {
-  "version": 81,
+  "version": 82,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox: visits are now Stages. A job's stages come from its line items (for example a waterproofing line gives Excavation → Waterproofing → Backfill), each stage once and in order",
-    "Each stage has its own checklist, set up in the new Settings tab (stage library, work types, and a box to try a line item). Crews tick the checklist on their phone, and a stage can't be marked done until it's all checked",
-    "Fixed the search bar and the closeout checklist rows in the sandbox"
+    "New Feature sandbox now loads 1,000 made-up test clients: 770 finished and paid, about 30 owing money, and the rest at every step (new requests, quotes, approved, jobs in progress, waiting to invoice). Real-looking Ottawa-area addresses, three years of history, crews, stages, labour and materials",
+    "Clients list has search (name, address, phone, email), filters (Active, Owes money, Completed) and loads 50 at a time. Pipeline shows 12 per column with Show all; Schedule shows the last 7 days and what's coming",
+    "Settings › Test data switches between the 1,000-client sample and the small one. The sandbox now keeps its data in the browser's larger storage on this device"
   ],
   "releases": [
+    {
+      "version": 82,
+      "date": "2026-12-05",
+      "notes": [
+        "New Feature sandbox now loads 1,000 made-up test clients: 770 finished and paid, about 30 owing money, and the rest at every step (new requests, quotes, approved, jobs in progress, waiting to invoice). Real-looking Ottawa-area addresses, three years of history, crews, stages, labour and materials",
+        "Clients list has search (name, address, phone, email), filters (Active, Owes money, Completed) and loads 50 at a time. Pipeline shows 12 per column with Show all; Schedule shows the last 7 days and what's coming",
+        "Settings › Test data switches between the 1,000-client sample and the small one. The sandbox now keeps its data in the browser's larger storage on this device"
+      ]
+    },
     {
       "version": 81,
       "date": "2026-12-05",

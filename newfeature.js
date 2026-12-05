@@ -34,12 +34,26 @@ const addDays = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.get
 const fmtD = (k) => (k ? new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "Not scheduled");
 const fmtW = (ms) => new Date(ms).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const T = (type) => db[type];
-const get = (type, id) => (db[type] || []).find((x) => x.id === id) || null;
+const IDX = new WeakMap();
+const get = (type, id) => { const arr = db[type] || []; let m = IDX.get(arr); if (!m) { m = { n: 0, map: new Map() }; IDX.set(arr, m); }
+  if (m.n > arr.length) { m.n = 0; m.map.clear(); } for (; m.n < arr.length; m.n++) m.map.set(arr[m.n].id, arr[m.n]);
+  const x = m.map.get(id); return x || arr.find((y) => y.id === id) || null; };
+// Per-draw groupings (by client, by job…) so lists of 1,000 clients don't rescan every record.
+let IXC = null;
+const ix = () => IXC || (IXC = (() => { const g = (arr, k) => { const m = new Map(); arr.forEach((x) => { const v = x[k]; if (!m.has(v)) m.set(v, []); m.get(v).push(x); }); return m; };
+  const paid = new Map(); db.payments.forEach((p) => p.applied.forEach((a) => paid.set(a.invoiceId, r2((paid.get(a.invoiceId) || 0) + (p.kind === "payment" ? a.amount : 0)))));
+  return { props: g(db.properties, "clientId"), jobs: g(db.jobs, "clientId"), invs: g(db.invoices, "clientId"), reqs: g(db.requests, "clientId"), quotes: g(db.quotes, "clientId"), stages: g(db.visits, "jobId"), paid }; })());
+const dueOf = (i) => r2(i.total - i.depositApplied.reduce((n, d) => n + d.amount, 0) - (ix().paid.get(i.id) || 0));
 const crewName = (id) => (db.crews.find((c) => c.id === id) || {}).name || "No crew";
 
 // ---------- store ----------
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* private mode: keeps working for this visit */ } }
-function load() { try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+// Kept in IndexedDB on this device (the 1,000-client sample is several MB, more than localStorage holds). Never sent anywhere.
+let idbP = null, saveT = null;
+const idb = () => idbP || (idbP = new Promise((res, rej) => { const r = indexedDB.open("stockroom-newfeature", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+function save() { IXC = null; clearTimeout(saveT); const snap = db; saveT = setTimeout(() => saveNow(snap), 300); }
+async function saveNow(snap) { try { const d = await idb(); d.transaction("kv", "readwrite").objectStore("kv").put(JSON.stringify(snap), KEY); try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } } catch (e) { /* private mode: keeps working for this visit */ } }
+async function load() { try { const d = await idb(); const v = await new Promise((res, rej) => { const r = d.transaction("kv").objectStore("kv").get(KEY); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); if (v) return JSON.parse(v); } catch (e) { /* fall through */ }
+  try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 function audit(store, type, ref, text) { store.audit.unshift({ at: Date.now(), by: (C && C.me && C.me.name) || "You", type, ref, text }); if (store.audit.length > 400) store.audit.length = 400; }
 const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1; return store.counters[k]; };
 
@@ -300,7 +314,7 @@ function syncApply(s, ops) {
 // ---------- sample data ----------
 function seed() {
   const crews = (C && C.crews && C.crews.length ? C.crews.filter((c) => c.active !== false).slice(0, 3).map((c) => ({ id: "c_" + c.id, name: c.name })) : []);
-  const s = { v: 2, settings: defaultSettings(), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
+  const s = { v: 3, settings: defaultSettings(), company: COMPANY, counters: { quote: 200, job: 0, inv: 0, co: 0 }, crews: crews.length >= 2 ? crews : [{ id: "c1", name: "Crew A" }, { id: "c2", name: "Concrete Crew" }],
     clients: [], properties: [], requests: [], quotes: [], jobs: [], changeOrders: [], visits: [], time: [], materials: [], invoices: [], payments: [], audit: [],
     catalog: [{ id: "cat1", name: "Sump discharge line extension", unit: "ft", price: 55 }, { id: "cat2", name: "Discharge elbow & clamps", unit: "ea", price: 15 }, { id: "cat3", name: "Window well cover", unit: "ea", price: 120 }, { id: "cat4", name: "Crack injection", unit: "ea", price: 450 }, { id: "cat5", name: "Push pier", unit: "ea", price: 1850 }],
     jobber: { payload: jobberSample(), index: {}, snap: {}, runs: [] } };
@@ -334,6 +348,107 @@ function seed() {
   s.audit = s.audit.slice(0, 40);
   return s;
 }
+
+// ---------- bulk test data: 1,000 made-up clients (800 finished, 200 spread over every step) ----------
+// Names, streets and numbers are invented (phones 613-555-01xx, emails @example.com). Same output every time.
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function bulk(s, total = 1000) {
+  const R = rng(20261205), pick = (a) => a[Math.floor(R() * a.length)], int = (lo, hi) => lo + Math.floor(R() * (hi - lo + 1)), chance = (p) => R() < p;
+  const FIRST = ["Marc", "Julie", "Sophie", "Daniel", "Sarah", "Kevin", "Nathalie", "Chris", "Emily", "Ryan", "Isabelle", "Mark", "Jennifer", "Luc", "Amanda", "Patrick", "Mélanie", "Jason", "Karen", "Eric", "Priya", "Omar", "Wei", "Linh", "Fatima", "Tom", "Megan", "Steve", "Chantal", "Brian", "Lisa", "Michel", "Hannah", "Paul", "Rachel", "Alain", "Diane", "Greg", "Natalie", "Sam", "Josée", "Raj", "Ahmed", "Olivia", "Liam", "Noah", "Émilie", "Gabriel"];
+  const LAST = ["Tremblay", "Gagnon", "Roy", "Côté", "Bouchard", "Gauthier", "Morin", "Lavoie", "Fortin", "Gagné", "Ouellet", "Pelletier", "Bélanger", "Lévesque", "Bergeron", "Leblanc", "Paquette", "Girard", "Simard", "Boucher", "Smith", "Brown", "Wilson", "MacDonald", "Taylor", "Campbell", "Anderson", "Johnston", "Stewart", "Thompson", "Martin", "Clarke", "Patel", "Singh", "Nguyen", "Chen", "Wong", "Ali", "Haddad", "Kowalski", "O'Brien", "Murphy", "Fraser", "Dubois", "Lambert", "Bisson", "Charron", "Lalonde"];
+  const STREETS = ["Maple", "Cedar", "Birch", "Elm", "Pine", "Oak", "Willow", "Spruce", "Rideau", "Carling", "Merivale", "Baseline", "Woodroffe", "Greenbank", "Fallowfield", "Riverside", "Somerset", "Gladstone", "Holland", "Kirkwood", "Churchill", "Dovercourt", "Alta Vista", "Smyth", "Russell", "Innes", "St. Joseph", "Jeanne d'Arc", "Tenth Line", "Hazeldean", "March", "Eagleson", "Moodie", "Strandherd", "Longfields", "Prince of Wales", "Bridle Path", "Meadowlands", "Fisher", "Navaho", "Ridgewood", "Heron", "Walkley", "Cyrville", "Orchard", "Lakeview", "Hillcrest", "Parkdale"];
+  const SUF = ["St", "Ave", "Rd", "Cres", "Dr", "Way", "Crt", "Pl", "Blvd"];
+  const CITIES = ["Ottawa", "Ottawa", "Ottawa", "Ottawa", "Kanata", "Kanata", "Orléans", "Orléans", "Nepean", "Nepean", "Barrhaven", "Gatineau", "Stittsville", "Manotick", "Rockland", "Carleton Place", "Gloucester", "Arnprior", "Embrun", "Aylmer"];
+  const ACCESS = ["", "", "", "Side gate on the left", "Dog in the yard", "Park on the street", "Tenant: call 30 min ahead", "Lockbox, code from the office", "Low hydro wires over the driveway", "Narrow side yard: hand dig only", "Shared driveway, keep it clear", "Deck over the work area"];
+  const SIDES = ["north", "south", "east", "west", "front", "back"];
+  const EMP = [["Jordan P.", 34], ["Alex R.", 30], ["Mathieu G.", 32], ["Tyler B.", 24], ["Dylan M.", 23], ["Kyle S.", 26], ["Samuel L.", 28], ["Nick D.", 25], ["Owen C.", 22], ["Ben T.", 29]];
+  const L = (name, qty, unit, optional) => ({ id: nid("l"), name, desc: "", qty, unit, total: r2(qty * unit), optional: !!optional });
+  const PK = {
+    crack: { w: 30, title: (sd) => `Crack injection, ${sd} wall`, issue: (sd) => pick([`Crack in the ${sd} wall leaking every spring`, `Vertical crack by the ${sd} window, wet after rain`, `Hairline crack in the poured wall letting water in`, `Water on the floor below a crack on the ${sd} side`]), lines: (sd) => [L(`Crack injection, ${sd} wall`, int(1, 3), int(45, 65) * 10)], mat: [["Epoxy injection kit", 85, 1, 3]] },
+    wp: { w: 24, title: (sd) => `Exterior waterproofing, ${sd} wall`, issue: (sd) => pick([`Water coming in along the ${sd} wall after heavy rain`, `Damp ${sd} wall with white staining`, `Wet carpet in the basement every spring`, `Musty smell and damp drywall on the ${sd} side`]), lines: (sd) => [L(`Exterior waterproofing membrane, ${sd} wall`, int(18, 60), int(165, 230))], mat: [["Membrane roll", 240, 2, 6], ["Dimple board roll", 180, 1, 4], ["Termination bar (10 ft)", 18, 4, 10]] },
+    pier: { w: 12, title: () => "Foundation stabilization", issue: (sd) => pick([`${sd[0].toUpperCase() + sd.slice(1)} corner is sinking, cracks over the doors`, `Doors sticking and floor sloping to the ${sd}`, `Stair-step cracks in the ${sd} wall`]), lines: () => [L("Push pier", int(4, 12), int(175, 195) * 10), L("Excavation & backfill", 1, int(18, 36) * 100)], mat: [["Pier bracket kit", 610, 4, 12], ["Pier tube (7 ft)", 95, 8, 30]] },
+    sump: { w: 13, title: () => "Sump pump & discharge", issue: () => pick(["Sump pump failed during the last storm", "Pit overflowing, pump runs non-stop", "Discharge line freezes every winter", "No sump pit, water at the floor drain"]), lines: () => [L("Sump pump & pit installation", 1, int(125, 165) * 10), L("Sump discharge line extension", int(10, 30), 55)], mat: [["Sump pump 1/2 HP", 310, 1, 1], ["Sump pit liner", 95, 1, 1], ["ABS pipe (10 ft)", 32, 2, 4]] },
+    tile: { w: 10, title: (sd) => `Drain tile, ${sd} side`, issue: () => pick(["Water at the floor and wall joint all around", "Old clay weeping tile collapsed", "Basement floods after snowmelt"]), lines: (sd) => [L(`Exterior drain tile, ${sd} wall`, int(20, 60), int(75, 95))], mat: [["Weeping tile with sock (100 ft)", 145, 1, 2], ["Clear stone (tonne)", 48, 2, 6]] },
+    ww: { w: 11, title: () => "Window wells", issue: () => pick(["Window well fills with water, leak at the basement window", "Rotten window well, soil against the window"]), lines: () => [L("Window well & cover", int(1, 3), int(42, 56) * 10)], mat: [["Steel window well", 145, 1, 3], ["Polycarbonate cover", 88, 1, 3]] },
+  };
+  const keys = Object.keys(PK), wsum = keys.reduce((n, k) => n + PK[k].w, 0);
+  const pkPick = (not) => { for (;;) { let r = R() * wsum; for (const k of keys) { r -= PK[k].w; if (r < 0) { if (k !== not) return k; break; } } } };
+  const plan = [["paid", 770], ["owing", 30], ["request", 35], ["quote", 30], ["approved", 20], ["inprog", 85], ["toinvoice", 30]].flatMap(([k, n]) => Array(Math.round(n * total / 1000)).fill(k));
+  const t0 = today(), at = (key, hr) => new Date(`${key}T${String(hr).padStart(2, "0")}:${String(int(0, 59)).padStart(2, "0")}:00`).getTime();
+  const offset = (k) => { for (;;) { const o = k === "paid" ? int(120, 1095) : k === "owing" ? int(110, 300) : k === "toinvoice" ? int(45, 80) : k === "inprog" ? int(25, 55) : k === "approved" ? int(3, 25) : k === "quote" ? int(2, 30) : int(0, 20); const m = Number(addDays(t0, -o).slice(5, 7)); if (o < 100 || ![12, 1, 2, 3].includes(m) || chance(0.2)) return o; } };
+  const plans = plan.map((kind) => ({ kind, off: offset(kind) })).sort((a, b) => b.off - a.off);
+  const used = new Set(), realNow = Date.now; let clock = realNow();
+  Date.now = () => clock;
+  try {
+    plans.forEach(({ kind, off }) => {
+      let d = addDays(t0, -off); clock = at(d, int(8, 16));
+      const step = (n) => { d = addDays(d, n); if (d > t0) d = t0; clock = at(d, int(8, 17)); };
+      const company = chance(0.1); let first, last; do { first = pick(FIRST); last = pick(LAST); } while (!company && used.has(first + last) && used.size < FIRST.length * LAST.length); used.add(first + last); const plain = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+      const name = company ? pick([`${last} Property Management`, `${last} Holdings`, `${pick(STREETS)} Condominium Corp. ${int(100, 999)}`, `${last} Rentals`]) : `${first} ${last}`;
+      const addr = () => `${int(10, 2999)} ${pick(STREETS)} ${pick(SUF)}`, city = pick(CITIES);
+      const cl = { id: nid("cl"), company: COMPANY, name, phone: `613-555-01${String(int(0, 99)).padStart(2, "0")}`, email: `${company ? plain(last) + ".office" : plain(first) + "." + plain(last)}@example.com`, billing: { street: chance(0.15) ? `PO Box ${int(10, 900)}` : "", city, postal: `K${int(1, 4)}${pick("ABCEGHJKLMNPRSTVXY")} ${int(1, 9)}${pick("ABCEGHJKLMNPRSTVXY")}${int(1, 9)}` }, bulk: true };
+      s.clients.push(cl);
+      const props = Array.from({ length: company ? int(1, 3) : chance(0.1) ? 2 : 1 }, (_, i) => ({ id: nid("pr"), company: COMPANY, clientId: cl.id, label: company ? `Building ${"ABC"[i]}` : ["Home", "Rental", "Cottage"][i], street: addr(), city: i ? pick(CITIES) : city, access: pick(ACCESS) }));
+      if (!cl.billing.street) cl.billing.street = props[0].street;
+      s.properties.push(...props);
+      const p = pick(props), sd = pick(SIDES), main = pkPick(), second = chance(0.25) ? pkPick(main) : null;
+      const lines = PK[main].lines(sd).concat(second ? PK[second].lines(pick(SIDES)) : []);
+      if (chance(0.25)) { const o = PK[pkPick(main)].lines(pick(SIDES))[0]; o.optional = true; lines.push(o); }
+      const rq = { id: nid("rq"), company: COMPANY, clientId: cl.id, propertyId: p.id, issue: PK[main].issue(sd), photos: chance(0.6) ? ["Client photo"] : [], assessment: null, status: "new", created: [] };
+      s.requests.push(rq);
+      const crew = pick(s.crews), win = pick(["8:00–10:00 a.m.", "10:00 a.m.–12:00 p.m.", "1:00–3:00 p.m."]);
+      if (kind === "request") { if (chance(0.5)) rq.assessment = { date: addDays(t0, int(0, 14)), window: win, crewId: crew.id }; return; }
+      step(int(1, 4)); rq.assessment = { date: d, window: win, crewId: crew.id };
+      step(int(1, 6)); const q = A.requestToQuote(s, rq); A.reviseQuote(s, q, lines); q.versions.shift(); q.versions[0].v = 1;
+      if (chance(0.15)) { step(int(1, 3)); A.reviseQuote(s, q, lines.map((l) => Object.assign({}, l, { unit: r2(l.unit * 0.95), total: r2(l.qty * l.unit * 0.95) }))); }
+      if (kind === "quote") { const sub = pick(["draft", "sent", "sent", "changes"]); if (sub !== "draft") { step(1); A.sendQuote(s, q); } if (sub === "changes") { step(int(2, 6)); A.requestChanges(s, q, pick(["Can you split it into two phases?", "Is the window well optional?", "Need it done before the fall", "Please price a cheaper membrane"])); } return; }
+      step(1); A.sendQuote(s, q); step(int(2, 15));
+      const pct = chance(0.6) ? pick([25, 30]) : 0, acc = curVersion(q).lines.filter((l) => l.optional && chance(0.5)).map((l) => l.id);
+      A.approveQuote(s, q, { signature: company ? `${first} ${last}` : name, acceptedIds: acc, depositPct: pct });
+      if (pct && (kind !== "approved" || chance(0.5))) A.recordDeposit(s, q, q.approved.deposit.amount);
+      if (kind === "approved") return;
+      step(int(1, 4));
+      const live = q.approved.lines.filter((l) => l.accepted && (lineTotal(l) || 0) !== 0), split = second && chance(0.3);
+      const alloc = {}; live.forEach((l, i) => { alloc[l.id] = split && i >= PK[main].lines(sd).length ? "B" : "A"; });
+      const jobs = A.convertQuote(s, q, alloc, { A: PK[main].title(sd), B: second ? PK[second].title(pick(SIDES)) : "" });
+      const done = kind === "paid" || kind === "owing" || kind === "toinvoice";
+      let sdate = done ? addDays(d, int(5, 30)) : null;
+      jobs.forEach((j) => {
+        const stg = stagesOf(s, j.id), jcrew = chance(0.7) ? crew : pick(s.crews), k = done ? stg.length : int(0, stg.length - 1);
+        stg.forEach((x, i) => {
+          if (done) { x.date = sdate > t0 ? t0 : sdate; sdate = addDays(sdate, int(1, 3)); }
+          else if (i < k) x.date = addDays(t0, -(k - i) * int(2, 4));
+          else x.date = i === stg.length - 1 && i > k && chance(0.25) ? null : addDays(t0, (i - k) * 2 + int(0, 8));
+          x.crewId = x.date ? jcrew.id : ""; x.arrival = win; if (x.date && chance(0.8) && (done || i <= k)) x.confirmedAt = at(addDays(x.date, -2), 10);
+          if (i < k) { clock = at(x.date, 15); x.checklist.forEach((c, n) => A.tick(s, x, n, true, jcrew.name)); A.completeStage(s, x);
+            EMP.slice().sort(() => R() - 0.5).slice(0, int(2, 3)).forEach(([e, rate]) => s.time.push({ id: nid("t"), employee: e, rate, jobId: j.id, visitId: x.id, date: x.date, hours: int(6, 10) })); }
+          else if (i === k && x.date && x.date <= t0) x.checklist.slice(0, int(1, Math.max(1, x.checklist.length - 1))).forEach((c, n) => A.tick(s, x, n, true, jcrew.name));
+        });
+        const first1 = stg.find((x) => x.date && x.date <= t0);
+        if (first1) [main, second].filter(Boolean).forEach((pk) => PK[pk].mat.forEach(([item, cost, lo, hi]) => { if (j.lines.length && chance(0.9)) { const qn = int(lo, hi); s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "issue", item, qty: qn, unitCost: cost, at: at(first1.date, 7) }); if (qn > 1 && chance(0.2)) s.materials.push({ id: nid("m"), jobId: j.id, visitId: first1.id, kind: "return", item, qty: 1, unitCost: cost, at: at(first1.date, 17) }); } }));
+        // Costs sized to the job: most land at 35–65% of the price, a few run over.
+        const budget = A.jobBudget(s, j), ratio = chance(0.08) ? 0.8 + R() * 0.35 : 0.35 + R() * 0.3, mine = (arr) => arr.filter((x) => x.jobId === j.id);
+        const mats = mine(s.materials), matCost = () => mats.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0);
+        while (matCost() > budget * ratio * 0.55 && mats.some((m) => m.kind === "issue" && m.qty > 1)) mats.filter((m) => m.kind === "issue" && m.qty > 1).forEach((m) => { m.qty = Math.max(1, Math.floor(m.qty * 0.7)); });
+        if (matCost() > budget * ratio * 0.55) { const keep = new Set(mats.slice(0, 1)); s.materials = s.materials.filter((m) => m.jobId !== j.id || keep.has(m)); }
+        const tm = mine(s.time), have = tm.reduce((n, x) => n + x.hours * x.rate, 0), share = stg.filter((x) => x.completedAt).length / stg.length;
+        if (have) { const f = Math.max(budget * ratio - Math.max(0, matCost()), budget * 0.12) * share / have; tm.forEach((x) => { x.hours = Math.max(1, Math.round(x.hours * f * 2) / 2); }); }
+        const lastDone = stg.filter((x) => x.completedAt).pop();
+        if (done && lastDone) { d = lastDone.date; clock = at(d, 16); j.checklist.forEach((c) => { c.by = jcrew.name; c.at = clock; }); j.photos.push({ stage: "Before", label: "Site" }, { stage: "After", label: "Finished" }); A.completeJob(s, j); step(int(0, 2)); A.readyForInvoicing(s, j); }
+        if (kind === "toinvoice") { if (chance(0.4)) A.createInvoice(s, { jobIds: [j.id], kind: "final", applyDeposit: true }); return; }
+        if (kind === "inprog") { if (k && chance(0.3)) { clock = at(addDays(t0, -int(1, 10)), 11); const inv = A.createInvoice(s, { jobIds: [j.id], kind: "progress", pct: pick([40, 50]), applyDeposit: true }); A.issueInvoice(s, inv); const due = A.invBalance(s, inv).due; if (due > 0 && chance(0.6)) { clock += 864e5 * int(1, 5); A.recordPayment(s, inv, due); } } return; }
+        if (!done) return;
+        step(int(0, 3)); const inv = A.createInvoice(s, { jobIds: [j.id], kind: "final", applyDeposit: true }); A.issueInvoice(s, inv);
+        const due = A.invBalance(s, inv).due; if (due <= 0) return;
+        if (kind === "paid") { step(int(3, 30)); A.recordPayment(s, inv, due); }
+        else if (chance(0.5)) { step(int(5, 20)); A.recordPayment(s, inv, r2(due / 2)); }
+      });
+    });
+  } finally { Date.now = realNow; }
+  s.audit.sort((a, b) => b.at - a.at); s.bulk = { clients: total, at: Date.now() };
+  return s;
+}
+const fullSample = () => { const s = seed(); bulk(s, 1000); db = s; return s; };
 
 // ---------- screens ----------
 const office = () => ui.as === "office";
@@ -459,13 +574,13 @@ const crumbs = () => { const items = [h("button", { type: "button", onclick: () 
   return h("nav", { class: "nf-crumbs", "aria-label": "Breadcrumb" }, ...items); };
 
 function draw() {
-  if (!root) return; root.replaceChildren();
+  if (!root) return; IXC = null; root.replaceChildren();
   const asSel = h("select", { class: "nf-select", "aria-label": "View as", onchange: (e) => { ui.as = e.target.value; ui.stack = []; if (ui.as === "office") ui.tab = "clients"; draw(); } },
     h("option", { value: "office", selected: office() }, "Office view"), ...db.crews.map((c) => h("option", { value: c.id, selected: ui.as === c.id }, "Crew view · " + c.name)));
   root.append(h("div", { class: "nf-top" },
     h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow"), el("small", null, "Clients, quotes, jobs and billing"))),
       h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox", "Sandbox · sample data on this device"), asSel,
-        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = seed(); save(); ui = { tab: "clients", stack: [], as: "office" }; draw(); C.toast("Sample data reset"); }, "ghost", { icon: "refresh" }))),
+        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
     office() ? h("nav", { class: "nf-nav" }, ...TABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + (ui.tab === k ? " on" : ""), type: "button", onclick: () => tab(k) }, ico(i), el("span", null, l)))) : null));
   const body = h("div", { class: "nf-body" }); root.append(body);
   const top = ui.stack[ui.stack.length - 1];
@@ -476,19 +591,32 @@ function draw() {
 }
 
 // ----- Clients
-const clientMoney = (c) => { const invs = db.invoices.filter((i) => i.clientId === c.id); return { owing: r2(invs.reduce((n, i) => n + Math.max(0, A.invBalance(db, i).due), 0)), billed: r2(invs.reduce((n, i) => n + i.total, 0)) }; };
+const clientMoney = (c) => { const invs = ix().invs.get(c.id) || []; return { owing: r2(invs.filter((i) => i.issuedAt).reduce((n, i) => n + Math.max(0, dueOf(i)), 0)), billed: r2(invs.reduce((n, i) => n + i.total, 0)) }; };
+// Where a client stands: active work, money owing, or all done.
+function clientState(c) { const X = ix(), jobs = X.jobs.get(c.id) || [], m = clientMoney(c);
+  if (m.owing > 0) return "owing";
+  if (jobs.some((j) => j.status === "open") || (X.reqs.get(c.id) || []).some((r) => r.status === "new") || (X.quotes.get(c.id) || []).some((q) => q.status !== "converted") || jobs.some((j) => j.status === "complete" && !(X.invs.get(c.id) || []).some((i) => i.jobIds.includes(j.id) && i.kind === "final" && i.issuedAt))) return "active";
+  return jobs.length ? "finished" : "active"; }
+const CSTATE = { active: ["accent", "Active"], owing: ["warn", "Owes money"], finished: ["ok", "Completed"] };
 function clientsTab(v) {
-  v.append(pageHead("Clients", `${db.clients.length} clients · ${db.properties.length} properties`, [btn("New client", newClientSheet, "primary", { icon: "plus" })]));
-  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name or address", value: ui.q || "" }));
-  const box = h("div"); const inp = search.querySelector("input");
-  const paint = () => { const s = (ui.q || "").toLowerCase().trim();
-    const list = db.clients.filter((c) => !s || (c.name + " " + db.properties.filter((p) => p.clientId === c.id).map((p) => p.street + " " + p.city).join(" ")).toLowerCase().includes(s));
-    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Active jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num" }, { l: "", cls: "chev" }],
-      list.map((c) => { const props = db.properties.filter((p) => p.clientId === c.id), open = db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length, m = clientMoney(c);
-        return { go: () => go({ type: "clients", id: c.id }), cells: [cellMain(c.name, [c.email, c.source ? "Synced from Jobber" : "Added in Stockroom"].filter(Boolean).join(" · "), avatar(c.name)), props.map((p) => p.label).join(", "), String(open), m.owing > 0 ? h("b", { class: "nf-warn-t" }, $m(m.owing)) : el("span", "nf-muted", "—"), ico("chev")] }; }),
-      "minmax(0,2.2fr) minmax(0,1.2fr) 110px 130px 28px") : empty("search", "No clients match", "Try another name or street.")); };
-  inp.addEventListener("input", () => { ui.q = inp.value; paint(); });
-  v.append(panel(null, null, search, box)); paint();
+  const states = new Map(db.clients.map((c) => [c.id, clientState(c)])), n = (k) => [...states.values()].filter((x) => x === k).length;
+  v.append(pageHead("Clients", `${db.clients.length.toLocaleString("en-CA")} clients · ${db.properties.length.toLocaleString("en-CA")} properties`, [btn("New client", newClientSheet, "primary", { icon: "plus" })]));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name, address, phone or email", value: ui.q || "" }));
+  ui.cf = ui.cf || "all"; ui.cn = ui.cn || 50;
+  const filters = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All", db.clients.length], ["active", "Active", n("active")], ["owing", "Owes money", n("owing")], ["finished", "Completed", n("finished")]].map(([k, l, c]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.cf === k), class: ui.cf === k ? "on" : "", onclick: () => { ui.cf = k; ui.cn = 50; draw(); } }, l, el("span", "nf-count", c.toLocaleString("en-CA")))));
+  const box = h("div"); const inp = search.querySelector("input"), X = ix();
+  const hay = new Map(db.clients.map((c) => [c.id, [c.name, c.phone, c.email, ...(X.props.get(c.id) || []).map((p) => p.street + " " + p.city)].join(" ").toLowerCase()]));
+  const paint = () => { const q = (ui.q || "").toLowerCase().trim();
+    const list = db.clients.filter((c) => (ui.cf === "all" || states.get(c.id) === ui.cf) && (!q || hay.get(c.id).includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    const shown = list.slice(0, ui.cn);
+    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Status" }, { l: "Jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+      shown.map((c) => { const props = X.props.get(c.id) || [], jobs = X.jobs.get(c.id) || [], m = clientMoney(c), st = CSTATE[states.get(c.id)];
+        return { go: () => go({ type: "clients", id: c.id }), cells: [cellMain(c.name, [c.email, c.phone].filter(Boolean).join(" · "), avatar(c.name)), props.map((p) => p.label).join(", "), h("span", { class: "nf-badge " + st[0] }, el("i"), st[1]), String(jobs.length), m.owing > 0 ? h("b", { class: "nf-warn-t" }, $m(m.owing)) : "—", ico("chev")] }; }),
+      "minmax(0,2.2fr) minmax(0,1fr) 130px 70px 120px 28px") : empty("search", "No clients match", "Try another name, street or phone number."),
+      list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn(`Show ${Math.min(50, list.length - shown.length)} more`, () => { ui.cn += 50; paint(); }, "secondary") : null) : null); };
+  inp.addEventListener("input", () => { ui.q = inp.value; ui.cn = 50; paint(); });
+  v.append(panel(null, null, h("div", { class: "nf-listbar" }, search, filters), box)); paint();
 }
 function clientPage(v, c) {
   const props = db.properties.filter((p) => p.clientId === c.id), m = clientMoney(c), open = db.jobs.filter((j) => j.clientId === c.id && j.status === "open").length;
@@ -511,7 +639,7 @@ function propertyWork(p) {
     ["quotes", "Quotes", db.quotes.filter((x) => x.propertyId === p.id).map((q) => ({ go: () => go({ type: "quotes", id: q.id }), cells: [cellMain(qLabel(q), q.approved ? "Approved " + new Date(q.approved.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : `Version ${curVersion(q).v}`), badge(q.status), $m((q.approved || quoteSums(curVersion(q).lines)).total), ico("chev")] }))],
     ["jobs", "Jobs", jobs.map((j) => { const vs = db.visits.filter((x) => x.jobId === j.id); return { go: () => go({ type: "jobs", id: j.id }), cells: [cellMain(j.title, `${jLabel(j)} · ${vs.filter((x) => x.completedAt).length} of ${vs.length} stages done`), badge(j.status), $m(A.jobBudget(db, j)), ico("chev")] }; })],
     ["visits", "Stages", jobs.filter((j) => j.status === "open").flatMap((j) => stagesOf(db, j.id)).map((x) => ({ go: () => go({ type: "visits", id: x.id }), cells: [cellMain(x.name, `${(get("jobs", x.jobId) || {}).title} · ${x.date ? fmtD(x.date) + (x.crewId ? " · " + crewName(x.crewId) : "") : "Not scheduled"}`), badge(visitState(x)), "", ico("chev")] }))],
-    ["invoices", "Invoices", db.invoices.filter((x) => x.propertyId === p.id).map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${A.invBalance(db, i).due > 0 ? $m(A.invBalance(db, i).due) + " due" : "nothing due"}`), badge(invState(i)), $m(i.total), ico("chev")] }))],
+    ["invoices", "Invoices", db.invoices.filter((x) => x.propertyId === p.id).map((i) => ({ go: () => go({ type: "invoices", id: i.id }), cells: [cellMain(iLabel(i), `${i.kind === "final" ? "Final" : "Progress"} · ${fmtW(i.createdAt).split(",")[0]} ${new Date(i.createdAt).getFullYear()} · ${A.invBalance(db, i).due > 0 ? $m(A.invBalance(db, i).due) + " due" : "nothing due"}`), badge(invState(i)), $m(i.total), ico("chev")] }))],
   ];
   const body = groups.filter((g) => g[2].length);
   return panel(`${p.label}`, { icon: "home", sub: `${p.street}, ${p.city}${p.access ? " · Access: " + p.access : ""}`, action: btn("New request", () => newRequest(p), "secondary", { icon: "plus" }) },
@@ -574,7 +702,7 @@ function jobPage(v, j) {
   const done = vs.filter((x) => x.completedAt).length, margin = budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) : null;
   const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
   const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
-  v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
+  v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), j.readyForInvoicing && billed < budget ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
     actions: [completeBtn, btn("Add stage", () => stageSheet(j), "secondary", { icon: "layers" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
     kpis: [["Contract value", $m(budget), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
   const scope = panel("Scope", { icon: "file", sub: j.quoteId ? "Copied from the approved quote. Prices are as sold." : "Job lines", action: btn("Change order", () => coSheet(j), "ghost", { icon: "plus" }) },
@@ -657,19 +785,21 @@ function pipelineTab(v) {
     ["requests", "Requests", db.requests.filter((r) => r.status === "new"), (r) => [r.issue, null, badge(r.status)]],
     ["quotes", "Quotes", db.quotes.filter((q) => q.status !== "converted"), (q) => [qLabel(q), (q.approved || quoteSums(curVersion(q).lines)).total, badge(q.status)]],
     ["jobs", "Active jobs", db.jobs.filter((j) => j.status === "open"), (j) => [j.title, A.jobBudget(db, j), j.readyForInvoicing ? badge("ready") : badge(j.status)]],
-    ["invoices", "Awaiting payment", db.invoices.filter((i) => A.invBalance(db, i).due > 0), (i) => [iLabel(i), A.invBalance(db, i).due, badge(invState(i))]]];
+    ["invoices", "Awaiting payment", db.invoices.filter((i) => i.issuedAt && dueOf(i) > 0), (i) => [iLabel(i), dueOf(i), badge(invState(i))]]];
+  ui.pipe = ui.pipe || {};
   v.append(pageHead("Pipeline", "Everything in progress, from the first call to the last payment"));
   v.append(h("div", { class: "nf-board" }, ...cols.map(([t, l, items, f]) => { const sum = items.reduce((n, x) => n + (f(x)[1] || 0), 0);
     return h("section", { class: "nf-col" }, h("header", {}, ico(TYPE[t][1], "t-" + t), el("b", null, l), el("span", "nf-count", String(items.length)), sum ? el("span", "nf-col-sum", $m(sum, 0)) : null),
-      ...(items.length ? items.map((x) => { const [title, amt, b] = f(x), p = get("properties", x.propertyId) || {}; return h("button", { class: "nf-kcard", type: "button", onclick: () => go({ type: t, id: x.id }) },
-        h("div", { class: "nf-kcard-top" }, el("span", null, cn(x)), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b, el("small", null, p.label || ""))); }) : [el("p", "nf-col-empty", "Nothing here")])); })));
+      ...(items.length ? items.slice().reverse().slice(0, ui.pipe[t] ? 9999 : 12).map((x) => { const [title, amt, b] = f(x), p = get("properties", x.propertyId) || {}; return h("button", { class: "nf-kcard", type: "button", onclick: () => go({ type: t, id: x.id }) },
+        h("div", { class: "nf-kcard-top" }, el("span", null, cn(x)), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b, el("small", null, p.label || ""))); }).concat(items.length > 12 && !ui.pipe[t] ? [h("button", { class: "nf-col-more", type: "button", onclick: () => { ui.pipe[t] = true; draw(); } }, `Show all ${items.length}`)] : []) : [el("p", "nf-col-empty", "Nothing here")])); })));
 }
 function scheduleTab(v) {
   const open = new Set(db.jobs.filter((j) => j.status === "open").map((j) => j.id));
-  const vs = db.visits.filter((x) => x.date || open.has(x.jobId)).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.order ?? 500) - (b.order ?? 500)), t = today(), groups = new Map();
+  const t1 = today(), from = addDays(t1, ui.past ? -30 : -7);
+  const vs = db.visits.filter((x) => x.date ? x.date >= from && (!x.completedAt || x.date >= from) : open.has(x.jobId)).sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || (a.order ?? 500) - (b.order ?? 500)), t = today(), groups = new Map();
   vs.forEach((x) => { const k = x.date || "none"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
   const label = (k) => k === "none" ? "To be scheduled" : k === t ? "Today · " + fmtD(k) : k === addDays(t, 1) ? "Tomorrow · " + fmtD(k) : new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: k.slice(0, 4) !== t.slice(0, 4) ? "numeric" : undefined });
-  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming stages · ${vs.filter((x) => !x.date).length} to schedule`));
+  v.append(pageHead("Schedule", `${vs.filter((x) => x.date && x.date >= t && !x.completedAt).length} upcoming stages · ${vs.filter((x) => !x.date).length} to schedule · showing from ${fmtD(from)}`, [btn(ui.past ? "Last 7 days only" : "Show last 30 days", () => { ui.past = !ui.past; draw(); }, "secondary", { icon: "clock" })]));
   [...groups.entries()].forEach(([k, list]) => v.append(h("section", { class: "nf-day" + (k !== "none" && k < t ? " past" : "") + (k === t ? " today" : "") }, el("h3", null, label(k)),
     h("div", { class: "nf-day-list" }, ...list.map((x) => { const j = get("jobs", x.jobId) || {}, p = get("properties", j.propertyId) || {};
       return h("button", { class: "nf-visit", type: "button", onclick: () => go({ type: "visits", id: x.id }) }, h("span", { class: "nf-visit-time" }, el("b", null, x.date ? x.crewStart || "—" : "—"), el("small", null, x.date ? x.crewEnd : "")),
@@ -677,7 +807,7 @@ function scheduleTab(v) {
 }
 // ----- Crew view: only their visits, only what they need on site.
 function crewHome(v) {
-  const mine = db.visits.filter((x) => x.crewId === ui.as).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  const mine = db.visits.filter((x) => x.crewId === ui.as && x.date && (!x.completedAt || x.date >= addDays(today(), -3))).sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   v.append(pageHead("My stages · " + crewName(ui.as), "What this crew sees on their phone"), callout("info", "lock", el("p", null, "Only this crew's stages and checklists. No prices, pay rates, margins, internal notes or billing.")));
   if (!mine.length) v.append(empty("layers", "Nothing booked", "No stages booked for this crew."));
   v.append(h("div", { class: "nf-crewlist" }, ...mine.map((x) => { const j = get("jobs", x.jobId) || { lines: [] }, p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, left = x.checklist.filter((k) => !k.done).length;
@@ -712,6 +842,8 @@ function settingsTab(v) {
       panel("Stage library", { icon: "layers", sub: "The order here is the order stages run on a job." }, lib)],
     [panel("Try a line item", { icon: "search" }, h("label", { class: "nf-search" }, ico("search"), tryIn), out),
       panel("Default stage", { icon: "info", sub: "Used when none of a job's lines match a work type" }, fb),
+      panel("Test data", { icon: "db", sub: "Everything is made up and stays on this device" }, kv([["Clients", db.clients.length.toLocaleString("en-CA")], ["Jobs", db.jobs.length.toLocaleString("en-CA")], ["Stages", db.visits.length.toLocaleString("en-CA")], ["Invoices", db.invoices.length.toLocaleString("en-CA")]]),
+        h("div", { class: "nf-acts" }, btn("1,000 test clients", () => { if (!confirm("Replace the sandbox with 1,000 test clients? What you did here is cleared.")) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", () => { if (!confirm("Replace the sandbox with the small 2-client sample?")) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
       callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))]));
 }
 function stageDefSheet(x) {
@@ -1034,6 +1166,9 @@ const CSS = `
 .nf-try-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: s; } .nf-try-list li { counter-increment: s; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .nf-try-list li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--nf-teal-soft); color: var(--nf-teal); } .nf-try-list small { margin-left: auto; color: var(--muted); font-size: .76rem; }
 .nf-crewcard > .nf-btn { justify-self: start; margin-top: 4px; }
+.nf-listbar { display: grid; gap: 10px; } .nf-filter button { height: 32px; } .nf-filter .nf-count { margin-left: 2px; } .nf-filter button.on .nf-count { background: color-mix(in srgb, var(--bg) 25%, transparent); color: inherit; }
+.nf-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: .86rem; color: var(--muted); }
+.nf-col-more { border: 1px dashed var(--line); background: none; border-radius: 10px; padding: 8px; color: var(--muted); font-weight: 600; font-size: .84rem; } .nf-col-more:hover { color: var(--fg); border-color: var(--muted); }
 /* clients */
 .nf-search { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .nf-seg { display: flex; gap: 6px; flex-wrap: wrap; } .nf-seg button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; font-size: .88rem; }
@@ -1128,10 +1263,14 @@ const CSS = `
 `;
 
 // ---------- entry ----------
+let loading = null;
 export function renderNewFeature(view, ctx) {
   C = ctx;
   if (!document.getElementById("nf-style")) { const st = document.createElement("style"); st.id = "nf-style"; st.textContent = CSS; document.head.append(st); }
-  if (!db) { db = load(); if (!db || db.v !== 2) { db = seed(); save(); } }
-  view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw();
+  const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
+  if (db) return mount();
+  view.replaceChildren(h("p", { class: "note", text: "Loading the sandbox…" }));
+  loading = loading || load().then((d) => { db = d && d.v === 3 ? d : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
+  loading.then(() => { if (view.isConnected || !root) mount(); });
 }
-export const _test = { A, seed, syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };
+export const _test = { A, seed, bulk, margins: () => { const b = {}; db.jobs.filter((j) => j.status === "complete").forEach((j) => { const c = db.time.filter((t) => t.jobId === j.id).reduce((n, t) => n + t.hours * t.rate, 0) + db.materials.filter((m) => m.jobId === j.id).reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0), bud = A.jobBudget(db, j), k = bud ? Math.floor(100 * (bud - c) / bud / 10) * 10 : "x"; b[k] = (b[k] || 0) + 1; }); return b; }, size: () => JSON.stringify(db || {}).length, counts: () => db && Object.fromEntries(["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments", "time", "materials"].map((k) => [k, db[k].length])), syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };
