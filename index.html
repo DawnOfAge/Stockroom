@@ -1404,6 +1404,11 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 .jv-all summary::after { content: "›"; transform: rotate(90deg); color: var(--muted); font-size: 1.3rem; } .jv-all[open] summary::after { transform: rotate(-90deg); } .jv-all summary small { color: var(--muted); margin-left: auto; }
 .jv-all[open] summary { margin-bottom: 10px; }
 .jv-actions { margin: 4px 0 22px; }
+/* Checklists: long sentences, long words and links wrap onto the next line instead of stretching the screen. */
+:is([class^="cl-"], [class*=" cl-"], [class^="ck-"], [class*=" ck-"]), :is([class^="cl-"], [class*=" cl-"], [class^="ck-"], [class*=" ck-"]) > * { overflow-wrap: anywhere; word-break: normal; min-width: 0; }
+.cl-opt, .ck-check, .ck-opt { white-space: normal; } .cl-opt { padding: 6px 8px; line-height: 1.25; }
+.ck-check > span:last-child, .cl-q > span:last-child { flex: 1 1 auto; }
+.ck-body .chip, .cl-item .chip { flex: 0 1 auto; max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; border-radius: 14px; }
 .nf-home { border-color: var(--accent); } .nf-home-ic { font-size: 1.2rem; color: var(--accent-ink); }
 /* Job costing */
 :root { --jc-lab: #257de0; --jc-mat: #f47230; --jc-pro: #00b894; }

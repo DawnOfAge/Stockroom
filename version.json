@@ -1,11 +1,17 @@
 {
-  "version": 78,
+  "version": 79,
   "date": "2026-12-05",
   "notes": [
-    "New on Home (admins): New Feature, a sandbox of the Jobber-style workflow on sample data: clients with several properties, requests, quotes (versions, approval, deposit), converting a quote into one or more jobs, change orders, visits, invoices and payments, all linked both ways",
-    "It also has a crew view, a read-only Jobber sync simulator, the acceptance checks, and the plan with the questions to answer. Nothing in it touches the real app, Jobber or clients; Reset sample data starts over"
+    "Checklists: long questions, help text, choices, notes and links now wrap onto the next line instead of stretching the screen sideways (filling in, results and the builder)"
   ],
   "releases": [
+    {
+      "version": 79,
+      "date": "2026-12-05",
+      "notes": [
+        "Checklists: long questions, help text, choices, notes and links now wrap onto the next line instead of stretching the screen sideways (filling in, results and the builder)"
+      ]
+    },
     {
       "version": 78,
       "date": "2026-12-05",
