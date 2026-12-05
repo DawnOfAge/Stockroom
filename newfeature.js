@@ -28,6 +28,8 @@ function h(tag, attrs, ...kids) {
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const $m = (n) => (n == null ? "—" : C.money(n));
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// replaceChildren without the empty slots (a bare null would show as the text "null").
+const fill = (n, ...k) => n.replaceChildren(...k.filter((x) => x != null && x !== false));
 const nid = (p) => p + "_" + Math.random().toString(36).slice(2, 9);
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 const addDays = (k, n) => { const d = new Date(k + "T12:00:00"); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -812,7 +814,7 @@ function draw() {
     h("button", { type: "button", role: "tab", "aria-selected": String((live ? "live" : "sandbox") === k), class: (live ? "live" : "sandbox") === k ? "on" : "", onclick: () => { ui.mode = k; ui.stack = []; try { localStorage.setItem("nf-mode", k); } catch (e) { /* private mode */ } draw(); window.scrollTo(0, 0); } }, ico(i), l))) : null;
   if (live) {
     root.append(h("div", { class: "nf-top" },
-      h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow (beta)"), el("small", null, "Clients and properties from your Job List"))),
+      h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow (beta)"), el("small", null, "Live clients, properties and settings"))),
         h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox nf-live", "Live data · admins only"), modeSeg)),
       h("nav", { class: "nf-nav" }, ...LTABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + ((ui.ltab || "lclients") === k && !ui.stack.length ? " on" : ""), type: "button", onclick: () => { ui.ltab = k; ui.stack = []; draw(); window.scrollTo(0, 0); } }, ico(i), el("span", null, l))))));
     const lb = h("div", { class: "nf-body" }); root.append(lb); drawLive(lb); return;
@@ -853,7 +855,7 @@ function clientsTab(v) {
   const paint = () => { const q = (ui.q || "").toLowerCase().trim();
     const list = db.clients.filter((c) => (ui.cf === "all" || states.get(c.id) === ui.cf) && (!q || hay.get(c.id).includes(q))).sort((a, b) => a.name.localeCompare(b.name));
     const shown = list.slice(0, ui.cn);
-    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Status" }, { l: "Jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+    fill(box, list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Status" }, { l: "Jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       shown.map((c) => { const props = X.props.get(c.id) || [], jobs = X.jobs.get(c.id) || [], m = clientMoney(c), st = CSTATE[states.get(c.id)];
         return { go: () => go({ type: "clients", id: c.id }), cells: [cellMain(c.name, [c.email, c.phone].filter(Boolean).join(" · "), avatar(c.name)), props.map((p) => p.label).join(", "), h("span", { class: "nf-badge " + st[0] }, el("i"), st[1]), String(jobs.length), m.owing > 0 ? h("b", { class: "nf-warn-t" }, $m(m.owing)) : "—", ico("chev")] }; }),
       "minmax(0,2.2fr) minmax(0,1fr) 130px 70px 120px 28px") : empty("search", "No clients match", "Try another name, street or phone number."),
@@ -1129,54 +1131,63 @@ function settingsTab(v) {
   if (ui.st === "items") return itemsSettings(v);
   if (ui.st === "materials") return materialsSettings(v);
   if (ui.st === "sources") return sourcesSettings(v);
-  const st = db.settings, nameOf = (id) => (st.stages.find((x) => x.id === id) || { name: "?" }).name;
+  stagesView(v, SBX);
+}
+// Stage and work-type editors work on either the sandbox or the live settings through E:
+// E.st() current settings, E.cat() line items [{ id, name, price, unit }], E.commit(fn(settings), note) saves a change, E.side extra side panels.
+const SBX = { st: () => db.settings, cat: () => db.catalog, commit: (f, note) => run(() => { f(db.settings); if (note) audit(db, "settings", "", note); }),
+  side: () => [panel("Test data", { icon: "db", sub: "Everything is made up and stays on this device" }, kv([["Clients", db.clients.length.toLocaleString("en-CA")], ["Jobs", db.jobs.length.toLocaleString("en-CA")], ["Stages", db.visits.length.toLocaleString("en-CA")], ["Invoices", db.invoices.length.toLocaleString("en-CA")]]),
+      h("div", { class: "nf-acts" }, btn("1,000 test clients", () => { if (!confirm("Replace the sandbox with 1,000 test clients? What you did here is cleared.")) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", () => { if (!confirm("Replace the sandbox with the small 2-client sample?")) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
+    callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))] };
+const catName = (E, id) => (E.cat().find((c) => c.id === id) || { name: "(line item removed)" }).name;
+const perUnit = (c) => `${$m(c.price)}${c.unit ? "/" + c.unit : ""}`;
+function stagesView(v, E) {
+  const st = E.st();
   v.append(pageHead("Stages & checklists", "Line items decide a job's stages, and each stage brings its own checklist. Changes apply to stages made from now on; jobs already set up keep theirs.",
-    [btn("New stage", () => stageDefSheet(), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(), "primary", { icon: "plus" })]));
-  const move = (i, d) => run(() => { const k = i + d; if (k < 0 || k >= st.stages.length) return; [st.stages[i], st.stages[k]] = [st.stages[k], st.stages[i]]; });
+    [btn("New stage", () => stageDefSheet(E), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(E), "primary", { icon: "plus" })]));
+  const move = (i, d) => E.commit((S2) => { const k = i + d; if (k < 0 || k >= S2.stages.length) return; [S2.stages[i], S2.stages[k]] = [S2.stages[k], S2.stages[i]]; });
   const lib = h("ol", { class: "nf-lib" }, ...st.stages.map((x, i) => { const used = st.workTypes.filter((w) => w.stages.includes(x.id)).map((w) => w.name);
     return h("li", { class: "nf-libcard" }, h("header", {}, el("span", "nf-num", String(i + 1)), h("div", { class: "nf-lib-t" }, el("b", null, x.name), el("small", null, `${x.checklist.length} checks`)),
-      h("div", { class: "nf-lib-a" }, h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move up", disabled: i === 0, onclick: () => move(i, -1) }, ico("up")), h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move down", disabled: i === st.stages.length - 1, onclick: () => move(i, 1) }, ico("down")), btn("Edit", () => stageDefSheet(x), "secondary", { icon: "edit" }))),
+      h("div", { class: "nf-lib-a" }, h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move up", disabled: i === 0, onclick: () => move(i, -1) }, ico("up")), h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move down", disabled: i === st.stages.length - 1, onclick: () => move(i, 1) }, ico("down")), btn("Edit", () => stageDefSheet(E, x), "secondary", { icon: "edit" }))),
       h("div", { class: "nf-lib-meta" }, el("span", null, used.length ? "Used by" : x.id === st.fallback ? "Default stage" : "Not used by a work type yet"), ...used.map((u) => el("span", "nf-tag", u)), x.needsLocate ? el("span", "nf-tag dig", "Digs: needs a locate") : null),
       h("ul", { class: "nf-lib-list" }, ...x.checklist.map((t) => h("li", {}, ico("check"), el("span", null, t))))); }));
-  const types = table([{ l: "Work type" }, { l: "Line items containing", cls: "hide-sm" }, { l: "Stages" }, { l: "", cls: "chev" }],
-    st.workTypes.map((w) => ({ go: () => workTypeSheet(w), cells: [cellMain(w.name, w.items && w.items.length ? "Template: " + w.items.map((x) => `${(db.catalog.find((c) => c.id === x.itemId) || { name: "?" }).name} × ${x.qty}`).join(", ") : "No quote template"), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
-    "minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr) 28px");
+  const types = st.workTypes.length ? table([{ l: "Work type" }, { l: "Line items containing", cls: "hide-sm" }, { l: "Stages" }, { l: "", cls: "chev" }],
+    st.workTypes.map((w) => ({ go: () => workTypeSheet(E, w), cells: [cellMain(w.name, w.items && w.items.length ? "Template: " + w.items.map((x) => `${catName(E, x.itemId)} × ${x.qty}`).join(", ") : "No quote template"), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
+    "minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr) 28px") : el("p", "nf-muted", "No work types yet.");
   const tryIn = h("input", { type: "search", placeholder: "e.g. Exterior membrane, north wall", value: ui.tryLine || "" }), out = h("div", { class: "nf-try" });
-  const paint = () => { const n = tryIn.value.trim(); ui.tryLine = n; if (!n) { out.replaceChildren(el("p", "nf-muted", "Type a line item to see which stages it makes.")); return; }
+  const paint = () => { const n = tryIn.value.trim(); ui.tryLine = n; if (!n) { fill(out, el("p", "nf-muted", "Type a line item to see which stages it makes.")); return; }
     const w = workTypesFor(st, n), plan = stagePlan(st, [{ name: n, qty: 1, total: 1 }]);
-    out.replaceChildren(el("small", null, w.length ? "Work type: " + w.map((x) => x.name).join(", ") : "No work type matches. The job gets the default stage."), h("ol", { class: "nf-try-list" }, ...plan.map((x) => h("li", {}, el("b", null, x.def.name), el("small", null, x.def.checklist.length + " checks"))))); };
+    fill(out, el("small", null, w.length ? "Work type: " + w.map((x) => x.name).join(", ") : "No work type matches. The job gets the default stage."), h("ol", { class: "nf-try-list" }, ...plan.map((x) => h("li", {}, el("b", null, x.def.name), el("small", null, x.def.checklist.length + " checks"))))); };
   tryIn.addEventListener("input", paint); paint();
-  const fb = h("select", { class: "nf-select", onchange: (e) => run(() => { st.fallback = e.target.value; }) }, ...st.stages.map((x) => h("option", { value: x.id, selected: x.id === st.fallback }, x.name)));
+  const fbSel = h("select", { class: "nf-select", "aria-label": "Default stage", onchange: (e) => E.commit((S2) => { S2.fallback = e.target.value; }, "Default stage changed") }, ...st.stages.map((x) => h("option", { value: x.id, selected: x.id === st.fallback }, x.name)));
   v.append(layout([panel("Work types", { icon: "brief", sub: "A line item whose name contains one of these words gets the work type's stages. A job with several work types gets each stage once, in library order." }, types),
       panel("Stage library", { icon: "layers", sub: "The order here is the order stages run on a job." }, lib)],
     [panel("Try a line item", { icon: "search" }, h("label", { class: "nf-search" }, ico("search"), tryIn), out),
-      panel("Default stage", { icon: "info", sub: "Used when none of a job's lines match a work type" }, fb),
-      panel("Test data", { icon: "db", sub: "Everything is made up and stays on this device" }, kv([["Clients", db.clients.length.toLocaleString("en-CA")], ["Jobs", db.jobs.length.toLocaleString("en-CA")], ["Stages", db.visits.length.toLocaleString("en-CA")], ["Invoices", db.invoices.length.toLocaleString("en-CA")]]),
-        h("div", { class: "nf-acts" }, btn("1,000 test clients", () => { if (!confirm("Replace the sandbox with 1,000 test clients? What you did here is cleared.")) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", () => { if (!confirm("Replace the sandbox with the small 2-client sample?")) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
-      callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))]));
+      panel("Default stage", { icon: "info", sub: "Used when none of a job's lines match a work type" }, fbSel), ...(E.side ? E.side() : [])]));
 }
-function stageDefSheet(x) {
-  const st = db.settings, name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) }); list.value = x ? x.checklist.join("\n") : "";
-  const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean); if (!n) return C.toast("Give the stage a name.");
-    C.closeSheet(); run(() => { if (x) { x.name = n; x.checklist = items; x.needsLocate = dig.checked; } else st.stages.splice(Math.max(0, st.stages.length - 1), 0, { id: nid("st"), name: n, checklist: items, needsLocate: dig.checked }); audit(db, "settings", "", `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); }); };
-  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); run(() => { st.stages = st.stages.filter((y) => y !== x); st.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); audit(db, "settings", "", `Stage "${x.name}" deleted`); }); } }, "Delete") : null;
+function stageDefSheet(E, x) {
+  const st = E.st(), name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) }); list.value = x ? x.checklist.join("\n") : "";
+  const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 40); if (!n) return C.toast("Give the stage a name.");
+    C.closeSheet(); E.commit((S2) => { const y = x && S2.stages.find((z) => z.id === x.id); if (y) Object.assign(y, { name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); else S2.stages.splice(Math.max(0, S2.stages.length - 1), 0, { id: nid("st"), name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); }, `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); };
+  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }, `Stage "${x.name}" deleted`); } }, "Delete") : null;
   C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)), h("label", { class: "check" }, dig, " This stage digs: it needs a valid locate before it can be completed"),
     el("p", "note", "Jobs that already have this stage keep the checklist they were given."), h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
-function workTypeSheet(w) {
-  const st = db.settings, name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Interior waterproofing" }), words = h("input", { type: "text", value: w ? w.match.join(", ") : "", placeholder: "e.g. interior membrane, dimple" });
+function workTypeSheet(E, w) {
+  const st = E.st(), cat = E.cat().slice().sort((a, b) => a.name.localeCompare(b.name)), name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Interior waterproofing" }), words = h("input", { type: "text", value: w ? w.match.join(", ") : "", placeholder: "e.g. interior membrane, dimple" });
   const boxes = st.stages.map((x) => ({ x, b: h("input", { type: "checkbox", checked: !!(w && w.stages.includes(x.id)) }) }));
   const items = (w && w.items ? w.items : []).map((x) => ({ ...x })), ibox = h("div", { class: "nf-edit" });
-  const ipaint = () => ibox.replaceChildren(...items.map((it, i) => h("div", { class: "nf-edit-row nf-mat-row" }, h("select", { "aria-label": "Line item", onchange: (e) => { it.itemId = e.target.value; } }, ...db.catalog.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => h("option", { value: c.id, selected: c.id === it.itemId }, `${c.name} · ${$m(c.price)}/${c.unit}`))),
+  const ipaint = () => fill(ibox, ...items.map((it, i) => h("div", { class: "nf-edit-row nf-mat-row" }, h("select", { "aria-label": "Line item", onchange: (e) => { it.itemId = e.target.value; } }, ...cat.map((c) => h("option", { value: c.id, selected: c.id === it.itemId }, `${c.name} · ${perUnit(c)}`))),
     h("input", { type: "number", step: "any", min: "0", value: it.qty, "aria-label": "Default quantity", oninput: (e) => { it.qty = Number(e.target.value) || 0; } }), el("span", "nf-muted", "default qty"), h("button", { class: "linkish", type: "button", onclick: () => { items.splice(i, 1); ipaint(); } }, "Remove"))));
-  ipaint(); const addIt = h("button", { class: "secondary", type: "button", onclick: () => { const c = db.catalog[0]; if (!c) return; items.push({ itemId: c.id, qty: 1 }); ipaint(); } }, "+ Add line item");
+  ipaint(); const addIt = h("button", { class: "secondary", type: "button", onclick: () => { const c = cat[0]; if (!c) return C.toast("There are no line items yet."); items.push({ itemId: c.id, qty: 1 }); ipaint(); } }, "+ Add line item");
   const save1 = () => { const n = name.value.trim(), m = words.value.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean), ids = boxes.filter((b) => b.b.checked).map((b) => b.x.id);
     if (!n || !m.length || !ids.length) return C.toast("Give it a name, at least one word to match and at least one stage.");
-    C.closeSheet(); run(() => { const its = items.filter((x) => x.qty > 0 && db.catalog.some((c) => c.id === x.itemId)); if (w) Object.assign(w, { name: n, match: m, stages: ids, items: its }); else st.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids, items: its }); audit(db, "settings", "", `Work type "${n}" ${w ? "updated" : "added"}`); }); };
-  const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); run(() => { st.workTypes = st.workTypes.filter((y) => y !== w); audit(db, "settings", "", `Work type "${w.name}" deleted`); }); } }, "Delete") : null;
+    const its = items.filter((x) => x.qty > 0 && cat.some((c) => c.id === x.itemId)); C.closeSheet();
+    E.commit((S2) => { const y = w && S2.workTypes.find((z) => z.id === w.id); if (y) Object.assign(y, { name: n, match: m, stages: ids, items: its }); else S2.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids, items: its }); }, `Work type "${n}" ${w ? "updated" : "added"}`); };
+  const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); E.commit((S2) => { S2.workTypes = S2.workTypes.filter((y) => y.id !== w.id); }, `Work type "${w.name}" deleted`); } }, "Delete") : null;
   C.openSheet([h("h2", { text: w ? "Edit work type" : "New work type" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Line items containing (comma between words)", words)),
     el("p", "note", "Stages it adds (they run in stage-library order):"), ...boxes.map(({ x, b }) => h("label", { class: "check" }, b, " " + x.name)),
-    el("div", "section-title", "Quote template"), el("p", "note", "Line items a new quote can start from for this kind of work. Prices come from the master list on the day you use it."), ibox, addIt,
+    el("div", "section-title", "Quote template"), el("p", "note", "Line items a new quote can start from for this kind of work. Prices come from the line item list on the day you use it."), ibox, addIt,
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 
@@ -1185,7 +1196,7 @@ function itemsSettings(v) {
   v.append(pageHead("Line items", "Your master list. Each item has today's price and the materials one unit uses. Quotes add items from here; prices on sent and approved quotes never change when you edit this.", [btn("New line item", () => itemSheet(), "primary", { icon: "plus" })]));
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search line items", value: ui.iq || "" })), box = h("div");
   const paint = () => { const q = (ui.iq || "").toLowerCase().trim(), list = db.catalog.filter((c) => !q || c.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-    box.replaceChildren(list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+    fill(box, list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       list.map((c) => { const mc = r2(c.materials.reduce((n, m) => n + m.qty * (matName(m.matId).cost || 0), 0)), stg = stagePlan(S2, [{ name: c.name, qty: 1, total: 1 }]).map((x) => x.def.name);
         return { go: () => itemSheet(c), cells: [cellMain(c.name, [c.desc, stg.length ? "Stages: " + stg.join(" → ") : "No stages", c.warranty && c.warranty.term !== "none" ? `Warranty: ${wtyText(c.warranty).toLowerCase()}${c.warranty.transferable ? ", transferable" : ""}` : "No warranty"].filter(Boolean).join(" · ")), h("span", {}, el("b", null, $m(c.price)), el("small", "nf-muted", " /" + c.unit)),
           c.materials.length ? h("span", { class: "nf-flow" }, ...c.materials.map((m) => el("span", "nf-chip mat", `${m.qty} ${matName(m.matId).unit} · ${matName(m.matId).name}`))) : el("span", "nf-muted", "None tagged"),
@@ -1199,7 +1210,7 @@ function itemSheet(c) {
   const S2 = db.settings, name = h("input", { type: "text", value: c ? c.name : "", placeholder: "e.g. Parging" }), unit = h("input", { type: "text", value: c ? c.unit : "ea", placeholder: "ft, ea, job" }), price = h("input", { type: "number", step: "any", value: c ? c.price : "" }), desc = h("input", { type: "text", value: c ? c.desc || "" : "", placeholder: "Shown under the line on quotes (optional)" });
   const W0 = (c && c.warranty) || { term: "none", years: 0, transferable: false }, wterm = h("select", {}, ...[["none", "No warranty"], ["years", "Years"], ["lifetime", "Lifetime"]].map(([k, l]) => h("option", { value: k, selected: W0.term === k }, l))), wyears = h("input", { type: "number", min: "1", value: W0.years || 10 }), wtr = h("input", { type: "checkbox", checked: !!W0.transferable });
   const mats = (c ? c.materials : []).map((m) => ({ ...m })), box = h("div", { class: "nf-edit" }), cost = el("p", "note");
-  const paint = () => { box.replaceChildren(...mats.map((m, i) => h("div", { class: "nf-edit-row nf-mat-row" },
+  const paint = () => { fill(box, ...mats.map((m, i) => h("div", { class: "nf-edit-row nf-mat-row" },
       h("select", { onchange: (e) => { m.matId = e.target.value; paint(); } }, ...S2.materials.map((x) => h("option", { value: x.id, selected: x.id === m.matId }, `${x.name} (${$m(x.cost)}/${x.unit})`))),
       h("input", { type: "number", step: "any", min: "0", value: m.qty, "aria-label": "Quantity per unit", oninput: (e) => { m.qty = Number(e.target.value) || 0; showCost(); } }),
       el("span", "nf-muted", `${(S2.materials.find((x) => x.id === m.matId) || {}).unit || ""} per ${unit.value || "unit"}`),
@@ -1410,7 +1421,7 @@ function warrantiesTab(v) {
   const paint = () => { const q = (ui.wq || "").toLowerCase().trim();
     const list = db.warranties.filter((w) => test[ui.wf](w) && (!q || [w.number, w.holder, (get("properties", w.propertyId) || {}).street, (get("properties", w.propertyId) || {}).city, (get("clients", w.clientId) || {}).name].join(" ").toLowerCase().includes(q))).sort((a, b) => b.start.localeCompare(a.start));
     const shown = list.slice(0, ui.wn);
-    box.replaceChildren(list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
+    fill(box, list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
       shown.map((w) => { const p = get("properties", w.propertyId) || {}; return { go: () => go({ type: "warranties", id: w.id }), cells: [cellMain(`${w.number} · ${w.holder}`, `${p.street || ""}, ${p.city || ""}`), el("small", null, w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")), fmtY(w.start), h("span", { class: "nf-inline" }, badge("w_" + st.get(w.id)), w.transfers.length ? badge("transferred") : null), ico("chev")] }; }),
       "minmax(0,1.3fr) minmax(0,1.6fr) 130px 190px 24px") : empty("shield", "No warranties match", "Try another name, number or filter."),
       list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.wn += 50; paint(); }, "secondary") : null) : null); };
@@ -1522,7 +1533,7 @@ function sourceSheet(name) {
 function dupeWatch(fields, exceptId) {
   const box = h("div", { class: "nf-dupes", "aria-live": "polite" }); let last = [], tm = null;
   const paint = () => { last = dupesFor(db, fields(), exceptId);
-    box.replaceChildren(...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
+    fill(box, ...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
       h("ul", { class: "nf-dupe-list" }, ...last.slice(0, 5).map((d) => h("li", {}, h("button", { class: "nf-link", type: "button", onclick: () => { C.closeSheet(); ui.stack = []; go({ type: "clients", id: d.c.id }); } }, "Open " + d.c.name), el("small", null, " · " + d.why.join(", "))))),
       last.length > 5 ? el("small", null, `and ${last.length - 5} more`) : null)] : [])); };
   return { box, kick: () => { clearTimeout(tm); tm = setTimeout(paint, 180); }, list: () => { clearTimeout(tm); paint(); return last; } };
@@ -1552,7 +1563,7 @@ function editClient(c) {
 function addProperty(c) {
   const lab = h("input", { type: "text", placeholder: "e.g. Cottage" }), street = h("input", { type: "text" }), city = h("input", { type: "text" }), acc = h("input", { type: "text", placeholder: "Gate code, pets, parking…" });
   const mine = () => db.properties.find((p) => p.clientId === c.id && street.value.trim() && normStreet(p.street) === normStreet(street.value)), dw = dupeWatch(() => ({ street: street.value }), c.id), own = h("div", { class: "nf-dupes" });
-  street.addEventListener("input", () => { dw.kick(); const m = mine(); own.replaceChildren(...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address: ${m.label}.`))] : [])); });
+  street.addEventListener("input", () => { dw.kick(); const m = mine(); fill(own, ...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address: ${m.label}.`))] : [])); });
   C.openSheet([h("h2", { text: "New property for " + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", { class: "full" }, "Access notes (crews see these)", acc)), own, dw.box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!street.value.trim()) return C.toast("Enter the street.");
       const m = mine(), dup = dw.list(); if (m && !confirm(`${c.name} already has this address (${m.label}). Add it again?`)) return; if (!m && dup.length && !confirm(`This address is already on file for ${dup.map((d) => d.c.name).slice(0, 3).join(", ")}. Add it here too?`)) return;
@@ -1569,7 +1580,7 @@ function newRequest(p) {
 
 function editQuoteLines(q) {
   const lines = clone(curVersion(q).lines); const list = h("div", { class: "nf-edit" });
-  const paint = () => list.replaceChildren(...lines.map((l, i) => h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, oninput: (e) => { l.name = e.target.value; } }),
+  const paint = () => fill(list, ...lines.map((l, i) => h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, oninput: (e) => { l.name = e.target.value; } }),
     h("input", { type: "number", value: l.qty ?? "", step: "any", oninput: (e) => { l.qty = e.target.value === "" ? null : Number(e.target.value); l.total = null; } }),
     h("input", { type: "number", value: l.unit ?? "", step: "any", oninput: (e) => { l.unit = e.target.value === "" ? null : Number(e.target.value); l.total = null; } }),
     h("label", { class: "check" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; } }), " Optional"),
@@ -1595,7 +1606,7 @@ function convertSheet(q) {
   lines.forEach((l) => { alloc[l.id] = "A"; });
   const prev = h("div", { class: "nf-prev" });
   const paint = () => { const keys = ["A", "B", "C"].filter((k) => lines.some((l) => alloc[l.id] === k));
-    prev.replaceChildren(...keys.map((k) => { const ls = lines.filter((l) => alloc[l.id] === k); return h("div", { class: "nf-prev-job" }, h("input", { type: "text", value: titles[k], oninput: (e) => { titles[k] = e.target.value; } }),
+    fill(prev, ...keys.map((k) => { const ls = lines.filter((l) => alloc[l.id] === k); return h("div", { class: "nf-prev-job" }, h("input", { type: "text", value: titles[k], oninput: (e) => { titles[k] = e.target.value; } }),
       ...ls.map((l) => h("div", { class: "nf-prev-l" }, el("span", null, `${l.name} · ${l.qty} × ${$m(l.unit)}`), el("b", null, $m(lineTotal(l))))), h("div", { class: "nf-prev-l tot" }, el("span", null, "Job value (before tax)"), el("b", null, $m(ls.reduce((n, l) => n + lineTotal(l), 0))))); }),
       el("p", "note", `Every approved line goes on exactly one job, so nothing is billed twice. Removed lines (qty 0) and declined options stay on the quote. The deposit (${$m(q.approved.deposit.amount)}) stays with the quote and is applied once, on the first invoice you choose.`)); };
   const rows = lines.map((l) => h("div", { class: "nf-alloc" }, el("span", null, `${l.name} · ${$m(lineTotal(l))}`), h("select", { onchange: (e) => { alloc[l.id] = e.target.value; paint(); } }, ...["A", "B", "C"].map((k) => h("option", { value: k }, "Job " + k)), h("option", { value: "" }, "Not now"))));
@@ -1733,14 +1744,18 @@ function runChecks() {
    wfProperties { clientId, label, street, city, postal, access, jobNumbers[], source, createdAt, updatedAt, createdBy, updatedBy }
    Nothing in the Job List, Jobs / POs or the schedule is changed: links are kept on these records by job number. */
 let L = null, IXL = null;
-const LTABS = [["lclients", "Clients", "users"], ["lbuild", "Build from Job List", "refresh"]];
+const LTABS = [["lclients", "Clients", "users"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
 function liveStart() {
-  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "" }; IXL = null;
+  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "" }; IXL = null;
   const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
   const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
   // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfClients"), (s) => { L.clients = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.cOk = true; redraw(); }, fail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfProperties"), (s) => { L.props = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.pOk = true; redraw(); }, fail));
+  // Settings (step 2) fail on their own: clients keep working if only the older rules are published.
+  const sfail = (e) => { L.serr = settingsErr(e); redraw(); };
+  C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfSettings", "main"), (d) => { L.settings = d.exists() ? upgradeSettings(Object.assign({ stages: [], workTypes: [] }, d.data())) : null; L.sOk = true; redraw(); }, sfail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
 }
 // Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
 const impBtn = (kind) => C.importJobs ? btn("Import from Jobber (CSV)", () => C.importJobs(), kind || "secondary", { icon: "file" }) : null;
@@ -1753,7 +1768,7 @@ const lix = () => IXL || (IXL = (() => { const props = new Map(), job = new Map(
 const lget = (id) => L.clients.find((c) => c.id === id);
 const lstore = () => { const ok = new Set(lix().clients.map((c) => c.id)); return { clients: lix().clients, properties: L.props.filter((p) => ok.has(p.clientId)) }; };
 const union = (a, b) => [...new Set((a || []).map(String).concat((b || []).map(String)))];
-const lsources = () => [...new Set(LEADS.concat(liveJobs().map((j) => String(j.leadSource || "").trim()), L.clients.map((c) => c.leadSource || "")).filter(Boolean))];
+const lsources = () => [...new Set(((L.settings && L.settings.leadSources) || LEADS).concat(liveJobs().map((j) => String(j.leadSource || "").trim()), L.clients.map((c) => c.leadSource || "")).filter(Boolean))];
 const lsourceSelect = (val) => h("select", {}, h("option", { value: "" }, "Not recorded"), ...lsources().map((x) => h("option", { value: x, selected: x === val }, x)));
 const stamp = (o, isNew) => Object.assign(o, { updatedAt: Date.now(), updatedBy: whoAmI() }, isNew ? { createdAt: Date.now(), createdBy: whoAmI() } : {});
 const lcity = (addr) => { const p = String(addr || "").split(",").map((x) => x.trim()).filter(Boolean); return p.length >= 2 ? p[1] : ""; };
@@ -1824,6 +1839,7 @@ function drawLive(body) {
     const c = lget(top.id); if (!c) return body.append(empty("info", "Not found", "That client isn't here any more.")); if (c.mergedInto) return body.append(callout("info", "swap", h("p", {}, "This client was merged into ", h("button", { class: "nf-link", type: "button", onclick: () => { ui.stack = [{ type: "lclient", id: c.mergedInto }]; draw(); } }, (lget(c.mergedInto) || {}).name || "another client"), ".")));
     return liveClientPage(body, c); }
   if ((ui.ltab || "lclients") === "lbuild") return liveBuildTab(body);
+  if (ui.ltab === "lsettings") return liveSettingsTab(body);
   return liveClientsTab(body);
 }
 function liveClientsTab(v) {
@@ -1836,7 +1852,7 @@ function liveClientsTab(v) {
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name, address, phone, email or job #", value: ui.lq || "" })), box = h("div");
   const hay = new Map(X.clients.map((c) => [c.id, [c.name, c.phone, c.email, c.leadSource, ...(c.jobNumbers || []), ...(X.props.get(c.id) || []).map((p) => `${p.label} ${p.street} ${p.city}`)].join(" ").toLowerCase()]));
   const paint = () => { const q = (ui.lq || "").toLowerCase().trim(), list = X.clients.filter((c) => !q || hay.get(c.id).includes(q)).sort((a, b) => a.name.localeCompare(b.name)), shown = list.slice(0, ui.lcn);
-    box.replaceChildren(list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Jobs", cls: "num" }, { l: "Job List total", cls: "num hide-sm" }, { l: "Lead source", cls: "hide-sm" }, { l: "", cls: "chev" }],
+    fill(box, list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Jobs", cls: "num" }, { l: "Job List total", cls: "num hide-sm" }, { l: "Lead source", cls: "hide-sm" }, { l: "", cls: "chev" }],
       shown.map((c) => { const ps = X.props.get(c.id) || []; return { go: () => go({ type: "lclient", id: c.id }), cells: [cellMain(c.name, [c.phone, c.email].filter(Boolean).join(" · "), avatar(c.name)), el("small", null, ps.map((p) => p.label || p.street).join(", ")), String((c.jobNumbers || []).length), $m(val(c)), c.leadSource || el("span", "nf-muted", "—"), ico("chev")] }; }),
       "minmax(0,2fr) minmax(0,1.3fr) 60px 130px minmax(0,1fr) 24px") : empty("search", "No clients match", ""),
       list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.lcn += 50; paint(); }, "secondary") : null) : null); };
@@ -1886,7 +1902,7 @@ function liveNewClient() {
 function livePropSheet(c, p) {
   const X = lix(), lab = h("input", { type: "text", value: p ? p.label || "" : "", placeholder: "e.g. Home, Cottage, Building B" }), street = h("input", { type: "text", value: p ? p.street || "" : "" }), city = h("input", { type: "text", value: p ? p.city || "" : "" }), postal = h("input", { type: "text", value: p ? p.postal || "" : "" }), acc = h("input", { type: "text", value: p ? p.access || "" : "", placeholder: "Gate code, pets, parking…" });
   const mine = () => (X.props.get(c.id) || []).find((x) => x !== p && street.value.trim() && normStreet(x.street) === normStreet(street.value)), dw = liveDupes(() => ({ street: street.value }), c.id), own = h("div", { class: "nf-dupes" });
-  street.addEventListener("input", () => { dw.kick(); const m = mine(); own.replaceChildren(...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address${m.label ? ": " + m.label : ""}.`))] : [])); });
+  street.addEventListener("input", () => { dw.kick(); const m = mine(); fill(own, ...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address${m.label ? ": " + m.label : ""}.`))] : [])); });
   C.openSheet([h("h2", { text: (p ? "Edit property · " : "New property · ") + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", {}, "Postal code", postal), h("label", { class: "full" }, "Access notes (crews will see these)", acc)), own, dw.box,
     p && (p.jobNumbers || []).length ? el("p", "note", `Jobs at this address: ${p.jobNumbers.join(", ")}`) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!street.value.trim()) return C.toast("Enter the street.");
@@ -1899,7 +1915,7 @@ function liveMergeSheet(c) {
   const X = lix(), q = h("input", { type: "search", placeholder: "Search for the client to keep" }), list = h("div", { class: "nf-pick" });
   const paint = () => { const t = q.value.toLowerCase().trim(), sug = dupesFor(lstore(), { name: c.name, phone: c.phone, email: c.email }, c.id).map((d) => d.c);
     const xs = (t ? X.clients.filter((x) => x.id !== c.id && [x.name, x.phone, x.email].join(" ").toLowerCase().includes(t)) : sug).slice(0, 12);
-    list.replaceChildren(...(xs.length ? xs.map((x) => h("button", { class: "nf-pick-i", type: "button", onclick: () => doMerge(x) }, el("b", null, x.name), el("small", null, [x.phone, x.email, `${(x.jobNumbers || []).length} jobs`].filter(Boolean).join(" · ")))) : [el("p", "nf-muted", t ? "No match." : "Type a name, phone or email.")])); };
+    fill(list, ...(xs.length ? xs.map((x) => h("button", { class: "nf-pick-i", type: "button", onclick: () => doMerge(x) }, el("b", null, x.name), el("small", null, [x.phone, x.email, `${(x.jobNumbers || []).length} jobs`].filter(Boolean).join(" · ")))) : [el("p", "nf-muted", t ? "No match." : "Type a name, phone or email.")])); };
   const doMerge = async (to) => { const tag = (x) => x.name + (x.phone || x.email ? ` (${x.phone || x.email})` : ""); if (!confirm(`Merge ${tag(c)} into ${tag(to)}?\n\n${c.name}'s ${(c.jobNumbers || []).length} jobs and ${(X.props.get(c.id) || []).length} properties move to ${to.name}. ${c.name} is kept on file, marked as merged.`)) return;
     const fb = C.fb, b = fb.writeBatch(C.db); b.update(fb.doc(C.db, "wfClients", to.id), stamp({ jobNumbers: union(to.jobNumbers, c.jobNumbers), phone: to.phone || c.phone || "", email: to.email || c.email || "", leadSource: to.leadSource || c.leadSource || "" }));
     b.update(fb.doc(C.db, "wfClients", c.id), stamp({ mergedInto: to.id })); (X.props.get(c.id) || []).forEach((p) => b.update(fb.doc(C.db, "wfProperties", p.id), stamp({ clientId: to.id })));
@@ -1909,7 +1925,7 @@ function liveMergeSheet(c) {
 }
 function liveDupes(fields, exceptId) {
   const box = h("div", { class: "nf-dupes", "aria-live": "polite" }); let last = [], tm = null;
-  const paint = () => { last = dupesFor(lstore(), fields(), exceptId); box.replaceChildren(...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
+  const paint = () => { last = dupesFor(lstore(), fields(), exceptId); fill(box, ...(last.length ? [callout("warn", "users", el("b", null, last.length === 1 ? "This may already be a client" : `This may match ${last.length} clients`),
     h("ul", { class: "nf-dupe-list" }, ...last.slice(0, 5).map((d) => h("li", {}, h("button", { class: "nf-link", type: "button", onclick: () => { C.closeSheet(); ui.stack = [{ type: "lclient", id: d.c.id }]; draw(); } }, "Open " + d.c.name), el("small", null, " · " + d.why.join(", "))))))] : [])); };
   return { box, kick: () => { clearTimeout(tm); tm = setTimeout(paint, 180); }, list: () => { clearTimeout(tm); paint(); return last; } };
 }
@@ -1934,6 +1950,127 @@ function liveBuildTab(v) {
   v.append(panel("Preview", { icon: "file", sub: `First ${prev.length} of ${plan.create.length} new clients` }, table([{ l: "Client" }, { l: "Properties" }, { l: "Jobs", cls: "num" }, { l: "Lead source", cls: "hide-sm" }],
     prev.map((c) => ({ cells: [cellMain(c.fields.name, [c.fields.phone, c.fields.email].filter(Boolean).join(" · ")), el("small", null, c.props.map((p) => [p.fields.label, p.fields.street].filter(Boolean).join(" · ") || "(no address)").join("; ")), String(c.jobNumbers.length), c.fields.leadSource || "—"] })), "minmax(0,1.5fr) minmax(0,2fr) 60px minmax(0,1fr)"),
     plan.attach.length ? el("p", "nf-muted nf-foot", `Also: new jobs added to ${plan.attach.slice(0, 6).map((a) => a.name).join(", ")}${plan.attach.length > 6 ? "…" : ""}.`) : null));
+}
+
+/* ================= Workflow (beta) · LIVE — step 2: settings =================
+   wfSettings/main  { stages[], workTypes[] (templates point at price book ids), fallback, locateDays, leadSources[], followUp{ quoteDays, terms }, updatedAt, updatedBy }
+   wfItems/{pricebookId}  { materials[{ itemId: Stockroom item id, qty per unit }], warranty{ term, years, transferable }, updatedAt, updatedBy }
+   The price book (names, prices) and Stockroom items are not changed here: they're only linked. */
+const NOWTY = { term: "none", years: 0, transferable: false };
+const pbList = () => ((C.pb ? C.pb() : []) || []).filter((b) => b.active !== false);
+const stockItems = () => ((C.items ? C.items() : []) || []).filter((x) => x.name);
+const lextra = (id) => L.extras.get(id) || { materials: [], warranty: NOWTY };
+const LIVE_E = { st: () => L.settings, cat: () => pbList().map((b) => ({ id: b.id, name: b.name || "(no name)", price: b.price, unit: "" })), commit: (f) => saveSettings(f) };
+async function saveSettings(f) {
+  const next = JSON.parse(JSON.stringify(L.settings)); f(next); delete next.createdAt; delete next.createdBy;
+  try { await C.fb.setDoc(C.fb.doc(C.db, "wfSettings", "main"), Object.assign(next, { updatedAt: Date.now(), updatedBy: whoAmI() })); C.toast("Saved"); }
+  catch (e) { C.toast(String(e.code || "").includes("permission") ? "Firebase refused it: publish the latest rules (v77), then try again." : e.message, 6000); }
+}
+const settingsErr = (e) => String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v77), then reload." : String(e && e.message || e);
+// Price book item that a sandbox line item stands for: same name once spacing, case and punctuation are ignored.
+const pbMatch = (name) => { const n = normName(name); return n ? pbList().find((b) => normName(b.name) === n) : null; };
+function liveSettingsTab(v) {
+  if (L.serr) return v.append(callout("danger", "lock", el("b", null, "Can't read the settings"), el("p", null, L.serr)));
+  if (!L.sOk || !L.xOk) return v.append(empty("refresh", "Loading settings…", ""));
+  if (!L.settings) return liveSettingsSetup(v);
+  const st = L.settings; ui.lst = ui.lst || "items";
+  v.append(h("div", { class: "nf-seg nf-subnav", role: "tablist" }, ...[["items", "Line items", "file", pbList().length], ["materials", "Materials", "truck", new Set([...L.extras.values()].flatMap((x) => (x.materials || []).map((m) => m.itemId))).size], ["stages", "Stages & checklists", "layers", st.stages.length], ["sources", "Lead sources & follow-ups", "users", st.leadSources.length]].map(([k, l, i, n]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.lst === k), class: ui.lst === k ? "on" : "", onclick: () => { ui.lst = k; draw(); } }, ico(i), l, el("span", "nf-count", String(n))))));
+  if (ui.lst === "stages") return stagesView(v, LIVE_E);
+  if (ui.lst === "materials") return liveMaterials(v);
+  if (ui.lst === "sources") return liveSources(v);
+  return liveItems(v);
+}
+// First time: start from the sandbox (what you set up there on this device) or from the standard defaults.
+function liveSettingsSetup(v) {
+  v.append(pageHead("Settings", "Stages, checklists, work types, quote templates, warranty terms, lead sources and follow-up rules: one shared set for everyone. Not set up yet."));
+  const box = h("div"); v.append(panel("Start the live settings", { icon: "gear", sub: "Pick where to start. You can change everything afterwards." }, box));
+  const paint = async () => { fill(box, el("p", "nf-muted", "Reading the sandbox…"));
+    let sb = db; if (!sb) { try { const d = await load(); sb = d && d.v === 5 ? migrate(d) : null; } catch (e) { sb = null; } }
+    const plan = (src) => { const st = JSON.parse(JSON.stringify(src === "sandbox" && sb ? sb.settings : defaultSettings())), cat = src === "sandbox" && sb ? sb.catalog : upgradeCatalog(defaultCatalog());
+      let kept = 0, dropped = []; st.workTypes.forEach((w) => { w.items = (w.items || []).map((it) => { const c = cat.find((x) => x.id === it.itemId), b = c && pbMatch(c.name); if (b) { kept++; return { itemId: b.id, qty: it.qty }; } dropped.push(c ? c.name : "?"); return null; }).filter(Boolean); });
+      const wty = cat.filter((c) => c.warranty && c.warranty.term !== "none").map((c) => ({ c, b: pbMatch(c.name) })), wOk = wty.filter((x) => x.b && !L.extras.has(x.b.id));
+      const out = { stages: st.stages.map((x) => ({ id: x.id, name: x.name, checklist: x.checklist, needsLocate: !!x.needsLocate })), workTypes: st.workTypes.map((w) => ({ id: w.id, name: w.name, match: w.match, stages: w.stages, items: w.items })),
+        fallback: st.fallback, locateDays: st.locateDays || 60, leadSources: st.leadSources || LEADS.slice(), followUp: st.followUp || { quoteDays: 7, terms: 30 } };
+      return { out, kept, dropped: [...new Set(dropped)], wty: wOk, wMiss: wty.filter((x) => !x.b).map((x) => x.c.name) }; };
+    const pick = h("div", { class: "nf-seg" }), det = h("div"); ui.lsrc = ui.lsrc || (sb ? "sandbox" : "defaults");
+    const show = () => { const p = plan(ui.lsrc);
+      fill(pick, ...[["sandbox", "My sandbox settings", !sb], ["defaults", "Standard defaults", false]].map(([k, l, dis]) => h("button", { type: "button", class: ui.lsrc === k ? "on" : "", disabled: dis, onclick: () => { ui.lsrc = k; show(); } }, l)));
+      fill(det, kv([["Stages", `${p.out.stages.length}: ${p.out.stages.map((x) => x.name).join(", ")}`], ["Work types", `${p.out.workTypes.length}: ${p.out.workTypes.map((w) => w.name).join(", ")}`], ["Lead sources", String(p.out.leadSources.length)], ["Follow-ups", `quotes after ${p.out.followUp.quoteDays} days, terms ${p.out.followUp.terms} days, locates last ${p.out.locateDays} days`],
+          ["Quote templates", `${p.kept} line${p.kept === 1 ? "" : "s"} matched your price book`], ["Warranty terms", `${p.wty.length} price book item${p.wty.length === 1 ? "" : "s"} get a warranty term`]]),
+        p.dropped.length || p.wMiss.length ? callout("warn", "alert", el("p", null, `Not in your price book by that exact name, so left out: ${[...new Set(p.dropped.concat(p.wMiss))].slice(0, 12).join(", ")}${p.dropped.length + p.wMiss.length > 12 ? "…" : ""}. Add them to templates or set their warranty after.`)) : null,
+        !pbList().length ? callout("warn", "file", el("p", null, "Your price book is empty, so templates and warranty terms have nothing to link to yet. Import it in Admin Tools › Line items first, or set these up after.")) : null,
+        h("div", { class: "nf-form-a" }, btn("Save as the live settings", async (ev) => { const bt = ev.currentTarget; bt.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), now = Date.now();
+          b.set(fb.doc(C.db, "wfSettings", "main"), Object.assign(p.out, { createdAt: now, createdBy: whoAmI(), updatedAt: now, updatedBy: whoAmI() }));
+          p.wty.forEach(({ c, b: pb }) => b.set(fb.doc(C.db, "wfItems", pb.id), { materials: [], warranty: { term: c.warranty.term, years: c.warranty.years || 0, transferable: !!c.warranty.transferable }, createdAt: now, createdBy: whoAmI(), updatedAt: now, updatedBy: whoAmI() }));
+          try { await b.commit(); C.toast("Settings saved"); } catch (e) { bt.disabled = false; C.toast(settingsErr(e), 6000); } }, "primary", { icon: "check" }))); };
+    fill(box, el("p", "note", sb ? "Your sandbox on this device has settings you may have changed while trying it out. Start from those, or from the standard set." : "There's no sandbox on this device, so this starts from the standard set."), pick, det); show(); };
+  paint();
+}
+function liveItems(v) {
+  const st = L.settings, all = pbList(), stock = new Map(stockItems().map((x) => [x.id, x]));
+  v.append(pageHead("Line items", "Your price book. Names and prices are edited in Admin Tools › Line items; here each item gets the materials one unit uses (from the Stockroom) and its warranty. Stages come from the work types."));
+  if (!all.length) return v.append(panel(null, null, empty("file", "No line items yet", "Import your Jobber products and services in Admin Tools › Line items. They show up here.")));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search line items", value: ui.liq || "" })), box = h("div"); ui.lin = ui.lin || 50;
+  const paint = () => { const q = (ui.liq || "").toLowerCase().trim(), list = all.filter((b) => !q || String(b.name || "").toLowerCase().includes(q)), shown = list.slice(0, ui.lin);
+    fill(box, list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+      shown.map((b) => { const x = lextra(b.id), mats = (x.materials || []).map((m) => ({ m, it: stock.get(m.itemId) })), mc = r2(mats.reduce((n, o) => n + o.m.qty * (Number(o.it && o.it.cost) || 0), 0)), stg = stagePlan(st, [{ name: b.name, qty: 1, total: 1 }]).map((p) => p.def.name);
+        return { go: () => liveItemSheet(b), cells: [cellMain(b.name || "(no name)", [stg.length ? "Stages: " + stg.join(" → ") : "", x.warranty && x.warranty.term !== "none" ? `Warranty: ${wtyText(x.warranty).toLowerCase()}${x.warranty.transferable ? ", transferable" : ""}` : "No warranty"].filter(Boolean).join(" · ")), b.price != null ? $m(b.price) : "—",
+          mats.length ? h("span", { class: "nf-flow" }, ...mats.map((o) => el("span", "nf-chip mat" + (o.it ? "" : " gone"), o.it ? `${o.m.qty} ${o.it.unit || "pcs"} · ${o.it.name}` : "Stockroom item removed"))) : el("span", "nf-muted", "None tagged"),
+          mats.length ? h("span", {}, $m(mc), b.price ? el("small", "nf-muted", ` (${Math.round(100 * mc / b.price)}%)`) : null) : "—", ico("chev")] }; }),
+      "minmax(0,1.4fr) 110px minmax(0,1.7fr) 120px 24px") : empty("search", "No line items match", ""),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 50 more", () => { ui.lin += 50; paint(); }, "secondary")) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.liq = e.target.value; ui.lin = 50; paint(); });
+  v.append(panel(null, null, search, box)); paint();
+}
+function liveItemSheet(b) {
+  const x = lextra(b.id), stock = stockItems().slice().sort((p, q) => p.name.localeCompare(q.name)), mats = (x.materials || []).map((m) => ({ ...m })), box = h("div", { class: "nf-edit" }), cost = el("p", "note");
+  const W0 = x.warranty || NOWTY, wterm = h("select", {}, ...[["none", "No warranty"], ["years", "Years"], ["lifetime", "Lifetime"]].map(([k, l]) => h("option", { value: k, selected: W0.term === k }, l))), wyears = h("input", { type: "number", min: "1", value: W0.years || 10 }), wtr = h("input", { type: "checkbox", checked: !!W0.transferable });
+  const itOf = (id) => stock.find((s) => s.id === id);
+  const showCost = () => { const mc = r2(mats.reduce((n, m) => n + m.qty * (Number((itOf(m.itemId) || {}).cost) || 0), 0)); cost.textContent = mats.length ? `Materials per unit: ${$m(mc)}${b.price ? ` · ${Math.round(100 * mc / b.price)}% of the price` : ""}${mats.some((m) => itOf(m.itemId) && itOf(m.itemId).cost == null) ? " · some Stockroom items have no cost yet" : ""}` : "No materials tagged yet."; };
+  const paint = () => { fill(box, ...mats.map((m, i) => h("div", { class: "nf-edit-row nf-mat-row" },
+      h("select", { "aria-label": "Stockroom item", onchange: (e) => { m.itemId = e.target.value; paint(); } }, ...(itOf(m.itemId) ? [] : [h("option", { value: m.itemId, selected: true }, "(removed from the Stockroom)")]), ...stock.map((s) => h("option", { value: s.id, selected: s.id === m.itemId }, `${s.name}${s.cost != null ? ` (${$m(s.cost)}/${s.unit || "pcs"})` : ""}`))),
+      h("input", { type: "number", step: "any", min: "0", value: m.qty, "aria-label": "Quantity per unit", oninput: (e) => { m.qty = Number(e.target.value) || 0; showCost(); } }),
+      el("span", "nf-muted", `${(itOf(m.itemId) || {}).unit || "pcs"} per unit`), h("button", { class: "linkish", type: "button", onclick: () => { mats.splice(i, 1); paint(); } }, "Remove")))); showCost(); };
+  const addMat = h("button", { class: "secondary", type: "button", onclick: () => { const used = new Set(mats.map((m) => m.itemId)), s = stock.find((y) => !used.has(y.id)); if (!s) return C.toast("There are no Stockroom items to pick from."); mats.push({ itemId: s.id, qty: 1 }); paint(); } }, "+ Add material");
+  const save1 = async (ev) => { const clean = mats.filter((m) => m.qty > 0 && m.itemId).slice(0, 40).map((m) => ({ itemId: m.itemId, qty: Math.round(m.qty * 10000) / 10000 })), wty = { term: wterm.value, years: wterm.value === "years" ? Math.max(1, Math.round(Number(wyears.value) || 1)) : 0, transferable: wterm.value !== "none" && wtr.checked };
+    ev.currentTarget.disabled = true; const now = Date.now();
+    try { await C.fb.setDoc(C.fb.doc(C.db, "wfItems", b.id), Object.assign({ materials: clean, warranty: wty, updatedAt: now, updatedBy: whoAmI() }, L.extras.has(b.id) ? { createdAt: L.extras.get(b.id).createdAt || now, createdBy: L.extras.get(b.id).createdBy || whoAmI() } : { createdAt: now, createdBy: whoAmI() })); C.closeSheet(); C.toast("Saved"); }
+    catch (e) { ev.currentTarget.disabled = false; C.toast(settingsErr(e), 6000); } };
+  const stg = stagePlan(L.settings, [{ name: b.name, qty: 1, total: 1 }]).map((p) => p.def.name);
+  C.openSheet([h("h2", { text: b.name || "Line item" }), el("p", "note", `${b.price != null ? $m(b.price) : "No price"}${b.category ? " · " + b.category : ""}. Name and price are edited in Admin Tools › Line items.`), el("p", "note", stg.length ? `Stages it makes: ${stg.join(" → ")} (from the work types)` : "It makes no stages (no work type matches its name)."),
+    el("div", "section-title", "Materials one unit uses (Stockroom items)"), box, addMat, cost,
+    el("div", "section-title", "Warranty"), h("div", { class: "fields" }, h("label", {}, "Term", wterm), h("label", {}, "Years (if not lifetime)", wyears)), h("label", { class: "check" }, wtr, " Transfers to a new owner if the house is sold"),
+    el("p", "note", "Warranty terms apply to jobs completed from now on."), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
+  paint();
+}
+function liveMaterials(v) {
+  const byItem = new Map(), pb = new Map(pbList().map((b) => [b.id, b])); L.extras.forEach((x, id) => (x.materials || []).forEach((m) => { if (!byItem.has(m.itemId)) byItem.set(m.itemId, []); if (pb.has(id)) byItem.get(m.itemId).push(pb.get(id).name); }));
+  v.append(pageHead("Materials", "Your Stockroom items. Line items use them per unit, so a job's materials come from what you actually stock. Add or change items in the Stockroom."));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search Stockroom items", value: ui.lmq || "" })), box = h("div"); ui.lmn = ui.lmn || 50;
+  const paint = () => { const q = (ui.lmq || "").toLowerCase().trim(), list = stockItems().filter((x) => !q || x.name.toLowerCase().includes(q)).sort((a, b) => (byItem.has(b.id) - byItem.has(a.id)) || a.name.localeCompare(b.name)), shown = list.slice(0, ui.lmn);
+    fill(box, list.length ? table([{ l: "Stockroom item" }, { l: "Unit", cls: "hide-sm" }, { l: "Cost", cls: "num" }, { l: "Used by" }], shown.map((x) => ({ cells: [cellMain(x.name, x.sku || ""), x.unit || "pcs", x.cost != null ? $m(x.cost) : el("span", "nf-muted", "no cost"), byItem.has(x.id) ? el("small", null, byItem.get(x.id).join(", ")) : el("span", "nf-muted", "Not used yet")] })),
+      "minmax(0,1.3fr) 80px 100px minmax(0,1.6fr)") : empty("truck", q ? "No items match" : "No Stockroom items", ""),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 50 more", () => { ui.lmn += 50; paint(); }, "secondary")) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.lmq = e.target.value; ui.lmn = 50; paint(); });
+  v.append(panel(null, null, search, box)); paint();
+}
+function liveSources(v) {
+  const st = L.settings, cnt = (x) => L.clients.filter((c) => !c.mergedInto && c.leadSource === x).length, jb = (x) => liveJobs().filter((j) => String(j.leadSource || "").trim() === x).length;
+  const extra = [...new Set(liveJobs().map((j) => String(j.leadSource || "").trim()).filter((x) => x && !st.leadSources.includes(x)))];
+  v.append(pageHead("Lead sources & follow-ups", "The list people pick from on a client. Clients keep their source even if you take it off the list.", [btn("New source", () => liveSourceSheet(), "primary", { icon: "plus" })]));
+  const qd = h("input", { type: "number", min: "1", value: st.followUp.quoteDays }), tm = h("input", { type: "number", min: "0", value: st.followUp.terms }), ld = h("input", { type: "number", min: "1", value: st.locateDays });
+  v.append(layout([panel(null, null, table([{ l: "Source" }, { l: "Clients", cls: "num" }, { l: "Job List jobs", cls: "num" }, { l: "", cls: "chev" }], st.leadSources.map((x) => ({ go: () => liveSourceSheet(x), cells: [h("b", {}, x), String(cnt(x)), String(jb(x)), ico("chev")] })), "minmax(0,1.4fr) 90px 110px 24px"),
+      extra.length ? h("div", { class: "nf-srcx" }, el("p", "nf-muted", "In your Job List but not on this list:"), ...extra.slice(0, 20).map((x) => btn(`+ ${x}`, () => saveSettings((S2) => { if (!S2.leadSources.includes(x)) S2.leadSources.push(x); }), "ghost"))) : null)],
+    [panel("Follow-up rules", { icon: "bell" }, h("div", { class: "nf-form one" }, h("label", {}, "Follow up a quote after (days)", qd), h("label", {}, "Invoice payment terms (days)", tm), h("label", {}, "A locate lasts (days from marking)", ld)),
+      h("div", { class: "nf-form-a" }, btn("Save rules", () => saveSettings((S2) => { S2.followUp = { quoteDays: Math.max(1, Math.round(Number(qd.value) || 7)), terms: Math.max(0, Math.round(Number(tm.value) || 0)) }; S2.locateDays = Math.max(1, Math.round(Number(ld.value) || 60)); }), "secondary")))]));
+}
+function liveSourceSheet(name) {
+  const st = L.settings, inp = h("input", { type: "text", value: name || "", placeholder: "e.g. Kijiji" }), n = name ? L.clients.filter((c) => !c.mergedInto && c.leadSource === name).length : 0;
+  const del = name ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Take "${name}" off the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`)) return; C.closeSheet(); saveSettings((S2) => { S2.leadSources = S2.leadSources.filter((x) => x !== name); }); } }, "Remove") : null;
+  C.openSheet([h("h2", { text: name ? "Edit lead source" : "New lead source" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", inp)), name && n ? el("p", "note", `Renaming changes the list only. The ${n} client${n === 1 ? "" : "s"} with "${name}" keep it as it is.`) : null,
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const x = inp.value.trim().slice(0, 80); if (!x) return C.toast("Enter a name.");
+      if (x !== name && st.leadSources.includes(x)) return C.toast("That source is already on the list."); C.closeSheet(); saveSettings((S2) => { if (name) S2.leadSources = S2.leadSources.map((y) => (y === name ? x : y)); else S2.leadSources.push(x); }); } }, "Save"))]);
 }
 
 const CSS = `
@@ -2199,6 +2336,7 @@ const CSS = `
 .nf-live { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
 .nf-mode button { height: 32px; padding: 0 10px; font-size: .82rem; }
 .nf-pick { display: grid; gap: 6px; margin: 10px 0; max-height: 50vh; overflow: auto; } .nf-pick-i { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); } .nf-pick-i small { color: var(--muted); font-size: .8rem; } .nf-pick-i:hover { border-color: var(--muted); }
+.nf-chip.gone { color: var(--out); } .nf-srcx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; } .nf-srcx p { margin: 0 6px 0 0; font-size: .84rem; }
 .nf-flag { grid-template-columns: 34px minmax(0, 1fr) auto; } @media (max-width: 760px) { .nf-flag .nf-seg { grid-column: 2; } }
 `;
 
@@ -2211,8 +2349,8 @@ export function renderNewFeature(view, ctx) {
   if (!ui.mode) { let m = null; try { m = localStorage.getItem("nf-mode"); } catch (e) { /* private mode */ } ui.mode = C.fb && m !== "sandbox" ? "live" : "sandbox"; }
   if (ui.mode === "live" && C.fb) return mount();   // live screens don't need the sandbox data
   if (db) return mount();
-  view.replaceChildren(h("p", { class: "note", text: "Loading the sandbox…" }));
-  loading = loading || load().then((d) => { db = d && d.v === 5 ? migrate(d) : null; if (!db) { view.replaceChildren(h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
+  fill(view, h("p", { class: "note", text: "Loading the sandbox…" }));
+  loading = loading || load().then((d) => { db = d && d.v === 5 ? migrate(d) : null; if (!db) { fill(view, h("p", { class: "note", text: "Making 1,000 test clients… (first time only)" })); return new Promise((r) => setTimeout(r, 30)).then(() => { db = fullSample(); save(); }); } });
   loading.then(() => { if (view.isConnected || !root) mount(); });
 }
 export const _test = { A, seed, bulk, margins: () => { const b = {}; db.jobs.filter((j) => j.status === "complete").forEach((j) => { const c = db.time.filter((t) => t.jobId === j.id).reduce((n, t) => n + t.hours * t.rate, 0) + db.materials.filter((m) => m.jobId === j.id).reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0), bud = A.jobBudget(db, j), k = bud ? Math.floor(100 * (bud - c) / bud / 10) * 10 : "x"; b[k] = (b[k] || 0) + 1; }); return b; }, size: () => JSON.stringify(db || {}).length, counts: () => db && Object.fromEntries(["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments", "time", "materials"].map((k) => [k, db[k].length])), syncPlan, syncApply, runChecks: () => { if (!db) db = seed(); return runChecks(); } };

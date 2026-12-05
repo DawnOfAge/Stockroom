@@ -1,8 +1,11 @@
 {
-  "version": 88,
+  "version": 89,
   "date": "2026-12-05",
   "notes": [
-    "Workflow (beta): Import from Jobber (CSV) button on the live Clients and Build screens. It's the same import as Admin Tools \u203a Job List; after it, Link new jobs adds them to clients"
+    "Workflow (beta) step 2: live Settings tab, admins only. Start it from your sandbox settings or the standard set",
+    "Line items are your price book: tag the Stockroom items one unit uses and its warranty. Names and prices stay in Admin Tools \u203a Line items",
+    "Stages & checklists, work types and quote templates (from price book items), lead sources and follow-up rules, shared by everyone",
+    "Needs the v77 rules published"
   ],
   "releases": [
     {

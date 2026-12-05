@@ -1,4 +1,4 @@
-// stockroom-rules v76: check this line in the Firebase console to see which version is live.
+// stockroom-rules v77: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -217,6 +217,28 @@ service cloud.firestore {
         && d.clientId is string && d.clientId.size() >= 1 && d.clientId.size() <= 64
         && (!('street' in d) || (d.street is string && d.street.size() <= 160)) && (!('access' in d) || (d.access is string && d.access.size() <= 300))
         && wfStamp(d);
+    }
+    // Workflow settings (step 2): one shared record. Line item extras are keyed by the price book item's id.
+    function okWfSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['stages', 'workTypes', 'fallback', 'locateDays', 'leadSources', 'followUp', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.stages is list && d.stages.size() <= 60 && d.workTypes is list && d.workTypes.size() <= 100
+        && d.leadSources is list && d.leadSources.size() <= 80 && d.followUp is map && d.locateDays is int
+        && d.updatedAt is int && d.updatedBy is string && d.updatedBy.size() <= 120;
+    }
+    match /wfSettings/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && id == 'main' && okWfSettings();
+      allow delete: if false;
+    }
+    match /wfItems/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['materials', 'warranty', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && request.resource.data.materials is list && request.resource.data.materials.size() <= 40
+        && request.resource.data.warranty is map && request.resource.data.updatedAt is int && request.resource.data.updatedBy is string
+        && exists(/databases/$(database)/documents/pricebook/$(id));
+      allow delete: if false;
     }
     match /wfClients/{id} {
       allow read: if isAdmin();
