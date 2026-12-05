@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 61; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 62; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -6753,7 +6753,7 @@ function renderJobList(view) {
     h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Review")));
   view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), q, seg, list,
     h("div", { class: "btn-row emp-foot" }, h("button", { class: "secondary", type: "button", onclick: pickJobImport }, "Import"), h("button", { class: "secondary", type: "button", onclick: exportJobBook }, "Download (CSV)"),
-      h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`), h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Check crew job list")));
+      h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`), h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Check crew job list"), h("button", { class: "danger", type: "button", onclick: openJbErase }, "Erase job list")));
   draw();
 }
 // Single-series line chart: backlog per day. Crosshair + tooltip on hover/touch.
@@ -7092,6 +7092,31 @@ function jcPlan() {
     }
   });
   return out;
+}
+// Erase the whole Job List (and the Jobs / POs entries it made) so it can be imported again from scratch.
+// Hand-added Jobs / POs entries and past checkouts (which keep their own job name) are left alone.
+function openJbErase() {
+  const crewN = S.jobs.filter((x) => x.fromJobList).length, n = S.jobBook.length;
+  if (!n && !crewN) { toast("The job list is already empty."); return; }
+  const typed = h("input", { type: "text", autocomplete: "off", placeholder: "Type ERASE", "aria-label": "Type ERASE to confirm" });
+  const go_ = h("button", { class: "danger", type: "button", disabled: "" }, `Erase ${n} job${n === 1 ? "" : "s"}`);
+  typed.addEventListener("input", () => { go_.disabled = typed.value.trim().toUpperCase() !== "ERASE"; });
+  const err = h("div", { class: "error", hidden: "" });
+  go_.addEventListener("click", async () => {
+    go_.disabled = true; typed.disabled = true; let done = 0, bad = 0;
+    const refs = S.jobBook.flatMap((j) => [ref("jobBook", j.id), ref("jobBookRaw", j.id)]).concat(S.jobs.filter((x) => x.fromJobList).map((x) => ref("jobs", x.id)));
+    for (let i = 0; i < refs.length; i += 400) { const b = fb.writeBatch(db); const part = refs.slice(i, i + 400); part.forEach((x) => b.delete(x));
+      try { await b.commit(); done += part.length; go_.textContent = `Erasing… ${Math.min(100, Math.round(100 * done / refs.length))}%`; } catch (e) { bad += part.length; err.textContent = errText(e); err.hidden = false; } }
+    S.jbRaw = {};
+    if (bad) { go_.textContent = "Try again"; go_.disabled = false; typed.disabled = false; return; }
+    closeSheet(); toast("Job list erased. You can import again now.", 4000); if (S.view === "jobview") go("joblist");
+  });
+  openSheet([h("h2", { text: "Erase the job list?" }),
+    h("p", { text: `This deletes all ${n} job${n === 1 ? "" : "s"} in the Job List (with their Jobber columns)${crewN ? ` and the ${crewN} entr${crewN === 1 ? "y" : "ies"} they added to Jobs / POs` : ""}. It can't be undone.` }),
+    h("p", { class: "note", text: "Kept: jobs added by hand in Jobs / POs, and all past checkouts (they keep the job name they were saved with). Production reports that use job values will be empty until you import again." }),
+    h("button", { class: "secondary", type: "button", onclick: exportJobBook }, "Download a copy first (CSV)"),
+    h("label", {}, "To confirm, type ERASE", typed), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go_)]);
 }
 function openJcCheck() {
   const plan = jcPlan();

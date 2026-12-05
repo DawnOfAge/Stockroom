@@ -1,15 +1,17 @@
 {
-  "version": 61,
+  "version": 62,
   "date": "2026-12-05",
   "notes": [
-    "Job List import rebuilt: it recognises Jobber's One-off jobs and Recurring jobs reports (and the Job List's own export) by their exact columns, and refuses any other file instead of guessing",
-    "Job value is Jobber's Total ($). Created, scheduled and closed dates are kept apart, sold date is left blank, and open/completed is marked as a guess from the closed date",
-    "Every Jobber column is kept word for word, admins only. Importing the same file again changes nothing; jobs from the earlier import are corrected and your own edits are kept",
-    "Crews now see a job in Jobs / POs only once you assign their crew to it (Edit job › Crews), and only its job #, title and street",
-    "New: Check crew job list (Job List) shows any Jobs / POs entries that need fixing before anything changes",
-    "Signing out now clears the copy of data the app saved on that device for offline use"
+    "New in Job List: Erase job list. Deletes every job in the Job List (and the Jobs / POs entries it made) so you can import again from scratch. Offers a CSV copy first and asks you to type ERASE. Jobs added by hand in Jobs / POs and past checkouts are kept"
   ],
   "releases": [
+    {
+      "version": 62,
+      "date": "2026-12-05",
+      "notes": [
+        "New in Job List: Erase job list. Deletes every job in the Job List (and the Jobs / POs entries it made) so you can import again from scratch. Offers a CSV copy first and asks you to type ERASE. Jobs added by hand in Jobs / POs and past checkouts are kept"
+      ]
+    },
     {
       "version": 61,
       "date": "2026-12-05",
