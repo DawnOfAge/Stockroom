@@ -212,6 +212,16 @@ service cloud.firestore {
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
     // The reporter can only mark the office's answer as seen.
+    // Fuel fill-ups: anyone on the crew side logs their own; the office sees, fixes and imports them all.
+    match /fuelLogs/{id} {
+      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin()
+        || (active() && request.resource.data.uid == request.auth.uid && request.resource.data.source == 'app'
+            && request.resource.data.litres is number && request.resource.data.litres > 0 && request.resource.data.litres < 1000
+            && request.resource.data.cost is number && request.resource.data.cost >= 0 && request.resource.data.cost < 5000);
+      allow update, delete: if isAdmin();
+    }
+
     match /incidents/{id} {
       allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';

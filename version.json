@@ -1,14 +1,31 @@
 {
-  "version": 58,
+  "version": 59,
   "date": "2026-12-05",
   "notes": [
-    "Subcontractor jobs now open as their own page with a big Check in button. The check-in saves the time and, if the phone allows it, the location",
-    "Set an arrival time on each job (or the subcontractor sets it). If nobody has checked in 10 minutes after that time, it shows on your Home screen under Needs attention, and on the job",
-    "Scope checklist: list the work one item per line when you assign a job. The subcontractor ticks items off as they go and you see the progress",
-    "Photos: subcontractors can post photos on their jobs (before, during and after). You see them all on the job page",
-    "Firestore rules updated: paste the new rules file into Firebase"
+    "New in Admin Tools: Production reports. Eleven ready-made reports: Jobs closed, Labour costs, Materials costs, Checklist completion, Crew attendance, Disciplinary, Gas usage, Warranty costs, Hours worked, Banked hours and Upcoming jobs",
+    "Pick the dates (this week, last month, quarter, year to date, last 12 months or your own) and a crew. Headline numbers show the change from the previous period, with highlights, a chart (tap a column for details), breakdowns you can tap to filter, and a sortable table",
+    "Download any table as a spreadsheet, or print / save the whole report as a PDF",
+    "Gas usage: crews can log fill-ups in My Truck › Maintenance, and you can import a fuel card statement (CSV)",
+    "Banked hours: record hours banked, used or paid out on each employee (new Banked hours tab on the profile)",
+    "Job List: import jobs straight from a Jobber export (Reports › Jobs › Export to CSV, all columns). Every column is kept, including your custom fields, and re-importing only changes what's different",
+    "Tapping a job now opens a full job page: client, money and invoiced amount, timeline, line items, crew, instructions, plus anything linked in the Toolkit (schedule, subcontractor jobs, warranty, change orders)",
+    "Firestore rules updated for fuel fill-ups: paste the new rules file into Firebase"
   ],
   "releases": [
+    {
+      "version": 59,
+      "date": "2026-12-05",
+      "notes": [
+        "New in Admin Tools: Production reports. Eleven ready-made reports: Jobs closed, Labour costs, Materials costs, Checklist completion, Crew attendance, Disciplinary, Gas usage, Warranty costs, Hours worked, Banked hours and Upcoming jobs",
+        "Pick the dates (this week, last month, quarter, year to date, last 12 months or your own) and a crew. Headline numbers show the change from the previous period, with highlights, a chart (tap a column for details), breakdowns you can tap to filter, and a sortable table",
+        "Download any table as a spreadsheet, or print / save the whole report as a PDF",
+        "Gas usage: crews can log fill-ups in My Truck › Maintenance, and you can import a fuel card statement (CSV)",
+        "Banked hours: record hours banked, used or paid out on each employee (new Banked hours tab on the profile)",
+        "Job List: import jobs straight from a Jobber export (Reports › Jobs › Export to CSV, all columns). Every column is kept, including your custom fields, and re-importing only changes what's different",
+        "Tapping a job now opens a full job page: client, money and invoiced amount, timeline, line items, crew, instructions, plus anything linked in the Toolkit (schedule, subcontractor jobs, warranty, change orders)",
+        "Firestore rules updated for fuel fill-ups: paste the new rules file into Firebase"
+      ]
+    },
     {
       "version": 58,
       "date": "2026-12-05",

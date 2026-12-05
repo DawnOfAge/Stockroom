@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 58; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 59; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -221,7 +221,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -312,18 +312,18 @@ const ICONS = {
 };
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -331,7 +331,8 @@ function curSection() {
   return SECTION_OF[S.view] || "stockroom";
 }
 function atToolActive(x) {
-  if (["employees", "crews", "joblist", "checkadmin"].includes(x.key)) return S.view === x.key;
+  if (x.key === "joblist" && S.view === "jobview") return true;
+  if (["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(x.key)) return S.view === x.key;
   if (x.key === "subjobs") return (S.view === "admintools" && S.atTab === "subjobs") || S.view === "subjob";
   if (x.key === "checklists") return (S.view === "admintools" && S.atTab === "checklists") || S.view === "cledit" || (S.view === "clfill" && S.ckFill && S.ckFill.preview);
   if (x.key === "trucks") return (S.view === "admintools" && S.atTab === "trucks") || (S.view === "mytruck" && !!S.fleetTruck);
@@ -418,8 +419,8 @@ function render() {
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
-  if (isAdmin() && ["employees", "crews", "joblist", "checkadmin"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
+  ({ prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -3338,6 +3339,14 @@ const HELP = [
     "A flagged answer (like a Fail) may ask you to say what's wrong or add a photo. Some checklists end with a signature.",
     "A checklist not sent by the end of its day, week or month is recorded as Incomplete. Sent after its due time shows as Late. Your recent checklists are at the bottom.",
   ] },
+  { id: "prodrep", title: "Production reports (admin)", who: "admin", steps: [
+    "Admin Tools › Production reports. Pick a report along the top: Jobs closed, Labour costs, Materials costs, Checklist completion, Crew attendance, Disciplinary, Gas usage, Warranty costs, Hours worked, Banked hours or Upcoming jobs.",
+    "Choose the dates (this week, last month, this quarter, year to date, last 12 months or your own dates) and, if you like, one crew. Chart sets whether the chart shows days, weeks or months (Auto picks for you).",
+    "The boxes at the top compare the period with the one before it: green means better, red means worse. Highlights point out what stands out. Hover or tap a column in the chart to see its numbers.",
+    "Tap a bar in a breakdown (a crew, a person, a type of job) to show only those rows in the table; tap it again or Show all to go back. Tap a column heading to sort. Download saves the table as a spreadsheet; Print / PDF prints the whole report.",
+    "Gas usage: crews log fill-ups in My Truck › Maintenance (Log a fill-up). You can add one here, or import a fuel card statement saved as CSV with Date, Litres and Amount columns. The truck is matched by a vehicle/unit column, or by the fuel tag on the employee and their crew's truck.",
+    "Banked hours: record hours banked, used as time off or paid out on each employee (Employees › profile › Banked hours), or with + Add banked hours in the report. The balance and its value at current pay are shown.",
+    "Labour and hours come from the completed-job records in Employees; attendance from the Job Schedule, sick and vacation days and lateness write-ups."]},
   { id: "checkadmin", title: "Checklist builder and results (admin)", who: "admin", steps: [
     "Admin Tools › Checklists is the checklist builder. It lists your current checklists. Tap + New checklist to start blank or from a template, or tap a checklist to edit it. Copy makes a duplicate.",
     "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, a sign-off, and how it's shown: Cards by section (each Section heading starts a new card), One question at a time, or One list. Turn it off to stop it without deleting it. Job types are saved now for later.",
@@ -5208,13 +5217,14 @@ function renderEmployee(view, e) {
   // records
   const tab = S.empTab || "jobs";
   const seg = h("div", { class: "seg" });
-  [["jobs", `Jobs (${(e.jobs || []).length})`], ["off", `Time off (${(e.timeOff || []).length})`], ["bonus", `Bonuses (${(e.bonuses || []).length})`]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.empTab = k; render(); } }, l)));
+  [["jobs", `Jobs (${(e.jobs || []).length})`], ["off", `Time off (${(e.timeOff || []).length})`], ["bonus", `Bonuses (${(e.bonuses || []).length})`], ["bank", `Banked hours (${prH(bankBalance(e))})`]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.empTab = k; render(); } }, l)));
   const rec = h("div", { class: "rows" });
   const recRow = (main, sub, right, onclick) => h("button", { class: "row cl-hrow", type: "button", onclick }, h("span", { class: "sds-row-main" }, el("b", null, main), el("small", null, sub)), right ? el("span", "emp-rv", right) : null, el("span", "chev", "›"));
   if (tab === "jobs") (e.jobs || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((j) => rec.append(recRow(j.job || "Job", [fmtDay(j.date, { month: "short", day: "numeric", year: "numeric" }), j.hours ? j.hours + " h" : "", j.hours && num(j.value) ? Math.round(1000 * num(j.hours) * num(j.rate != null ? j.rate : e.payRate) / num(j.value)) / 10 + "% labour" : ""].filter(Boolean).join(" · "), money(num(j.value)), () => openLogForm(e, "jobs", j))));
   if (tab === "off") (e.timeOff || []).slice().sort((a, b) => (b.start || "").localeCompare(a.start || "")).forEach((o) => rec.append(recRow(o.type === "sick" ? "Sick" : "Vacation", [fmtDay(o.start, { month: "short", day: "numeric", year: "numeric" }), o.note].filter(Boolean).join(" · "), `${o.days} day${num(o.days) === 1 ? "" : "s"}`, () => openLogForm(e, "timeOff", o))));
   if (tab === "bonus") (e.bonuses || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow(x.reason || "Bonus", fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), money(num(x.amount)), () => openLogForm(e, "bonuses", x))));
-  const addLbl = { jobs: "+ Add completed job", off: "+ Add sick / vacation days", bonus: "+ Add bonus" }[tab];
+  if (tab === "bank") (e.bank || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow((BANK_TYPES.find((t) => t[0] === x.type) || [, "Banked"])[1], [fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), x.note].filter(Boolean).join(" · "), (x.type === "bank" ? "+" : "−") + prH(x.hours), () => openLogForm(e, "bank", x))));
+  const addLbl = { jobs: "+ Add completed job", off: "+ Add sick / vacation days", bonus: "+ Add bonus", bank: "+ Add banked hours" }[tab];
   const shared = e.gasTag ? S.employees.filter((x) => x.id !== e.id && x.active !== false && x.gasTag === e.gasTag) : [];
   view.append(back, head, shared.length ? h("p", { class: "note warn-note", text: `Fuel tag ${e.gasTag} is also listed for ${shared.map((x) => x.name).join(", ")}.` }) : null, el("div", "section-title", "Stat sheet"), tiles,
     el("div", "section-title", "Skills by type of job"), skills,
@@ -5222,7 +5232,7 @@ function renderEmployee(view, e) {
     (e.certs || []).length ? certs : h("p", { class: "note", text: "None yet. Add Working at Heights, WHMIS, First Aid, licences…" }),
     el("div", "section-title", "Contact"), kv.children.length ? kv : h("p", { class: "note", text: "No contact info yet. Tap Edit." }),
     el("div", "section-title", "Records"), seg, rec.children.length ? rec : h("p", { class: "note", text: "Nothing recorded yet." }),
-    h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses" }[tab], null) }, addLbl));
+    h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses", bank: "bank" }[tab], null) }, addLbl));
 }
 function field(label, input, cls) { return h("label", { class: cls || "" }, label, input); }
 function inp(type, val, attrs) { const i = h("input", Object.assign({ type }, attrs || {})); if (val != null) i.value = val; return i; }
@@ -5298,6 +5308,11 @@ function openLogForm(e, kind, x) {
     const start = inp("date", x ? x.start : today), days = inp("number", x ? x.days : 1, { min: "0.5", step: "0.5", inputmode: "decimal" }), note = inp("text", x ? x.note : "", { maxlength: "120" });
     title = "Sick / vacation days"; fields = [field("Type", type), field("First day", start), field("Number of days", days), field("Note", note)];
     read = () => (num(days.value) > 0 ? { type: type.value, start: start.value || today, days: num(days.value), note: note.value.trim() } : null);
+  } else if (kind === "bank") {
+    const type = h("select", {}, ...BANK_TYPES.map(([k, l]) => h("option", { value: k, selected: (x ? x.type : "bank") === k }, l)));
+    const date = inp("date", x ? x.date : today), hours = inp("number", x ? x.hours : "", { min: "0.25", step: "0.25", inputmode: "decimal" }), note = inp("text", x ? x.note : "", { maxlength: "120", placeholder: "e.g. Saturday pour at 25-310" });
+    title = "Banked hours"; fields = [field("What happened", type, "full"), field("Date", date), field("Hours", hours), field("Note", note, "full"), h("p", { class: "note full", text: `Balance now: ${prH(bankBalance(e))}` })];
+    read = () => (num(hours.value) > 0 ? { type: type.value, date: date.value || today, hours: Math.round(num(hours.value) * 100) / 100, note: note.value.trim() } : null);
   } else {
     const date = inp("date", x ? x.date : today), amount = inp("number", x ? x.amount : "", { min: "0", step: "0.01", inputmode: "decimal" }), reason = inp("text", x ? x.reason : "", { maxlength: "120", placeholder: "e.g. Safety record, job finished early" });
     title = "Bonus"; fields = [field("Date", date), field("Amount (CAD $)", amount), field("Reason", reason, "full")];
@@ -5905,6 +5920,7 @@ function atToolGroups() {
   const T = (key, name, desc, tag, open) => ({ key, name, desc, tag, open: open || (() => { S.atTab = key; if (S.view !== "admintools") go("admintools"); else { render(); window.scrollTo(0, 0); } }) });
   const V = (view, key, name, desc, tag, pre) => T(key, name, desc, tag, () => { if (pre) pre(); go(view); });
   return [
+    ["Reports", [V("prodrep", "prodrep", "Production reports", "Jobs closed, labour, materials, checklists, attendance, fuel, warranty, hours and what's coming up")]],
     ["People", [
       V("employees", "employees", "Employees", act.length ? `${act.length} employees · contact, pay, certifications, skills` : "Contact info, pay, certifications, skills and stats", certBad ? ["low", `${certBad} cert${certBad === 1 ? "" : "s"}`] : null, () => { S.empId = null; }),
       V("crews", "crews", "Crews", `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`),
@@ -6649,12 +6665,12 @@ function renderJobList(view) {
   const seg = h("div", { class: "seg" }, ...[["open", `Open (${open.length})`], ["completed", "Completed"], ["cancelled", "Cancelled"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.jbFilter = k; render(); } }, l)));
   const list = h("div", { class: "rows" });
   const draw = () => { const t = (S.jbQ = q.value).trim().toLowerCase(); list.replaceChildren();
-    const items = S.jobBook.filter((j) => f === "all" || (j.status || "open") === f).filter((j) => !t || [j.jobNumber, j.customer, j.address, j.type, j.notes].join(" ").toLowerCase().includes(t))
+    const items = S.jobBook.filter((j) => f === "all" || (j.status || "open") === f).filter((j) => !t || [j.jobNumber, j.customer, j.address, j.type, j.notes, j.title, j.clientPhone, j.clientEmail, j.visitsAssignedTo, j.leadSource].join(" ").toLowerCase().includes(t))
       .sort((a, b) => jbSold(b).localeCompare(jbSold(a)) || String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
     if (!items.length) list.append(h("p", { class: "note", text: S.jobBook.length ? "No jobs match." : "No jobs yet." }));
     items.slice(0, 300).forEach((j) => { const st = JB_STATUS[j.status || "open"];
-      list.append(h("button", { class: "row cl-hrow jb-row", type: "button", onclick: () => openJobForm(j) },
-        h("span", { class: "sds-row-main" }, el("b", null, `${j.jobNumber}${j.customer ? " · " + j.customer : ""}`), el("small", null, [j.type || "Type not set", j.address, "Sold " + fmtDay(jbSold(j), { month: "short", day: "numeric", year: "numeric" }), j.completedDate ? "Done " + fmtDay(j.completedDate, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · "))),
+      list.append(h("button", { class: "row cl-hrow jb-row", type: "button", onclick: () => openJobView(j) },
+        h("span", { class: "sds-row-main" }, el("b", null, `${j.jobNumber}${j.customer ? " · " + j.customer : ""}`), el("small", null, [j.title && j.title !== j.type ? j.title : "", j.type || "Type not set", j.address, "Sold " + fmtDay(jbSold(j), { month: "short", day: "numeric", year: "numeric" }), j.completedDate ? "Done " + fmtDay(j.completedDate, { month: "short", day: "numeric" }) : ""].filter(Boolean).join(" · "))),
         h("span", { class: "jb-rv" }, el("b", null, money(num(j.value), 0)), el("small", null, fmtDays(jbDays(j.value)))), j.status && j.status !== "open" ? el("span", "tag " + st[0], st[1]) : null)); }); };
   q.addEventListener("input", draw);
   view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), q, seg, list,
@@ -6702,6 +6718,9 @@ function jbSyncJobs(b, j) {
 function openJobForm(j) {
   const num_ = h("input", { type: "text", maxlength: "60", value: j ? j.jobNumber : "", disabled: j ? "" : null, placeholder: "e.g. 24-118" });
   const cust = h("input", { type: "text", maxlength: "100", value: j ? j.customer || "" : "", placeholder: "Customer / homeowner" });
+  const title = h("input", { type: "text", maxlength: "160", value: j ? j.title || "" : "", placeholder: "e.g. Crack injection – north wall" });
+  const phone = h("input", { type: "tel", maxlength: "40", value: j ? j.clientPhone || "" : "" }), email = h("input", { type: "email", maxlength: "120", value: j ? j.clientEmail || "" : "" });
+  const lead = h("input", { type: "text", maxlength: "80", value: j ? j.leadSource || "" : "", placeholder: "e.g. Google, referral" });
   const addr = h("input", { type: "text", maxlength: "160", value: j ? j.address || "" : "" });
   const types = [...new Set(JB_TYPES.concat(S.jobBook.map((x) => x.type).filter(Boolean)))];
   const type = h("input", { type: "text", maxlength: "60", list: "jbTypes", value: j ? j.type || "" : "" }); const tl = h("datalist", { id: "jbTypes" }, ...types.map((t) => h("option", { value: t })));
@@ -6715,9 +6734,9 @@ function openJobForm(j) {
   val.addEventListener("input", upd); status.addEventListener("change", upd); upd();
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: j ? "Job " + j.jobNumber : "Add job" }), tl,
-    h("div", { class: "fields" }, h("label", {}, "Job number", num_), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Customer", cust), h("label", { class: "full" }, "Address", addr),
+    h("div", { class: "fields" }, h("label", {}, "Job number", num_), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Title", title), h("label", { class: "full" }, "Customer", cust), h("label", {}, "Client phone", phone), h("label", {}, "Client email", email), h("label", { class: "full" }, "Address", addr), h("label", { class: "full" }, "Lead source", lead),
       h("label", {}, "Job value (CAD $)", val, daysHint), h("label", {}, "Sold on", sold), h("label", {}, "Status", status), doneL, h("label", { class: "full" }, "Notes", notes)), err,
-    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; await fb.deleteDoc(ref("jobBook", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
+    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; await fb.deleteDoc(ref("jobBook", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); if (S.view === "jobview") go("joblist"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
         const n = (j ? j.jobNumber : num_.value).trim();
         if (!n) { err.textContent = "Enter the job number."; err.hidden = false; return; }
@@ -6725,7 +6744,8 @@ function openJobForm(j) {
         if (val.value === "" || !(num(val.value) >= 0)) { err.textContent = "Enter the job value."; err.hidden = false; return; }
         const st = status.value;
         const data = { jobNumber: n, customer: cust.value.trim(), address: addr.value.trim(), type: type.value.trim(), value: Math.round(num(val.value) * 100) / 100, soldDate: sold.value || dayKey(),
-          status: st, completedDate: st === "completed" ? done.value || dayKey() : null, cancelledDate: st === "cancelled" ? done.value || dayKey() : null, notes: notes.value.trim(), updatedAt: Date.now() };
+          status: st, completedDate: st === "completed" ? done.value || dayKey() : null, cancelledDate: st === "cancelled" ? done.value || dayKey() : null, notes: notes.value.trim(), updatedAt: Date.now(),
+          title: title.value.trim(), clientPhone: phone.value.trim(), clientEmail: email.value.trim(), leadSource: lead.value.trim() };
         const b = fb.writeBatch(db); b.set(ref("jobBook", jbId(n)), Object.assign(j ? {} : { createdAt: Date.now() }, data), { merge: true }); jbSyncJobs(b, data);
         try { await b.commit(); closeSheet(); toast(j ? "Saved" : "Added job " + n); } catch (e) { err.textContent = errText(e); err.hidden = false; }
       } }, j ? "Save" : "Add job"))]);
@@ -6738,8 +6758,8 @@ function openJobBookSettings() {
       if (!(num(pd.value) > 0)) return toast("Enter an amount."); await fb.setDoc(ref("jobBookMeta", "settings"), { perDay: num(pd.value), updatedAt: Date.now() }).catch((e) => toast(errText(e))); closeSheet(); toast("Saved"); } }, "Save"))]);
 }
 function exportJobBook() {
-  const rows = [["Job number", "Customer", "Address", "Type", "Value", "Days of work", "Sold", "Status", "Completed / cancelled", "Notes"]];
-  S.jobBook.slice().sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true })).forEach((j) => rows.push([j.jobNumber, j.customer || "", j.address || "", j.type || "", j.value ?? "", jbDays(j.value), jbSold(j), (JB_STATUS[j.status || "open"] || [, j.status])[1], j.completedDate || j.cancelledDate || "", j.notes || ""]));
+  const rows = [["Job number", "Title", "Customer", "Client phone", "Client email", "Address", "Billing address", "Lead source", "Salesperson", "Type", "Value", "Subtotal", "Discount", "Tax", "Invoiced", "Days of work", "Created", "Sold", "First visit", "Last visit", "Status", "Jobber status", "Completed / cancelled", "Visits assigned to", "Line items", "Instructions", "Notes"]];
+  S.jobBook.slice().sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true })).forEach((j) => rows.push([j.jobNumber, j.title || "", j.customer || "", j.clientPhone || "", j.clientEmail || "", j.address || "", j.billingAddress || "", j.leadSource || "", j.salesperson || "", j.type || "", j.value ?? "", j.subtotal ?? "", j.discount ?? "", j.tax ?? "", j.invoiced ?? "", jbDays(j.value), j.createdDate || "", jbSold(j), j.startDate || "", j.endDate || "", (JB_STATUS[j.status || "open"] || [, j.status])[1], j.jobberStatus || "", j.completedDate || j.cancelledDate || "", j.visitsAssignedTo || "", (j.lineItems || []).join("; "), j.instructions || "", j.notes || ""]));
   shareFile(`job-list-${dayKey()}.csv`, toCsv(rows), "text/csv");
 }
 // Import a spreadsheet (CSV) or a job list file: matched by job number.
@@ -6750,48 +6770,165 @@ function pickJobImport() {
     const text = await file.text(); let list = null;
     if (/^\s*\{/.test(text)) { try { const d = JSON.parse(text); if (d.kind === "jobs" && Array.isArray(d.jobs)) list = d.jobs; } catch (e) {} }
     else list = jobsFromCsv(text);
-    if (!list || !list.length) { toast("Couldn't read that file. It needs a Job number column (and e.g. Value, Type, Date).", 5000); return; }
+    if (!list || !list.length) { toast("Couldn't read that file. It needs a Job # / Job number column. From Jobber: Reports › Jobs › Export to CSV › All columns.", 6000); return; }
     previewJobImport(list, file.name);
   });
   document.body.append(f); f.click(); setTimeout(() => f.remove(), 60e3);
 }
 function jbDate(s) { s = String(s || "").trim(); if (!s) return ""; if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s; const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`; } const d = new Date(s); return isNaN(d) ? "" : dayKey(d); }
+// ---- Jobber: the job record follows Jobber's job export (Reports › Jobs › Export to CSV › All columns).
+// Known columns become fields; every column in the file is also kept on the job (jobberCols) so nothing is lost.
+const JB_FIELDS = ["customer", "address", "type", "value", "soldDate", "status", "completedDate", "notes", "title", "clientEmail", "clientPhone", "leadSource", "salesperson", "billingAddress", "createdDate", "startDate", "endDate",
+  "visitsAssignedTo", "lineItems", "subtotal", "discount", "tax", "invoiced", "instructions", "jobberStatus", "jobberKind", "visits", "jobberCols", "source"];
+const JB_TYPE_GUESS = [[/crack|inject/i, "Crack injection"], [/pier|underpin|helical|push pier/i, "Underpinning / piers"], [/carbon|brac|wall anchor|i-?beam/i, "Wall bracing / carbon fibre"],
+  [/sump|interior drain|weeping|french drain|drain tile/i, "Interior drainage / sump"], [/window well/i, "Window wells"], [/excavat|exterior waterproof|membrane|blueskin|delta/i, "Waterproofing (exterior)"], [/parg|concrete|slab|resurfac/i, "Concrete / parging"]];
+const jbGuessType = (s) => { const m = JB_TYPE_GUESS.find(([re]) => re.test(s || "")); return m ? m[1] : ""; };
+const jbMoney = (s) => { const t = String(s ?? "").replace(/[$,\s]/g, "").replace(/^\((.*)\)$/, "-$1"); return t === "" || isNaN(+t) ? null : Math.round(+t * 100) / 100; };
+function jbLineItems(s) { const t = String(s || "").trim(); if (!t) return []; let parts = t.split(/\r?\n|;\s*|\s\|\s/).map((x) => x.trim()).filter(Boolean); if (parts.length === 1 && /\),\s/.test(t)) parts = t.split(/(?<=\)),\s*/).map((x) => x.trim()); return parts.slice(0, 60); }
 function jobsFromCsv(text) {
   const rows = parseCsv(text.replace(/^﻿/, "")); if (rows.length < 2) return null;
-  const head = rows[0].map((x) => String(x).toLowerCase().trim());
-  const col = (...ps) => head.findIndex((x) => ps.some((p) => p.test(x)));
-  const C = { jobNumber: col(/job ?(#|no\.?|num|number|id)/, /^job$/, /^po\b/, /work ?order/, /^#$/), customer: col(/customer|client|homeowner|^name$/), address: col(/address|site|location/),
-    type: col(/type|service|category|scope|work/), value: col(/value|amount|price|total|contract|\$/), completedDate: col(/complet|finish|done|closed/), status: col(/status/), notes: col(/note|comment/) };
-  C.soldDate = head.findIndex((x, i) => i !== C.completedDate && /sold|signed|booked|date|start/.test(x));
+  const raw = rows[0].map((x) => String(x).trim()), head = raw.map((x) => x.toLowerCase().replace(/\s+/g, " "));
+  const used = new Set();
+  const col = (...ps) => { const i = head.findIndex((x, k) => !used.has(k) && ps.some((p) => p.test(x))); if (i >= 0) used.add(i); return i; };
+  const jobber = head.some((x) => /^job ?#$|^job number$/.test(x)) && head.some((x) => /^client( name)?$/.test(x) || /closed date|visits assigned|lead source|total revenue/.test(x));
+  // Most specific first: each column is used once.
+  const C = {};
+  C.jobNumber = col(/^job ?(#|no\.?|num|number|id)$/, /^job ?#/, /^#$/, /^job$/, /^po\b/, /work ?order/);
+  C.title = col(/^(job )?title$/, /^job name$/);
+  C.clientEmail = col(/client e-?mail|^e-?mail/); C.clientPhone = col(/client phone|^phone|mobile/);
+  C.leadSource = col(/lead source|^source$|referr/); C.salesperson = col(/sales ?person|sales rep|^sold by/);
+  C.billing = ["street 1", "street 2", "street", "city", "province", "state", "postal", "zip", "country"].map((p) => col(new RegExp("billing.*" + p))).filter((i) => i >= 0);
+  C.billingOne = col(/^billing address$/);
+  C.service = ["street 1", "street 2", "street", "city", "province", "state", "postal", "zip", "country"].map((p) => col(new RegExp("(service|property).*" + p))).filter((i) => i >= 0);
+  C.address = col(/^(service|property|job|site)? ?address$/, /full property address/, /^location$/, /address/);
+  C.customer = col(/^client( name)?$/, /client name|customer|homeowner/, /^name$/);
+  C.createdDate = col(/created/); C.startDate = col(/schedule start|start date|first visit|scheduled/); C.endDate = col(/schedule end|end date|last visit/);
+  C.closedDate = col(/closed|complet|finish|done date/); C.visitsAssignedTo = col(/assigned to|^team$|^crew$|technician/); C.soldDate = col(/\bsold\b|\bsigned\b|\bbooked\b|\bapproved\b/);
+  if (C.visitsAssignedTo < 0) C.visitsAssignedTo = col(/team|crew/); C.visits = col(/^visits$|# of visits|number of visits|visit count|completed visits/);
+  C.lineItems = col(/line items?/); C.subtotal = col(/subtotal/); C.discount = col(/discount/); C.tax = col(/^tax|tax \(/); C.invoiced = col(/invoiced|amount invoiced/);
+  C.value = col(/total revenue|job revenue|job total|^total|^value|amount|price|contract|\$/);
+  C.jobberKind = col(/^job type$|one-?off|recurr/); C.type = col(/type of (job|work)|service type|work type|^type$|category|^service$/);
+  C.status = col(/status/); C.instructions = col(/instruction|description|details|scope/); C.notes = col(/note|comment/);
   if (C.jobNumber < 0) return null;
-  return rows.slice(1).map((r) => { const g = (k) => (C[k] >= 0 ? String(r[C[k]] ?? "").trim() : "");
-    const st = g("status").toLowerCase(); const comp = jbDate(g("completedDate"));
-    return { jobNumber: g("jobNumber"), customer: g("customer"), address: g("address"), type: g("type"), value: g("value") === "" ? null : num(g("value").replace(/[$,\s]/g, "")), soldDate: jbDate(g("soldDate")),
-      status: /cancel/.test(st) ? "cancelled" : /complet|done|closed|finish/.test(st) || comp ? "completed" : "open", completedDate: comp, notes: g("notes") }; }).filter((j) => j.jobNumber);
+  const custom = head.map((_, i) => i).filter((i) => !used.has(i));
+  return rows.slice(1).map((r) => {
+    const g = (i) => (i >= 0 ? String(r[i] ?? "").trim() : "");
+    const join = (idx) => idx.map(g).filter(Boolean).join(", ");
+    const st = g(C.status).toLowerCase(), closed = jbDate(g(C.closedDate)), end = jbDate(g(C.endDate));
+    let kind = g(C.jobberKind), type = g(C.type);
+    if (!type && kind && !/one.?off|recurr/i.test(kind)) { type = kind; kind = ""; }
+    const items = jbLineItems(g(C.lineItems));
+    if (!type) type = jbGuessType([g(C.title), items.join(" "), g(C.instructions)].join(" "));
+    const cancelled = /cancel/.test(st), done = !cancelled && (!!closed || /archiv|complet|closed|requires invoic|invoiced|done/.test(st));
+    const total = jbMoney(g(C.value)), sub = jbMoney(g(C.subtotal));
+    const created = jbDate(g(C.createdDate));
+    const out = { jobNumber: g(C.jobNumber).replace(/^#/, ""), customer: g(C.customer), address: g(C.address) || join(C.service), type,
+      value: total != null ? total : sub, soldDate: jbDate(g(C.soldDate)) || created || jbDate(g(C.startDate)),
+      status: cancelled ? "cancelled" : done ? "completed" : "open", completedDate: done ? closed || end || "" : "", notes: g(C.notes),
+      title: g(C.title), clientEmail: g(C.clientEmail), clientPhone: g(C.clientPhone), leadSource: g(C.leadSource), salesperson: g(C.salesperson),
+      billingAddress: g(C.billingOne) || join(C.billing), createdDate: created, startDate: jbDate(g(C.startDate)), endDate: end,
+      visitsAssignedTo: g(C.visitsAssignedTo), lineItems: items, subtotal: sub, discount: jbMoney(g(C.discount)), tax: jbMoney(g(C.tax)), invoiced: jbMoney(g(C.invoiced)),
+      instructions: g(C.instructions), jobberStatus: g(C.status), jobberKind: kind, visits: g(C.visits) === "" ? null : num(g(C.visits)),
+      jobberCols: raw.map((k, i) => ({ k, v: g(i), custom: custom.includes(i) })).filter((x) => x.v !== ""), source: jobber ? "Jobber" : "Spreadsheet" };
+    Object.keys(out).forEach((k) => { if (out[k] === "" || out[k] == null || (Array.isArray(out[k]) && !out[k].length)) delete out[k]; });
+    out.status = out.status || "open"; return out;
+  }).filter((j) => j.jobNumber);
 }
 function previewJobImport(list, source) {
   const seen = new Set(); const plan = [];
+  const same = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "");
   list.forEach((r) => { const id = jbId(r.jobNumber); if (seen.has(id)) return; seen.add(id); const ex = S.jobBook.find((x) => x.id === id);
-    const patch = {}; ["customer", "address", "type", "value", "soldDate", "status", "completedDate", "notes"].forEach((k) => { const v = r[k]; if (v === null || v === undefined || v === "") return; if (!ex || String(ex[k] ?? "") !== String(v)) patch[k] = v; });
+    const patch = {}; JB_FIELDS.forEach((k) => { const v = r[k]; if (v === null || v === undefined || v === "") return; if (!ex || !same(ex[k], v)) patch[k] = v; });
+    if (ex && patch.status === "open" && (ex.status || "open") !== "open" && !r.jobberStatus) delete patch.status;
     plan.push({ r, id, ex, patch }); });
   const adds = plan.filter((p) => !p.ex), upd = plan.filter((p) => p.ex && Object.keys(p.patch).length);
   const val = adds.reduce((n, p) => n + num(p.r.value), 0);
-  openSheet([h("h2", { text: "Import jobs" }), h("p", { class: "note", text: "From " + source }),
+  const fromJobber = list.some((r) => r.source === "Jobber"); const cols = new Set(list.flatMap((r) => (r.jobberCols || []).map((c) => c.k)));
+  openSheet([h("h2", { text: fromJobber ? "Import from Jobber" : "Import jobs" }), h("p", { class: "note", text: `From ${source} · ${cols.size} columns kept on each job` }),
     h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "New"), el("div", "v", String(adds.length))), h("div", {}, el("div", "k", "Updated"), el("div", "v", String(upd.length))), h("div", {}, el("div", "k", "Same"), el("div", "v", String(plan.length - adds.length - upd.length))), h("div", {}, el("div", "k", "New value"), el("div", "v", money(val, 0)))),
-    h("p", { class: "note", text: "Matched by job number. Only filled-in cells change an existing job. Open jobs are also added to Jobs / POs so crews can pick them at checkout." }),
-    h("div", { class: "rows" }, ...plan.slice(0, 200).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.r.jobNumber}${p.r.customer ? " · " + p.r.customer : ""}`),
-      el("small", null, [p.r.type, p.r.value != null ? money(p.r.value, 0) : "", p.r.soldDate ? "sold " + p.r.soldDate : "", p.r.status !== "open" ? p.r.status : ""].filter(Boolean).join(" · "))), el("span", "tag " + (!p.ex ? "acc" : Object.keys(p.patch).length ? "low" : ""), !p.ex ? "New" : Object.keys(p.patch).length ? "Update" : "Same")))),
+    h("p", { class: "note", text: "Matched by job number. Only filled-in cells change an existing job. Open jobs are also added to Jobs / POs so crews can pick them at checkout. Type of job comes from a type column, or is worked out from the title and line items when there isn't one." }),
+    h("div", { class: "rows" }, ...plan.slice(0, 200).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${p.r.jobNumber}${p.r.title ? " · " + p.r.title : ""}${p.r.customer ? " · " + p.r.customer : ""}`),
+      el("small", null, [p.r.type, p.r.value != null ? money(p.r.value, 0) : "", p.r.soldDate ? "sold " + p.r.soldDate : "", p.r.status !== "open" ? p.r.status : "", p.r.visitsAssignedTo].filter(Boolean).join(" · "))), el("span", "tag " + (!p.ex ? "acc" : Object.keys(p.patch).length ? "low" : ""), !p.ex ? "New" : Object.keys(p.patch).length ? "Updated" : "Same")))),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", disabled: adds.length + upd.length ? null : "", onclick: async (ev) => {
       const btn = ev.currentTarget; btn.disabled = true; const now = Date.now();
       const ops = adds.concat(upd);
       try {
         for (let i = 0; i < ops.length; i += 200) { const b = fb.writeBatch(db);
-          ops.slice(i, i + 200).forEach((p) => { const data = p.ex ? Object.assign({ updatedAt: now }, p.patch) : { jobNumber: p.r.jobNumber, customer: p.r.customer || "", address: p.r.address || "", type: p.r.type || "", value: p.r.value != null ? p.r.value : 0, soldDate: p.r.soldDate || dayKey(), status: p.r.status || "open", completedDate: p.r.completedDate || null, notes: p.r.notes || "", createdAt: now, updatedAt: now };
+          ops.slice(i, i + 200).forEach((p) => { const data = p.ex ? Object.assign({ updatedAt: now, importedAt: now }, p.patch)
+            : Object.assign({ customer: "", address: "", type: "", value: 0, soldDate: dayKey(), status: "open", completedDate: null, notes: "" }, p.patch, { jobNumber: p.r.jobNumber, value: p.r.value != null ? p.r.value : 0, soldDate: p.r.soldDate || dayKey(), createdAt: now, importedAt: now });
             b.set(ref("jobBook", p.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, p.ex || {}, data)); });
           await b.commit(); }
         closeSheet(); toast(`Imported: ${adds.length} new, ${upd.length} updated`, 3500);
       } catch (e) { toast("Couldn't import. " + errText(e), 5000); btn.disabled = false; }
     } }, `Import ${adds.length + upd.length}`))]);
+}
+// ---- One job, as its own page (view: jobview).
+function openJobView(j) { S.jbId = j.id; go("jobview"); window.scrollTo(0, 0); }
+function renderJobView(view) {
+  view.replaceChildren();
+  const j = S.jobBook.find((x) => x.id === S.jbId);
+  view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => { S.jbId = null; go("joblist"); } }, "‹ Job List"));
+  if (!j) { $("viewTitle").textContent = "Job"; view.append(h("div", { class: "empty" }, h("h2", { text: S.jbLoaded ? "This job isn't in the list any more" : "Loading…" }))); return; }
+  $("viewTitle").textContent = "Job " + j.jobNumber;
+  const st = JB_STATUS[j.status || "open"] || ["", j.status];
+  const jn = String(j.jobNumber).trim().toLowerCase();
+  const sched = S.sched.filter((s) => String(s.jobNumber || "").trim().toLowerCase() === jn).sort((a, b) => a.date.localeCompare(b.date));
+  const kv = (label, value, href) => (value == null || value === "" ? [] : [h("dt", { text: label }), h("dd", {}, href ? h("a", { href, target: href.startsWith("http") ? "_blank" : null, rel: "noopener" }, value) : value)]);
+  const fd = (k) => (k ? fmtDay(k, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "");
+  // Hero
+  const daysW = jbDays(j.value);
+  view.append(h("section", { class: "jv-hero" },
+    h("div", { class: "jv-hero-top" }, h("div", { class: "jv-id" }, el("span", "jv-num", "#" + j.jobNumber), j.source === "Jobber" ? el("span", "jv-src", "From Jobber") : null),
+      h("div", { class: "jv-tags" }, j.jobberStatus && j.jobberStatus.toLowerCase() !== st[1].toLowerCase() ? el("span", "tag", j.jobberStatus) : null, el("span", "tag " + st[0], st[1]))),
+    el("h2", "jv-title", j.title || j.type || "Job"),
+    h("div", { class: "jv-who" }, j.customer ? el("b", null, j.customer) : null, j.address ? h("a", { class: "jv-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null),
+    h("div", { class: "jv-stats" },
+      h("div", {}, el("small", null, "Job value"), el("b", null, money(num(j.value), 0))),
+      h("div", {}, el("small", null, "Days of work"), el("b", null, fmtDays(daysW))),
+      h("div", {}, el("small", null, "Type of job"), el("b", null, j.type || "Not set")),
+      sched.length ? h("div", {}, el("small", null, "On the schedule"), el("b", null, `${sched.length} day${sched.length === 1 ? "" : "s"}`)) : j.visits != null ? h("div", {}, el("small", null, "Visits"), el("b", null, String(j.visits))) : null)));
+  // Timeline
+  const steps = [["Created", j.createdDate], ["Sold", j.soldDate && j.soldDate !== j.createdDate ? j.soldDate : null], ["First visit", j.startDate || (sched[0] && sched[0].date)], ["Last visit", j.endDate || (sched.length > 1 ? sched[sched.length - 1].date : null)],
+    [j.status === "cancelled" ? "Cancelled" : "Closed", j.completedDate || j.cancelledDate]].filter((s) => s[1]);
+  const today = dayKey();
+  if (steps.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Timeline"), h("ol", { class: "jv-time" }, ...steps.map(([l, k]) => h("li", { class: k <= today ? "done" : "" }, el("span", "jv-dot"), h("div", {}, el("b", null, l), el("small", null, fd(k))))))));
+  const grid = h("div", { class: "jv-grid" }); view.append(grid);
+  // Client
+  if (j.customer || j.clientPhone || j.clientEmail || j.leadSource || j.salesperson || j.billingAddress)
+    grid.append(h("section", { class: "jv-card" }, el("h3", null, "Client"), h("dl", { class: "kv" }, ...kv("Name", j.customer), ...kv("Phone", j.clientPhone, j.clientPhone ? "tel:" + j.clientPhone.replace(/[^\d+]/g, "") : null),
+      ...kv("Email", j.clientEmail, j.clientEmail ? "mailto:" + j.clientEmail : null), ...kv("Lead source", j.leadSource), ...kv("Salesperson", j.salesperson), ...kv("Billing address", j.billingAddress))));
+  // Money
+  const lines = [["Subtotal", j.subtotal], ["Discount", j.discount != null && j.discount ? -Math.abs(j.discount) : null], ["Tax", j.tax], ["Total", j.value], ["Invoiced", j.invoiced]].filter((x) => x[1] != null);
+  grid.append(h("section", { class: "jv-card" }, el("h3", null, "Money"), h("div", { class: "jv-money" }, ...lines.map(([l, v]) => h("div", { class: l === "Total" ? "tot" : "" }, el("span", null, l), el("b", null, money(v))))),
+    j.invoiced != null && num(j.value) > 0 ? h("div", { class: "jv-meter" }, h("div", { class: "jv-meter-top" }, el("small", null, "Invoiced"), el("small", null, Math.round(100 * num(j.invoiced) / num(j.value)) + "%")), h("div", { class: "pr-track" }, h("span", { style: `width:${Math.min(100, 100 * num(j.invoiced) / num(j.value))}%` }))) : null));
+  // Work: line items, team, instructions
+  const team = String(j.visitsAssignedTo || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+  const crews = [...new Set(sched.map((s) => s.crewName || prCrewName(s.crewId)))];
+  if ((j.lineItems || []).length || team.length || crews.length || j.instructions)
+    grid.append(h("section", { class: "jv-card jv-wide" }, el("h3", null, "The work"),
+      (j.lineItems || []).length ? h("ul", { class: "jv-items" }, ...j.lineItems.map((t) => h("li", {}, el("span", "jv-ic", "•"), el("span", null, t)))) : null,
+      team.length || crews.length ? h("div", { class: "jv-chips" }, ...crews.map((c) => el("span", "jv-chip crew", c)), ...team.map((t) => el("span", "jv-chip", t))) : null,
+      j.instructions ? h("p", { class: "jv-pre" }, j.instructions) : null));
+  // In the Toolkit: schedule, subcontractors, warranty, change orders
+  const subs = S.subJobs.filter((x) => String(x.jobNumber || "").trim().toLowerCase() === jn);
+  const wr = S.warranties.filter((x) => String(x.po || "").trim().toLowerCase() === jn);
+  const cos = S.cos.filter((x) => String(x.po || "").trim().toLowerCase() === jn);
+  const rel = [];
+  if (sched.length) rel.push(h("button", { class: "row cl-hrow", type: "button", onclick: () => go("schedule") }, h("span", { class: "sds-row-main" }, el("b", null, "Job Schedule"), el("small", null, `${crews.join(", ")} · ${fmtDay(sched[0].date, { month: "short", day: "numeric" })}${sched.length > 1 ? " to " + fmtDay(sched[sched.length - 1].date, { month: "short", day: "numeric" }) : ""}`)), el("span", "tag acc", `${sched.length} day${sched.length === 1 ? "" : "s"}`), el("span", "chev", "›")));
+  subs.forEach((x) => rel.push(sjRow(x, () => openSubJob(x), true)));
+  wr.forEach((x) => rel.push(h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `Warranty ${x.number || ""}`), el("small", null, [fmtDay(x.date), x.atFault ? "At fault" : "Not at fault", x.cost != null ? money(x.cost) : ""].filter(Boolean).join(" · "))), el("span", "tag " + (x.status === "done" ? "ok" : "low"), x.status === "done" ? "Done" : "Open"))));
+  cos.forEach((x) => rel.push(h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `Change order ${x.number || ""}`), el("small", null, [x.createdAt ? "Sent " + new Date(x.createdAt).toLocaleDateString("en-CA", { month: "short", day: "numeric" }) : "", x.createdByName || ""].filter(Boolean).join(" · "))), el("span", "tag " + (CO_STATUS[x.status] || [""])[0], (CO_STATUS[x.status] || ["", x.status || ""])[1]))));
+  if (rel.length) view.append(el("div", "section-title", "In the Toolkit"), h("div", { class: "rows" }, ...rel));
+  if (j.notes) view.append(h("section", { class: "jv-card" }, el("h3", null, "Notes"), h("p", { class: "jv-pre" }, j.notes)));
+  // Every column from the import
+  const cols = j.jobberCols || [];
+  if (cols.length) {
+    const custom = cols.filter((c) => c.custom);
+    if (custom.length) view.append(h("section", { class: "jv-card" }, el("h3", null, "Custom fields"), h("dl", { class: "kv" }, ...custom.flatMap((c) => kv(c.k, c.v)))));
+    view.append(h("details", { class: "jv-card jv-all" }, h("summary", {}, el("b", null, `All ${j.source === "Jobber" ? "Jobber " : ""}columns (${cols.length})`), el("small", null, j.importedAt ? "Imported " + new Date(j.importedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "")),
+      h("dl", { class: "kv" }, ...cols.flatMap((c) => kv(c.k, c.v)))));
+  }
+  view.append(h("div", { class: "btn-row jv-actions" }, h("button", { class: "primary", type: "button", onclick: () => openJobForm(j) }, "Edit job")));
 }
 
 /* ================================================================
@@ -7034,6 +7171,7 @@ function renderMyTruck(view) {
     h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), o.known ? el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`) : null),
       o.known ? h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` })) : null)), mtSide));
   mtSide.append(h("div", { class: "mt-actions" },
+    h("button", { class: "mt-btn", type: "button", onclick: () => openFuelForm(t, null) }, el("span", "mt-btn-ic", "⛽"), h("span", {}, el("b", null, "Log a fill-up"), el("small", null, "Litres, cost and odometer"))),
     h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"),
       el("small", null, cc ? `Done today by ${cc.createdByName}${cc.defects ? ` · ${cc.defects} defect${cc.defects === 1 ? "" : "s"}` : ""}` : "Not done today"))),
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "E1 maintenance form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance")))));
@@ -7108,6 +7246,7 @@ function mtMaint(view, t) {
   const open = e1Open(t), cc = ccToday(t), o = oilStatus(t);
   view.append(h("div", { class: "mt-actions" },
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "Fill in an E1 form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance done"))),
+    h("button", { class: "mt-btn", type: "button", onclick: () => openFuelForm(t, null) }, el("span", "mt-btn-ic", "⛽"), h("span", {}, el("b", null, "Log a fill-up"), el("small", null, "Litres, cost and odometer"))),
     h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"), el("small", null, cc ? `Done today by ${cc.createdByName}` : "Not done today")))));
   if (o.known) view.append(h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`)), h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` }))));
   if (open.length) view.append(el("div", "section-title", `Open repairs (${open.length})`), h("div", { class: "rows" }, ...open.map(e1Row)));
@@ -7558,6 +7697,7 @@ const HOME_ICONS = {
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',
+  prodrep: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/><circle cx="19" cy="8" r="1.2"/>',
   onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
   joblist: '<path d="M8 4h11v16H5V7z"/><path d="M8 4v3H5M9 11h7M9 15h5"/><path d="M3 21l4-5 3 2 4-6"/>',
   changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
@@ -8158,6 +8298,574 @@ $("meBtn").onclick = () => {
       h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); runUpdater(); } }, "Check for updates")),
     h("button", { class: "linkish", type: "button", onclick: openPatchNotes }, "Patch notes: see what changed in each update ›")]);
 };
+
+/* ================================================================
+   Production reports (Admin Tools). Pick a report, a date range and a
+   crew. Each report shows headline numbers with the change from the
+   previous period, a few plain-language highlights, a trend chart,
+   breakdown bars (tap one to filter the table), and a sortable table
+   that downloads as a spreadsheet or prints / saves as PDF.
+   Data comes from what the app already records; fuel fill-ups
+   (fuelLogs) and banked hours (on the Employees record) are new.
+   ================================================================ */
+const PR_TYPES = [
+  { key: "closed", name: "Jobs closed", ic: "✓", desc: "Completed jobs, their value and how long they took" },
+  { key: "labour", name: "Labour costs", ic: "$", desc: "Hours × pay from the job records in Employees" },
+  { key: "materials", name: "Materials costs", ic: "▦", desc: "Stockroom checkouts less returns" },
+  { key: "checklists", name: "Checklist completion", ic: "☑", desc: "Done, late and missed scheduled checklists" },
+  { key: "attendance", name: "Crew attendance", ic: "◷", desc: "Scheduled days, sick and vacation days, lateness" },
+  { key: "discipline", name: "Disciplinary", ic: "!", desc: "Write-ups by level, reason and person" },
+  { key: "gas", name: "Gas usage", ic: "⛽", desc: "Fuel fill-ups: litres, cost and L/100 km" },
+  { key: "warranty", name: "Warranty costs", ic: "↺", desc: "Callbacks, labour cost and who was at fault" },
+  { key: "hours", name: "Hours worked", ic: "⏱", desc: "Hours by person and crew" },
+  { key: "banked", name: "Banked hours", ic: "▣", desc: "Hours banked, used, paid out and owed" },
+  { key: "upcoming", name: "Upcoming jobs", ic: "→", desc: "What's booked, crew load and jobs not scheduled yet", future: true },
+];
+const PR_PAST = [["week", "This week"], ["lweek", "Last week"], ["month", "This month"], ["lmonth", "Last month"], ["quarter", "This quarter"], ["lquarter", "Last quarter"], ["ytd", "Year to date"], ["lyear", "Last year"], ["12m", "Last 12 months"], ["custom", "Custom dates"]];
+const PR_FUTURE = [["n7", "Next 7 days"], ["n14", "Next 2 weeks"], ["n30", "Next 30 days"], ["n90", "Next 90 days"], ["custom", "Custom dates"]];
+const prDays = (a, b) => Math.round((keyDate(b) - keyDate(a)) / 864e5) + 1;
+const prYmd = (y, m, d) => dayKey(new Date(y, m, d, 12));
+function prRange(st) {
+  const t = dayKey(), d = keyDate(t), y = d.getFullYear(), m = d.getMonth(), q = Math.floor(m / 3) * 3;
+  const r = st.range;
+  let a, b, pa, pb;
+  if (r === "custom") { a = st.from || addDays(t, -29); b = st.to || t; if (b < a) [a, b] = [b, a]; }
+  else if (r === "week") { a = weekOf(t); b = t; pa = addDays(a, -7); pb = addDays(b, -7); }
+  else if (r === "lweek") { a = addDays(weekOf(t), -7); b = addDays(a, 6); }
+  else if (r === "month") { a = prYmd(y, m, 1); b = t; pa = prYmd(y, m - 1, 1); pb = dayKey(new Date(Math.min(keyDate(prYmd(y, m, 0)), keyDate(addDays(pa, prDays(a, b) - 1))))); }
+  else if (r === "lmonth") { a = prYmd(y, m - 1, 1); b = prYmd(y, m, 0); pa = prYmd(y, m - 2, 1); pb = prYmd(y, m - 1, 0); }
+  else if (r === "quarter") { a = prYmd(y, q, 1); b = t; pa = prYmd(y, q - 3, 1); pb = addDays(pa, prDays(a, b) - 1); }
+  else if (r === "lquarter") { a = prYmd(y, q - 3, 1); b = prYmd(y, q, 0); pa = prYmd(y, q - 6, 1); pb = prYmd(y, q - 3, 0); }
+  else if (r === "ytd") { a = prYmd(y, 0, 1); b = t; pa = prYmd(y - 1, 0, 1); pb = prYmd(y - 1, m, d.getDate()); }
+  else if (r === "lyear") { a = prYmd(y - 1, 0, 1); b = prYmd(y - 1, 11, 31); pa = prYmd(y - 2, 0, 1); pb = prYmd(y - 2, 11, 31); }
+  else if (r === "12m") { a = addDays(t, -364); b = t; }
+  else if (/^n\d+$/.test(r)) { a = t; b = addDays(t, +r.slice(1) - 1); }
+  else { a = addDays(t, -29); b = t; }
+  if (!pa) { const n = prDays(a, b); pb = addDays(a, -1); pa = addDays(pb, -(n - 1)); }
+  return { a, b, pa, pb, n: prDays(a, b) };
+}
+const prFmtRange = (a, b) => { const sy = a.slice(0, 4) === b.slice(0, 4); return a === b ? fmtDay(a, { month: "short", day: "numeric", year: "numeric" }) : `${fmtDay(a, sy ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" })} – ${fmtDay(b, { month: "short", day: "numeric", year: "numeric" })}`; };
+function prGroup(st, n) { const g = st.group || "auto"; return g !== "auto" ? g : n <= 16 ? "day" : n <= 120 ? "week" : "month"; }
+const prBucketOf = (k, g) => (g === "day" ? k : g === "week" ? weekOf(k) : k.slice(0, 7));
+function prBuckets(a, b, g) {
+  const out = []; const seen = new Set();
+  for (let k = a; k <= b; k = addDays(k, 1)) { const x = prBucketOf(k, g); if (seen.has(x)) continue; seen.add(x);
+    out.push({ k: x, short: g === "month" ? keyDate(x + "-01").toLocaleDateString("en-CA", { month: "short" }) + (a.slice(0, 4) !== b.slice(0, 4) ? " " + x.slice(2, 4) : "") : fmtDay(x, { month: "short", day: "numeric" }),
+      long: g === "month" ? keyDate(x + "-01").toLocaleDateString("en-CA", { month: "long", year: "numeric" }) : g === "week" ? "Week of " + fmtDay(x, { month: "short", day: "numeric", year: "numeric" }) : fmtDay(x, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) }); }
+  return out;
+}
+const prIn = (k, a, b) => !!k && k >= a && k <= b;
+const prMsKey = (ms) => (ms ? dayKey(new Date(ms)) : "");
+const prCrewName = (id) => (S.crews.find((c) => c.id === id) || {}).name || "No crew";
+const prEmpOfUid = (uid) => S.employees.find((e) => e.userUid === uid);
+const prUserCrew = (uid) => { const u = S.users.find((x) => x.id === uid); const e = prEmpOfUid(uid); return (u && u.crewId) || (e && e.crewId) || ""; };
+const prH = (n) => (Math.round(num(n) * 10) / 10).toLocaleString("en-CA") + " h";
+const prPct = (n) => (n == null ? "–" : (Math.round(n * 10) / 10).toLocaleString("en-CA") + "%");
+const prN = (n) => Math.round(num(n)).toLocaleString("en-CA");
+const PR_FMT = { money: (v) => money(v, Math.abs(v) >= 1000 ? 0 : 2), money0: (v) => money(v, 0), num: prN, h: prH, pct: prPct, days: (v) => fmtDays(Math.round(num(v) * 10) / 10), l: (v) => prN(v) + " L", text: (v) => (v == null ? "" : String(v)) };
+const prFmt = (f, v) => (v == null || (typeof v === "number" && isNaN(v)) ? "–" : (PR_FMT[f] || PR_FMT.text)(v));
+const prSum = (arr, f) => arr.reduce((n, x) => n + num(f(x)), 0);
+function prGroupBy(arr, keyFn, labelFn) { const m = new Map(); arr.forEach((x) => { const k = keyFn(x); if (!m.has(k)) m.set(k, { key: k, label: labelFn(x), items: [] }); m.get(k).items.push(x); }); return [...m.values()]; }
+
+// ---- On-demand loads for collections the app doesn't keep live over long ranges.
+const prCache = new Map();
+function prGet(colName, field, a, b, ms) {
+  const key = `${colName}|${field}|${a}|${b}`;
+  const c = prCache.get(key); if (c && c.data && Date.now() - c.at < 5 * 60e3) return c.data; if (c && c.err) return c;
+  if (!c || (!c.loading && Date.now() - c.at >= 5 * 60e3)) {
+    const lo = ms ? keyDate(a).setHours(0, 0, 0, 0) : a, hi = ms ? keyDate(b).setHours(23, 59, 59, 999) : b;
+    const ent = { loading: true, at: Date.now(), data: c && c.data }; prCache.set(key, ent);
+    fb.getDocs(fb.query(col(colName), fb.where(field, ">=", lo), fb.where(field, "<=", hi)))
+      .then((s) => { ent.data = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); ent.loading = false; ent.at = Date.now(); if (S.view === "prodrep") render(); })
+      .catch((e) => { ent.err = errText(e); ent.loading = false; if (S.view === "prodrep") render(); });
+  }
+  return prCache.get(key).data || null;
+}
+const prForget = (colName) => { [...prCache.keys()].filter((k) => k.startsWith(colName + "|")).forEach((k) => prCache.delete(k)); };
+
+// ---- The reports. Each returns { kpis, insights, trend, bars, tables, note, actions } or { loading }.
+// ctx: { a, b, pa, pb, g, crew, crewOk(id), buckets }
+function prDelta(cur, prev) { return prev == null || cur == null || isNaN(prev) || isNaN(cur) ? null : prev === 0 ? (cur === 0 ? 0 : null) : (cur - prev) / Math.abs(prev) * 100; }
+const PR_BUILD = {
+  closed(x) {
+    const sched = prGet("schedule", "date", addDays(x.pa, -240), x.b); if (!sched) return { loading: true };
+    const crewDays = new Map(); sched.forEach((s) => { if (!s.jobNumber) return; const k = String(s.jobNumber).trim().toLowerCase(); const m = crewDays.get(k) || new Map(); m.set(s.crewId, (m.get(s.crewId) || 0) + 1); crewDays.set(k, m); });
+    const crewOf = (j) => { const m = crewDays.get(String(j.jobNumber).trim().toLowerCase()); if (!m) return ""; return [...m.entries()].sort((p, q) => q[1] - p[1])[0][0]; };
+    const pick = (a, b) => S.jobBook.filter((j) => j.status === "completed" && prIn(j.completedDate, a, b)).map((j) => Object.assign({}, j, { _crew: crewOf(j), _days: j.completedDate && jbSold(j) ? Math.max(0, prDays(jbSold(j), j.completedDate) - 1) : null })).filter((j) => x.crewOk(j._crew));
+    const cur = pick(x.a, x.b), prev = pick(x.pa, x.pb);
+    const subs = (a, b) => S.subJobs.filter((j) => j.status === "done" && prIn(prMsKey(j.doneAt), a, b)).length;
+    const val = (l) => prSum(l, (j) => j.value), avgDays = (l) => { const d = l.filter((j) => j._days != null); return d.length ? prSum(d, (j) => j._days) / d.length : null; };
+    const byType = prGroupBy(cur, (j) => j.type || "Other", (j) => j.type || "Other").map((g) => ({ label: g.label, v: val(g.items), sub: `${g.items.length} job${g.items.length === 1 ? "" : "s"}` }));
+    const byCrew = prGroupBy(cur, (j) => j._crew, (j) => (j._crew ? prCrewName(j._crew) : "Not on the schedule")).map((g) => ({ label: g.label, v: val(g.items), sub: `${g.items.length} job${g.items.length === 1 ? "" : "s"}`, crew: g.key }));
+    const ins = [];
+    if (cur.length) { const big = cur.slice().sort((p, q) => num(q.value) - num(p.value))[0]; ins.push(`Biggest job closed: ${big.jobNumber}${big.customer ? " · " + big.customer : ""} at ${money(big.value, 0)}.`); }
+    if (byType.length > 1) { const t = byType.slice().sort((p, q) => q.v - p.v)[0]; ins.push(`${t.label} brought in the most: ${money(t.v, 0)} (${Math.round(100 * t.v / Math.max(1, val(cur)))}% of the total).`); }
+    const slow = cur.filter((j) => j._days != null).sort((p, q) => q._days - p._days)[0]; if (slow && slow._days > 30) ins.push(`Longest from sold to done: ${slow.jobNumber} took ${slow._days} days.`);
+    return {
+      kpis: [{ label: "Jobs closed", v: cur.length, p: prev.length, f: "num", good: "up" }, { label: "Value closed", v: val(cur), p: val(prev), f: "money0", good: "up" },
+        { label: "Average job", v: cur.length ? val(cur) / cur.length : null, p: prev.length ? val(prev) / prev.length : null, f: "money0", good: "up" },
+        { label: "Days from sold to done", v: avgDays(cur), p: avgDays(prev), f: "days", good: "down", hint: "average" }, { label: "Subcontractor jobs done", v: subs(x.a, x.b), p: subs(x.pa, x.pb), f: "num", good: "up" }],
+      insights: ins,
+      trend: { title: "Value of jobs closed", f: "money0", series: [{ name: "Value", vals: x.buckets.map((bk) => val(cur.filter((j) => prBucketOf(j.completedDate, x.g) === bk.k))) }], extra: (i) => { const n = cur.filter((j) => prBucketOf(j.completedDate, x.g) === x.buckets[i].k).length; return `${n} job${n === 1 ? "" : "s"}`; } },
+      bars: [{ title: "By type of job", f: "money0", rows: byType, by: "type" }, { title: "By crew (most days on the schedule)", f: "money0", rows: byCrew, by: "crew" }],
+      tables: [{ title: "Jobs closed", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["crew", "Crew"], ["value", "Value", "money"], ["sold", "Sold"], ["completed", "Completed"], ["days", "Days", "num"]],
+        rows: cur.map((j) => ({ jobNumber: j.jobNumber, customer: j.customer || "", type: j.type || "", crew: j._crew ? prCrewName(j._crew) : "", value: num(j.value), sold: jbSold(j), completed: j.completedDate, days: j._days, _type: j.type || "Other", _crew: j._crew })), sort: ["completed", -1] }],
+      note: "From the Job List (jobs marked Completed, by completed date). The crew is the one with the most days on the schedule for that job.",
+    };
+  },
+  labour(x) {
+    const recs = (a, b) => S.employees.flatMap((e) => (e.jobs || []).filter((j) => prIn(j.date, a, b) && x.crewOk(e.crewId)).map((j) => {
+      const rate = j.rate != null ? num(j.rate) : e.payRate != null ? num(e.payRate) : null;
+      return { e, date: j.date, job: j.job || "", hours: num(j.hours), rate, cost: rate != null ? num(j.hours) * rate : null, value: num(j.value), crew: e.crewId || "", key: (j.job || "").trim().toLowerCase() + "|" + j.date };
+    }));
+    const tot = (l) => { const jobs = new Map(); l.forEach((r) => { if (r.value > 0) jobs.set(r.key, Math.max(jobs.get(r.key) || 0, r.value)); }); const cost = prSum(l, (r) => r.cost), value = [...jobs.values()].reduce((p, q) => p + q, 0); return { cost, hours: prSum(l, (r) => r.hours), value, pct: value > 0 ? 100 * cost / value : null }; };
+    const cur = recs(x.a, x.b), prev = recs(x.pa, x.pb), T = tot(cur), P = tot(prev);
+    const byCrew = prGroupBy(cur, (r) => r.crew, (r) => prCrewName(r.crew)).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: `${prH(t.hours)}${t.pct != null ? " · " + prPct(t.pct) + " labour" : ""}`, crew: g.key, pct: t.pct }; });
+    const byPerson = prGroupBy(cur, (r) => r.e.id, (r) => r.e.name).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: prH(t.hours), person: g.key }; });
+    const noRate = cur.filter((r) => r.rate == null).length;
+    const ins = [];
+    const ranked = byCrew.filter((c) => c.pct != null).sort((p, q) => p.pct - q.pct);
+    if (ranked.length > 1) ins.push(`Best labour %: ${ranked[0].label} at ${prPct(ranked[0].pct)}. Highest: ${ranked[ranked.length - 1].label} at ${prPct(ranked[ranked.length - 1].pct)}.`);
+    if (noRate) ins.push(`${noRate} record${noRate === 1 ? " has" : "s have"} no hourly pay set, so ${noRate === 1 ? "it isn't" : "they aren't"} in the cost. Set pay in Employees.`);
+    return {
+      kpis: [{ label: "Labour cost", v: T.cost, p: P.cost, f: "money0", good: "none" }, { label: "Hours", v: T.hours, p: P.hours, f: "h", good: "none" }, { label: "Value of the jobs", v: T.value, p: P.value, f: "money0", good: "up" }, { label: "Labour %", v: T.pct, p: P.pct, f: "pct", good: "down", hint: "cost ÷ job value" }],
+      insights: ins,
+      trend: { title: "Labour cost", f: "money0", series: [{ name: "Labour cost", vals: x.buckets.map((bk) => prSum(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k), (r) => r.cost)) }], extra: (i) => prH(prSum(cur.filter((r) => prBucketOf(r.date, x.g) === x.buckets[i].k), (r) => r.hours)) },
+      bars: [{ title: "By crew", f: "money0", rows: byCrew, by: "crew" }, { title: "By person", f: "money0", rows: byPerson, by: "person" }],
+      tables: [{ title: "Job records", cols: [["date", "Date"], ["name", "Employee"], ["crew", "Crew"], ["job", "Job"], ["hours", "Hours", "num"], ["rate", "Rate", "money"], ["cost", "Cost", "money"], ["value", "Job value", "money"], ["pct", "Labour %", "pct"]],
+        rows: cur.map((r) => ({ date: r.date, name: r.e.name, crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e.id })), sort: ["date", -1] }],
+      note: "From the completed-job records in Employees (hours × that person's hourly pay). Crew is the person's current crew. A job worked by several people counts its value once.",
+    };
+  },
+  materials(x) {
+    const outs = prGet("checkouts", "at", x.pa, x.b, true), rets = prGet("returns", "at", x.pa, x.b, true); if (!outs || !rets) return { loading: true };
+    const lines = (a, b) => outs.filter((c) => prIn(prMsKey(c.at), a, b) && x.crewOk(c.crewId)).map((c) => ({ kind: "Checkout", c, date: prMsKey(c.at), crew: c.crewId || "", job: [c.po, c.jobName].filter(Boolean).join(" · ") || "No job", who: c.foremanName || "", cost: prSum(c.lines || [], (l) => l.lineTotal), n: (c.lines || []).length }))
+      .concat(rets.filter((r) => prIn(prMsKey(r.at), a, b) && x.crewOk(r.crewId)).map((r) => ({ kind: "Return", c: r, date: prMsKey(r.at), crew: r.crewId || "", job: [r.po, r.jobName].filter(Boolean).join(" · ") || "No job", who: r.returnedByName || "", cost: -prSum(r.lines || [], (l) => l.lineTotal), n: (r.lines || []).length })));
+    const cur = lines(x.a, x.b), prev = lines(x.pa, x.pb);
+    const net = (l) => prSum(l, (r) => r.cost), back = (l) => Math.abs(prSum(l.filter((r) => r.kind === "Return"), (r) => r.cost));
+    const closedVal = prSum(S.jobBook.filter((j) => j.status === "completed" && prIn(j.completedDate, x.a, x.b)), (j) => j.value);
+    const items = new Map(); cur.forEach((r) => (r.c.lines || []).forEach((l) => { const k = l.itemId || l.name; const o = items.get(k) || { label: l.name, v: 0, q: 0, unit: l.unit || "" }; const s = r.kind === "Return" ? -1 : 1; o.v += s * num(l.lineTotal); o.q += s * num(l.qty); items.set(k, o); }));
+    const byCrew = prGroupBy(cur, (r) => r.crew, (r) => prCrewName(r.crew)).map((g) => ({ label: g.label, v: net(g.items), sub: `${g.items.filter((r) => r.kind === "Checkout").length} checkouts`, crew: g.key }));
+    const byJob = prGroupBy(cur, (r) => r.job, (r) => r.job).map((g) => ({ label: g.label, v: net(g.items), job: g.key }));
+    const ins = [];
+    if (items.size) { const top = [...items.values()].sort((p, q) => q.v - p.v)[0]; ins.push(`Most spent on: ${top.label} (${money(top.v, 0)}, ${fmtQty(top.q)} ${top.unit}).`); }
+    if (closedVal > 0 && net(cur) > 0) ins.push(`Materials were ${prPct(100 * net(cur) / closedVal)} of the value of jobs closed in this period (${money(closedVal, 0)}).`);
+    const noJob = cur.filter((r) => r.job === "No job" && r.kind === "Checkout"); if (noJob.length) ins.push(`${noJob.length} checkout${noJob.length === 1 ? " wasn't" : "s weren't"} charged to a job (${money(net(noJob), 0)}).`);
+    return {
+      kpis: [{ label: "Net materials cost", v: net(cur), p: net(prev), f: "money0", good: "none" }, { label: "Checkouts", v: cur.filter((r) => r.kind === "Checkout").length, p: prev.filter((r) => r.kind === "Checkout").length, f: "num", good: "none" },
+        { label: "Returned (credited)", v: back(cur), p: back(prev), f: "money0", good: "none" }, { label: "% of value closed", v: closedVal > 0 ? 100 * net(cur) / closedVal : null, p: null, f: "pct", good: "down", hint: "materials ÷ jobs closed" }],
+      insights: ins,
+      trend: { title: "Net materials cost", f: "money0", series: [{ name: "Net cost", vals: x.buckets.map((bk) => net(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k))) }] },
+      bars: [{ title: "By crew", f: "money0", rows: byCrew, by: "crew" }, { title: "Top jobs", f: "money0", rows: byJob, by: "job" }, { title: "Top items", f: "money0", rows: [...items.values()].map((o) => ({ label: o.label, v: o.v, sub: `${fmtQty(o.q)} ${o.unit}` })) }],
+      tables: [{ title: "Checkouts and returns", cols: [["date", "Date"], ["kind", "Type"], ["number", "#"], ["crew", "Crew"], ["job", "Job"], ["who", "Taken / returned by"], ["n", "Lines", "num"], ["cost", "Cost", "money"]],
+        rows: cur.map((r) => ({ date: r.date, kind: r.kind, number: r.c.number || "", crew: prCrewName(r.crew), job: r.job, who: r.who, n: r.n, cost: r.cost, _crew: r.crew, _job: r.job })), sort: ["date", -1] }],
+      note: "From Stockroom checkouts at item cost, less returns.",
+    };
+  },
+  checklists(x) {
+    const runs = prGet("checklistRuns", "date", addDays(x.pa, -40), addDays(x.b, 40)); if (!runs) return { loading: true };
+    const byId = new Map(runs.map((r) => [r.id, r])); const today = dayKey();
+    const people = S.users.filter((u) => u.active !== false && u.role !== "sub" && x.crewOk(u.crewId));
+    const periods = (a, b) => { const out = [], seen = new Set();
+      people.forEach((u) => ckActive().forEach((c) => { for (let k = a; k <= b; k = addDays(k, 1)) { const w = ckExpected(u, c, k); if (!w || w.end >= today || w.start < a || w.start > b) continue; const id = ckRunId(c.id, u.id, w.period); if (seen.has(id)) continue; seen.add(id);
+        const r = byId.get(id); out.push({ u, c, w, r, st: r && r.status === "complete" ? (r.late ? "late" : "done") : "missed" }); } }));
+      return out; };
+    const cur = periods(x.a, x.b), prev = periods(x.pa, x.pb);
+    const rate = (l) => (l.length ? 100 * l.filter((p) => p.st !== "missed").length / l.length : null);
+    const flags = (l) => prSum(l, (p) => (p.r && p.r.flags) || 0);
+    const grp = (keyFn, labelFn, extra) => prGroupBy(cur, keyFn, labelFn).map((g) => Object.assign({ label: g.label, v: rate(g.items), sub: `${g.items.filter((p) => p.st !== "missed").length} of ${g.items.length} done` }, extra ? extra(g) : {})).sort((p, q) => p.v - q.v);
+    const byPerson = grp((p) => p.u.id, (p) => p.u.name, (g) => ({ person: g.key })), byCk = grp((p) => p.c.id, (p) => p.c.name || "Checklist", (g) => ({ ck: g.key }));
+    const ins = [];
+    const worst = byPerson.filter((p) => p.v < 100)[0]; if (worst) ins.push(`Lowest completion: ${worst.label} at ${prPct(worst.v)} (${worst.sub}).`);
+    const perfect = byPerson.filter((p) => p.v === 100).length; if (perfect) ins.push(`${perfect} ${perfect === 1 ? "person" : "people"} did every checklist on time or late, with none missed.`);
+    if (flags(cur)) ins.push(`${flags(cur)} flagged answer${flags(cur) === 1 ? "" : "s"} in this period. See Checklist results to review them.`);
+    const inB = (st, i) => cur.filter((p) => p.st === st && prBucketOf(p.w.start, x.g) === x.buckets[i].k).length;
+    return {
+      kpis: [{ label: "Completion rate", v: rate(cur), p: rate(prev), f: "pct", good: "up" }, { label: "Done on time", v: cur.filter((p) => p.st === "done").length, p: prev.filter((p) => p.st === "done").length, f: "num", good: "up" },
+        { label: "Done late", v: cur.filter((p) => p.st === "late").length, p: prev.filter((p) => p.st === "late").length, f: "num", good: "down" }, { label: "Missed", v: cur.filter((p) => p.st === "missed").length, p: prev.filter((p) => p.st === "missed").length, f: "num", good: "down" },
+        { label: "Flagged answers", v: flags(cur), p: flags(prev), f: "num", good: "down" }],
+      insights: ins,
+      trend: { title: "Scheduled checklists", f: "num", stacked: true, series: [{ name: "On time", cls: "s-good", vals: x.buckets.map((_, i) => inB("done", i)) }, { name: "Late", cls: "s-warn", vals: x.buckets.map((_, i) => inB("late", i)) }, { name: "Missed", cls: "s-bad", vals: x.buckets.map((_, i) => inB("missed", i)) }] },
+      bars: [{ title: "By person (lowest first)", f: "pct", rows: byPerson, by: "person", keepOrder: true, max: 100 }, { title: "By checklist", f: "pct", rows: byCk, by: "ck", keepOrder: true, max: 100 }],
+      tables: [{ title: "Every scheduled checklist", cols: [["due", "Period"], ["name", "Person"], ["crew", "Crew"], ["ck", "Checklist"], ["status", "Status"], ["at", "Completed"], ["flags", "Flags", "num"]],
+        rows: cur.map((p) => ({ due: p.w.start === p.w.end ? p.w.start : `${p.w.start} to ${p.w.end}`, name: p.u.name, crew: prCrewName(p.u.crewId), ck: p.c.name || "", status: { done: "On time", late: "Late", missed: "Missed" }[p.st], at: p.r && p.r.completedAt ? new Date(p.r.completedAt).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "", flags: (p.r && p.r.flags) || 0, _person: p.u.id, _ck: p.c.id })), sort: ["due", -1] }],
+      note: "Counts checklists set to a schedule (not on-demand ones), for periods that have ended. A checklist is missed if it wasn't finished by the end of its period.",
+    };
+  },
+  attendance(x) {
+    const sched = prGet("schedule", "date", x.pa, x.b); if (!sched) return { loading: true };
+    const emps = S.employees.filter((e) => e.active !== false && x.crewOk(e.crewId));
+    const crewDays = (a, b) => sched.filter((s) => prIn(s.date, a, b) && x.crewOk(s.crewId) && !isWeekend(s.date));
+    const personDays = (a, b) => crewDays(a, b).reduce((n, s) => n + emps.filter((e) => e.crewId === s.crewId).length, 0);
+    const offIn = (e, t, a, b) => (e.timeOff || []).filter((o) => o.type === t && prIn(o.start, a, b)).reduce((n, o) => n + num(o.days), 0);
+    const late = (a, b) => S.writeUps.filter((w) => w.status !== "void" && prIn(w.incidentDate, a, b) && (w.violations || [w.reason]).some((v) => /attendance|late/i.test(v || "")) && x.crewOk(prUserCrew(w.uid)));
+    const subs = (a, b) => S.subJobs.flatMap((j) => (j.checkIns || []).filter((c) => prIn(prMsKey(c.at), a, b)));
+    const tot = (a, b) => { const pd = personDays(a, b), sick = prSum(emps, (e) => offIn(e, "sick", a, b)); return { cd: crewDays(a, b).length, pd, sick, vac: prSum(emps, (e) => offIn(e, "vacation", a, b)), late: late(a, b).length, rate: pd ? Math.max(0, 100 * (pd - sick) / pd) : null, subs: subs(a, b) }; };
+    const T = tot(x.a, x.b), P = tot(x.pa, x.pb);
+    const onTime = (l) => (l.length ? 100 * l.filter((c) => !c.lateMin).length / l.length : null);
+    const rows = emps.map((e) => { const cd = crewDays(x.a, x.b).filter((s) => s.crewId === e.crewId).length, sick = offIn(e, "sick", x.a, x.b), vac = offIn(e, "vacation", x.a, x.b), lt = late(x.a, x.b).filter((w) => prEmpOfUid(w.uid) === e).length;
+      return { e, cd, sick, vac, lt, rate: cd ? Math.max(0, 100 * (cd - sick) / cd) : null }; });
+    const ins = [];
+    const most = rows.slice().sort((p, q) => q.sick - p.sick)[0]; if (most && most.sick) ins.push(`Most sick days: ${most.e.name} with ${fmtDays(most.sick)}.`);
+    if (T.late) ins.push(`${T.late} write-up${T.late === 1 ? "" : "s"} for attendance or lateness.`);
+    if (T.subs.length) ins.push(`Subcontractors checked in ${T.subs.length} time${T.subs.length === 1 ? "" : "s"}; ${prPct(onTime(T.subs))} on time.`);
+    ins.push("For exact daily attendance, a crew clock-in would be needed. Ask if you'd like one added.");
+    const inB = (t, i) => prSum(emps, (e) => (e.timeOff || []).filter((o) => o.type === t && prIn(o.start, x.a, x.b) && prBucketOf(o.start, x.g) === x.buckets[i].k).reduce((n, o) => n + num(o.days), 0));
+    return {
+      kpis: [{ label: "Attendance", v: T.rate, p: P.rate, f: "pct", good: "up", hint: "scheduled days not lost to sickness" }, { label: "Crew-days scheduled", v: T.cd, p: P.cd, f: "num", good: "none" },
+        { label: "Sick days", v: T.sick, p: P.sick, f: "num", good: "down" }, { label: "Vacation days", v: T.vac, p: P.vac, f: "num", good: "none" }, { label: "Lateness write-ups", v: T.late, p: P.late, f: "num", good: "down" },
+        { label: "Subcontractors on time", v: onTime(T.subs), p: onTime(P.subs), f: "pct", good: "up", hint: "check-ins" }],
+      insights: ins,
+      trend: { title: "Days off", f: "num", stacked: true, series: [{ name: "Sick", cls: "s-bad", vals: x.buckets.map((_, i) => inB("sick", i)) }, { name: "Vacation", cls: "s-1", vals: x.buckets.map((_, i) => inB("vacation", i)) }] },
+      bars: [{ title: "Sick days by person", f: "num", rows: rows.filter((r) => r.sick).map((r) => ({ label: r.e.name, v: r.sick, sub: prCrewName(r.e.crewId), person: r.e.id })), by: "person" },
+        { title: "Days scheduled by crew", f: "num", rows: prGroupBy(crewDays(x.a, x.b), (s) => s.crewId, (s) => prCrewName(s.crewId)).map((g) => ({ label: g.label, v: g.items.length, crew: g.key })), by: "crew" }],
+      tables: [{ title: "By person", cols: [["name", "Employee"], ["crew", "Crew"], ["cd", "Crew days scheduled", "num"], ["sick", "Sick days", "num"], ["vac", "Vacation days", "num"], ["lt", "Lateness write-ups", "num"], ["rate", "Attendance", "pct"]],
+        rows: rows.map((r) => ({ name: r.e.name, crew: prCrewName(r.e.crewId), cd: r.cd, sick: r.sick, vac: r.vac, lt: r.lt, rate: r.rate, _person: r.e.id, _crew: r.e.crewId })), sort: ["sick", -1] }],
+      note: "Built from the Job Schedule (weekdays each crew was booked), sick and vacation days in Employees (approved time-off requests are included), and write-ups for attendance or lateness. Crew is each person's current crew.",
+    };
+  },
+  discipline(x) {
+    const pick = (a, b) => S.writeUps.filter((w) => prIn(w.incidentDate, a, b) && x.crewOk(prUserCrew(w.uid)));
+    const all = pick(x.a, x.b), cur = all.filter((w) => w.status !== "void"), prev = pick(x.pa, x.pb).filter((w) => w.status !== "void");
+    const viol = new Map(); cur.forEach((w) => (w.violations && w.violations.length ? w.violations : [w.reason || "Other"]).forEach((v) => viol.set(v, (viol.get(v) || 0) + 1)));
+    const byPerson = prGroupBy(cur, (w) => w.uid, (w) => w.name || "").map((g) => ({ label: g.label, v: g.items.length, sub: `highest: Level ${Math.max(...g.items.map((w) => num(w.level)))}`, person: g.key }));
+    const byCrew = prGroupBy(cur, (w) => prUserCrew(w.uid), (w) => prCrewName(prUserCrew(w.uid))).map((g) => ({ label: g.label, v: g.items.length, crew: g.key }));
+    const ins = [];
+    const rep = byPerson.filter((p) => p.v > 1).sort((p, q) => q.v - p.v); if (rep.length) ins.push(`${rep.length === 1 ? rep[0].label + " has" : rep.length + " people have"} more than one write-up in this period.`);
+    const unsigned = cur.filter((w) => !w.signedAt).length; if (unsigned) ins.push(`${unsigned} write-up${unsigned === 1 ? " is" : "s are"} still waiting for the employee's signature.`);
+    if (viol.size) { const t = [...viol.entries()].sort((p, q) => q[1] - p[1])[0]; ins.push(`Most common reason: ${t[0]} (${t[1]}).`); }
+    const inB = (lv, i) => cur.filter((w) => num(w.level) === lv && prBucketOf(w.incidentDate, x.g) === x.buckets[i].k).length;
+    return {
+      kpis: [{ label: "Write-ups", v: cur.length, p: prev.length, f: "num", good: "down" }, { label: "People", v: new Set(cur.map((w) => w.uid)).size, p: new Set(prev.map((w) => w.uid)).size, f: "num", good: "down" },
+        { label: "Level 2 or 3", v: cur.filter((w) => num(w.level) >= 2).length, p: prev.filter((w) => num(w.level) >= 2).length, f: "num", good: "down" }, { label: "Waiting for signature", v: cur.filter((w) => !w.signedAt).length, p: null, f: "num", good: "down" }],
+      insights: ins,
+      trend: { title: "Write-ups by level", f: "num", stacked: true, series: [{ name: "Level 1", cls: "s-warn", vals: x.buckets.map((_, i) => inB(1, i)) }, { name: "Level 2", cls: "s-serious", vals: x.buckets.map((_, i) => inB(2, i)) }, { name: "Level 3", cls: "s-bad", vals: x.buckets.map((_, i) => inB(3, i)) }] },
+      bars: [{ title: "By reason", f: "num", rows: [...viol.entries()].map(([k, v]) => ({ label: k, v, reason: k })), by: "reason" }, { title: "By person", f: "num", rows: byPerson, by: "person" }, { title: "By crew", f: "num", rows: byCrew, by: "crew" }],
+      tables: [{ title: "Write-ups", cols: [["date", "Date"], ["number", "#"], ["name", "Employee"], ["crew", "Crew"], ["level", "Level"], ["reason", "Reason"], ["signed", "Signed"]],
+        rows: all.map((w) => ({ date: w.incidentDate, number: w.number || "", name: w.name || "", crew: prCrewName(prUserCrew(w.uid)), level: w.status === "void" ? "Void" : "Level " + w.level, reason: w.reason || "", signed: w.status === "void" ? "" : w.signedAt ? "Yes" : "Waiting", _person: w.uid, _crew: prUserCrew(w.uid), _reasons: w.violations || [w.reason] })), sort: ["date", -1] }],
+      note: "From Write-ups, by the date of the incident. Voided write-ups are listed but not counted.",
+    };
+  },
+  gas(x) {
+    const logs = prGet("fuelLogs", "date", addDays(x.pa, -60), x.b); if (!logs) return { loading: true };
+    const ok = logs.filter((f) => x.crewOk(f.crewId || (S.crews.find((c) => c.truckId === f.truckId) || {}).id));
+    // L/100 km per truck from consecutive fill-ups with odometer readings.
+    const eff = new Map(); prGroupBy(ok.filter((f) => f.odometer != null && f.truckId), (f) => f.truckId, () => "").forEach((g) => { const s = g.items.sort((p, q) => num(p.odometer) - num(q.odometer));
+      for (let i = 1; i < s.length; i++) { const km = num(s[i].odometer) - num(s[i - 1].odometer); if (km > 0 && km < 3000) eff.set(s[i].id, 100 * num(s[i].litres) / km); } });
+    const pick = (a, b) => ok.filter((f) => prIn(f.date, a, b));
+    const cur = pick(x.a, x.b), prev = pick(x.pa, x.pb);
+    const L = (l) => prSum(l, (f) => f.litres), C = (l) => prSum(l, (f) => f.cost), ppl = (l) => (L(l) > 0 ? C(l) / L(l) : null);
+    const avgEff = (l) => { const v = l.map((f) => eff.get(f.id)).filter((n) => n != null); return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; };
+    const byTruck = prGroupBy(cur, (f) => f.truckId || "", (f) => f.truckName || "No truck").map((g) => ({ label: g.label, v: C(g.items), sub: `${prN(L(g.items))} L${avgEff(g.items) != null ? " · " + (Math.round(avgEff(g.items) * 10) / 10) + " L/100 km" : ""}`, truck: g.key, eff: avgEff(g.items) }));
+    const byPerson = prGroupBy(cur, (f) => f.uid || f.name || "", (f) => f.name || "Unknown").map((g) => ({ label: g.label, v: C(g.items), sub: `${prN(L(g.items))} L`, person: g.key }));
+    const ins = [];
+    const thirsty = byTruck.filter((t) => t.eff != null).sort((p, q) => q.eff - p.eff); if (thirsty.length > 1) ins.push(`Thirstiest truck: ${thirsty[0].label} at ${Math.round(thirsty[0].eff * 10) / 10} L/100 km; best: ${thirsty[thirsty.length - 1].label} at ${Math.round(thirsty[thirsty.length - 1].eff * 10) / 10}.`);
+    if (ppl(cur) != null && ppl(prev) != null) ins.push(`Average price ${money(ppl(cur))}/L, ${ppl(cur) > ppl(prev) ? "up" : "down"} from ${money(ppl(prev))}/L.`);
+    if (!logs.length) ins.push("No fill-ups recorded yet. Crews can log them in My Truck › Maintenance, or import your fuel card statement here.");
+    return {
+      kpis: [{ label: "Fuel cost", v: C(cur), p: C(prev), f: "money0", good: "down" }, { label: "Litres", v: L(cur), p: L(prev), f: "l", good: "down" }, { label: "Average price", v: ppl(cur), p: ppl(prev), f: "money", good: "down", hint: "per litre" },
+        { label: "L/100 km", v: avgEff(cur), p: avgEff(prev), f: "text", good: "down", show: (v) => (v == null ? "–" : String(Math.round(v * 10) / 10)) }, { label: "Fill-ups", v: cur.length, p: prev.length, f: "num", good: "none" }],
+      insights: ins,
+      trend: { title: "Fuel cost", f: "money0", series: [{ name: "Fuel cost", vals: x.buckets.map((bk) => C(cur.filter((f) => prBucketOf(f.date, x.g) === bk.k))) }], extra: (i) => prN(L(cur.filter((f) => prBucketOf(f.date, x.g) === x.buckets[i].k))) + " L" },
+      bars: [{ title: "By truck", f: "money0", rows: byTruck, by: "truck" }, { title: "By person", f: "money0", rows: byPerson, by: "person" }],
+      tables: [{ title: "Fill-ups", cols: [["date", "Date"], ["truck", "Truck"], ["name", "Who"], ["litres", "Litres", "num1"], ["ppl", "$/L", "money"], ["cost", "Cost", "money"], ["odo", "Odometer", "num"], ["eff", "L/100 km", "num1"], ["src", "From"]],
+        rows: cur.map((f) => ({ date: f.date, truck: f.truckName || "", name: f.name || "", litres: num(f.litres), ppl: num(f.litres) > 0 ? num(f.cost) / num(f.litres) : null, cost: num(f.cost), odo: f.odometer, eff: eff.get(f.id) != null ? Math.round(eff.get(f.id) * 10) / 10 : null, src: f.source === "import" ? "Fuel card" : "App", _truck: f.truckId || "", _person: f.uid || f.name || "", _id: f.id })), sort: ["date", -1], open: (r) => { const f = logs.find((y) => y.id === r._id); if (f) openFuelForm(null, f); } }],
+      actions: [["+ Add a fill-up", () => openFuelForm(null, null)], ["Import fuel card statement", () => pickFile(".csv,text/csv", importFuelCsv)]],
+      note: "From fuel fill-ups logged in My Truck or imported from a fuel card statement (CSV). L/100 km is worked out between fill-ups with odometer readings.",
+    };
+  },
+  warranty(x) {
+    const crewOkW = (w) => !x.crew || (w.blameUids || []).some((u) => prUserCrew(u) === x.crew);
+    const pick = (a, b) => S.warranties.filter((w) => prIn(w.date, a, b) && crewOkW(w));
+    const cur = pick(x.a, x.b), prev = pick(x.pa, x.pb);
+    const C = (l) => prSum(l, (w) => w.cost), H = (l) => prSum(l, (w) => w.hours), fault = (l) => (l.length ? 100 * l.filter((w) => w.atFault).length / l.length : null);
+    const typeOf = (w) => (S.jobBook.find((j) => String(j.jobNumber).trim() === String(w.po || "").trim()) || {}).type || "Unknown";
+    const per = new Map(); cur.filter((w) => w.atFault).forEach((w) => { const ids = w.blameUids || []; ids.forEach((u, i) => { const o = per.get(u) || { label: (w.blameNames || [])[i] || "", v: 0, n: 0, person: u }; o.v += num(w.cost) / ids.length; o.n++; per.set(u, o); }); });
+    const ins = [];
+    if (cur.length) ins.push(`${prPct(fault(cur))} of callbacks were our fault, costing ${money(C(cur.filter((w) => w.atFault)), 0)}.`);
+    const top = [...per.values()].sort((p, q) => q.v - p.v)[0]; if (top) ins.push(`Most at-fault cost: ${top.label} (${money(top.v, 0)} across ${top.n} callback${top.n === 1 ? "" : "s"}).`);
+    const open = cur.filter((w) => w.status !== "done").length; if (open) ins.push(`${open} callback${open === 1 ? " is" : "s are"} still open, so the cost isn't final.`);
+    const inB = (f, i) => C(cur.filter((w) => !!w.atFault === f && prBucketOf(w.date, x.g) === x.buckets[i].k));
+    return {
+      kpis: [{ label: "Warranty cost", v: C(cur), p: C(prev), f: "money0", good: "down" }, { label: "Callbacks", v: cur.length, p: prev.length, f: "num", good: "down" }, { label: "Hours", v: H(cur), p: H(prev), f: "h", good: "down" }, { label: "At fault", v: fault(cur), p: fault(prev), f: "pct", good: "down" }],
+      insights: ins,
+      trend: { title: "Warranty cost", f: "money0", stacked: true, series: [{ name: "At fault", cls: "s-bad", vals: x.buckets.map((_, i) => inB(true, i)) }, { name: "Not at fault", cls: "s-1", vals: x.buckets.map((_, i) => inB(false, i)) }] },
+      bars: [{ title: "At-fault cost by person (shared evenly)", f: "money0", rows: [...per.values()].map((o) => Object.assign(o, { sub: `${o.n} callback${o.n === 1 ? "" : "s"}` })), by: "person" },
+        { title: "By type of job", f: "money0", rows: prGroupBy(cur, typeOf, typeOf).map((g) => ({ label: g.label, v: C(g.items), sub: `${g.items.length} callback${g.items.length === 1 ? "" : "s"}`, type: g.key })), by: "type" }],
+      tables: [{ title: "Warranty callbacks", cols: [["date", "Date"], ["number", "#"], ["job", "Job"], ["fault", "At fault"], ["who", "Original work by"], ["hours", "Hours", "num1"], ["cost", "Cost", "money"], ["status", "Status"]],
+        rows: cur.map((w) => ({ date: w.date, number: w.number || "", job: [w.po, w.jobName].filter(Boolean).join(" · "), fault: w.atFault ? "Yes" : "No", who: (w.blameNames || []).join(", "), hours: w.hours, cost: w.cost, status: w.status === "done" ? "Done" : "Open", _people: w.blameUids || [], _type: typeOf(w) })), sort: ["date", -1] }],
+      note: "From Damage and warranty › warranty callbacks, by callback date. With a crew picked, only callbacks blamed on someone in that crew are shown.",
+    };
+  },
+  hours(x) {
+    const recs = (a, b) => S.employees.flatMap((e) => (e.jobs || []).filter((j) => prIn(j.date, a, b) && x.crewOk(e.crewId)).map((j) => ({ e, date: j.date, hours: num(j.hours), key: (j.job || "").trim().toLowerCase() + "|" + j.date, job: j.job || "" })));
+    const cur = recs(x.a, x.b), prev = recs(x.pa, x.pb), H = (l) => prSum(l, (r) => r.hours), ppl = (l) => new Set(l.filter((r) => r.hours > 0).map((r) => r.e.id)).size;
+    const weeks = Math.max(1, x.n / 7), pweeks = Math.max(1, prDays(x.pa, x.pb) / 7);
+    const perWeek = (l, w) => (ppl(l) ? H(l) / ppl(l) / w : null);
+    const byPerson = prGroupBy(cur, (r) => r.e.id, (r) => r.e.name).map((g) => ({ label: g.label, v: H(g.items), sub: `${new Set(g.items.map((r) => r.key)).size} jobs · ${prH(H(g.items) / weeks)}/week`, person: g.key, crew: g.items[0].e.crewId }));
+    const byCrew = prGroupBy(cur, (r) => r.e.crewId || "", (r) => prCrewName(r.e.crewId)).map((g) => ({ label: g.label, v: H(g.items), sub: `${new Set(g.items.map((r) => r.e.id)).size} people`, crew: g.key }));
+    const ins = [];
+    const top = byPerson.slice().sort((p, q) => q.v - p.v)[0]; if (top) ins.push(`Most hours: ${top.label} with ${prH(top.v)}.`);
+    const none = S.employees.filter((e) => e.active !== false && x.crewOk(e.crewId) && !cur.some((r) => r.e.id === e.id)).length; if (none && cur.length) ins.push(`${none} active employee${none === 1 ? " has" : "s have"} no hours recorded in this period.`);
+    return {
+      kpis: [{ label: "Hours worked", v: H(cur), p: H(prev), f: "h", good: "none" }, { label: "People", v: ppl(cur), p: ppl(prev), f: "num", good: "none" }, { label: "Per person per week", v: perWeek(cur, weeks), p: perWeek(prev, pweeks), f: "h", good: "none", hint: "average" }, { label: "Jobs", v: new Set(cur.map((r) => r.key)).size, p: new Set(prev.map((r) => r.key)).size, f: "num", good: "up" }],
+      insights: ins,
+      trend: { title: "Hours worked", f: "h", series: [{ name: "Hours", vals: x.buckets.map((bk) => H(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k))) }] },
+      bars: [{ title: "By person", f: "h", rows: byPerson, by: "person" }, { title: "By crew", f: "h", rows: byCrew, by: "crew" }],
+      tables: [{ title: "By person", cols: [["name", "Employee"], ["crew", "Crew"], ["hours", "Hours", "num1"], ["jobs", "Jobs", "num"], ["pw", "Hours per week", "num1"]],
+        rows: prGroupBy(cur, (r) => r.e.id, (r) => r.e.name).map((g) => ({ name: g.label, crew: prCrewName(g.items[0].e.crewId), hours: H(g.items), jobs: new Set(g.items.map((r) => r.key)).size, pw: Math.round(10 * H(g.items) / weeks) / 10, _person: g.key, _crew: g.items[0].e.crewId || "" })), sort: ["hours", -1] }],
+      note: "From the hours on completed-job records in Employees. Crew is each person's current crew.",
+    };
+  },
+  banked(x) {
+    const emps = S.employees.filter((e) => x.crewOk(e.crewId) && (e.active !== false || (e.bank || []).length));
+    const sig = (b) => (b.type === "bank" ? 1 : -1) * num(b.hours);
+    const sumT = (e, t, a, b) => (e.bank || []).filter((y) => y.type === t && prIn(y.date, a, b)).reduce((n, y) => n + num(y.hours), 0);
+    const bal = (e, upto) => (e.bank || []).filter((y) => (y.date || "") <= upto).reduce((n, y) => n + sig(y), 0);
+    const T = (t, a, b) => prSum(emps, (e) => sumT(e, t, a, b));
+    const owed = (upto) => prSum(emps, (e) => Math.max(0, bal(e, upto)));
+    const owedVal = (upto) => prSum(emps, (e) => Math.max(0, bal(e, upto)) * num(e.payRate));
+    const rows = emps.map((e) => ({ e, bank: sumT(e, "bank", x.a, x.b), use: sumT(e, "use", x.a, x.b), pay: sumT(e, "payout", x.a, x.b), bal: bal(e, x.b) })).filter((r) => r.bank || r.use || r.pay || r.bal);
+    const ins = [];
+    const top = rows.slice().sort((p, q) => q.bal - p.bal)[0]; if (top && top.bal > 0) ins.push(`Biggest balance: ${top.e.name} with ${prH(top.bal)}${top.e.payRate != null ? " (" + money(top.bal * num(top.e.payRate), 0) + ")" : ""}.`);
+    const neg = rows.filter((r) => r.bal < 0); if (neg.length) ins.push(`${neg.length} ${neg.length === 1 ? "person has" : "people have"} used more than they banked.`);
+    if (!S.employees.some((e) => (e.bank || []).length)) ins.push("No banked hours recorded yet. Add them here or on each employee's profile (Banked hours tab).");
+    const inB = (t, i) => prSum(emps, (e) => (e.bank || []).filter((y) => (t === "bank" ? y.type === "bank" : y.type !== "bank") && prIn(y.date, x.a, x.b) && prBucketOf(y.date, x.g) === x.buckets[i].k).reduce((n, y) => n + num(y.hours), 0));
+    return {
+      kpis: [{ label: "Balance owed", v: owed(x.b), p: owed(x.pb), f: "h", good: "down", hint: "as of " + fmtDay(x.b, { month: "short", day: "numeric" }) }, { label: "Value of balance", v: owedVal(x.b), p: owedVal(x.pb), f: "money0", good: "down", hint: "at current pay" },
+        { label: "Banked", v: T("bank", x.a, x.b), p: T("bank", x.pa, x.pb), f: "h", good: "none" }, { label: "Used as time off", v: T("use", x.a, x.b), p: T("use", x.pa, x.pb), f: "h", good: "none" }, { label: "Paid out", v: T("payout", x.a, x.b), p: T("payout", x.pa, x.pb), f: "h", good: "none" }],
+      insights: ins,
+      trend: { title: "Hours banked and taken", f: "h", stacked: false, series: [{ name: "Banked", cls: "s-1", vals: x.buckets.map((_, i) => inB("bank", i)) }, { name: "Used or paid out", cls: "s-2", vals: x.buckets.map((_, i) => inB("out", i)) }] },
+      bars: [{ title: "Balance by person", f: "h", rows: rows.filter((r) => r.bal).map((r) => ({ label: r.e.name, v: r.bal, sub: r.e.payRate != null ? money(r.bal * num(r.e.payRate), 0) : "no pay set", person: r.e.id })), by: "person" }],
+      tables: [{ title: "By person", cols: [["name", "Employee"], ["crew", "Crew"], ["bank", "Banked", "num1"], ["use", "Used", "num1"], ["pay", "Paid out", "num1"], ["bal", "Balance", "num1"], ["val", "Value", "money"]],
+        rows: rows.map((r) => ({ name: r.e.name, crew: prCrewName(r.e.crewId), bank: r.bank, use: r.use, pay: r.pay, bal: r.bal, val: r.e.payRate != null ? r.bal * num(r.e.payRate) : null, _person: r.e.id, _crew: r.e.crewId || "", _eid: r.e.id })), sort: ["bal", -1], open: (r) => { S.empId = r._eid; S.empTab = "bank"; go("employees"); } }],
+      actions: [["+ Add banked hours", () => openBankPick()]],
+      note: "From the Banked hours records on each employee (Employees › profile › Banked hours). The balance counts everything up to the end of the period.",
+    };
+  },
+  upcoming(x) {
+    const sched = prGet("schedule", "date", dayKey(), addDays(x.b, 1)); if (!sched) return { loading: true };
+    const days = sched.filter((s) => prIn(s.date, x.a, x.b) && x.crewOk(s.crewId));
+    const book = (jn) => S.jobBook.find((j) => String(j.jobNumber).trim().toLowerCase() === String(jn || "").trim().toLowerCase());
+    // Runs: consecutive bookings of the same job by the same crew.
+    const runs = []; prGroupBy(days, (s) => s.crewId + "|" + s.jobNumber, () => "").forEach((g) => { g.items.sort((p, q) => p.date.localeCompare(q.date)).forEach((s) => { const last = runs[runs.length - 1];
+      if (last && last.crewId === s.crewId && last.jobNumber === s.jobNumber && prDays(last.last, s.date) <= 4) { last.last = s.date; last.n++; } else runs.push({ crewId: s.crewId, jobNumber: s.jobNumber, first: s.date, last: s.date, n: 1, s }); }); });
+    const jobsIn = new Set(days.map((s) => String(s.jobNumber || "").trim().toLowerCase()).filter(Boolean));
+    const val = [...jobsIn].reduce((n, k) => n + num((book(k) || {}).value), 0);
+    const crews = S.crews.filter((c) => c.active !== false && x.crewOk(c.id));
+    let work = 0; for (let k = x.a; k <= x.b; k = addDays(k, 1)) if (!isWeekend(k)) work++;
+    const cap = work * crews.length, util = cap ? 100 * days.filter((s) => !isWeekend(s.date)).length / cap : null;
+    const allFuture = new Set(sched.filter((s) => s.date >= dayKey()).map((s) => String(s.jobNumber || "").trim().toLowerCase()));
+    const unsched = S.jobBook.filter((j) => (j.status || "open") === "open" && !allFuture.has(String(j.jobNumber).trim().toLowerCase()));
+    const subs = S.subJobs.filter((j) => sjOpen(j) && prIn(j.startDate, x.a, x.b));
+    const byCrew = crews.map((c) => { const n = days.filter((s) => s.crewId === c.id && !isWeekend(s.date)).length; return { label: c.name, v: work ? 100 * n / work : 0, sub: `${n} of ${work} working days booked`, crew: c.id }; }).sort((p, q) => p.v - q.v);
+    const ins = [];
+    const free = byCrew.filter((c) => c.v < 50); if (free.length) ins.push(`${free.map((c) => c.label).join(", ")} ${free.length === 1 ? "is" : "are"} less than half booked in this window.`);
+    if (unsched.length) ins.push(`${unsched.length} open job${unsched.length === 1 ? "" : "s"} (${money(prSum(unsched, (j) => j.value), 0)}) ${unsched.length === 1 ? "isn't" : "aren't"} on the schedule yet. The oldest was sold ${fmtDay(unsched.map(jbSold).sort()[0], { month: "short", day: "numeric", year: "numeric" })}.`);
+    if (subs.length) ins.push(`${subs.length} subcontractor job${subs.length === 1 ? "" : "s"} start${subs.length === 1 ? "s" : ""} in this window.`);
+    return {
+      kpis: [{ label: "Crew-days booked", v: days.length, p: null, f: "num" }, { label: "Jobs scheduled", v: jobsIn.size, p: null, f: "num" }, { label: "Value scheduled", v: val, p: null, f: "money0" },
+        { label: "Crew load", v: util, p: null, f: "pct", hint: `of ${cap} crew working days` }, { label: "Open jobs not scheduled", v: unsched.length, p: null, f: "num", hint: money(prSum(unsched, (j) => j.value), 0) }],
+      insights: ins,
+      trend: { title: "Crew-days booked", f: "num", series: [{ name: "Crew-days", vals: x.buckets.map((bk) => days.filter((s) => prBucketOf(s.date, x.g) === bk.k).length) }], extra: (i) => { const ks = new Set(days.filter((s) => prBucketOf(s.date, x.g) === x.buckets[i].k).map((s) => s.jobNumber)); return `${ks.size} job${ks.size === 1 ? "" : "s"}`; } },
+      bars: [{ title: "Crew load (least booked first)", f: "pct", rows: byCrew, by: "crew", keepOrder: true, max: 100 },
+        { title: "Days by type of job", f: "num", rows: prGroupBy(days, (s) => s.type || (book(s.jobNumber) || {}).type || "Other", (s) => s.type || (book(s.jobNumber) || {}).type || "Other").map((g) => ({ label: g.label, v: g.items.length, type: g.key })), by: "type" }],
+      tables: [{ title: "Booked", cols: [["first", "Starts"], ["last", "Ends"], ["crew", "Crew"], ["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["address", "Address"], ["n", "Days", "num"]],
+        rows: runs.map((r) => ({ first: r.first, last: r.last, crew: prCrewName(r.crewId), jobNumber: r.jobNumber || "", customer: r.s.customer || (book(r.jobNumber) || {}).customer || "", type: r.s.type || (book(r.jobNumber) || {}).type || "", address: r.s.address || (book(r.jobNumber) || {}).address || "", n: r.n, _crew: r.crewId, _type: r.s.type || (book(r.jobNumber) || {}).type || "Other" })), sort: ["first", 1], open: () => go("schedule") },
+        { title: "Open jobs not on the schedule", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["value", "Value", "money"], ["days", "Days of work", "num1"], ["sold", "Sold"]],
+          rows: unsched.map((j) => ({ jobNumber: j.jobNumber, customer: j.customer || "", type: j.type || "", value: num(j.value), days: jbDays(j.value), sold: jbSold(j), _type: j.type || "Other" })), sort: ["sold", 1] },
+        subs.length ? { title: "Subcontractor jobs starting", cols: [["start", "Starts"], ["sub", "Subcontractor"], ["job", "Job"], ["amount", "Price", "money"]], rows: subs.map((j) => ({ start: j.startDate, sub: j.subName || "", job: sjLabel(j), amount: j.amount != null ? num(j.amount) : null })), sort: ["start", 1] } : null].filter(Boolean),
+      note: "From the Job Schedule and the Job List. Crew load is booked weekdays ÷ (crews × weekdays in the window).",
+    };
+  },
+};
+
+// ---- Drawing
+const PR_SVG = "http://www.w3.org/2000/svg";
+const prMk = (t, a) => { const e = document.createElementNS(PR_SVG, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+function prTicks(max, whole) { const raw = Math.max(whole ? 0.25 : 1e-9, max) / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))); let step = (whole ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).map((m) => m * mag).find((s) => s >= raw); if (whole) step = Math.max(1, step); const n = Math.max(1, Math.ceil(max / step)); return { step, n, top: step * n }; }
+function prAxisFmt(f, v) { if (f === "money0" || f === "money") return v >= 1e6 ? "$" + (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : v >= 1e4 ? "$" + Math.round(v / 1e3) + "K" : "$" + Math.round(v).toLocaleString("en-CA"); if (f === "pct") return Math.round(v) + "%"; if (f === "h") return Math.round(v * 10) / 10 + " h"; return v >= 1e4 ? Math.round(v / 1e3) + "K" : (Math.round(v * 10) / 10).toLocaleString("en-CA"); }
+// Columns over time. One series, or several stacked / side by side. Hover or tap shows the values.
+function prColumns(box, tr, buckets) {
+  const W = Math.max(300, box.clientWidth || 640), H = 230, pl = 52, pr = 10, pt = 14, pb = 28;
+  const series = tr.series, n = buckets.length, stacked = tr.stacked && series.length > 1, side = !tr.stacked && series.length > 1;
+  const totals = buckets.map((_, i) => (stacked ? series.reduce((s, x) => s + Math.max(0, x.vals[i] || 0), 0) : Math.max(...series.map((x) => x.vals[i] || 0))));
+  const T = prTicks(Math.max(1e-9, ...totals) || 1, tr.f === "num"); const y = (v) => pt + (H - pt - pb) * (1 - v / T.top);
+  const band = (W - pl - pr) / n, groupW = Math.min(side ? 34 : 24, band * 0.7), bw = side ? Math.max(2, (groupW - 2 * (series.length - 1)) / series.length) : groupW;
+  const svg = prMk("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": tr.title });
+  for (let i = 0; i <= T.n; i++) { const v = T.step * i, yy = y(v); svg.append(prMk("line", { x1: pl, x2: W - pr, y1: yy, y2: yy, class: "pr-grid" })); const t = prMk("text", { x: pl - 6, y: yy + 4, class: "pr-ax", "text-anchor": "end" }); t.textContent = prAxisFmt(tr.f, v); svg.append(t); }
+  const every = Math.ceil(n / Math.max(2, Math.floor((W - pl - pr) / 58)));
+  buckets.forEach((bk, i) => { if (i % every) return; const t = prMk("text", { x: pl + band * (i + 0.5), y: H - 8, class: "pr-ax", "text-anchor": "middle" }); t.textContent = bk.short; svg.append(t); });
+  const bar = (x0, y0, w, hgt, cls, round) => { if (hgt <= 0.3) return null; const r = Math.min(4, w / 2, hgt);
+    const d = round ? `M${x0},${y0 + hgt} V${y0 + r} Q${x0},${y0} ${x0 + r},${y0} H${x0 + w - r} Q${x0 + w},${y0} ${x0 + w},${y0 + r} V${y0 + hgt} Z` : `M${x0},${y0 + hgt} V${y0} H${x0 + w} V${y0 + hgt} Z`;
+    return prMk("path", { d, class: "pr-bar " + cls }); };
+  const hits = [];
+  buckets.forEach((bk, i) => { const cx = pl + band * (i + 0.5);
+    if (stacked) { let acc = 0; const segs = series.map((s, si) => ({ s, si, v: Math.max(0, s.vals[i] || 0) })).filter((z) => z.v > 0); segs.forEach((z, j) => { const y1 = y(acc + z.v), y0 = y(acc); const p = bar(cx - bw / 2, y1, bw, Math.max(0, y0 - y1 - (j ? 2 : 0)), z.s.cls || "s-" + (z.si + 1), j === segs.length - 1); if (p) svg.append(p); acc += z.v; }); }
+    else series.forEach((s, si) => { const v = Math.max(0, s.vals[i] || 0); const x0 = side ? cx - groupW / 2 + si * (bw + 2) : cx - bw / 2; const p = bar(x0, y(v), bw, y(0) - y(v), s.cls || (series.length > 1 ? "s-" + (si + 1) : "s-main"), true); if (p) svg.append(p); });
+    const hit = prMk("rect", { x: pl + band * i, y: pt, width: band, height: H - pt - pb, class: "pr-hit" }); hits.push(hit); svg.append(hit); });
+  svg.append(prMk("line", { x1: pl, x2: W - pr, y1: y(0), y2: y(0), class: "pr-base" }));
+  const tip = h("div", { class: "pr-tip", hidden: "" });
+  const show = (i) => { hits.forEach((x, j) => x.classList.toggle("on", j === i)); tip.hidden = false;
+    tip.replaceChildren(...[el("b", null, buckets[i].long), ...series.map((s, si) => h("span", {}, series.length > 1 ? el("i", "pr-key " + (s.cls || "s-" + (si + 1))) : null, `${series.length > 1 ? s.name + ": " : ""}${prFmt(tr.f, s.vals[i] || 0)}`)),
+      stacked ? el("span", "pr-tip-tot", "Total: " + prFmt(tr.f, totals[i])) : null, tr.extra ? el("span", "pr-tip-x", tr.extra(i)) : null].filter(Boolean));
+    const r = svg.getBoundingClientRect(), cx = (pl + band * (i + 0.5)) * r.width / W; tip.style.left = Math.min(Math.max(cx - 80, 0), Math.max(0, r.width - 170)) + "px"; };
+  hits.forEach((x, i) => { x.addEventListener("pointerenter", () => show(i)); x.addEventListener("pointerdown", () => show(i)); });
+  svg.addEventListener("pointerleave", () => { tip.hidden = true; hits.forEach((x) => x.classList.remove("on")); });
+  box.replaceChildren(svg, tip);
+}
+function prLegend(series) { return series.length > 1 ? h("div", { class: "pr-legend" }, ...series.map((s, si) => h("span", {}, el("i", "pr-key " + (s.cls || "s-" + (si + 1))), s.name))) : null; }
+// Horizontal bars: label, value at the end, tap to filter the table.
+function prBarList(b, onPick, picked) {
+  const rows = (b.keepOrder ? b.rows.slice() : b.rows.slice().sort((p, q) => Math.abs(q.v) - Math.abs(p.v))).filter((r) => r.v != null);
+  const max = b.max || Math.max(1e-9, ...rows.map((r) => Math.abs(r.v)));
+  const all = S.prAll && S.prAll[b.title], show = all ? rows : rows.slice(0, 8);
+  const sec = h("section", { class: "pr-card" }, el("h3", "pr-ct", b.title));
+  if (!rows.length) { sec.append(h("p", { class: "note", text: "Nothing in this period." })); return sec; }
+  sec.append(h("div", { class: "pr-bars" }, ...show.map((r) => { const key = b.by && r[b.by] != null ? String(r[b.by]) : null; const on = key != null && picked && picked.by === b.by && picked.key === key;
+    return h(key != null ? "button" : "div", Object.assign({ class: "pr-brow" + (on ? " on" : "") + (r.v < 0 ? " neg" : "") }, key != null ? { type: "button", onclick: () => onPick(on ? null : { by: b.by, key, label: r.label }), "aria-pressed": String(on) } : {}),
+      h("div", { class: "pr-btop" }, el("span", "pr-bl", r.label || "—"), el("b", null, prFmt(b.f, r.v))),
+      h("div", { class: "pr-track" }, h("span", { style: `width:${Math.max(r.v ? 1.5 : 0, Math.min(100, 100 * Math.abs(r.v) / max))}%` })), r.sub ? el("small", null, r.sub) : null); })));
+  if (rows.length > 8) sec.append(h("button", { class: "linkish", type: "button", onclick: () => { S.prAll = Object.assign({}, S.prAll, { [b.title]: !all }); render(); } }, all ? "Show top 8" : `Show all ${rows.length}`));
+  return sec;
+}
+const PR_DRILL = { crew: "_crew", person: "_person", type: "_type", job: "_job", ck: "_ck", truck: "_truck", reason: "_reasons" };
+function prTable(t, idx, drill) {
+  const st = S.prSort && S.prSort[t.title] || t.sort || [t.cols[0][0], 1];
+  let rows = t.rows.slice();
+  if (drill && idx === 0) { const f = PR_DRILL[drill.by]; if (f && rows.some((r) => f in r)) rows = rows.filter((r) => (Array.isArray(r[f]) ? r[f].map(String).includes(drill.key) : String(r[f] ?? "") === drill.key)); }
+  const [sk, sd] = st; rows.sort((p, q) => { const a = p[sk], b = q[sk]; if (a == null && b == null) return 0; if (a == null) return 1; if (b == null) return -1; return (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true })) * sd; });
+  const fmtCell = (c, v) => { const f = c[2]; if (v == null || v === "") return ""; if (f === "money") return money(v); if (f === "pct") return prPct(v); if (f === "num1") return (Math.round(num(v) * 10) / 10).toLocaleString("en-CA"); if (f === "num") return prN(v); if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return fmtDay(v, { month: "short", day: "numeric", year: "numeric" }); return String(v); };
+  const lim = S.prRows && S.prRows[t.title] ? rows.length : 50;
+  const sec = h("section", { class: "pr-card pr-tcard" }, h("div", { class: "pr-thead" }, el("h3", "pr-ct", `${t.title} (${rows.length})`),
+    h("button", { class: "secondary pr-dl no-print", type: "button", onclick: () => shareFile(`${(PR_TYPES.find((p) => p.key === S.prType) || {}).key || "report"}-${t.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${prRange(S.prSt).a}.csv`, toCsv([t.cols.map((c) => c[1])].concat(rows.map((r) => t.cols.map((c) => (r[c[0]] == null ? "" : typeof r[c[0]] === "number" ? Math.round(r[c[0]] * 100) / 100 : r[c[0]]))))), "text/csv") }, "Download")));
+  if (!rows.length) { sec.append(h("p", { class: "note", text: "Nothing to show." })); return sec; }
+  const table = h("table", { class: "pr-table" }, h("thead", {}, h("tr", {}, ...t.cols.map((c) => h("th", { class: c[2] ? "n" : "", "aria-sort": c[0] === sk ? (sd > 0 ? "ascending" : "descending") : null },
+    h("button", { type: "button", onclick: () => { S.prSort = Object.assign({}, S.prSort, { [t.title]: [c[0], c[0] === sk ? -sd : c[2] ? -1 : 1] }); render(); } }, c[1], c[0] === sk ? el("span", "pr-arr", sd > 0 ? "▲" : "▼") : null))))),
+    h("tbody", {}, ...rows.slice(0, lim).map((r) => h("tr", t.open ? { class: "pr-open", onclick: () => t.open(r) } : {}, ...t.cols.map((c) => h("td", { class: c[2] ? "n" : "", text: fmtCell(c, r[c[0]]) }))))));
+  sec.append(h("div", { class: "pr-tscroll" }, table));
+  if (rows.length > 50) sec.append(h("button", { class: "linkish no-print", type: "button", onclick: () => { S.prRows = Object.assign({}, S.prRows, { [t.title]: !S.prRows?.[t.title] }); render(); } }, lim < rows.length ? `Show all ${rows.length} rows` : "Show fewer"));
+  return sec;
+}
+function prKpi(k, compare) {
+  const d = compare ? prDelta(k.v, k.p) : null, show = k.show || ((v) => prFmt(k.f, v));
+  let cls = "flat", arrow = "";
+  if (d != null && Math.abs(d) >= 0.5) { arrow = d > 0 ? "▲" : "▼"; cls = !k.good || k.good === "none" ? "flat" : (d > 0) === (k.good === "up") ? "good" : "bad"; }
+  return h("div", { class: "pr-kpi" }, el("div", "pr-kl", k.label), el("div", "pr-kv", show(k.v)),
+    compare && k.p != null ? h("div", { class: "pr-kd " + cls }, d == null ? el("span", null, `was ${show(k.p)}`) : h("span", {}, arrow ? el("b", null, `${arrow} ${Math.abs(Math.round(d))}%`) : el("b", null, "No change"), ` vs ${show(k.p)}`)) : k.hint ? el("div", "pr-kd flat", k.hint) : null);
+}
+function renderProdReports(view) {
+  $("viewTitle").textContent = "Production reports";
+  view.replaceChildren();
+  if (!S.prType) S.prType = prefs.get("prType", "closed");
+  const T = PR_TYPES.find((p) => p.key === S.prType) || PR_TYPES[0];
+  if (!S.prSt) S.prSt = { range: prefs.get("prRange", "month"), crew: "", group: "auto" };
+  const st = S.prSt; const opts = T.future ? PR_FUTURE : PR_PAST;
+  if (!opts.some((o) => o[0] === st.range)) st.range = T.future ? "n30" : "month";
+  // Report picker
+  const pick = h("div", { class: "pr-types no-print", role: "tablist" }, ...PR_TYPES.map((p) => h("button", { class: "pr-type", type: "button", role: "tab", "aria-selected": String(p.key === T.key), onclick: () => { S.prType = p.key; prefs.set("prType", p.key); S.prDrill = null; render(); window.scrollTo(0, 0); } }, el("span", "pr-tic", p.ic), el("span", null, p.name))));
+  view.append(pick);
+  // Filters
+  const R = prRange(st), g = prGroup(st, R.n);
+  const rangeSel = h("select", { "aria-label": "Dates" }, ...opts.map(([k, l]) => h("option", { value: k, selected: st.range === k }, l)));
+  rangeSel.addEventListener("change", () => { st.range = rangeSel.value; if (st.range === "custom") { st.from = R.a; st.to = R.b; } else prefs.set("prRange", st.range); S.prDrill = null; render(); });
+  const crewSel = h("select", { "aria-label": "Crew" }, h("option", { value: "" }, "All crews"), ...S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })).map((c) => h("option", { value: c.id, selected: st.crew === c.id }, c.name)));
+  crewSel.addEventListener("change", () => { st.crew = crewSel.value; S.prDrill = null; render(); });
+  const grpSel = h("select", { "aria-label": "Group by" }, ...[["auto", "Auto"], ["day", "By day"], ["week", "By week"], ["month", "By month"]].map(([k, l]) => h("option", { value: k, selected: (st.group || "auto") === k }, l)));
+  grpSel.addEventListener("change", () => { st.group = grpSel.value; render(); });
+  const bar = h("div", { class: "pr-filters no-print" }, h("label", {}, el("small", null, "Dates"), rangeSel));
+  if (st.range === "custom") { const f = inp("date", R.a), t = inp("date", R.b); f.addEventListener("change", () => { st.from = f.value; render(); }); t.addEventListener("change", () => { st.to = t.value; render(); }); bar.append(h("label", {}, el("small", null, "From"), f), h("label", {}, el("small", null, "To"), t)); }
+  bar.append(h("label", {}, el("small", null, "Crew"), crewSel), h("label", {}, el("small", null, "Chart"), grpSel),
+    h("div", { class: "pr-fbtns" }, h("button", { class: "secondary", type: "button", onclick: () => window.print() }, "Print / PDF")));
+  view.append(bar);
+  const head = h("div", { class: "pr-head" }, h("div", {}, h("h2", { class: "pr-title", text: T.name }), el("div", "pr-sub", `${prFmtRange(R.a, R.b)}${st.crew ? " · " + prCrewName(st.crew) : ""}${T.future ? "" : " · compared with " + prFmtRange(R.pa, R.pb)}`)));
+  view.append(h("div", { class: "print-only" }, h("p", { text: "ProCore Foundation Repair Systems · printed " + new Date().toLocaleString("en-CA") })), head);
+  const ctx = Object.assign({ g, crew: st.crew, crewOk: (id) => !st.crew || id === st.crew, buckets: prBuckets(R.a, R.b, g) }, R);
+  let rep;
+  try { rep = PR_BUILD[T.key](ctx); } catch (e) { console.error(e); view.append(h("p", { class: "error", text: "Couldn't build this report. " + e.message })); return; }
+  const err = [...prCache.values()].find((c) => c.err);
+  if (err) view.append(h("p", { class: "error", text: "Couldn't load some data: " + err.err }));
+  if (rep.loading) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
+  if (rep.actions) view.append(h("div", { class: "btn-row pr-acts no-print" }, ...rep.actions.map(([l, fn], i) => h("button", { class: i ? "secondary" : "primary", type: "button", onclick: fn }, l))));
+  view.append(h("div", { class: "pr-kpis" }, ...rep.kpis.map((k) => prKpi(k, !T.future))));
+  if (rep.insights && rep.insights.length) view.append(h("section", { class: "pr-card pr-ins" }, el("h3", "pr-ct", "Highlights"), h("ul", {}, ...rep.insights.map((s) => h("li", { text: s })))));
+  const tr = rep.trend, chart = h("div", { class: "pr-chart" });
+  const total = tr.series.reduce((n, s) => n + s.vals.reduce((p, q) => p + Math.abs(q || 0), 0), 0);
+  view.append(h("section", { class: "pr-card pr-trend" }, h("div", { class: "pr-thead" }, h("div", {}, el("h3", "pr-ct", tr.title), el("small", "pr-cs", { day: "By day", week: "By week", month: "By month" }[g])), prLegend(tr.series)),
+    total ? chart : h("p", { class: "note", text: "Nothing in this period." })));
+  if (total) requestAnimationFrame(() => prColumns(chart, tr, ctx.buckets));
+  const onPick = (d) => { S.prDrill = d; render(); const t = document.querySelector(".pr-tcard"); if (d && t) t.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  if (rep.bars && rep.bars.length) view.append(h("div", { class: "pr-bgrid" }, ...rep.bars.map((b) => prBarList(b, onPick, S.prDrill))));
+  if (S.prDrill) view.append(h("div", { class: "pr-drill no-print" }, el("span", null, `Showing only: ${S.prDrill.label}`), h("button", { class: "linkish", type: "button", onclick: () => onPick(null) }, "Show all")));
+  (rep.tables || []).forEach((t, i) => view.append(prTable(t, i, S.prDrill)));
+  if (rep.note) view.append(h("p", { class: "note pr-note", text: rep.note }));
+}
+
+// ---- Fuel fill-ups (fuelLogs): crews log them from My Truck, the office adds or imports them.
+function openFuelForm(t, x) {
+  const office = isAdmin();
+  const trucks = S.trucks.filter((y) => y.active !== false || (x && x.truckId === y.id));
+  const truck = h("select", {}, h("option", { value: "" }, "Choose a truck"), ...trucks.map((y) => h("option", { value: y.id, selected: (x ? x.truckId : t && t.id) === y.id }, y.name)));
+  const date = inp("date", x ? x.date : dayKey(), { max: dayKey() }), litres = inp("number", x ? x.litres : "", { min: "0", step: "0.01", inputmode: "decimal", placeholder: "L" });
+  const cost = inp("number", x ? x.cost : "", { min: "0", step: "0.01", inputmode: "decimal", placeholder: "$" }), odo = inp("number", x && x.odometer != null ? x.odometer : "", { min: "0", step: "1", inputmode: "numeric", placeholder: "km (optional)" });
+  const note = inp("text", x ? x.note || "" : "", { maxlength: "120", placeholder: "Station, receipt # (optional)" });
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: x ? "Fill-up" : "Log a fill-up" }), x ? h("p", { class: "note", text: `${x.name || ""}${x.source === "import" ? " · from fuel card import" : ""}` }) : null,
+    h("div", { class: "fields" }, t && !office ? null : field("Truck", truck, "full"), field("Date", date), field("Litres", litres), field("Total cost (CAD $, tax in)", cost), field("Odometer", odo), field("Note", note, "full")), err,
+    h("div", { class: "actions" }, x && office ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm("Delete this fill-up?")) return; try { await fb.deleteDoc(ref("fuelLogs", x.id)); prForget("fuelLogs"); closeSheet(); render(); } catch (e) { toast(errText(e)); } } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async (ev) => {
+        const tr = S.trucks.find((y) => y.id === (t && !office ? t.id : truck.value));
+        const fail = (m) => { err.textContent = m; err.hidden = false; };
+        if (!tr) return fail("Choose the truck."); if (!(num(litres.value) > 0)) return fail("Enter the litres."); if (!(num(cost.value) > 0)) return fail("Enter the total cost.");
+        const btn = ev.currentTarget; btn.disabled = true;
+        const crew = S.crews.find((c) => c.truckId === tr.id);
+        const data = { date: date.value || dayKey(), truckId: tr.id, truckName: tr.name, crewId: crew ? crew.id : "", litres: Math.round(num(litres.value) * 100) / 100, cost: Math.round(num(cost.value) * 100) / 100, odometer: optNum(odo.value), note: note.value.trim(), updatedAt: Date.now() };
+        try {
+          if (x) await fb.updateDoc(ref("fuelLogs", x.id), data);
+          else await fb.setDoc(newRef("fuelLogs"), Object.assign(data, { uid: S.user.uid, name: S.me.name, source: "app", createdAt: Date.now() }));
+          prForget("fuelLogs"); closeSheet(); toast(x ? "Saved" : `Fill-up logged: ${data.litres} L, ${money(data.cost)}`); render();
+        } catch (e) { btn.disabled = false; fail(errText(e)); }
+      } }, "Save"))]);
+}
+// Fuel card statement (CSV): a date, litres and amount column; the truck from a vehicle/unit column or the card's fuel tag (Employees).
+async function importFuelCsv(file) {
+  let rows; try { rows = parseCsv((await file.text()).replace(/^﻿/, "")); } catch (e) { toast("Couldn't read that file."); return; }
+  if (rows.length < 2) { toast("That file has no rows."); return; }
+  const head = rows[0].map((x) => String(x).toLowerCase().trim()); const colI = (...p) => head.findIndex((x) => p.some((r) => r.test(x)));
+  const C = { date: colI(/date/), litres: colI(/lit|qty|quantity|volume|^l$/), cost: colI(/amount|total|cost|\$/), odo: colI(/odo|km|mileage/), unit: colI(/vehicle|unit|truck|plate/), tag: colI(/card|tag|driver|fuel id/), station: colI(/site|station|location|merchant/) };
+  if (C.date < 0 || C.litres < 0 || C.cost < 0) { toast("The file needs Date, Litres and Amount columns.", 4000); return; }
+  const normDate = (s) => { s = String(s).trim(); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`; m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; const a = +m[1], b = +m[2]; const [mo, d] = a > 12 ? [b, a] : [a, b]; return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`; } const d = new Date(s); return isNaN(d) ? "" : dayKey(d); };
+  const findTruck = (u, tg) => { const s = String(u || "").trim().toLowerCase(); let tr = s && S.trucks.find((y) => [y.name, y.plate, y.unit].filter(Boolean).some((z) => String(z).toLowerCase() === s || String(z).toLowerCase().includes(s) || s.includes(String(z).toLowerCase()))); if (tr) return { tr };
+    const e = tg && S.employees.find((y) => y.gasTag && String(y.gasTag).trim().toLowerCase() === String(tg).trim().toLowerCase()); const crew = e && S.crews.find((c) => c.id === e.crewId); tr = crew && S.trucks.find((y) => y.id === crew.truckId); return { tr, e }; };
+  const plan = rows.slice(1).map((r) => { const g = (k) => (C[k] >= 0 ? r[C[k]] : ""); const f = findTruck(g("unit"), g("tag"));
+    return { date: normDate(g("date")), litres: Math.abs(num(String(g("litres")).replace(/[^\d.-]/g, ""))), cost: Math.abs(num(String(g("cost")).replace(/[^\d.-]/g, ""))), odometer: g("odo") !== "" ? Math.round(num(String(g("odo")).replace(/[^\d.]/g, ""))) || null : null, tr: f.tr, e: f.e, station: String(g("station") || "").trim(), raw: [g("unit"), g("tag")].filter(Boolean).join(" · ") }; })
+    .filter((p) => p.date && p.litres > 0);
+  if (!plan.length) { toast("No fill-ups found in that file."); return; }
+  const miss = plan.filter((p) => !p.tr).length;
+  openSheet([h("h2", { text: "Import fuel card statement" }),
+    h("div", { class: "summary cl-sum" }, h("div", {}, el("div", "k", "Fill-ups"), el("div", "v", String(plan.length))), h("div", {}, el("div", "k", "Litres"), el("div", "v", prN(prSum(plan, (p) => p.litres)))), h("div", {}, el("div", "k", "Cost"), el("div", "v", money(prSum(plan, (p) => p.cost), 0)))),
+    miss ? h("p", { class: "note warn-note", text: `${miss} row${miss === 1 ? "" : "s"} couldn't be matched to a truck (by vehicle/unit, or the fuel tag on an employee and their crew's truck). They're imported with no truck.` }) : null,
+    h("div", { class: "rows" }, ...plan.slice(0, 60).map((p) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${fmtDay(p.date, { month: "short", day: "numeric", year: "numeric" })} · ${p.tr ? p.tr.name : "No truck"}`), el("small", null, [`${p.litres} L`, money(p.cost), p.odometer ? fmtKm(p.odometer) : "", p.raw].filter(Boolean).join(" · ")))))),
+    plan.length > 60 ? h("p", { class: "note", text: `…and ${plan.length - 60} more.` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const btn = ev.currentTarget; btn.disabled = true; const now = Date.now();
+      try {
+        for (let i = 0; i < plan.length; i += 400) { const b = fb.writeBatch(db); plan.slice(i, i + 400).forEach((p) => { const crew = p.tr && S.crews.find((c) => c.truckId === p.tr.id);
+          b.set(newRef("fuelLogs"), { date: p.date, truckId: p.tr ? p.tr.id : "", truckName: p.tr ? p.tr.name : "", crewId: crew ? crew.id : "", litres: Math.round(p.litres * 100) / 100, cost: Math.round(p.cost * 100) / 100, odometer: p.odometer, note: p.station, uid: p.e && p.e.userUid ? p.e.userUid : "", name: p.e ? p.e.name : "", source: "import", createdAt: now, createdBy: S.me.name }); }); await b.commit(); }
+        prForget("fuelLogs"); closeSheet(); toast(`Imported ${plan.length} fill-ups`); render();
+      } catch (e) { btn.disabled = false; toast(errText(e), 5000); }
+    } }, `Import ${plan.length}`))]);
+}
+// ---- Banked hours on an employee (admin-only, like pay).
+function openBankPick() {
+  const emps = S.employees.filter((e) => e.active !== false);
+  const sel = h("select", {}, h("option", { value: "" }, "Choose an employee"), ...emps.map((e) => h("option", { value: e.id }, e.name)));
+  openSheet([h("h2", { text: "Banked hours" }), h("div", { class: "fields" }, field("Employee", sel, "full")),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const e = emps.find((y) => y.id === sel.value); if (!e) return toast("Choose an employee."); openLogForm(e, "bank", null); } }, "Next"))]);
+}
+const BANK_TYPES = [["bank", "Banked (worked extra)"], ["use", "Used as time off"], ["payout", "Paid out"]];
+const bankBalance = (e) => (e.bank || []).reduce((n, y) => n + (y.type === "bank" ? 1 : -1) * num(y.hours), 0);
 
 /* ================================================================
    Barcode scanner + product lookup
