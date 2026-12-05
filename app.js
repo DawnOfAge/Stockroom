@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 75; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 76; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -253,7 +253,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -3361,6 +3361,13 @@ const HELP = [
     "Tap an item to change it or add a picture, or + New line item to add one. Turn off Active to stop it being added to jobs; an item that's on a job can't be deleted.",
     "Each job keeps its own copy of its line items at the price it was sold at. Changing a price in Line items (by hand or by import) never changes a job. On a job, Edit line items changes quantities or prices, removes lines, or adds one from Line items at today's price.",
   ] },
+  { id: "jobcosting", title: "Job costing (price, labour, materials, profit)", who: "admin", steps: [
+    "Open a job from Admin Tools › Job List. Job costing at the top shows the price, labour, materials and what's left as profit, with a pie chart. Tap or hover a slice to see its amount.",
+    "Price is the job's line items, at the price it was sold at. A job without line items uses its Jobber value.",
+    "Labour comes from the Time clock: hours (with lunch taken off) × each person's hourly pay in Employees. Hours count for a job when someone punched in at it, Jobber's timesheet names it, or their crew was on it in Job Scheduling that day. Tap a person to see their days. Someone with no pay set shows their hours but no cost.",
+    "Materials are everything checked out from the Stockroom to the job (its job number / PO) at the cost when it was taken, less returns. Tap an item to see each checkout and return.",
+    "Refresh reloads the costs after new punches or checkouts.",
+  ] },
   { id: "timeclock", title: "Time clock", who: "all", steps: [
     "Home › Time clock › Punch in when you get to work. It only works at the shop or at the job your crew is scheduled for today, so allow location for the app.",
     "Punching in after the start time (7:00 AM) brings up a Level 1 write-up already filled in. Read it and sign it; you're punched in at the time you arrived.",
@@ -5138,7 +5145,7 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 // Once per session: line up Employees files with app accounts and crews (fills gaps only; never moves anyone off a real crew).
@@ -7745,7 +7752,159 @@ async function signOutClean(before) {
   return true;
 }
 // ---- One job, as its own page (view: jobview).
-function openJobView(j) { S.jbId = j.id; go("jobview"); window.scrollTo(0, 0); }
+function openJobView(j) { S.jbId = j.id; S.jc = null; go("jobview"); window.scrollTo(0, 0); }
+/* ================================================================
+   Job costing (job page). Price = the job's line items. Labour = Time clock hours on the job × each
+   person's hourly pay (Employees). Hours count for a job when the person punched in at it, Jobber's
+   timesheet names it, or their crew was scheduled on it that day. Materials = Stockroom checkouts to
+   the job (its PO / job number) at the cost when taken, less returns. Profit = what's left.
+   ================================================================ */
+const jcVariants = (jn) => { const s = String(jn || "").trim(); const out = [s]; if (/^\d+$/.test(s)) out.push(+s); return out.filter((x) => x !== ""); };
+const jcJobNo = (s) => { const t = String(s || ""); const m = t.match(/#\s*(\d{2,})/) || t.match(/^\s*(\d{2,})\b/); return m ? m[1] : ""; };
+const jcPunchJob = (p) => (p.inSite && p.inSite.jobNumber) || (p.inSite && p.inSite.kind === "job" ? jcJobNo(String(p.inSite.label || "").split(" · ")[0]) : "") || (p.source === "jobber" ? jcJobNo(p.jobberJob) : "");
+const jcChunks = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
+async function jcLoad(j) {
+  const jn = String(j.jobNumber).trim(), v = jcVariants(jn), docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const key = j.id; S.jc = { id: key, state: "loading" };
+  try {
+    const [sched, tagged, outs, rets] = await Promise.all([
+      fb.getDocs(fb.query(col("schedule"), fb.where("jobNumber", "in", v))).then(docs),
+      fb.getDocs(fb.query(col("punches"), fb.where("inSite.jobNumber", "in", v))).then(docs),
+      fb.getDocs(fb.query(col("checkouts"), fb.where("po", "in", v))).then(docs),
+      fb.getDocs(fb.query(col("returns"), fb.where("po", "in", v))).then(docs)]);
+    const dates = [...new Set(sched.map((s) => s.date))];
+    const onDays = (await Promise.all(jcChunks(dates, 30).map((c) => fb.getDocs(fb.query(col("punches"), fb.where("date", "in", c))).then(docs)))).flat();
+    // Older punches (before job numbers were saved on them) that name this job, from what's already loaded.
+    const loose = S.punches.filter((p) => jcPunchJob(p) === jn);
+    const byId = new Map();
+    const add = (p, how) => { if (p.status !== "closed" || !p.outAt) return; if (!byId.has(p.id)) byId.set(p.id, Object.assign({}, p, { how })); };
+    tagged.concat(loose).forEach((p) => add(p, p.source === "jobber" ? "jobber" : "here"));
+    onDays.forEach((p) => { const pj = jcPunchJob(p); if (pj && pj !== jn) return;   // punched in at (or booked to) another job
+      const sd = sched.find((s) => s.date === p.date && (s.crewId === p.crewId || (!p.crewId && (S.users.find((u) => u.id === p.uid) || {}).crewId === s.crewId)));
+      if (sd) add(p, pj === jn ? (p.source === "jobber" ? "jobber" : "here") : "sched"); });
+    if (!S.jc || S.jc.id !== key) return;
+    S.jc = { id: key, state: "ready", at: Date.now(), punches: [...byId.values()], outs, rets, sched };
+  } catch (e) { console.warn(e); if (S.jc && S.jc.id === key) S.jc = { id: key, state: "error", msg: errText(e) }; }
+  if (S.view === "jobview" && S.jbId === key && $("sheet").hidden) render();
+}
+function jcCompute(j) {
+  const d = S.jc && S.jc.id === j.id && S.jc.state === "ready" ? S.jc : null;
+  const items = Array.isArray(j.items) ? j.items : jvItemsFromJobber(j);
+  const itemsTotal = r2(items.reduce((n, x) => n + (x.total != null ? num(x.total) : 0), 0));
+  const price = itemsTotal > 0 ? itemsTotal : num(j.value);
+  if (!d) return { ready: false, price, itemsTotal, items };
+  // Labour: one row per person
+  const people = new Map();
+  const best = (list) => list.find((x) => x.payRate != null && x.active !== false) || list.find((x) => x.payRate != null) || list[0] || null;
+  d.punches.forEach((p) => { const e = best(S.employees.filter((x) => p.uid && x.userUid === p.uid)) || best(S.employees.filter((x) => normName(x.name) === normName(p.name)));
+    const k = p.uid || "n:" + normName(p.name); const row = people.get(k) || { key: k, name: (e && e.name) || p.name || "Unknown", emp: e || null, rate: e && e.payRate != null ? num(e.payRate) : null, min: 0, days: [], lab: false };
+    const min = tcWorked(p) || 0; row.min += min; row.days.push(Object.assign({ min }, p)); row.lab = row.lab || (S.users.find((u) => u.id === p.uid) || {}).role === "labourer"; people.set(k, row); });
+  const labour = [...people.values()].map((r) => Object.assign(r, { hours: r.min / 60, cost: r.rate != null ? r2(r.min / 60 * r.rate) : null, days: r.days.sort((a, b) => a.inAt - b.inAt) }))
+    .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.min - a.min);
+  let labourCost = r2(labour.reduce((n, r) => n + (r.cost || 0), 0)), labourFrom = "time";
+  const noRate = labour.filter((r) => r.rate == null);
+  const jl = jbLabour(j);
+  if (!labour.length && jl.cost) { labourCost = r2(jl.cost); labourFrom = "jobber"; }
+  // Materials: by item, checkouts less returns
+  const mat = new Map();
+  const addLine = (l, sign, doc, kind) => { const k = l.itemId || normName(l.name); const m = mat.get(k) || { key: k, name: l.name, unit: l.unit || "", qty: 0, cost: 0, moves: [] };
+    m.qty += sign * num(l.qty); m.cost += sign * num(l.lineTotal); m.moves.push({ kind, at: doc.at, number: doc.number, qty: sign * num(l.qty), cost: sign * num(l.lineTotal), crew: doc.crewName, who: kind === "out" ? doc.foremanName : doc.returnedByName }); mat.set(k, m); };
+  d.outs.forEach((c) => (c.lines || []).forEach((l) => addLine(l, 1, c, "out")));
+  d.rets.forEach((c) => (c.lines || []).forEach((l) => addLine(l, -1, c, "ret")));
+  const materials = [...mat.values()].map((m) => Object.assign(m, { qty: Math.round(m.qty * 100) / 100, cost: r2(m.cost), moves: m.moves.sort((a, b) => a.at - b.at) })).filter((m) => m.qty || m.cost).sort((a, b) => b.cost - a.cost);
+  const matCost = r2(materials.reduce((n, m) => n + m.cost, 0));
+  const profit = r2(price - labourCost - matCost);
+  return { ready: true, price, itemsTotal, items, labour, labourCost, labourFrom, noRate, materials, matCost, profit, margin: price > 0 ? Math.round(100 * profit / price) : null,
+    hours: labour.reduce((n, r) => n + r.min, 0) / 60, outs: d.outs.length, rets: d.rets.length, jobberLabour: jl.cost };
+}
+// Donut: labour, materials, profit (or, at a loss, labour and materials of the total cost).
+function jcDonut(c) {
+  const segs = [["lab", "Labour", c.labourCost], ["mat", "Materials", c.matCost]].concat(c.profit >= 0 ? [["pro", "Profit", c.profit]] : []).filter((s) => s[2] > 0);
+  const total = segs.reduce((n, s) => n + s[2], 0), R = 80, W = 26, C = 2 * Math.PI * R, NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 200 200"); svg.setAttribute("class", "jc-donut"); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `Price ${money(c.price, 0)}: labour ${money(c.labourCost, 0)}, materials ${money(c.matCost, 0)}, ${c.profit >= 0 ? "profit" : "loss"} ${money(Math.abs(c.profit), 0)}`);
+  const mk = (tag, at) => { const n = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => n.setAttribute(k, v)); return n; };
+  svg.append(mk("circle", { cx: 100, cy: 100, r: R, fill: "none", class: "jc-track", "stroke-width": W }));
+  const centre = h("div", { class: "jc-centre" });
+  const setCentre = (k) => { const s = segs.find((x) => x[0] === k);
+    if (s) centre.replaceChildren(el("small", null, s[1]), el("b", null, money(s[2], 0)), el("span", null, c.price > 0 ? Math.round(100 * s[2] / (c.profit >= 0 ? c.price : total)) + "%" : ""));
+    else if (!c.labourCost && !c.matCost) centre.replaceChildren(el("small", null, "No costs yet"), el("b", null, money(c.price, 0)), el("span", null, "price"));
+    else if (c.profit >= 0) centre.replaceChildren(el("small", null, "Profit"), el("b", { class: "pos" }, money(c.profit, 0)), el("span", null, c.margin != null ? `${c.margin}% margin` : ""));
+    else centre.replaceChildren(el("small", null, "Loss"), el("b", { class: "neg" }, "−" + money(-c.profit, 0)), el("span", null, c.price > 0 ? `${Math.round(-100 * c.profit / c.price)}% over the price` : "no price set"));
+    svg.querySelectorAll(".jc-seg").forEach((p) => p.classList.toggle("dim", !!k && p.dataset.k !== k));
+    document.querySelectorAll(".jc-leg-row").forEach((r) => r.classList.toggle("on", !!k && r.dataset.k === k)); };
+  let off = 0; const gap = segs.length > 1 ? 2 : 0;   // 2px of surface between slices
+  segs.forEach(([k, label, v]) => { const len = Math.max(0, C * v / total - gap);
+    const p = mk("circle", { cx: 100, cy: 100, r: R, fill: "none", class: "jc-seg " + k, "stroke-width": W, "stroke-dasharray": `${len} ${C - len}`, "stroke-dashoffset": String(-off), transform: "rotate(-90 100 100)", tabindex: "0", "data-k": k });
+    p.append(mk("title", {})); p.lastChild.textContent = `${label}: ${money(v, 0)}`;
+    ["mouseenter", "focus"].forEach((ev) => p.addEventListener(ev, () => setCentre(k))); ["mouseleave", "blur"].forEach((ev) => p.addEventListener(ev, () => setCentre(null)));
+    p.addEventListener("click", () => setCentre(k)); svg.append(p); off += C * v / total; });
+  setCentre(null);
+  return { node: h("div", { class: "jc-ring" }, svg, centre), setCentre };
+}
+function jcCard(j, c) {
+  const card = h("section", { class: "jv-card jv-wide jc-card" }, h("div", { class: "jc-head" }, el("h3", null, "Job costing"),
+    c.ready ? h("button", { class: "linkish", type: "button", onclick: () => { S.jc = null; render(); } }, "Refresh") : null));
+  if (!c.ready) { card.append(h("div", { class: "jc-loading" }, el("span", "jc-spin"), el("span", "t2", S.jc && S.jc.state === "error" ? "Couldn't load the costs: " + S.jc.msg : "Adding up the time sheets and materials…"))); return card; }
+  const d = jcDonut(c);
+  const row = (k, label, val, sub, cls) => { const r = h("div", { class: "jc-leg-row " + (cls || ""), "data-k": k, tabindex: k ? "0" : null },
+      k ? el("span", "jc-sw " + k) : el("span", "jc-sw none"), h("span", { class: "jc-leg-l" }, el("b", null, label), sub ? el("small", null, sub) : null), el("b", "jc-leg-v", val));
+    if (k) { ["mouseenter", "focus"].forEach((ev) => r.addEventListener(ev, () => d.setCentre(k))); ["mouseleave", "blur"].forEach((ev) => r.addEventListener(ev, () => d.setCentre(null))); }
+    return r; };
+  const pct = (v) => (c.price > 0 ? ` · ${Math.round(100 * v / c.price)}%` : "");
+  const leg = h("div", { class: "jc-legend" },
+    row(null, "Price", money(c.price), c.itemsTotal > 0 ? `${c.items.length} line item${c.items.length === 1 ? "" : "s"}` : "Job value (no line items)", "price"),
+    row("lab", "Labour", money(c.labourCost), c.labourFrom === "jobber" ? "Jobber's labour cost (no time sheets on this job)" + pct(c.labourCost) : c.labour.length ? `${tcHrs(Math.round(c.hours * 60))} h · ${c.labour.length} ${c.labour.length === 1 ? "person" : "people"}` + pct(c.labourCost) : "No time sheets yet"),
+    row("mat", "Materials", money(c.matCost), c.materials.length ? `${c.materials.length} item${c.materials.length === 1 ? "" : "s"} from the Stockroom` + pct(c.matCost) : "Nothing checked out yet"),
+    row(c.profit >= 0 ? "pro" : null, c.profit >= 0 ? "Profit" : "Loss", (c.profit < 0 ? "−" : "") + money(Math.abs(c.profit)), !c.labourCost && !c.matCost ? "No costs recorded yet" : c.margin != null ? `${c.margin}% of the price` : "", c.profit >= 0 ? "profit" : "loss"));
+  const notes = [];
+  if (c.noRate.length) notes.push(`${c.noRate.map((r) => r.name).join(", ")} ${c.noRate.length === 1 ? "has" : "have"} no hourly pay in Employees, so ${c.noRate.length === 1 ? "their" : "their"} ${tcHrs(Math.round(c.noRate.reduce((n, r) => n + r.min, 0)))} h aren't in labour.`);
+  if (c.labourFrom === "time" && c.jobberLabour) notes.push(`Jobber's labour cost for this job was ${money(c.jobberLabour)}.`);
+  if (c.itemsTotal > 0 && num(j.value) && Math.abs(c.itemsTotal - num(j.value)) >= 1) notes.push(`Jobber's total for this job is ${money(num(j.value))}; the line items add up to ${money(c.itemsTotal)}.`);
+  card.append(h("div", { class: "jc-body" }, d.node, leg)); if (notes.length) card.append(h("div", { class: "jc-notes" }, ...notes.map((n) => el("p", null, n))));
+  return card;
+}
+function jcLabourCard(j, c) {
+  const card = h("section", { class: "jv-card jv-wide" }, h("div", { class: "jc-head" }, el("h3", null, "Labour"), c.ready && c.labour.length ? el("b", "jc-head-v", money(c.labourCost)) : null));
+  if (!c.ready) { card.append(el("p", "t2", "Loading…")); return card; }
+  if (!c.labour.length) { card.append(h("div", { class: "jc-empty" }, el("b", null, "No time sheets on this job yet"),
+    el("small", null, c.labourFrom === "jobber" ? `Using Jobber's labour cost of ${money(c.labourCost)} until there are. ` + "Hours count here when someone punches in at this job, Jobber's timesheet names it, or their crew is on it in Job Scheduling." : "Hours count here when someone punches in at this job, Jobber's timesheet names it, or their crew is on it in Job Scheduling."))); return card; }
+  const HOW = { here: "Punched in at this job", jobber: "Jobber timesheet", sched: "Crew on this job that day" };
+  const list = h("div", { class: "jc-table" }, h("div", { class: "jc-tr jc-th" }, el("span", null, "Employee"), el("span", null, "Days"), el("span", null, "Hours"), el("span", null, "Rate"), el("span", null, "Cost")));
+  c.labour.forEach((r) => { const ini = String(r.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    const days = new Set(r.days.map((x) => x.date)).size;
+    list.append(h("details", { class: "jc-det" }, h("summary", { class: "jc-tr" },
+        h("span", { class: "jc-who" }, el("span", "jc-av", ini), h("span", {}, el("b", null, r.name), el("small", null, r.lab ? "Labourer" : r.emp && r.emp.crewId ? (S.crews.find((x) => x.id === r.emp.crewId) || {}).name || "" : ""))),
+        h("span", { class: "jc-n" }, String(days), el("span", "jc-mu", days === 1 ? " day" : " days")), h("span", { class: "jc-n" }, tcHrs(r.min), el("span", "jc-mu", " h")), el("span", "jc-n", r.rate != null ? money(r.rate) + "/h" : "—"), el("b", "jc-n", r.cost != null ? money(r.cost) : "No rate")),
+      h("div", { class: "jc-sub" }, ...r.days.map((p) => h("div", { class: "jc-subrow" }, el("span", null, fmtDay(p.date, { weekday: "short", month: "short", day: "numeric" })),
+        el("span", null, p.noTimes ? "Hours only" : `${tcClock(p.inAt)} – ${tcClock(p.outAt)}${p.lunchMin ? ` · ${p.lunchMin} min lunch` : ""}`), el("span", "jc-how " + p.how, HOW[p.how]), el("b", "jc-n", tcHrs(p.min) + " h")))))); });
+  list.append(h("div", { class: "jc-tr jc-tf" }, el("b", null, "Total"), el("span"), el("b", "jc-n", tcHrs(Math.round(c.hours * 60))), el("span"), el("b", "jc-n", money(c.labourCost))));
+  card.append(list, el("p", "jc-foot", "Hours have lunch taken off. Cost is hours × the person's hourly pay in Employees. Tap a person to see their days."));
+  return card;
+}
+function jcMaterialsCard(j, c) {
+  const card = h("section", { class: "jv-card jv-wide" }, h("div", { class: "jc-head" }, el("h3", null, "Materials used"), c.ready && c.materials.length ? el("b", "jc-head-v", money(c.matCost)) : null));
+  if (!c.ready) { card.append(el("p", "t2", "Loading…")); return card; }
+  if (!c.materials.length) { card.append(h("div", { class: "jc-empty" }, el("b", null, "No materials checked out to this job yet"), el("small", null, `When a crew checks out from the Stockroom and picks job ${j.jobNumber}, it shows here at the cost when it was taken. Returns come off.`))); return card; }
+  const list = h("div", { class: "jc-table mat" }, h("div", { class: "jc-tr jc-th" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Avg cost"), el("span", null, "Total")));
+  c.materials.forEach((m) => { const it = S.items.find((x) => x.id === m.key);
+    const pic = el("span", "jc-mpic"); if (it && it.photo) pic.append(h("img", { src: it.photo, alt: "", loading: "lazy" })); else pic.textContent = (m.name || "?").slice(0, 1).toUpperCase();
+    list.append(h("details", { class: "jc-det" }, h("summary", { class: "jc-tr" }, h("span", { class: "jc-who" }, pic, h("span", {}, el("b", null, m.name), el("small", null, `${m.moves.filter((x) => x.kind === "out").length} checkout${m.moves.filter((x) => x.kind === "out").length === 1 ? "" : "s"}${m.moves.some((x) => x.kind === "ret") ? " · returns taken off" : ""}`))),
+        el("span", "jc-n", `${m.qty} ${m.unit}`), el("span", "jc-n", m.qty ? money(m.cost / m.qty) : "—"), el("b", "jc-n", money(m.cost))),
+      h("div", { class: "jc-sub" }, ...m.moves.map((x) => h("div", { class: "jc-subrow" }, el("span", null, new Date(x.at).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })),
+        el("span", null, [x.number, x.crew, x.who].filter(Boolean).join(" · ")), el("span", "jc-how " + (x.kind === "out" ? "out" : "ret"), x.kind === "out" ? "Checked out" : "Returned"), el("b", "jc-n", `${x.qty > 0 ? "" : "−"}${Math.abs(x.qty)} · ${x.cost < 0 ? "−" : ""}${money(Math.abs(x.cost))}`)))))); });
+  list.append(h("div", { class: "jc-tr jc-tf" }, el("b", null, "Total"), el("span"), el("span"), el("b", "jc-n", money(c.matCost))));
+  card.append(list, el("p", "jc-foot", `${c.outs} checkout${c.outs === 1 ? "" : "s"}${c.rets ? ` and ${c.rets} return${c.rets === 1 ? "" : "s"}` : ""} for job ${j.jobNumber}, at the cost of each item when it was taken.`));
+  return card;
+}
+// Once a session: save the job number on recent punches that don't have it yet (so the job page can find them quickly).
+let jcTagDone = false;
+function jcTagPunches() {
+  if (jcTagDone || !isAdmin() || !S.punchLoaded) return; jcTagDone = true;
+  const todo = S.punches.filter((p) => p.inSite && !p.inSite.jobNumber && jcPunchJob(p)); if (!todo.length) return;
+  jcChunks(todo, 400).forEach((ch) => { const b = fb.writeBatch(db); ch.forEach((p) => b.update(ref("punches", p.id), { "inSite.jobNumber": jcPunchJob(p) })); b.commit().catch((e) => console.warn(e)); });
+}
+
 function renderJobView(view) {
   view.replaceChildren();
   const j = S.jobBook.find((x) => x.id === S.jbId);
@@ -7759,16 +7918,24 @@ function renderJobView(view) {
   const fd = (k) => (k ? fmtDay(k, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) : "");
   // Hero
   const daysW = jbDays(j.value);
+  if (!S.jc || S.jc.id !== j.id) jcLoad(j);
+  const cst = jcCompute(j);
   view.append(h("section", { class: "jv-hero" },
     h("div", { class: "jv-hero-top" }, h("div", { class: "jv-id" }, el("span", "jv-num", "#" + j.jobNumber), j.source === "Jobber" ? el("span", "jv-src", "From Jobber") : null),
       h("div", { class: "jv-tags" }, el("span", "tag " + st[0], st[1] + (j.statusSource === "inferred" ? " (guess)" : "")))),
     el("h2", "jv-title", j.title || j.type || "Job"),
     h("div", { class: "jv-who" }, j.customer ? el("b", null, j.customer) : null, j.address ? h("a", { class: "jv-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null),
     h("div", { class: "jv-stats" },
-      h("div", {}, el("small", null, "Job value"), el("b", null, money(num(j.value), 0))),
+      h("div", {}, el("small", null, cst.itemsTotal > 0 ? "Price (line items)" : "Job value"), el("b", null, money(cst.price, 0))),
+      cst.ready && (cst.labourCost || cst.matCost) ? h("div", {}, el("small", null, cst.profit >= 0 ? "Profit so far" : "Loss so far"), el("b", { class: cst.profit >= 0 ? "jc-pos" : "jc-neg" }, (cst.profit < 0 ? "−" : "") + money(Math.abs(cst.profit), 0) + (cst.margin != null ? ` · ${cst.margin}%` : ""))) : null,
       h("div", {}, el("small", null, "Days of work"), el("b", null, fmtDays(daysW))),
       h("div", {}, el("small", null, "Type of job"), el("b", null, j.type || "Not set")),
       sched.length ? h("div", {}, el("small", null, "On the schedule"), el("b", null, `${sched.length} day${sched.length === 1 ? "" : "s"}`)) : j.visits != null ? h("div", {}, el("small", null, "Visits"), el("b", null, String(j.visits))) : null)));
+  // Price, labour, materials, profit
+  view.append(jcCard(j, cst));
+  view.append(h("section", { class: "jv-card jv-wide jc-items" }, h("div", { class: "jc-head" }, el("h3", null, "Line items"), cst.itemsTotal > 0 ? el("b", "jc-head-v", money(cst.itemsTotal)) : null),
+    el("p", "jc-lead", "These make up the price of the job."), jvLineItemList(j)));
+  view.append(h("div", { class: "jc-pair" }, jcLabourCard(j, cst), jcMaterialsCard(j, cst)));
   // Timeline
   const steps = [["Created", j.createdDate], ["Sold", j.soldDate && j.soldDate !== j.createdDate ? j.soldDate : null], ["First visit", j.startDate || (sched[0] && sched[0].date)], ["Last visit", j.endDate || (sched.length > 1 ? sched[sched.length - 1].date : null)],
     [j.status === "cancelled" ? "Cancelled" : "Closed", j.completedDate || j.cancelledDate]].filter((s) => s[1]);
@@ -7793,7 +7960,6 @@ function renderJobView(view) {
   const team = String(j.visitsAssignedTo || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
   const crews = [...new Set(sched.map((s) => s.crewName || prCrewName(s.crewId)))];
   grid.append(h("section", { class: "jv-card jv-wide" }, el("h3", null, "The work"),
-      jvLineItemList(j),
       team.length || crews.length ? h("div", { class: "jv-chips" }, ...crews.map((c) => el("span", "jv-chip crew", c)), ...team.map((t) => el("span", "jv-chip", t))) : null,
       j.instructions ? h("p", { class: "jv-pre" }, j.instructions) : null,
       jvPhotoSlot()));
@@ -8772,7 +8938,7 @@ function startPunchData() {
   S.punchStart = Date.now(); setTimeout(() => { if (!S.punchLoaded && S.view === "home" && $("sheet").hidden) render(); }, 12000);
   listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; });
   listen(isAdmin() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true;
+    (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
       if (["home", "admintools", "employees"].includes(S.view) && !(S.view === "admintools" && S.atTab !== "timeclock") && $("sheet").hidden) render();
       tcResume(); setTimeout(tcMaybeForgot, 1500); });
 }
@@ -8822,7 +8988,7 @@ async function tcSitesToday() {
   const crewId = S.me.crewId;
   if (crewId) {
     let d = null; try { const s = await fb.getDoc(ref("schedule", schedId(dayKey(), crewId))); d = s.exists() ? s.data() : null; } catch (e) { d = S.sched.find((x) => x.date === dayKey() && x.crewId === crewId) || null; }
-    if (d && d.address) { const pt = d.lat != null ? { lat: d.lat, lng: d.lng } : await tcGeocode(d.address); out.push({ kind: "job", label: schedLabel(d), address: d.address, pt: pt || null }); }
+    if (d && d.address) { const pt = d.lat != null ? { lat: d.lat, lng: d.lng } : await tcGeocode(d.address); out.push({ kind: "job", label: schedLabel(d), address: d.address, pt: pt || null, jobNumber: String(d.jobNumber || "") }); }
   }
   return out;
 }
@@ -8843,7 +9009,7 @@ async function tcPunchIn(btn) {
   if (pos.err) { tcNoGps(pos.err); return; }
   const m = tcMatch(pos, sites);
   if (!m.ok) { tcNotHere(m.ds, pos); return; }
-  const p = { at, loc: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, site: { kind: m.ok.kind, label: m.ok.label, address: m.ok.address || "", dist: m.ok.dist } };
+  const p = { at, loc: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, site: Object.assign({ kind: m.ok.kind, label: m.ok.label, address: m.ok.address || "", dist: m.ok.dist }, m.ok.jobNumber ? { jobNumber: m.ok.jobNumber } : {}) };
   const late = tcLateMin(at), first = !tcMine().some((x) => x.date === dayKey(new Date(at)));
   if (late > 0 && first && !isAdmin()) { tcLate(p, late); return; }
   tcCommitIn(p);
@@ -9199,7 +9365,7 @@ async function tciPreview(fileName, text) {
       for (let i = 0; i < list.length; i += 400) { const b = fb.writeBatch(db);
         list.slice(i, i + 400).forEach((x) => { const u = S.users.find((y) => y.id === x.uid) || {}; const worked = Math.max(0, Math.round((x.outAt - x.inAt) / 60e3) - x.lunch);
           b.set(ref("punches", x.id), { uid: x.uid, name: u.name || x.name, role: u.role || "", crewId: u.crewId || "", date: x.date, inAt: x.inAt, outAt: x.outAt, lunchMin: x.lunch, workedMin: worked, status: "closed",
-            inSite: { kind: "jobber", label: x.job || "Jobber" }, source: "jobber", jobberName: x.name, jobberJob: x.job, jobberNote: x.note, noTimes: x.noTimes, late: false, lateMin: 0, writeUpId: "",
+            inSite: Object.assign({ kind: "jobber", label: x.job || "Jobber" }, jcJobNo(x.job) ? { jobNumber: jcJobNo(x.job) } : {}), source: "jobber", jobberName: x.name, jobberJob: x.job, jobberNote: x.note, noTimes: x.noTimes, late: false, lateMin: 0, writeUpId: "",
             addedBy: "Jobber import", importFile: fileName, importedAt: now, importedBy: S.me.name, createdAt: now }); });
         await b.commit(); btn.textContent = `Importing… ${Math.min(i + 400, list.length)} of ${list.length}`; }
       S.tcOld = {}; S.tcWho = ""; S.tcWeek = weekOf(list.reduce((a, x) => x.date > a ? x.date : a, "0000"));

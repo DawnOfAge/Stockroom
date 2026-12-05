@@ -1,12 +1,21 @@
 {
-  "version": 75,
+  "version": 76,
   "date": "2026-12-05",
   "notes": [
-    "New Admin Tools › Line items: your products and services with description, Service or Material, price, cost and margin, duration, taxable and a picture. Add, edit, deactivate, and import Jobber's Product / Service list (CSV)",
-    "Jobs now keep their own copy of their line items at the price they were sold at, with the picture from Line items. Changing a price in Line items never changes a job",
-    "On a job, Edit line items: change quantities or prices, remove lines, or add one from Line items at today's price"
+    "Job pages now have Job costing: a pie chart of labour, materials and profit, with the price, margin and profit so far at the top",
+    "Price comes from the job's line items (at the price it was sold at). Labour comes from the Time clock: each person's hours on the job × their hourly pay, row by row, tap a person for their days",
+    "Materials used: everything checked out from the Stockroom to the job, at the cost when it was taken, less returns. Tap an item for each checkout and return"
   ],
   "releases": [
+    {
+      "version": 76,
+      "date": "2026-12-05",
+      "notes": [
+        "Job pages now have Job costing: a pie chart of labour, materials and profit, with the price, margin and profit so far at the top",
+        "Price comes from the job's line items (at the price it was sold at). Labour comes from the Time clock: each person's hours on the job × their hourly pay, row by row, tap a person for their days",
+        "Materials used: everything checked out from the Stockroom to the job, at the cost when it was taken, less returns. Tap an item for each checkout and return"
+      ]
+    },
     {
       "version": 75,
       "date": "2026-12-05",
