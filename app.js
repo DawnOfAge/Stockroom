@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 69; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 70; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -3379,7 +3379,7 @@ const HELP = [
   ] },
   { id: "leaders", title: "Leaderboards", who: "all", steps: [
     "Open Leaderboards on the main screen. Crews are ranked by labour % for the month: what the crew's hours cost compared with the value of the jobs they completed. Lower is better.",
-    "1st place gets a gold crown, 2nd silver and 3rd bronze. Your crew is highlighted. Switch between This month and Last month.",
+    "1st place gets a gold crown, 2nd silver and 3rd bronze. Your crew is highlighted. Switch between This month and Last month, or pick any month from the past year under Earlier.",
     "On the first Monday of each month, everyone on last month's top three crews gets a celebration when they open the app.",
     "Admins: standings come from the completed jobs recorded in Employees (job value and hours) and the crews in Crews. Only admins see dollar amounts.",
   ] },
@@ -5831,6 +5831,9 @@ function openAlertForm() {
    three crews from last month get a celebration when they open the app.
    ================================================================ */
 const prevMonthKey = (k) => { const [y, m] = (k || monthKey()).split("-").map(Number); return monthKey(new Date(y, m - 2, 1)); };
+// Leaderboard months: this month and the 12 before it (a full year back).
+const LB_BACK = 12;
+const lbMonths = () => { const out = [monthKey()]; while (out.length <= LB_BACK) out.push(prevMonthKey(out[out.length - 1])); return out; };
 const monthName = (k) => { const [y, m] = k.split("-").map(Number); return new Date(y, m - 1, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" }); };
 const PLACE = ["gold", "silver", "bronze"];
 const ordinal = (n) => n + (["th", "st", "nd", "rd"][(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || "th");
@@ -5853,14 +5856,15 @@ function lbCompute(mk) {
   ranked.forEach((r, i) => { r.rank = i + 1; });
   return rows.sort((a, b) => (a.rank || 999) - (b.rank || 999) || a.name.localeCompare(b.name));
 }
-// Admin: publish this month's and last month's standings (only when they change).
+// Admin: publish the standings for this month and the 12 before it (only months that changed).
 let lbTimer = null;
 function lbPublishSoon() {
   if (!isAdmin()) return;
   clearTimeout(lbTimer);
   lbTimer = setTimeout(() => {
     if (!S.employeesLoaded) return;
-    [monthKey(), prevMonthKey()].forEach((mk) => {
+    if (!S.jbLoaded) return;   // wait for the Job List, or Jobber labour would be missing from the standings
+    lbMonths().forEach((mk) => {
       const crews = lbCompute(mk).map(({ _value, _labour, _hours, ...pub }) => pub);
       const old = S.lb[mk];
       if (old && JSON.stringify(old.crews) === JSON.stringify(crews)) return;
@@ -5871,7 +5875,7 @@ function lbPublishSoon() {
 }
 function startLeaderData() {
   S.lb = {};
-  [monthKey(), prevMonthKey()].forEach((mk) => listen(ref("leaderboard", mk), (s) => { S.lb[mk] = s.exists() ? s.data() : null; S.lbLoaded = true; if (S.view === "leaders" || S.view === "home") render(); lbMaybeCelebrate(); }));
+  lbMonths().forEach((mk) => listen(ref("leaderboard", mk), (s) => { S.lb[mk] = s.exists() ? s.data() : null; S.lbLoaded = true; if (S.view === "leaders" || S.view === "home") render(); lbMaybeCelebrate(); }));
 }
 
 function crownIcon(place) {
@@ -5889,6 +5893,10 @@ function renderLeaders(view) {
   const data = live ? { crews: lbCompute(mk) } : S.lb[mk];
   const seg = h("div", { class: "seg lb-seg" });
   [[cur, "This month"], [prevMonthKey(), "Last month"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(mk === k), onclick: () => { S.lbMonth = k; render(); } }, l)));
+  const older = lbMonths().slice(2), pick = h("select", { class: "lb-pick", "aria-label": "Earlier month" }, h("option", { value: "" }, "Earlier…"),
+    ...older.map((k) => h("option", { value: k, selected: mk === k }, monthName(k))));
+  pick.addEventListener("change", () => { if (pick.value) { S.lbMonth = pick.value; render(); } });
+  seg.append(pick);
   view.append(h("div", { class: "lb-head" }, h("div", {}, el("div", "lb-k", "Crew leaderboard"), el("div", "lb-month", monthName(mk) + (mk === cur ? " · so far" : " · final"))), seg));
   const crews = data && data.crews ? data.crews : [];
   const ranked = crews.filter((c) => c.rank), unranked = crews.filter((c) => !c.rank);
@@ -6850,7 +6858,7 @@ const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
 const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
 function startJobBookData() {
   if (!isAdmin()) return;
-  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; if (["joblist", "home", "jobview"].includes(S.view)) render(); });
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); if (["joblist", "home", "jobview"].includes(S.view)) render(); });
   listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
 }
 // Jobber has no sold date; its created date stands in for reports (the job record keeps sold date blank).
