@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 70; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 71; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -278,8 +278,8 @@ function startData() {
   if (isAdmin()) startSubData();
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
-  listen(col("users"), (s) => { S.users = docs(s); render(); });
-  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) lbPublishSoon(); render(); });
+  listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); render(); });
+  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) { empCrewBackfill(); lbPublishSoon(); } render(); });
   if (isStaff()) listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   else startCrewJobs();
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
@@ -1274,6 +1274,9 @@ function openUserForm(u) {
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
+      // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
+      const emp = S.employees.find((e) => e.userUid === u.id);
+      if (emp && isAdmin() && (emp.crewId || "") !== (crewId || "")) fb.updateDoc(ref("employees", emp.id), { crewId: crewId || "", updatedAt: Date.now() }).catch((e) => toast(errText(e)));
       closeSheet(); toast("Saved"); return;
     }
     const username = cleanUsername($("u-user").value), pass = $("u-pass").value;
@@ -5115,8 +5118,17 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
+}
+// Once per session: an Employees file with no crew takes the crew from its app account (blanks only; never overwrites).
+let empCrewFilled = false;
+function empCrewBackfill() {
+  if (empCrewFilled || !isAdmin() || !S.employeesLoaded || !S.users.length || !S.crews.length) return;   // wait until all three have loaded
+  const fix = S.employees.filter((e) => !e.crewId && e.userUid).map((e) => [e, S.users.find((u) => u.id === e.userUid)]).filter(([, u]) => u && u.crewId && S.crews.some((c) => c.id === u.crewId));
+  empCrewFilled = true; if (!fix.length) return;
+  const b = fb.writeBatch(db); fix.forEach(([e, u]) => b.update(ref("employees", e.id), { crewId: u.crewId, updatedAt: Date.now() }));
+  b.commit().then(() => toast(`${fix.length} employee file${fix.length === 1 ? "" : "s"} put on the crew from their app account`, 4000)).catch((x) => { empCrewFilled = false; console.warn(x); });
 }
 function tenure(hire) {
   if (!hire) return "";
@@ -5628,6 +5640,7 @@ function openCrewForm(c) {
       if (t && u && t.assignedUid !== u.id) b.update(ref("trucks", t.id), { assignedUid: u.id, assignedName: u.name, updatedAt: Date.now() });
       // Keep the person's app account on the same crew (it's what checkouts use).
       const syncUser = (e, crewId) => { if (e.userUid && S.users.some((u) => u.id === e.userUid)) b.update(ref("users", e.userUid), { crewId }); };
+      const fmEmp = u && S.employees.find((e) => e.userUid === u.id && e.active !== false); if (fmEmp) sel.add(fmEmp.id);   // the foreman is on their own crew
       S.employees.forEach((e) => { if (sel.has(e.id) && e.crewId !== r.id) { b.update(ref("employees", e.id), { crewId: r.id, updatedAt: Date.now() }); syncUser(e, r.id); } else if (!sel.has(e.id) && c && e.crewId === c.id) { b.update(ref("employees", e.id), { crewId: "", updatedAt: Date.now() }); syncUser(e, ""); } });
       if (division && !(hrSet().divisions || []).includes(division)) b.set(ref("hrSettings", "main"), Object.assign({}, hrSet(), { divisions: (hrSet().divisions || []).concat(division) }));
       await commit(b, "Couldn't save the crew."); closeSheet(); toast(c ? "Saved" : "Added " + data.name);

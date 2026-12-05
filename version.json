@@ -1,11 +1,13 @@
 {
-  "version": 70,
+  "version": 71,
   "date": "2026-12-05",
-  "notes": [
-    "Leaderboards now go back a full year: This month, Last month, or any month from the past 12 under Earlier",
-    "Standings for past months are published for everyone (crew names, labour % and job counts only), and now wait for the Job List to load so Jobber labour is included"
-  ],
+  "notes": "Putting someone on a crew now updates their Employees file too: from the crew's Members, its Foreman, or the Crew on their App account. When an admin opens the app, Employees files with no crew take the crew from the person's app account, so the Leaderboards fill in.",
   "releases": [
+    {
+      "version": 71,
+      "date": "2026-12-05",
+      "notes": "Putting someone on a crew now updates their Employees file too: from the crew's Members, its Foreman, or the Crew on their App account. When an admin opens the app, Employees files with no crew take the crew from the person's app account, so the Leaderboards fill in."
+    },
     {
       "version": 70,
       "date": "2026-12-05",
