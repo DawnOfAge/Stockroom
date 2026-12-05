@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 77; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 78; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -354,18 +354,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -464,7 +464,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -8857,6 +8857,13 @@ function attentionItems() {
   if (cartCount()) a.push({ text: `${cartCount()} item${cartCount() === 1 ? "" : "s"} waiting in your checkout`, cls: "acc", go: () => go("cart") });
   return a;
 }
+// New Feature: a sandbox in its own file (newfeature.js), loaded only when opened. It keeps its own sample data on this device.
+function renderNewFeatureView(view) {
+  $("viewTitle").textContent = "New Feature";
+  if (!view.querySelector(".nf")) view.replaceChildren(h("p", { class: "note", text: "Loading…" }));
+  import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me }))
+    .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
+}
 function renderHome(view) {
   if (isSub()) return renderSubHome(view);
   if (isLab()) return renderLabHome(view);
@@ -8876,6 +8883,10 @@ function renderHome(view) {
     h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));
   view.append(el("div", "section-title", "Sections"));
   const list = h("div", { class: "section-list" });
+  if (isAdmin()) list.append(h("button", { class: "section-row nf-home", type: "button", onclick: () => go("newfeature") },
+    h("span", { class: "sr-icon" }, h("span", { class: "nf-home-ic", "aria-hidden": "true" }, "✦")),
+    h("span", { class: "sr-text" }, el("span", "sr-name", "New Feature"), el("span", "sr-desc", "Try the client → quote → job → visit → invoice workflow on sample data. Nothing in the app changes.")),
+    el("span", "tag acc", "Sandbox")));
   for (const sct of toolkitSections()) list.append(h("button", { class: "section-row", type: "button", onclick: sct.go },
     h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),

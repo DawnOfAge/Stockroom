@@ -1,12 +1,19 @@
 {
-  "version": 77,
+  "version": 78,
   "date": "2026-12-05",
   "notes": [
-    "Every time clock punch now keeps a job number: punching in at a scheduled job saves it automatically, and it shows on each punch in Admin Tools › Time clock and in the CSV download",
-    "Import from Jobber reads a Job # column (or the number in the job name) and saves it on each entry. The preview counts the jobs and flags rows with no job number or a number not in the Job List",
-    "Admins can set, change or clear the Job # when fixing or adding a punch; the change goes on file, and the job page's labour follows it"
+    "New on Home (admins): New Feature, a sandbox of the Jobber-style workflow on sample data: clients with several properties, requests, quotes (versions, approval, deposit), converting a quote into one or more jobs, change orders, visits, invoices and payments, all linked both ways",
+    "It also has a crew view, a read-only Jobber sync simulator, the acceptance checks, and the plan with the questions to answer. Nothing in it touches the real app, Jobber or clients; Reset sample data starts over"
   ],
   "releases": [
+    {
+      "version": 78,
+      "date": "2026-12-05",
+      "notes": [
+        "New on Home (admins): New Feature, a sandbox of the Jobber-style workflow on sample data: clients with several properties, requests, quotes (versions, approval, deposit), converting a quote into one or more jobs, change orders, visits, invoices and payments, all linked both ways",
+        "It also has a crew view, a read-only Jobber sync simulator, the acceptance checks, and the plan with the questions to answer. Nothing in it touches the real app, Jobber or clients; Reset sample data starts over"
+      ]
+    },
     {
       "version": 77,
       "date": "2026-12-05",
