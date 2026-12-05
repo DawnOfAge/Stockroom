@@ -1,15 +1,23 @@
 {
-  "version": 63,
+  "version": 64,
   "date": "2026-12-05",
   "notes": [
-    "Job List import now takes any Jobber jobs export (CSV with a Job # column): every column is stored on the job, including custom fields and columns the app doesn't show yet",
-    "Handles files saved by Excel (UTF-16 or Windows text, semicolon or tab separated, a title line above the headers), several rows for the same job (combined, nothing dropped), and unreadable dates or amounts (kept as text and flagged)",
-    "The import preview shows how each column was matched and which columns are stored but not shown yet. Download (CSV) now includes every Jobber column",
-    "Fixed: an unquoted ; or tab inside a cell no longer shifts the columns of that row (affected all CSV imports)",
-    "Fixed: impossible dates like 31/31/2026 are no longer stored",
-    "If the Firebase rules haven't been updated yet, Import and Erase now stop and say so, instead of failing half-way"
+    "Labour costs report now counts Jobber's labour cost for each completed job in the Job List, dated by its completed date and listed under the job's first assigned crew. Labour hours from Jobber count too",
+    "If a job has a Jobber labour cost, hour records in Employees for that job are left out so it isn't counted twice. Jobs without one still use Employees (hours × pay)",
+    "Works for jobs already imported: the labour column is read from what was stored, no re-import needed. New imports match any column named like \"Labour cost ($)\" or \"Labour hours\"",
+    "The job page shows the labour cost under Money. The Jobs closed report labels the start date \"Sold / created\" (Jobber has no sold date)"
   ],
   "releases": [
+    {
+      "version": 64,
+      "date": "2026-12-05",
+      "notes": [
+        "Labour costs report now counts Jobber's labour cost for each completed job in the Job List, dated by its completed date and listed under the job's first assigned crew. Labour hours from Jobber count too",
+        "If a job has a Jobber labour cost, hour records in Employees for that job are left out so it isn't counted twice. Jobs without one still use Employees (hours × pay)",
+        "Works for jobs already imported: the labour column is read from what was stored, no re-import needed. New imports match any column named like \"Labour cost ($)\" or \"Labour hours\"",
+        "The job page shows the labour cost under Money. The Jobs closed report labels the start date \"Sold / created\" (Jobber has no sold date)"
+      ]
+    },
     {
       "version": 63,
       "date": "2026-12-05",

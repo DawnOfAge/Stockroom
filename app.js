@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 63; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 64; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -3354,7 +3354,7 @@ const HELP = [
     "Tap a bar in a breakdown (a crew, a person, a type of job) to show only those rows in the table; tap it again or Show all to go back. Tap a column heading to sort. Download saves the table as a spreadsheet; Print / PDF prints the whole report.",
     "Gas usage: crews log fill-ups in My Truck › Maintenance (Log a fill-up). You can add one here, or import a fuel card statement saved as CSV with Date, Litres and Amount columns. The truck is matched by a vehicle/unit column, or by the fuel tag on the employee and their crew's truck.",
     "Banked hours: record hours banked, used as time off or paid out on each employee (Employees › profile › Banked hours), or with + Add banked hours in the report. The balance and its value at current pay are shown.",
-    "Labour and hours come from the completed-job records in Employees; attendance from the Job Schedule, sick and vacation days and lateness write-ups."]},
+    "Labour costs use Jobber's labour cost for completed Job List jobs that have one, and the completed-job records in Employees for everything else (never both for the same job). Hours come from the same places; attendance from the Job Schedule, sick and vacation days and lateness write-ups."]},
   { id: "checkadmin", title: "Checklist builder and results (admin)", who: "admin", steps: [
     "Admin Tools › Checklists is the checklist builder. It lists your current checklists. Tap + New checklist to start blank or from a template, or tap a checklist to edit it. Copy makes a duplicate.",
     "In Settings choose who fills it in (roles, crews or specific people), how often (workdays, every day, certain days, weekly, monthly, one time or when needed), a due time, whether it pops up, a sign-off, and how it's shown: Cards by section (each Section heading starts a new card), One question at a time, or One list. Turn it off to stop it without deleting it. Job types are saved now for later.",
@@ -6912,12 +6912,17 @@ const JB_MAP = {
   invoiced: ["invoiced ($)", "total invoiced ($)", "invoiced", "total invoiced", "invoiced total ($)"], expenses: ["expenses total ($)", "expenses ($)", "expenses", "total expenses ($)"],
   visitsAssignedTo: ["visits assigned to", "assigned to", "assigned team", "team"], instructions: ["instructions", "job instructions", "description", "job description"],
   frequency: ["frequency", "visit frequency", "recurrence", "repeats"],
+  labourCost: ["labour cost ($)", "labor cost ($)", "labour costs ($)", "labor costs ($)", "total labour cost ($)", "total labor cost ($)", "labour cost", "labor cost", "labour costs", "labor costs",
+    "total labour cost", "total labor cost", "labour ($)", "labor ($)", "labour", "labor"],
+  labourHours: ["labour hours", "labor hours", "total labour hours", "total labor hours", "labour (hours)", "labor (hours)", "labour hrs", "labor hrs"],
 };
+// Labour columns under a name not listed above: any column that says labour/labor and cost/$ (or hours).
+const JB_LABOUR_RE = { labourCost: (k) => /labou?r/i.test(k) && /cost|\$/i.test(k) && !/hour|hrs|%|percent|margin/i.test(k), labourHours: (k) => /labou?r/i.test(k) && /hour|hrs/i.test(k) };
 const JB_FIELD_LABEL = { title: "Title", customer: "Client", value: "Job value", type: "Type of job", status: "Status", street1: "Street", street2: "Street (line 2)", city: "City", province: "Province",
   zip: "Postal code", fullAddress: "Address", bStreet1: "Billing street", bStreet2: "Billing street 2", bCity: "Billing city", bProvince: "Billing province", bZip: "Billing postal code", bFull: "Billing address",
   propertyName: "Property name", createdDate: "Created", startDate: "Start / first visit", endDate: "End / last visit", closedDate: "Closed", clientEmail: "Client email", clientPhone: "Client phone",
   leadSource: "Lead source", salesperson: "Salesperson", lineItems: "Line items", subtotal: "Subtotal", discount: "Discount", tax: "Tax", invoiced: "Invoiced", expenses: "Expenses",
-  visitsAssignedTo: "Visits assigned to", instructions: "Instructions", frequency: "Frequency" };
+  visitsAssignedTo: "Visits assigned to", instructions: "Instructions", frequency: "Frequency", labourCost: "Labour cost", labourHours: "Labour hours" };
 // The Job List's own export (both the 10- and 27-column versions).
 const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer", "client phone": "clientPhone", "client email": "clientEmail", address: "address", "billing address": "billingAddress",
   "lead source": "leadSource", salesperson: "salesperson", type: "type", value: "value", subtotal: "subtotal", discount: "discount", tax: "tax", invoiced: "invoiced", "days of work": "", created: "createdDate",
@@ -6925,7 +6930,15 @@ const JB_OWN = { "job number": "jobNumber", title: "title", customer: "customer"
   "line items": "lineItems", instructions: "instructions", notes: "notes" };
 // Fields a Jobber import sets (or clears) every time, unless you changed them by hand since the last import.
 const JB_OWNED = ["customer", "title", "value", "type", "address", "street", "billingAddress", "propertyName", "createdDate", "startDate", "endDate", "closedDate", "completedDate", "status", "statusSource",
-  "jobberStatus", "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+  "jobberStatus", "clientEmail", "clientPhone", "leadSource", "salesperson", "lineItems", "subtotal", "discount", "tax", "invoiced", "expenses", "labourCost", "labourHours", "visitsAssignedTo", "instructions", "frequency", "jobberKind"];
+/* Jobber's labour numbers for a job: the imported fields, or (for jobs imported before v64) read from the stored columns. */
+function jbLabour(j) {
+  let cost = j.labourCost != null ? num(j.labourCost) : null, hours = j.labourHours != null ? num(j.labourHours) : null;
+  if ((cost == null || hours == null) && j.jobber) { const ks = Object.keys(j.jobber);
+    const find = (f) => { const names = JB_MAP[f]; let k = ks.find((x) => names.includes(jbNorm(x))) || ks.find((x) => JB_LABOUR_RE[f](jbNorm(x))); return k == null ? null : jbMoney(j.jobber[k]); };
+    if (cost == null) cost = find("labourCost"); if (hours == null) hours = find("labourHours"); }
+  return { cost, hours };
+}
 const jbBlank = (v) => v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
 const jbSame = (a, b) => (jbBlank(a) && jbBlank(b)) || JSON.stringify(a) === JSON.stringify(b);
 const jbHash = (cols) => { let x = 5381; const s = JSON.stringify(cols); for (let i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0; return (x >>> 0).toString(36) + ":" + s.length; };
@@ -6974,7 +6987,9 @@ function jobsFromCsv(text) {
   const used = new Set(), idx = {}, mapping = [];
   const pick = (names) => { for (const n of names) { const i = head.findIndex((x, k) => x === n && !used.has(k)); if (i >= 0) { used.add(i); return i; } } return -1; };
   idx.jobNumber = pick(JB_JOBNO);
-  Object.entries(JB_MAP).forEach(([f, names]) => { const i = pick(names); if (i >= 0) { idx[f] = i; mapping.push([JB_FIELD_LABEL[f] || f, raw[i]]); } });
+  Object.entries(JB_MAP).forEach(([f, names]) => { let i = pick(names);
+    if (i < 0 && JB_LABOUR_RE[f]) { i = head.findIndex((x, k) => x && !used.has(k) && JB_LABOUR_RE[f](x)); if (i >= 0) used.add(i); }
+    if (i >= 0) { idx[f] = i; mapping.push([JB_FIELD_LABEL[f] || f, raw[i]]); } });
   const unmapped = keys.filter((k, i) => !used.has(i) && raw[i]);
   const kindName = has("title") && has("total ($)") ? "Jobber one-off jobs" : has("job title") && !has("title") ? "Jobber recurring jobs" : "Jobber jobs";
   const joinA = (a) => a.filter(Boolean).join(", ");
@@ -6998,7 +7013,7 @@ function jobsFromCsv(text) {
       billingAddress: joinA([[g("bStreet1"), g("bStreet2")].filter(Boolean).join(" "), g("bCity"), g("bProvince"), g("bZip")]) || g("bFull"), propertyName: g("propertyName"),
       createdDate: d("createdDate"), startDate: d("startDate"), endDate: d("endDate"), closedDate: closed, completedDate: status === "completed" ? closed : "",
       status, statusSource, jobberStatus: stTxt, clientEmail: g("clientEmail"), clientPhone: g("clientPhone"), leadSource: g("leadSource"), salesperson: g("salesperson"), lineItems: jbLineItems(g("lineItems")),
-      subtotal: m("subtotal"), discount: m("discount"), tax: m("tax"), invoiced: m("invoiced"), expenses: m("expenses"),
+      subtotal: m("subtotal"), discount: m("discount"), tax: m("tax"), invoiced: m("invoiced"), expenses: m("expenses"), labourCost: m("labourCost"), labourHours: m("labourHours"),
       visitsAssignedTo: g("visitsAssignedTo"), instructions: g("instructions"), frequency: g("frequency"),
       jobberKind: kindFromType ? typeTxt : kindName === "Jobber recurring jobs" || g("frequency") ? "Recurring" : kindName === "Jobber one-off jobs" ? "One-off" : "" };
     // The same Job # on several rows (e.g. one row per visit or line item): combined into one job, nothing dropped.
@@ -7042,7 +7057,7 @@ function jbPlan(res) {
 }
 const JB_LABEL = { customer: "Client", title: "Title", value: "Total", type: "Job type", address: "Address", street: "Street", billingAddress: "Billing address", createdDate: "Created", startDate: "Start",
   endDate: "End", closedDate: "Closed", completedDate: "Completed", status: "Status", statusSource: "Status source", soldDate: "Sold date", lineItems: "Line items", subtotal: "Subtotal", tax: "Tax",
-  invoiced: "Invoiced", expenses: "Expenses", propertyName: "Property name", frequency: "Frequency", salesperson: "Salesperson", leadSource: "Lead source", discount: "Discount", clientEmail: "Client email", clientPhone: "Client phone", visitsAssignedTo: "Visits assigned to", instructions: "Instructions", jobberKind: "One-off / recurring" };
+  invoiced: "Invoiced", expenses: "Expenses", labourCost: "Labour cost", labourHours: "Labour hours", propertyName: "Property name", frequency: "Frequency", salesperson: "Salesperson", leadSource: "Lead source", discount: "Discount", clientEmail: "Client email", clientPhone: "Client phone", visitsAssignedTo: "Visits assigned to", instructions: "Instructions", jobberKind: "One-off / recurring" };
 function previewJobImport(res, file) {
   const plan = jbPlan(res), isJ = res.format !== "own";
   const by = (k) => plan.filter((p) => p.kind === k);
@@ -7282,7 +7297,7 @@ function renderJobView(view) {
     grid.append(h("section", { class: "jv-card" }, el("h3", null, "Client"), h("dl", { class: "kv" }, ...kv("Name", j.customer), ...kv("Phone", j.clientPhone, j.clientPhone ? "tel:" + j.clientPhone.replace(/[^\d+]/g, "") : null),
       ...kv("Email", j.clientEmail, j.clientEmail ? "mailto:" + j.clientEmail : null), ...kv("Lead source", j.leadSource), ...kv("Salesperson", j.salesperson), ...kv("Billing address", j.billingAddress))));
   // Money
-  const lines = [["Subtotal", j.subtotal], ["Discount", j.discount != null && j.discount ? -Math.abs(j.discount) : null], ["Tax", j.tax], ["Total", j.value], ["Invoiced", j.invoiced]].filter((x) => x[1] != null);
+  const lines = [["Subtotal", j.subtotal], ["Discount", j.discount != null && j.discount ? -Math.abs(j.discount) : null], ["Tax", j.tax], ["Total", j.value], ["Invoiced", j.invoiced], ["Labour cost", jbLabour(j).cost]].filter((x) => x[1] != null);
   grid.append(h("section", { class: "jv-card" }, el("h3", null, "Money"), h("div", { class: "jv-money" }, ...lines.map(([l, v]) => h("div", { class: l === "Total" ? "tot" : "" }, el("span", null, l), el("b", null, money(v))))),
     j.invoiced != null && num(j.value) > 0 ? h("div", { class: "jv-meter" }, h("div", { class: "jv-meter-top" }, el("small", null, "Invoiced"), el("small", null, Math.round(100 * num(j.invoiced) / num(j.value)) + "%")), h("div", { class: "pr-track" }, h("span", { style: `width:${Math.min(100, 100 * num(j.invoiced) / num(j.value))}%` }))) : null));
   // Work: line items, team, instructions
@@ -8698,7 +8713,7 @@ $("meBtn").onclick = () => {
    ================================================================ */
 const PR_TYPES = [
   { key: "closed", name: "Jobs closed", ic: "✓", desc: "Completed jobs, their value and how long they took" },
-  { key: "labour", name: "Labour costs", ic: "$", desc: "Hours × pay from the job records in Employees" },
+  { key: "labour", name: "Labour costs", ic: "$", desc: "Jobber's labour cost per job, plus hours × pay from the job records in Employees" },
   { key: "materials", name: "Materials costs", ic: "▦", desc: "Stockroom checkouts less returns" },
   { key: "checklists", name: "Checklist completion", ic: "☑", desc: "Done, late and missed scheduled checklists" },
   { key: "attendance", name: "Crew attendance", ic: "◷", desc: "Scheduled days, sick and vacation days, lateness" },
@@ -8788,29 +8803,35 @@ const PR_BUILD = {
     const ins = [];
     if (cur.length) { const big = cur.slice().sort((p, q) => num(q.value) - num(p.value))[0]; ins.push(`Biggest job closed: ${big.jobNumber}${big.customer ? " · " + big.customer : ""} at ${money(big.value, 0)}.`); }
     if (byType.length > 1) { const t = byType.slice().sort((p, q) => q.v - p.v)[0]; ins.push(`${t.label} brought in the most: ${money(t.v, 0)} (${Math.round(100 * t.v / Math.max(1, val(cur)))}% of the total).`); }
-    const slow = cur.filter((j) => j._days != null).sort((p, q) => q._days - p._days)[0]; if (slow && slow._days > 30) ins.push(`Longest from sold to done: ${slow.jobNumber} took ${slow._days} days.`);
+    const slow = cur.filter((j) => j._days != null).sort((p, q) => q._days - p._days)[0]; if (slow && slow._days > 30) ins.push(`Longest from sold (or created) to done: ${slow.jobNumber} took ${slow._days} days.`);
     return {
       kpis: [{ label: "Jobs closed", v: cur.length, p: prev.length, f: "num", good: "up" }, { label: "Value closed", v: val(cur), p: val(prev), f: "money0", good: "up" },
         { label: "Average job", v: cur.length ? val(cur) / cur.length : null, p: prev.length ? val(prev) / prev.length : null, f: "money0", good: "up" },
-        { label: "Days from sold to done", v: avgDays(cur), p: avgDays(prev), f: "days", good: "down", hint: "average" }, { label: "Subcontractor jobs done", v: subs(x.a, x.b), p: subs(x.pa, x.pb), f: "num", good: "up" }],
+        { label: "Days from sold to done", v: avgDays(cur), p: avgDays(prev), f: "days", good: "down", hint: "average; Jobber jobs count from their created date" }, { label: "Subcontractor jobs done", v: subs(x.a, x.b), p: subs(x.pa, x.pb), f: "num", good: "up" }],
       insights: ins,
       trend: { title: "Value of jobs closed", f: "money0", series: [{ name: "Value", vals: x.buckets.map((bk) => val(cur.filter((j) => prBucketOf(j.completedDate, x.g) === bk.k))) }], extra: (i) => { const n = cur.filter((j) => prBucketOf(j.completedDate, x.g) === x.buckets[i].k).length; return `${n} job${n === 1 ? "" : "s"}`; } },
       bars: [{ title: "By type of job", f: "money0", rows: byType, by: "type" }, { title: "By crew (most days on the schedule)", f: "money0", rows: byCrew, by: "crew" }],
-      tables: [{ title: "Jobs closed", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["crew", "Crew"], ["value", "Value", "money"], ["sold", "Sold"], ["completed", "Completed"], ["days", "Days", "num"]],
+      tables: [{ title: "Jobs closed", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["crew", "Crew"], ["value", "Value", "money"], ["sold", "Sold / created"], ["completed", "Completed"], ["days", "Days", "num"]],
         rows: cur.map((j) => ({ jobNumber: j.jobNumber, customer: j.customer || "", type: j.type || "", crew: j._crew ? prCrewName(j._crew) : "", value: num(j.value), sold: jbSold(j), completed: j.completedDate, days: j._days, _type: j.type || "Other", _crew: j._crew })), sort: ["completed", -1] }],
       note: "From the Job List (jobs marked Completed, by completed date). The crew is the one with the most days on the schedule for that job.",
     };
   },
   labour(x) {
-    const recs = (a, b) => S.employees.flatMap((e) => (e.jobs || []).filter((j) => prIn(j.date, a, b) && x.crewOk(e.crewId)).map((j) => {
+    /* Two sources. A completed Job List job with a Jobber labour cost counts that number (on its completed date, under its assigned crew);
+       hour records in Employees for the same job are then left out so nothing is counted twice. Every other job uses the Employees records. */
+    const jbJobs = S.jobBook.filter((j) => j.status === "completed" && j.completedDate && jbLabour(j).cost != null);
+    const jbNums = jbJobs.map((j) => String(j.jobNumber || "").trim()).filter(Boolean).map((n) => new RegExp("(^|[^0-9a-z])" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^0-9a-z])", "i"));
+    const coveredByJobber = (t) => !!t && jbNums.some((re) => re.test(t));
+    const recs = (a, b) => S.employees.flatMap((e) => (e.jobs || []).filter((j) => prIn(j.date, a, b) && x.crewOk(e.crewId) && !coveredByJobber(j.job)).map((j) => {
       const rate = j.rate != null ? num(j.rate) : e.payRate != null ? num(e.payRate) : null;
-      return { e, date: j.date, job: j.job || "", hours: num(j.hours), rate, cost: rate != null ? num(j.hours) * rate : null, value: num(j.value), crew: e.crewId || "", key: (j.job || "").trim().toLowerCase() + "|" + j.date };
-    }));
+      return { e, src: "Employees", date: j.date, job: j.job || "", hours: num(j.hours), rate, cost: rate != null ? num(j.hours) * rate : null, value: num(j.value), crew: e.crewId || "", key: (j.job || "").trim().toLowerCase() + "|" + j.date };
+    })).concat(jbJobs.filter((j) => prIn(j.completedDate, a, b) && x.crewOk((j.crewIds || [])[0] || "")).map((j) => { const L = jbLabour(j);
+      return { e: null, src: "Jobber", date: j.completedDate, job: [j.jobNumber, j.title || j.customer].filter(Boolean).join(" · "), hours: num(L.hours), rate: null, cost: L.cost, value: num(j.value), crew: (j.crewIds || [])[0] || "", key: "jb|" + j.id }; }));
     const tot = (l) => { const jobs = new Map(); l.forEach((r) => { if (r.value > 0) jobs.set(r.key, Math.max(jobs.get(r.key) || 0, r.value)); }); const cost = prSum(l, (r) => r.cost), value = [...jobs.values()].reduce((p, q) => p + q, 0); return { cost, hours: prSum(l, (r) => r.hours), value, pct: value > 0 ? 100 * cost / value : null }; };
     const cur = recs(x.a, x.b), prev = recs(x.pa, x.pb), T = tot(cur), P = tot(prev);
     const byCrew = prGroupBy(cur, (r) => r.crew, (r) => prCrewName(r.crew)).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: `${prH(t.hours)}${t.pct != null ? " · " + prPct(t.pct) + " labour" : ""}`, crew: g.key, pct: t.pct }; });
-    const byPerson = prGroupBy(cur, (r) => r.e.id, (r) => r.e.name).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: prH(t.hours), person: g.key }; });
-    const noRate = cur.filter((r) => r.rate == null).length;
+    const byPerson = prGroupBy(cur.filter((r) => r.e), (r) => r.e.id, (r) => r.e.name).map((g) => { const t = tot(g.items); return { label: g.label, v: t.cost, sub: prH(t.hours), person: g.key }; });
+    const noRate = cur.filter((r) => r.e && r.rate == null).length, fromJb = cur.filter((r) => !r.e).length;
     const ins = [];
     const ranked = byCrew.filter((c) => c.pct != null).sort((p, q) => p.pct - q.pct);
     if (ranked.length > 1) ins.push(`Best labour %: ${ranked[0].label} at ${prPct(ranked[0].pct)}. Highest: ${ranked[ranked.length - 1].label} at ${prPct(ranked[ranked.length - 1].pct)}.`);
@@ -8820,9 +8841,9 @@ const PR_BUILD = {
       insights: ins,
       trend: { title: "Labour cost", f: "money0", series: [{ name: "Labour cost", vals: x.buckets.map((bk) => prSum(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k), (r) => r.cost)) }], extra: (i) => prH(prSum(cur.filter((r) => prBucketOf(r.date, x.g) === x.buckets[i].k), (r) => r.hours)) },
       bars: [{ title: "By crew", f: "money0", rows: byCrew, by: "crew" }, { title: "By person", f: "money0", rows: byPerson, by: "person" }],
-      tables: [{ title: "Job records", cols: [["date", "Date"], ["name", "Employee"], ["crew", "Crew"], ["job", "Job"], ["hours", "Hours", "num"], ["rate", "Rate", "money"], ["cost", "Cost", "money"], ["value", "Job value", "money"], ["pct", "Labour %", "pct"]],
-        rows: cur.map((r) => ({ date: r.date, name: r.e.name, crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e.id })), sort: ["date", -1] }],
-      note: "From the completed-job records in Employees (hours × that person's hourly pay). Crew is the person's current crew. A job worked by several people counts its value once.",
+      tables: [{ title: "Job records", cols: [["date", "Date"], ["src", "From"], ["name", "Employee"], ["crew", "Crew"], ["job", "Job"], ["hours", "Hours", "num"], ["rate", "Rate", "money"], ["cost", "Cost", "money"], ["value", "Job value", "money"], ["pct", "Labour %", "pct"]],
+        rows: cur.map((r) => ({ date: r.date, src: r.src, name: r.e ? r.e.name : "", crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e ? r.e.id : "" })), sort: ["date", -1] }],
+      note: `Completed Job List jobs with a Jobber labour cost use Jobber's number, on the completed date, under the first crew assigned to the job${fromJb ? ` (${fromJb} in this range)` : ""}; Employees hour records for those jobs are left out so nothing counts twice. Everything else comes from the job records in Employees (hours × that person's hourly pay; crew is the person's current crew). A job worked by several people counts its value once. Jobber rows aren't in "By person".`,
     };
   },
   materials(x) {
@@ -9060,7 +9081,7 @@ const PR_BUILD = {
         { title: "Days by type of job", f: "num", rows: prGroupBy(days, (s) => s.type || (book(s.jobNumber) || {}).type || "Other", (s) => s.type || (book(s.jobNumber) || {}).type || "Other").map((g) => ({ label: g.label, v: g.items.length, type: g.key })), by: "type" }],
       tables: [{ title: "Booked", cols: [["first", "Starts"], ["last", "Ends"], ["crew", "Crew"], ["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["address", "Address"], ["n", "Days", "num"]],
         rows: runs.map((r) => ({ first: r.first, last: r.last, crew: prCrewName(r.crewId), jobNumber: r.jobNumber || "", customer: r.s.customer || (book(r.jobNumber) || {}).customer || "", type: r.s.type || (book(r.jobNumber) || {}).type || "", address: r.s.address || (book(r.jobNumber) || {}).address || "", n: r.n, _crew: r.crewId, _type: r.s.type || (book(r.jobNumber) || {}).type || "Other" })), sort: ["first", 1], open: () => go("schedule") },
-        { title: "Open jobs not on the schedule", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["value", "Value", "money"], ["days", "Days of work", "num1"], ["sold", "Sold"]],
+        { title: "Open jobs not on the schedule", cols: [["jobNumber", "Job #"], ["customer", "Customer"], ["type", "Type"], ["value", "Value", "money"], ["days", "Days of work", "num1"], ["sold", "Sold / created"]],
           rows: unsched.map((j) => ({ jobNumber: j.jobNumber, customer: j.customer || "", type: j.type || "", value: num(j.value), days: jbDays(j.value), sold: jbSold(j), _type: j.type || "Other" })), sort: ["sold", 1] },
         subs.length ? { title: "Subcontractor jobs starting", cols: [["start", "Starts"], ["sub", "Subcontractor"], ["job", "Job"], ["amount", "Price", "money"]], rows: subs.map((j) => ({ start: j.startDate, sub: j.subName || "", job: sjLabel(j), amount: j.amount != null ? num(j.amount) : null })), sort: ["start", 1] } : null].filter(Boolean),
       note: "From the Job Schedule and the Job List. Crew load is booked weekdays ÷ (crews × weekdays in the window).",
