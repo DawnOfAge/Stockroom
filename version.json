@@ -1,10 +1,17 @@
 {
-  "version": 83,
+  "version": 84,
   "date": "2026-12-05",
   "notes": [
-    "New Feature sandbox: an approved change order can be merged into the job's lines (and undone). The contract value, invoices, payments and deposits don't change: the merged change order stops counting on its own and stays on file as the signed record. Merged lines are tagged \"From change order #N\""
+    "New Feature sandbox: new Jobs tab. Filter jobs by the stage they're on (Stage 1, Stage 2, Stage 3+, all stages done) or by stage name (e.g. everyone on Excavation), and by active or completed. Shows each job's current stage, progress, next date and crew"
   ],
   "releases": [
+    {
+      "version": 84,
+      "date": "2026-12-05",
+      "notes": [
+        "New Feature sandbox: new Jobs tab. Filter jobs by the stage they're on (Stage 1, Stage 2, Stage 3+, all stages done) or by stage name (e.g. everyone on Excavation), and by active or completed. Shows each job's current stage, progress, next date and crew"
+      ]
+    },
     {
       "version": 83,
       "date": "2026-12-05",

@@ -515,7 +515,7 @@ const ICON = {
 };
 const ico = (k, cls) => { const s = el("span", "nf-ic" + (cls ? " " + cls : "")); s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ""}</svg>`; return s; };
 const TYPE = { clients: ["Client", "user"], properties: ["Property", "home"], requests: ["Request", "inbox"], quotes: ["Quote", "file"], jobs: ["Job", "brief"], visits: ["Stage", "layers"], invoices: ["Invoice", "receipt"], changeOrders: ["Change order", "swap"] };
-const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["schedule", "Schedule", "calendar"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
+const TABS = [["clients", "Clients", "users"], ["pipeline", "Pipeline", "columns"], ["jobsTab", "Jobs", "brief"], ["schedule", "Schedule", "calendar"], ["settings", "Settings", "gear"], ["sync", "Jobber sync", "refresh"], ["checks", "Checks", "check"], ["plan", "Plan", "map"], ["log", "Activity", "clock"]];
 const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"], changes: ["warn", "Changes requested"], approved: ["ok", "Approved"], converted: ["ok", "Converted"], new: ["info", "New"],
   open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], inprog: ["accent", "In progress"], unscheduled: ["warn", "Unscheduled"],
   issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"], merged: ["info", "Merged into job"] };
@@ -604,7 +604,7 @@ function draw() {
   if (top) { body.append(crumbs()); const x = get(top.type, top.id); if (!x) { body.append(empty("info", "Not found", "That record isn't here any more.")); return; }
     ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage }[top.type])(body, x); return; }
   if (!office()) return crewHome(body);
-  ({ clients: clientsTab, pipeline: pipelineTab, schedule: scheduleTab, settings: settingsTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
+  ({ clients: clientsTab, pipeline: pipelineTab, jobsTab: jobsTab, schedule: scheduleTab, settings: settingsTab, sync: syncTab, checks: checksTab, plan: planTab, log: logTab }[ui.tab])(body);
 }
 
 // ----- Clients
@@ -819,6 +819,34 @@ function pipelineTab(v) {
     return h("section", { class: "nf-col" }, h("header", {}, ico(TYPE[t][1], "t-" + t), el("b", null, l), el("span", "nf-count", String(items.length)), sum ? el("span", "nf-col-sum", $m(sum, 0)) : null),
       ...(items.length ? items.slice().reverse().slice(0, ui.pipe[t] ? 9999 : 12).map((x) => { const [title, amt, b] = f(x), p = get("properties", x.propertyId) || {}; return h("button", { class: "nf-kcard", type: "button", onclick: () => go({ type: t, id: x.id }) },
         h("div", { class: "nf-kcard-top" }, el("span", null, cn(x)), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b, el("small", null, p.label || ""))); }).concat(items.length > 12 && !ui.pipe[t] ? [h("button", { class: "nf-col-more", type: "button", onclick: () => { ui.pipe[t] = true; draw(); } }, `Show all ${items.length}`)] : []) : [el("p", "nf-col-empty", "Nothing here")])); })));
+}
+// ----- Jobs by stage: where each job is right now (its first stage that isn't done)
+function jobStage(j) { const st = ix().stages.get(j.id) ? ix().stages.get(j.id).slice().sort((a, b) => (a.order ?? 500) - (b.order ?? 500) || (a.date || "9").localeCompare(b.date || "9")) : [];
+  const i = st.findIndex((x) => !x.completedAt); return { st, i, cur: i >= 0 ? st[i] : null, done: st.filter((x) => x.completedAt).length }; }
+function jobsTab(v) {
+  ui.jf = ui.jf || { status: "open", num: "all", name: "all" }; ui.jn = ui.jn || 50; const f = ui.jf;
+  const rows = db.jobs.filter((j) => f.status === "all" || j.status === f.status).map((j) => ({ j, ...jobStage(j) }));
+  const numOf = (r) => !r.st.length ? "none" : r.i < 0 ? "alldone" : r.i >= 2 ? "3" : String(r.i + 1);
+  const count = (k) => rows.filter((r) => numOf(r) === k).length;
+  const names = [...new Set(rows.filter((r) => r.cur).map((r) => r.cur.name))].sort((a, b) => (db.settings.stages.findIndex((x) => x.name === a) + 1 || 99) - (db.settings.stages.findIndex((x) => x.name === b) + 1 || 99));
+  const list = rows.filter((r) => (f.num === "all" || numOf(r) === f.num) && (f.name === "all" || (r.cur && r.cur.name === f.name)))
+    .sort((a, b) => (a.cur && a.cur.date || "9999").localeCompare(b.cur && b.cur.date || "9999") || a.j.number.localeCompare(b.j.number));
+  const set = (k, val) => { f[k] = val; ui.jn = 50; draw(); };
+  v.append(pageHead("Jobs", "Filter by the stage each job is on. A job's current stage is its first stage that isn't done."));
+  const seg = (k, opts) => h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...opts.map(([val, l, n]) => h("button", { type: "button", role: "tab", "aria-selected": String(f[k] === val), class: f[k] === val ? "on" : "", onclick: () => set(k, val) }, l, n != null ? el("span", "nf-count", n.toLocaleString("en-CA")) : null)));
+  const nameSel = h("select", { class: "nf-select", "aria-label": "Current stage", onchange: (e) => set("name", e.target.value) }, h("option", { value: "all" }, "Any current stage"), ...names.map((n) => h("option", { value: n, selected: f.name === n }, `On ${n} (${rows.filter((r) => r.cur && r.cur.name === n).length})`)));
+  const statusSel = h("select", { class: "nf-select", "aria-label": "Job status", onchange: (e) => set("status", e.target.value) }, ...[["open", "Active jobs"], ["complete", "Completed jobs"], ["all", "All jobs"]].map(([val, l]) => h("option", { value: val, selected: f.status === val }, l)));
+  const shown = list.slice(0, ui.jn);
+  v.append(panel(null, null, h("div", { class: "nf-listbar" }, seg("num", [["all", "All", rows.length], ["1", "Stage 1", count("1")], ["2", "Stage 2", count("2")], ["3", "Stage 3+", count("3")], ["alldone", "All stages done", count("alldone")], ["none", "No stages", count("none")]].filter(([k, , n]) => k === "all" || k === f.num || n)),
+      h("div", { class: "nf-acts" }, nameSel, statusSel)),
+    list.length ? table([{ l: "Job" }, { l: "Current stage" }, { l: "Progress", cls: "hide-sm" }, { l: "Next date", cls: "hide-sm" }, { l: "Value", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+      shown.map((r) => { const c = get("clients", r.j.clientId) || {}, p = get("properties", r.j.propertyId) || {};
+        return { go: () => go({ type: "jobs", id: r.j.id }), cells: [cellMain(r.j.title, `${jLabel(r.j)} · ${c.name || ""} · ${p.city || ""}`),
+          r.cur ? h("span", { class: "nf-cur" }, el("span", "nf-num", String(r.i + 1)), h("span", {}, el("b", null, r.cur.name), h("small", {}, `Stage ${r.i + 1} of ${r.st.length} · `, badge(visitState(r.cur))))) : el("span", "nf-muted", r.st.length ? "All stages done" : "No stages"),
+          r.st.length ? h("span", { class: "nf-prog" }, h("span", { class: "nf-bar" }, h("i", { style: `width:${Math.round(100 * r.done / r.st.length)}%` })), el("small", null, `${r.done} of ${r.st.length}`)) : "—",
+          r.cur ? (r.cur.date ? cellMain(fmtD(r.cur.date), r.cur.crewId ? crewName(r.cur.crewId) : "No crew") : el("span", "nf-warn-t", "Not scheduled")) : "—", $m(A.jobBudget(db, r.j)), ico("chev")] }; }),
+      "minmax(0,1.6fr) minmax(0,1.5fr) 120px minmax(0,1fr) 110px 24px") : empty("brief", "No jobs match", "Try another stage or status."),
+    list.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length.toLocaleString("en-CA")} of ${list.length.toLocaleString("en-CA")}`), shown.length < list.length ? btn("Show 50 more", () => { ui.jn += 50; draw(); }, "secondary") : null) : null));
 }
 function scheduleTab(v) {
   const open = new Set(db.jobs.filter((j) => j.status === "open").map((j) => j.id));
@@ -1200,7 +1228,9 @@ const CSS = `
 .nf-try-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; counter-reset: s; } .nf-try-list li { counter-increment: s; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
 .nf-try-list li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; background: var(--nf-teal-soft); color: var(--nf-teal); } .nf-try-list small { margin-left: auto; color: var(--muted); font-size: .76rem; }
 .nf-crewcard > .nf-btn { justify-self: start; margin-top: 4px; }
-.nf-listbar { display: grid; gap: 10px; } .nf-filter button { height: 32px; } .nf-filter .nf-count { margin-left: 2px; } .nf-filter button.on .nf-count { background: color-mix(in srgb, var(--bg) 25%, transparent); color: inherit; }
+.nf-listbar { display: grid; gap: 10px; } .nf-listbar > .nf-acts .nf-select { height: 34px; }
+.nf-cur { display: flex; gap: 10px; align-items: center; min-width: 0; } .nf-cur b { display: block; font-weight: 600; } .nf-cur small { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); font-size: .78rem; margin-top: 2px; } .nf-cur .nf-badge { height: 20px; font-size: .7rem; }
+.nf-prog { display: grid; gap: 4px; } .nf-prog small { color: var(--muted); font-size: .76rem; } .nf-filter button { height: 32px; } .nf-filter .nf-count { margin-left: 2px; } .nf-filter button.on .nf-count { background: color-mix(in srgb, var(--bg) 25%, transparent); color: inherit; }
 .nf-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; font-size: .86rem; color: var(--muted); }
 .nf-col-more { border: 1px dashed var(--line); background: none; border-radius: 10px; padding: 8px; color: var(--muted); font-weight: 600; font-size: .84rem; } .nf-col-more:hover { color: var(--fg); border-color: var(--muted); }
 /* clients */
