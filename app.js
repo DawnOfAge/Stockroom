@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 76; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 77; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -3374,7 +3374,8 @@ const HELP = [
     "Punch out when you're done. 30 minutes for lunch comes off any day of 5 hours or more. My hours shows the last two weeks.",
     "Forgot to punch out? The app asks the next time you open it (or when you've left the site) and you enter the time you finished. That goes on your file as entered by you.",
     "Admins: Admin Tools › Time clock shows who's on the clock, each week's punches and hours, late arrivals and times entered by employees. Tap a punch to fix it (a reason is required and kept), add a missing punch, download a CSV, or change the shop address, start time and distance in Settings.",
-    "Admins: Import from Jobber brings in Jobber's timesheet export (Reports › Timesheets › Export as CSV). Check the preview: names are matched to app accounts (pick the account for any that aren't), hours that overlap a punch made in the app are left out, and importing the same file twice adds nothing new.",
+    "Every punch keeps a job number. Punching in at a scheduled job saves that job's number on its own; punches at the shop have none. Admins can set or change the Job # when fixing or adding a punch, and the job page counts those hours as labour for that job.",
+    "Admins: Import from Jobber brings in Jobber's timesheet export (Reports › Timesheets › Export as CSV). A Job # column is read as the job number (or it's taken from the job name, like #1234). Check the preview: names are matched to app accounts (pick the account for any that aren't), hours that overlap a punch made in the app are left out, and importing the same file twice adds nothing new.",
   ] },
   { id: "schedule", title: "Job Scheduling", who: "all", steps: [
     "Main screen › Job Scheduling shows the week: each day lists every crew and the job it's on. Use ‹ › to change weeks.",
@@ -7760,8 +7761,11 @@ function openJobView(j) { S.jbId = j.id; S.jc = null; go("jobview"); window.scro
    the job (its PO / job number) at the cost when taken, less returns. Profit = what's left.
    ================================================================ */
 const jcVariants = (jn) => { const s = String(jn || "").trim(); const out = [s]; if (/^\d+$/.test(s)) out.push(+s); return out.filter((x) => x !== ""); };
+const jcCleanNo = (s) => String(s == null ? "" : s).trim().replace(/^#\s*/, "").replace(/\.0+$/, "").trim();
+const tcJobOf = (p) => (p && p.inSite && p.inSite.jobNumber) || "";
 const jcJobNo = (s) => { const t = String(s || ""); const m = t.match(/#\s*(\d{2,})/) || t.match(/^\s*(\d{2,})\b/); return m ? m[1] : ""; };
-const jcPunchJob = (p) => (p.inSite && p.inSite.jobNumber) || (p.inSite && p.inSite.kind === "job" ? jcJobNo(String(p.inSite.label || "").split(" · ")[0]) : "") || (p.source === "jobber" ? jcJobNo(p.jobberJob) : "");
+const jcPunchJob = (p) => p.inSite && typeof p.inSite.jobNumber === "string" ? p.inSite.jobNumber : // set (or cleared on purpose) when punched, imported or edited
+   (p.inSite && p.inSite.kind === "job" ? jcJobNo(String(p.inSite.label || "").split(" · ")[0]) : "") || (p.source === "jobber" ? jcJobNo(p.jobberJob) : "");
 const jcChunks = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 async function jcLoad(j) {
   const jn = String(j.jobNumber).trim(), v = jcVariants(jn), docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
@@ -7901,7 +7905,7 @@ function jcMaterialsCard(j, c) {
 let jcTagDone = false;
 function jcTagPunches() {
   if (jcTagDone || !isAdmin() || !S.punchLoaded) return; jcTagDone = true;
-  const todo = S.punches.filter((p) => p.inSite && !p.inSite.jobNumber && jcPunchJob(p)); if (!todo.length) return;
+  const todo = S.punches.filter((p) => p.inSite && typeof p.inSite.jobNumber !== "string" && jcPunchJob(p)); if (!todo.length) return;
   jcChunks(todo, 400).forEach((ch) => { const b = fb.writeBatch(db); ch.forEach((p) => b.update(ref("punches", p.id), { "inSite.jobNumber": jcPunchJob(p) })); b.commit().catch((e) => console.warn(e)); });
 }
 
@@ -9140,6 +9144,7 @@ function tcMySheet() {
   openSheet([h("h2", { text: "My hours" }), h("p", { class: "note", text: `This week: ${tcDur(week)} (lunch already taken off).` }),
     list.length ? h("div", { class: "rows" }, ...list.map((p) => h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, fmtDay(p.date, { weekday: "short", month: "short", day: "numeric" })),
       el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
+    tcJobOf(p) ? el("span", "tag acc", "Job " + tcJobOf(p)) : null,
       ...tcFlags(p).filter((f) => f[1] !== "On the clock").slice(0, 2).map((f) => el("span", "tag " + f[0], f[1])), el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : "")))) : h("p", { class: "note", text: "No punches in the last two weeks." }),
     h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
@@ -9173,6 +9178,7 @@ function adminTimeClock(view) {
   if (bad.length) view.append(h("div", { class: "notice warn" }, el("b", null, "Job addresses not found on the map"), el("div", "t2", "Nobody can punch in at these until the address is fixed in Job Scheduling: " + bad.map((x) => `${fmtDay(x.date, { weekday: "short" })} ${x.crewName || ""}: ${x.address}`).join(" · "))));
   const row = (p) => h("button", { class: "row tc-row", type: "button", onclick: () => tcEditSheet(p) },
     h("span", { class: "sds-row-main" }, el("b", null, p.name), el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
+    tcJobOf(p) ? el("span", "tag acc", "Job " + tcJobOf(p)) : null,
     ...tcFlags(p).map((f) => el("span", "tag " + f[0], f[1])), el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : ""), el("span", "chev", "›"));
   if (open.length) view.append(el("div", "section-title", `On the clock now (${open.length})`), h("div", { class: "rows" }, ...open.map(row)));
   const days = [...new Set(inWeek.map((p) => p.date))].sort().reverse();
@@ -9193,6 +9199,8 @@ function tcEditSheet(p) {
   const date = inp("date", p ? p.date : dayKey());
   const tin = h("input", { type: "time", value: p ? tcHHMM(p.inAt) : tcSet().start });
   const tout = h("input", { type: "time", value: p && p.outAt ? tcHHMM(p.outAt) : "" });
+  const jobDl = "tc-jobs-" + Date.now(), jobNo = inp("text", tcJobOf(p), { list: jobDl, placeholder: "e.g. 1234", maxlength: "30", autocomplete: "off" });
+  const jobList = h("datalist", { id: jobDl }, ...S.jobBook.filter((j) => (j.status || "open") === "open").slice(0, 400).map((j) => h("option", { value: String(j.jobNumber) }, [j.customer, j.title].filter(Boolean).join(" · "))));
   const cur = p && p.outAt ? String(p.lunchMin || 0) : "auto";
   const lunch = h("select", {}, ...[["auto", `Automatic (${TC_LUNCH} min on ${TC_LUNCH_AFTER / 60}+ h)`], ["0", "None"], ["15", "15 min"], ["30", "30 min"], ["45", "45 min"], ["60", "60 min"]].map(([v, l]) => h("option", { value: v, selected: v === cur }, l)));
   const note = h("textarea", { rows: "2", maxlength: "500", placeholder: fresh ? "e.g. Phone died, was at the shop at 6:50" : "e.g. Forgot to punch out, confirmed with foreman" });
@@ -9206,7 +9214,7 @@ function tcEditSheet(p) {
     p.late ? el("div", "t2", `Late ${p.lateMin} min · Level 1 write-up ${wu ? (wu.signedAt ? "signed " + fmtWhen(wu.signedAt) : "not signed yet") + (wu.status === "void" ? " (withdrawn)" : "") : ""}`) : null,
     ...(p.edits || []).map((x) => el("div", "t2", `Changed ${fmtWhen(x.at)} by ${x.by}: ${x.note}`))) : null;
   openSheet([h("h2", { text: fresh ? "Add a punch" : p.name }), info,
-    h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, field("Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch),
+    h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, field("Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
       h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
     h("div", { class: "actions" },
       p ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
@@ -9221,10 +9229,13 @@ function tcEditSheet(p) {
         if (outAt != null && outAt - inAt > 20 * 3600e3) return fail("That's more than 20 hours. Check the times.");
         const lm = outAt == null ? 0 : lunch.value === "auto" ? tcLunch(inAt, outAt) : +lunch.value;
         const now = Date.now(), edit = { at: now, by: S.me.name, note: note.value.trim() + (p ? ` (was ${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}${p.date !== date.value ? " on " + p.date : ""}, lunch ${p.lunchMin || 0} min)` : "") };
+        const jn = jcCleanNo(jobNo.value), jnWas = tcJobOf(p);
+        if (jn && S.jbLoaded && S.jobBook.length && !S.jobBook.some((j) => jbSamePo(j.jobNumber, jn)) && !confirm(`Job ${jn} isn't in the Job List. Save it anyway?`)) return;
+        if (p && jn !== jnWas) edit.note += ` (job ${jnWas || "none"} → ${jn || "none"})`;
         const data = { date: date.value, inAt, outAt, lunchMin: lm, workedMin: outAt == null ? null : Math.max(0, Math.round((outAt - inAt) / 60e3) - lm), status: outAt == null ? "open" : "closed", updatedAt: now };
         try {
-          if (fresh) await fb.setDoc(newRef("punches"), Object.assign(data, { uid: u.id, name: u.name, role: u.role, crewId: u.crewId || "", inSite: { kind: "office", label: "Added by office" }, late: false, lateMin: 0, writeUpId: "", addedBy: S.me.name, createdAt: now, edits: [edit] }));
-          else await fb.updateDoc(ref("punches", p.id), Object.assign(data, { edits: (p.edits || []).concat(edit) }));
+          if (fresh) await fb.setDoc(newRef("punches"), Object.assign(data, { uid: u.id, name: u.name, role: u.role, crewId: u.crewId || "", inSite: Object.assign({ kind: "office", label: jn ? "Job " + jn + " · added by office" : "Added by office" }, jn ? { jobNumber: jn } : {}), late: false, lateMin: 0, writeUpId: "", addedBy: S.me.name, createdAt: now, edits: [edit] }));
+          else await fb.updateDoc(ref("punches", p.id), Object.assign(data, { edits: (p.edits || []).concat(edit) }, jn !== jnWas ? { "inSite.jobNumber": jn } : {}));
           S.tcOld = {}; closeSheet(); toast(fresh ? "Punch added" : "Saved"); render();
         } catch (e) { fail(errText(e)); }
       } }, fresh ? "Add punch" : "Save"))]);
@@ -9263,7 +9274,8 @@ const TCI_COLS = {
   start: [/^start( time)?$/, /^(time in|clock in|clocked in|in|from|started( at)?|start date ?\/ ?time|start date and time)$/, /start|clock(ed)? in|time in/],
   end: [/^end( time)?$/, /^(time out|clock out|clocked out|out|to|ended( at)?|finish( time)?|end date ?\/ ?time|end date and time)$/, /end|finish|clock(ed)? out|time out/],
   hours: [/^(duration|hours|total hours|hours worked|total time|time|total)( ?\(.*\))?$/, /duration|hours|hrs/],
-  job: [/^job( #| number| no\.?| title| name)?$/, /^visit( title)?$/, /job|visit/], client: [/^client( name)?$/, /client|customer/],
+  jobNo: [/^job ?(#|number|no\.?|num|id)$/, /^(job|work order|visit|wo) ?(#|number|no\.?)$/, /job ?(#|number|no\b)/],
+  job: [/^job( title| name)?$/, /^visit( title)?$/, /job|visit/], client: [/^client( name)?$/, /client|customer/],
   note: [/^notes?$/, /note|description|category|^type$/],
 };
 function tciColumns(head) {
@@ -9316,7 +9328,8 @@ async function tciPreview(fileName, text) {
     else if (dur) { inAt = tcAt(date, t0); outAt = inAt + dur * 60e3; noTimes = true; }
     else { bad.noTime++; continue; }
     if (outAt - inAt <= 0 || outAt - inAt > 20 * 3600e3) { bad.odd++; continue; }
-    out.push({ name, date, inAt, outAt, noTimes, job: [g(r, "job"), g(r, "client")].filter(Boolean).join(" · "), note: g(r, "note") });
+    const jobTxt = [g(r, "job"), g(r, "client")].filter(Boolean).join(" · "), jobNo = jcCleanNo(g(r, "jobNo")) || jcJobNo(g(r, "job"));
+    out.push({ name, date, inAt, outAt, noTimes, jobNo, job: jobTxt || (jobNo ? "Job " + jobNo : ""), note: g(r, "note") });
   }
   if (!out.length) { toast(`Nothing to import: ${bad.noTime} row${bad.noTime === 1 ? "" : "s"} without times, ${bad.noDate} without a date.`, 6000); return; }
   // Who's who: app account name or username, or an Employees file linked to an account.
@@ -9346,11 +9359,14 @@ async function tciPreview(fileName, text) {
     return { list, skip };
   };
   const draw = () => { const { list, skip } = plan(), mins = list.reduce((n, x) => n + Math.round((x.outAt - x.inAt) / 60e3) - x.lunch, 0), ppl = new Set(list.map((x) => x.uid)).size;
-    sumBox.replaceChildren(el("b", null, `${list.length} entr${list.length === 1 ? "y" : "ies"} to add · ${ppl} ${ppl === 1 ? "person" : "people"} · ${tcDur(mins)}`),
+    const jobs = new Set(list.map((x) => x.jobNo).filter(Boolean)).size;
+    sumBox.replaceChildren(el("b", null, `${list.length} entr${list.length === 1 ? "y" : "ies"} to add · ${ppl} ${ppl === 1 ? "person" : "people"} · ${tcDur(mins)}${jobs ? ` · ${jobs} job${jobs === 1 ? "" : "s"}` : ""}`),
       el("div", "t2", `${fmtDay(lo, { month: "short", day: "numeric", year: "numeric" })} to ${fmtDay(hi, { month: "short", day: "numeric", year: "numeric" })} · from ${fileName}`),
       ...[[skip.who, "is", "are", "for a name you chose to skip"], [skip.app, "overlaps", "overlap", "a punch made in the app (the app's punch is kept)"], [skip.dup, "was", "were", "already imported"],
         [bad.noTime, "has", "have", "no start time or hours"], [bad.noDate, "has", "have", "no date"], [bad.odd, "has", "have", "times that don't make sense (over 20 hours, or ending before they start)"],
-        [out.filter((x) => x.noTimes).length, "has", "have", `hours but no times, so it starts at ${fmtTime(tcSet().start)}`]].filter(([n]) => n).map(([n, one, many, t]) => el("div", "t2", `${n} row${n === 1 ? "" : "s"} ${n === 1 ? one : many} ${t}${t.endsWith(".") ? "" : "."}`)));
+        [out.filter((x) => x.noTimes).length, "has", "have", `hours but no times, so it starts at ${fmtTime(tcSet().start)}`],
+        [list.filter((x) => !x.jobNo).length, "has", "have", "no job number, so it won't count toward a job's labour"],
+        [list.filter((x) => x.jobNo && S.jbLoaded && S.jobBook.length && !S.jobBook.some((j) => jbSamePo(j.jobNumber, x.jobNo))).length, "has", "have", "a job number that isn't in the Job List (kept as is)"]].filter(([n]) => n).map(([n, one, many, t]) => el("div", "t2", `${n} row${n === 1 ? "" : "s"} ${n === 1 ? one : many} ${t}${t.endsWith(".") ? "" : "."}`)));
     btn.disabled = !list.length; btn.textContent = list.length ? `Import ${list.length}` : "Nothing to import"; };
   lunch.addEventListener("change", draw);
   const unmatched = names.filter((n) => !pick.get(n));
@@ -9365,7 +9381,7 @@ async function tciPreview(fileName, text) {
       for (let i = 0; i < list.length; i += 400) { const b = fb.writeBatch(db);
         list.slice(i, i + 400).forEach((x) => { const u = S.users.find((y) => y.id === x.uid) || {}; const worked = Math.max(0, Math.round((x.outAt - x.inAt) / 60e3) - x.lunch);
           b.set(ref("punches", x.id), { uid: x.uid, name: u.name || x.name, role: u.role || "", crewId: u.crewId || "", date: x.date, inAt: x.inAt, outAt: x.outAt, lunchMin: x.lunch, workedMin: worked, status: "closed",
-            inSite: Object.assign({ kind: "jobber", label: x.job || "Jobber" }, jcJobNo(x.job) ? { jobNumber: jcJobNo(x.job) } : {}), source: "jobber", jobberName: x.name, jobberJob: x.job, jobberNote: x.note, noTimes: x.noTimes, late: false, lateMin: 0, writeUpId: "",
+            inSite: { kind: "jobber", label: x.job || "Jobber", jobNumber: x.jobNo || "" }, source: "jobber", jobberName: x.name, jobberJob: x.job, jobberNote: x.note, noTimes: x.noTimes, late: false, lateMin: 0, writeUpId: "",
             addedBy: "Jobber import", importFile: fileName, importedAt: now, importedBy: S.me.name, createdAt: now }); });
         await b.commit(); btn.textContent = `Importing… ${Math.min(i + 400, list.length)} of ${list.length}`; }
       S.tcOld = {}; S.tcWho = ""; S.tcWeek = weekOf(list.reduce((a, x) => x.date > a ? x.date : a, "0000"));
@@ -9381,8 +9397,8 @@ async function tciPreview(fileName, text) {
 }
 function tcExport(list, wk) {
   const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-  const rows = [["Date", "Name", "In", "Out", "Lunch (min)", "Hours", "Where", "Late (min)", "Out time entered by employee", "Note", "Changes"]].concat(list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.name || "").localeCompare(b.name || "")).map((p) =>
-    [p.date, p.name, tcClock(p.inAt), p.outAt ? tcClock(p.outAt) : "", p.lunchMin || 0, p.outAt ? tcHrs(tcWorked(p)) : "", p.inSite ? p.inSite.label + (p.inSite.address ? " · " + p.inSite.address : "") : "", p.late ? p.lateMin : "", p.outManual ? "yes" : "", p.outNote || "", (p.edits || []).map((x) => `${x.by}: ${x.note}`).join(" | ")]));
+  const rows = [["Date", "Name", "Job #", "In", "Out", "Lunch (min)", "Hours", "Where", "Late (min)", "Out time entered by employee", "Note", "Changes"]].concat(list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.name || "").localeCompare(b.name || "")).map((p) =>
+    [p.date, p.name, tcJobOf(p), tcClock(p.inAt), p.outAt ? tcClock(p.outAt) : "", p.lunchMin || 0, p.outAt ? tcHrs(tcWorked(p)) : "", p.inSite ? p.inSite.label + (p.inSite.address ? " · " + p.inSite.address : "") : "", p.late ? p.lateMin : "", p.outManual ? "yes" : "", p.outNote || "", (p.edits || []).map((x) => `${x.by}: ${x.note}`).join(" | ")]));
   const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });
   const a = h("a", { href: URL.createObjectURL(blob), download: `time-clock-${wk}.csv` }); document.body.append(a); a.click(); a.remove();
 }

@@ -1,12 +1,21 @@
 {
-  "version": 76,
+  "version": 77,
   "date": "2026-12-05",
   "notes": [
-    "Job pages now have Job costing: a pie chart of labour, materials and profit, with the price, margin and profit so far at the top",
-    "Price comes from the job's line items (at the price it was sold at). Labour comes from the Time clock: each person's hours on the job × their hourly pay, row by row, tap a person for their days",
-    "Materials used: everything checked out from the Stockroom to the job, at the cost when it was taken, less returns. Tap an item for each checkout and return"
+    "Every time clock punch now keeps a job number: punching in at a scheduled job saves it automatically, and it shows on each punch in Admin Tools › Time clock and in the CSV download",
+    "Import from Jobber reads a Job # column (or the number in the job name) and saves it on each entry. The preview counts the jobs and flags rows with no job number or a number not in the Job List",
+    "Admins can set, change or clear the Job # when fixing or adding a punch; the change goes on file, and the job page's labour follows it"
   ],
   "releases": [
+    {
+      "version": 77,
+      "date": "2026-12-05",
+      "notes": [
+        "Every time clock punch now keeps a job number: punching in at a scheduled job saves it automatically, and it shows on each punch in Admin Tools › Time clock and in the CSV download",
+        "Import from Jobber reads a Job # column (or the number in the job name) and saves it on each entry. The preview counts the jobs and flags rows with no job number or a number not in the Job List",
+        "Admins can set, change or clear the Job # when fixing or adding a punch; the change goes on file, and the job page's labour follows it"
+      ]
+    },
     {
       "version": 76,
       "date": "2026-12-05",
