@@ -1,11 +1,21 @@
 {
-  "version": 71,
+  "version": 72,
   "date": "2026-12-05",
   "notes": [
-    "Putting someone on a crew now updates their Employees file too: from the crew's Members, its Foreman, or the Crew on their App account",
-    "When an admin opens the app, Employees files with no crew take the crew from the person's app account, so the Leaderboards fill in"
+    "Crews now reach Employees files that weren't linked to an app account: the file with the same name is linked, then put on the crew (App accounts, Crews › Foreman, and the catch-up when an admin opens the app)",
+    "The catch-up also fixes files pointing at a deleted crew, uses the crew a person is foreman of, and gives app accounts with no crew the crew from their file",
+    "Employees › Not on a crew lists who's still off a crew and why, plus app accounts whose name doesn't match anyone in Employees"
   ],
   "releases": [
+    {
+      "version": 72,
+      "date": "2026-12-05",
+      "notes": [
+        "Crews now reach Employees files that weren't linked to an app account: the file with the same name is linked, then put on the crew (App accounts, Crews › Foreman, and the catch-up when an admin opens the app)",
+        "The catch-up also fixes files pointing at a deleted crew, uses the crew a person is foreman of, and gives app accounts with no crew the crew from their file",
+        "Employees › Not on a crew lists who's still off a crew and why, plus app accounts whose name doesn't match anyone in Employees"
+      ]
+    },
     {
       "version": 71,
       "date": "2026-12-05",
