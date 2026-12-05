@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 66; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 67; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
 
@@ -119,6 +119,29 @@ function addLog(batch, entry) { batch.set(newRef("log"), entry); }
 /* ================================================================
    Gate: setup needed / first admin / sign in / disabled
    ================================================================ */
+/* Accounts made with Employees › Create sign-ins start on this password. Whoever signs in with it must pick their own before using the app. */
+const START_PASS = "123456", MUST_CHANGE_KEY = "stockroom.mustChangePass";
+function mustChangePass() { try { const u = localStorage.getItem(MUST_CHANGE_KEY); return !!u && !!S.me && cleanUsername(S.me.username || "") === u; } catch (e) { return false; } }
+function gateNewPassword() {
+  const err = h("div", { class: "error", hidden: true });
+  const a = h("input", { type: "password", id: "np-1", autocomplete: "new-password" }), b = h("input", { type: "password", id: "np-2", autocomplete: "new-password" });
+  const form = h("form", { novalidate: true },
+    h("label", {}, "New password", a, h("span", { class: "hint", text: "At least 6 characters, and not 123456." })), h("label", {}, "Type it again", b), err,
+    h("button", { class: "primary", type: "submit", id: "np-submit" }, "Save and continue"),
+    h("button", { class: "linkish", type: "button", onclick: () => signOutClean() }, "Sign out"));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const fail = (t) => { err.textContent = t; err.hidden = false; $("np-submit").disabled = false; };
+    if (a.value.length < 6) return fail("Use at least 6 characters.");
+    if (a.value === START_PASS) return fail("Pick something other than the starting password.");
+    if (a.value !== b.value) return fail("The two passwords don't match.");
+    $("np-submit").disabled = true;
+    try { await fb.updatePassword(auth.currentUser, a.value); try { localStorage.removeItem(MUST_CHANGE_KEY); } catch (x) {} toast("Password saved"); showApp(); }
+    catch (ex) { if (String(ex.code || "").includes("recent-login")) { fail("For safety, sign in again with 123456, then set your new password."); setTimeout(() => signOutClean(), 2500); } else fail(errText(ex)); }
+  });
+  showGate([h("h1", { text: "Choose your password" }), h("p", { class: "lead", text: `Hi ${String(S.me.name || "").split(" ")[0]}. You signed in with the starting password. Pick your own to continue.` }), form]);
+  setTimeout(() => a.focus(), 50);
+}
 function showGate(content) {
   $("app").hidden = true; $("gate").hidden = false;
   $("gateBody").replaceChildren(...[].concat(content));
@@ -160,6 +183,7 @@ function gateSignIn() {
       await fb.setPersistence(auth, remember ? fb.browserLocalPersistence : fb.browserSessionPersistence);
       try { sessionStorage.setItem("stockroom.justSignedIn", "1"); } catch (e) {}
       await fb.signInWithEmailAndPassword(auth, toEmail(u), p);
+      try { if (p === START_PASS) localStorage.setItem(MUST_CHANGE_KEY, cleanUsername(u)); else localStorage.removeItem(MUST_CHANGE_KEY); } catch (e) {}
       prefs.set("remember", remember ? "1" : "0");
       if (remember) prefs.set("username", u); else prefs.del("username");
     } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("g-submit").disabled = false; }
@@ -284,6 +308,7 @@ function startData() {
 }
 
 function showApp() {
+  if (mustChangePass()) { gateNewPassword(); return; }
   $("gate").hidden = true; $("app").hidden = false;
   setMeAvatar();
   if (!homeShown) { homeShown = true; S.view = "home"; autoSaveSheets(); } // the app opens on Home
@@ -1248,7 +1273,8 @@ function openUserForm(u) {
     if (pass.length < 6) { err.textContent = "Use a password with at least 6 characters."; err.hidden = false; return; }
     if (navigator.onLine === false) { err.textContent = "Adding people needs a connection."; err.hidden = false; return; }
     save.disabled = true; save.textContent = "Adding…";
-    try { await createPerson({ name, username, pass, role, crewId }); closeSheet(); toast(`Added ${name}. Username: ${username}`, 4000); }
+    try { const emp = await createPerson({ name, username, pass, role, crewId }); closeSheet();
+      toast(`Added ${name}. Username: ${username}` + (emp === "created" ? ". Employee record created" : emp === "matched" ? ". Linked to their employee record" : emp === "failed" ? ". Couldn't make their employee record: use Add from app accounts in Employees" : ""), 5000); }
     catch (e) { err.textContent = errText(e); err.hidden = false; save.disabled = false; save.textContent = "Add person"; }
   };
   const payBox = u ? (() => { const emp = empForUser(u);
@@ -1268,7 +1294,21 @@ async function createPerson({ name, username, pass, role, crewId }) {
     const cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(username), pass);
     await fb.setDoc(ref("users", cred.user.uid), { name, username, role, crewId, active: true, createdAt: Date.now(), createdBy: S.user.uid });
     await fb.signOut(sAuth);
+    return await linkNewPersonToEmployee(cred.user.uid, { name, role, crewId });
   } finally { fb.deleteApp(sec).catch(() => {}); }
+}
+/* Every new account (except subcontractors) gets an Employees record, linked to it. An unlinked record with the same name is
+   used instead of making a second one. Never blocks the account: if this fails, the "Add from app accounts" button still works. */
+async function linkNewPersonToEmployee(uid, { name, role, crewId }) {
+  if (role === "sub" || !isAdmin()) return "";
+  try {
+    const all = (await fb.getDocs(col("employees"))).docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    if (all.some((e) => e.userUid === uid)) return "linked";
+    const same = all.find((e) => !e.userUid && e.active !== false && normName(e.name) === normName(name));
+    if (same) { await fb.updateDoc(ref("employees", same.id), Object.assign({ userUid: uid, updatedAt: Date.now() }, same.crewId ? {} : { crewId: crewId || "" })); return "matched"; }
+    await fb.setDoc(newRef("employees"), { name, userUid: uid, crewId: crewId || "", active: true, skills: {}, certs: [], jobs: [], timeOff: [], bonuses: [], createdAt: Date.now(), updatedAt: Date.now() });
+    return "created";
+  } catch (e) { console.warn("employee link", e); return "failed"; }
 }
 
 // ---------- crews & jobs ----------
@@ -3367,6 +3407,7 @@ const HELP = [
     "Admin Tools › Employees: add each employee with photo, gender, cell, phone for clients, email, emergency contact, fuel tag ID, insured to drive, hire date, hourly pay and crew. Add everyone with an app account in one tap.",
     "Import adds or updates a whole list at once: an import file, or a spreadsheet saved as CSV with a Name column plus any of Hourly pay, Cell, Email, Fuel tag, Hire date and so on. You see what will change before anything is saved.",
     "Pay can also be set from Admin Tools › App accounts: tap the person, then Set pay. It's saved on their Employees record, which only admins can see.",
+    "Adding someone in App accounts makes their Employees record automatically, linked to their sign-in (subcontractors excepted). If an unlinked record with the same name is already there, that one is linked instead. For accounts made before this, use Add from app accounts at the bottom of Employees, or pick the account in the employee's App account field.",
     "Open an employee for their stat sheet: lifetime job value, labour cost %, checklist completion, sick and vacation days, and bonuses.",
     "Rate skills 1 to 5 by tapping the dots. Change the list of job types under Skill types.",
     "Add certifications with expiry dates; expired ones and ones expiring within 30 days are flagged on the main screen.",
@@ -5134,7 +5175,7 @@ function renderEmployees(view) {
         st.certBad ? el("span", "tag out", st.certBad + " cert" + (st.certBad === 1 ? "" : "s")) : null, el("span", "chev", "›"))); });
   };
   q.addEventListener("input", draw);
-  const unlinked = S.users.filter((u) => u.active !== false && !S.employees.some((e) => e.userUid === u.id));
+  const unlinked = S.users.filter((u) => u.active !== false && u.role !== "sub" && !S.employees.some((e) => e.userUid === u.id));
   view.append(h("div", { class: "emp-tools" }, q, h("button", { class: "primary", type: "button", onclick: () => openEmployeeForm(null) }, "+ Add employee")), chips, list);
   view.append(h("div", { class: "btn-row emp-foot" },
     unlinked.length ? h("button", { class: "secondary", type: "button", onclick: async () => {
@@ -5142,10 +5183,56 @@ function renderEmployees(view) {
       unlinked.forEach((u) => b.set(newRef("employees"), { name: u.name, userUid: u.id, crewId: u.crewId || "", active: true, skills: {}, certs: [], jobs: [], timeOff: [], bonuses: [], createdAt: Date.now() }));
       await commit(b, "Couldn't add them."); toast(`Added ${unlinked.length} from app accounts`);
     } }, `Add ${unlinked.length} from app accounts`) : null,
+    S.employees.some((e) => e.active !== false && !e.userUid) ? h("button", { class: "secondary", type: "button", onclick: openCreateSignIns }, `Create sign-ins (${S.employees.filter((e) => e.active !== false && !e.userUid).length})`) : null,
     h("button", { class: "secondary", type: "button", onclick: pickEmployeeImport }, "Import"),
     h("button", { class: "secondary", type: "button", onclick: openSkillTypes }, "Skill types"),
     h("button", { class: "secondary", type: "button", onclick: exportEmployees }, "Download (CSV)")));
   draw();
+}
+/* Employees › Create sign-ins: an app account for every current employee without one. Foreman, username = first name + last initial,
+   password 123456 (they must change it the first time they sign in), crew copied from the employee record, and linked both ways. */
+function empUsername(name, taken) {
+  const parts = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, " ").trim().split(/\s+/).filter(Boolean);
+  const base = cleanUsername((parts[0] || "user") + (parts.length > 1 ? parts[parts.length - 1][0] : "")) || "user";
+  let u = base, n = 2; while (taken.has(u)) u = base + n++;
+  taken.add(u); return u;
+}
+function openCreateSignIns() {
+  const taken = new Set(S.users.map((u) => cleanUsername(u.username || "")));
+  const list = S.employees.filter((e) => e.active !== false && !e.userUid).sort((a, b) => String(a.name).localeCompare(String(b.name))).map((e) => ({ e, username: empUsername(e.name, taken) }));
+  if (!list.length) { toast("Everyone already has a sign-in"); return; }
+  const err = h("div", { class: "error", hidden: true });
+  const go = h("button", { class: "primary", type: "button" }, `Create ${list.length} sign-in${list.length === 1 ? "" : "s"}`);
+  const rows = h("div", { class: "rows" }, ...list.map((x) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, x.e.name), el("small", null, `@${x.username} · Foreman${empCrew(x.e) ? " · " + empCrew(x.e).name : ""}`)), x.st = el("span", "tag", "New"))));
+  go.onclick = async () => {
+    go.disabled = true; err.hidden = true; let ok = 0; const bad = [];
+    const sec = fb.initializeApp(firebaseConfig, "add-people-" + Date.now());
+    try {
+      const sAuth = fb.initializeAuth(sec, { persistence: fb.inMemoryPersistence });
+      if (EMU) fb.connectAuthEmulator(sAuth, "http://127.0.0.1:9099", { disableWarnings: true });
+      for (const x of list) {
+        x.st.textContent = "Working…";
+        try {
+          let cred = null;
+          for (let tries = 0; tries < 5 && !cred; tries++) {
+            try { cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(x.username), START_PASS); }
+            catch (ex) { if (String(ex.code || "").includes("email-already-in-use")) { x.username = empUsername(x.e.name, taken); continue; } throw ex; }
+          }
+          if (!cred) throw new Error("No free username");
+          await fb.setDoc(ref("users", cred.user.uid), { name: x.e.name, username: x.username, role: "foreman", crewId: x.e.crewId || "", active: true, createdAt: Date.now(), createdBy: S.user.uid });
+          await fb.updateDoc(ref("employees", x.e.id), { userUid: cred.user.uid, updatedAt: Date.now() });
+          await fb.signOut(sAuth).catch(() => {});
+          x.st.textContent = "@" + x.username; x.st.className = "tag ok"; ok++;
+        } catch (ex) { x.st.textContent = "Failed"; x.st.className = "tag out"; bad.push(`${x.e.name}: ${errText(ex)}`); }
+      }
+    } finally { fb.deleteApp(sec).catch(() => {}); }
+    toast(`${ok} sign-in${ok === 1 ? "" : "s"} created`, 4000);
+    if (bad.length) { err.textContent = bad.join("\n"); err.hidden = false; }
+    go.textContent = "Done"; go.disabled = false; go.onclick = () => { closeSheet(); render(); };
+  };
+  openSheet([h("h2", { text: "Create sign-ins" }),
+    h("p", { class: "note", text: `An app account for each current employee without one: role Foreman, their crew from Employees, and the starting password ${START_PASS}. The first time they sign in, the app makes them choose their own password. Change anyone's role afterwards in App accounts.` }),
+    rows, err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go)]);
 }
 function exportEmployees() {
   const sk = hrSkills();

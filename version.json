@@ -1,12 +1,23 @@
 {
-  "version": 66,
+  "version": 67,
   "date": "2026-12-05",
   "notes": [
-    "Job page: each line item is now its own entry, like Jobber's Product / Service list: picture, name, description, quantity, unit price and total",
-    "Line items are split again from the original Jobber column, so jobs already imported get the new layout without a re-import",
-    "Each line item has a stock picture for now"
+    "Adding someone in App accounts now makes their Employees record automatically, linked to their sign-in (not for subcontractors). An unlinked record with the same name is linked instead of making a second one",
+    "Employees › Create sign-ins: makes an app account for every current employee without one. Foreman, username is first name + last initial (paulb, paulb2 if taken), crew copied from Employees, starting password 123456",
+    "Anyone who signs in with the starting password 123456 must choose their own password before using the app",
+    "Add from app accounts no longer offers subcontractor accounts"
   ],
   "releases": [
+    {
+      "version": 67,
+      "date": "2026-12-05",
+      "notes": [
+        "Adding someone in App accounts now makes their Employees record automatically, linked to their sign-in (not for subcontractors). An unlinked record with the same name is linked instead of making a second one",
+        "Employees › Create sign-ins: makes an app account for every current employee without one. Foreman, username is first name + last initial (paulb, paulb2 if taken), crew copied from Employees, starting password 123456",
+        "Anyone who signs in with the starting password 123456 must choose their own password before using the app",
+        "Add from app accounts no longer offers subcontractor accounts"
+      ]
+    },
     {
       "version": 66,
       "date": "2026-12-05",
