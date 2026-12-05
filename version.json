@@ -1,12 +1,23 @@
 {
-  "version": 72,
+  "version": 73,
   "date": "2026-12-05",
   "notes": [
-    "Crews now reach Employees files that weren't linked to an app account: the file with the same name is linked, then put on the crew (App accounts, Crews › Foreman, and the catch-up when an admin opens the app)",
-    "The catch-up also fixes files pointing at a deleted crew, uses the crew a person is foreman of, and gives app accounts with no crew the crew from their file",
-    "Employees › Not on a crew lists who's still off a crew and why, plus app accounts whose name doesn't match anyone in Employees"
+    "New Time clock on Home for everyone (not subcontractors): punch in only works at the shop or at the job your crew is scheduled for today (GPS)",
+    "Punching in after 7:00 a.m. brings up a Level 1 write-up, filled in with your name, the reason and the warning; sign it and you're punched in at the time you arrived",
+    "Punch out takes 30 minutes off for lunch on days of 5 hours or more. Forgot to punch out? The app asks when you finished and keeps a note on file",
+    "Admin Tools › Time clock: who's on the clock, each week's punches and hours, late arrivals; fix or add punches (reason kept on file), download CSV, set the shop location, start time and distance"
   ],
   "releases": [
+    {
+      "version": 73,
+      "date": "2026-12-05",
+      "notes": [
+        "New Time clock on Home for everyone (not subcontractors): punch in only works at the shop or at the job your crew is scheduled for today (GPS)",
+        "Punching in after 7:00 a.m. brings up a Level 1 write-up, filled in with your name, the reason and the warning; sign it and you're punched in at the time you arrived",
+        "Punch out takes 30 minutes off for lunch on days of 5 hours or more. Forgot to punch out? The app asks when you finished and keeps a note on file",
+        "Admin Tools › Time clock: who's on the clock, each week's punches and hours, late arrivals; fix or add punches (reason kept on file), download CSV, set the shop location, start time and distance"
+      ]
+    },
     {
       "version": 72,
       "date": "2026-12-05",

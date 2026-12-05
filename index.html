@@ -1186,6 +1186,25 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 body.is-sub #alertBtn, body.is-sub #safetyBtn, body.is-sub #scanBtn, body.is-sub nav.tabs .inner { display: none !important; }
 body.is-lab #alertBtn, body.is-lab #safetyBtn, body.is-lab #scanBtn, body.is-lab nav.tabs .inner { display: none !important; }
 .lab-tiles { margin-top: 16px; }
+.tc-card { display: flex; align-items: center; gap: 14px; justify-content: space-between; padding: 16px; margin: 12px 0 6px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }
+.tc-card.on { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.tc-card.warn { box-shadow: inset 4px 0 0 var(--out); }
+.tc-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tc-k { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tc-big { font-size: 1.35rem; font-weight: 700; }
+.tc-main .t2 { color: var(--muted); font-size: .85rem; }
+.tc-hist { align-self: flex-start; margin-top: 4px; padding: 0; font-size: .85rem; }
+.tc-btn { flex: none; min-width: 130px; min-height: 52px; font-size: 1.05rem; }
+.tc-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.tc-bar select { margin-left: auto; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
+.tc-day { margin: 14px 0 6px; font-weight: 600; color: var(--muted); font-size: .9rem; }
+.tc-row .tag { flex: none; }
+.tc-hrs { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 6px; }
+.tc-info { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.tc-info a { font-size: .85rem; }
+.tc-note { margin: 4px 0; padding: 8px 10px; border-radius: 10px; background: var(--sunk); font-size: .9rem; }
+.tc-tile { cursor: pointer; }
+@media (max-width: 520px) { .tc-card { flex-direction: column; align-items: stretch; } .tc-btn { width: 100%; } .tc-row { flex-wrap: wrap; } }
 .sj-kv { margin: 12px 0 4px; }
 .sj-scope { white-space: pre-wrap; margin: 4px 0 0; line-height: 1.45; }
 .si-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }

@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 72; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 73; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -77,7 +77,7 @@ const S = {
   returnForm: { truckId: "", byUid: "", crewId: "", jobId: "", jobOther: "", note: "" },
   trucks: [], truckId: null, truckPage: prefs.get("truckPage", "tools"), truckLines: [], truckLinesFor: null, truckShortOnly: false,
   editing: null, unsubs: [], clConfig: undefined, clPeriod: 30, ckDefs: [], ckRuns: [], ckLoaded: false, ckRunsLoaded: false, ckFill: null, ckEdit: null, ckFilter: "all",
-  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
+  jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, punches: [], punchLoaded: false, tc: null, tcWeek: null, tcWho: "", alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
@@ -253,7 +253,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; stopSjPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -273,7 +273,7 @@ function startData() {
   if (isSub()) { startSubData(); return; } // subcontractors only get their own jobs and invoices
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startTimeOffData(); startDamageData(); return;
+    startTimeOffData(); startDamageData(); startPunchData(); return;
   }
   if (isAdmin()) startSubData();
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
@@ -287,6 +287,7 @@ function startData() {
   startAlertData();
   startLeaderData();
   startTimeOffData();
+  startPunchData();
   startOnsiteData();
   startIncidentData();
   startSchedData();
@@ -3353,6 +3354,13 @@ const HELP = [
     "Circle check: before you drive, walk around the truck, enter the odometer, mark each item OK or Defect (say what's wrong), then Sign off. Tick Not safe to drive for a major defect; the office is told right away.",
     "Admins: Admin Tools › Trucks lists the whole fleet. Tap a truck to open the same four tabs; mark repairs Being fixed or Fixed, defects fixed, and logged maintenance reviewed. A crew's truck is assigned to its foreman.",
   ] },
+  { id: "timeclock", title: "Time clock", who: "all", steps: [
+    "Home › Time clock › Punch in when you get to work. It only works at the shop or at the job your crew is scheduled for today, so allow location for the app.",
+    "Punching in after the start time (7:00 AM) brings up a Level 1 write-up already filled in. Read it and sign it; you're punched in at the time you arrived.",
+    "Punch out when you're done. 30 minutes for lunch comes off any day of 5 hours or more. My hours shows the last two weeks.",
+    "Forgot to punch out? The app asks the next time you open it (or when you've left the site) and you enter the time you finished. That goes on your file as entered by you.",
+    "Admins: Admin Tools › Time clock shows who's on the clock, each week's punches and hours, late arrivals and times entered by employees. Tap a punch to fix it (a reason is required and kept), add a missing punch, download a CSV, or change the shop address, start time and distance in Settings.",
+  ] },
   { id: "schedule", title: "Job Scheduling", who: "all", steps: [
     "Main screen › Job Scheduling shows the week: each day lists every crew and the job it's on. Use ‹ › to change weeks.",
     "On a crew? Your crew's job today (with a Maps link to the address) and what's coming up are at the top.",
@@ -5485,6 +5493,8 @@ function renderEmployee(view, e) {
     s.isLabr ? tile("Labour (earned)", money(s.earned, 0), "on jobs · counts in the foreman's labour %", "")
       : tile("Labour cost", s.labourPct == null ? "–" : s.labourPct + "%", s.absorbed > 0 ? `of job value · includes ${money(s.absorbed, 0)} of labourers` : "of job value", s.labourPct == null ? "" : s.labourPct <= 25 ? "ok" : s.labourPct <= 40 ? "low" : "out"),
     tile("Checklist", s.cl && s.cl.rate != null ? s.cl.rate + "%" : "–", s.cl ? `${s.cl.done} of ${s.cl.exp} done (30 days)` : e.userUid ? "No checklists" : "No app account linked", clCls),
+    (() => { if (!e.userUid) return tile("Time clock", "–", "No app account linked"); const wk = weekOf(dayKey()), ps = S.punches.filter((p) => p.uid === e.userUid), m = ps.filter((p) => p.date >= wk).reduce((n, p) => n + (tcWorked(p) || 0), 0), late = ps.filter((p) => p.late && p.date >= addDays(dayKey(), -30)).length, ent = ps.filter((p) => p.outManual).length;
+      const t = tile("Time clock", tcDur(m), `this week${late ? ` · ${late} late (30 days)` : ""}${ent ? ` · ${ent} out time${ent === 1 ? "" : "s"} entered by them` : ""}`, late ? "out" : ""); t.classList.add("tc-tile"); t.onclick = () => { S.tcWho = e.userUid; S.atTab = "timeclock"; go("admintools"); }; return t; })(),
     tile("Sick days", String(s.sickYr), `this year · ${s.sickAll} total`),
     tile("Vacation days", String(s.vacYr), `this year · ${s.vacAll} total`),
     tile("Bonuses", String(s.bonusN), `${money(s.bonusTotal)} total · ${money(s.bonusYr)} this year`),
@@ -6064,7 +6074,7 @@ function startTimeOffData() {
       const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
       if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); noticesCheck(); });
   listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); wuMaybeForce(); });
+    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); wuMaybeForce(); tcResume(); });
 }
 // Vacation days for a person in a year: approved, waiting, and what's left.
 function vacation(uid, year) {
@@ -6225,6 +6235,7 @@ function atToolGroups() {
       V("crews", "crews", "Crews", `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`),
       T("users", "App accounts", `${S.users.filter((u) => u.active).length} people can sign in · roles, crews, passwords`),
       T("timeoff", "Time-off requests", pend ? `${pend} waiting for a decision` : "Requests and vacation days left", pend ? ["out", `${pend} new`] : null),
+      T("timeclock", "Time clock", (() => { const n = S.punches.filter((p) => p.status === "open").length; return n ? `${n} on the clock now · review and fix punches` : "Punches, hours, late arrivals; review and fix"; })(), (() => { const n = S.punches.filter((p) => p.outManual && p.date >= weekOf(dayKey())).length; return n ? ["low", `${n} to check`] : null; })()),
       T("writeups", "Write-ups", "Written warnings and signatures"),
       T("activity", "User activity", "Sign-ins, devices and locations"),
       T("agreements", "Agreements", "Who has accepted the user agreement"),
@@ -6248,7 +6259,7 @@ function atToolGroups() {
     ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { timeclock: adminTimeClock, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 function renderAdminTools(view) {
   view.replaceChildren();
   const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);
@@ -6421,7 +6432,7 @@ function showWriteUpGate(pending) {
     sign.disabled = true;
     const upd = { employeeSignature: sig.toDataURL(), employeeComment: comment.value.trim(), signedAt: Date.now(), signedDevice: deviceInfo(), signedStatement: WU_ACK };
     fb.updateDoc(ref("writeUps", w.id), upd).catch((e) => toast("Your signature didn't save. " + errText(e), 5000));
-    wuSignedHere.add(w.id); Object.assign(w, upd); box.remove();
+    wuSignedHere.add(w.id); Object.assign(w, upd); box.remove(); if (w.auto === "late") setTimeout(tcResume, 200);
     const rest = wuPending(); if (rest.length) showWriteUpGate(rest); else { toast("Signed. A copy is under your write-ups.", 3000); setTimeout(() => clMaybePrompt(), 1500); }
   };
   box.append(h("div", { class: "eula-card pa-card pwu-card " + WU_LEVEL[w.level].cls },
@@ -7627,7 +7638,7 @@ const schedId = (date, crewId) => `${date}_${crewId}`;
 const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
 function startSchedData() {
   listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
-    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); });
+    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); schedGeoFill(); });
 }
 const schedCrews = () => S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
 function schedAt(date, crewId) {
@@ -8489,6 +8500,7 @@ function renderHome(view) {
     h("div", {}, el("div", "hh-greet", `${hello},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", [ROLE_LABEL[S.me.role], crew ? crew.name : ""].filter(Boolean).join(" · ")),
       el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  view.append(tcCard());
   const nb = noticesBlock(); if (nb) view.append(nb);
   const att = attentionItems();
   if (att.length) view.append(el("div", "section-title", "Needs attention"),
@@ -8526,6 +8538,358 @@ function startSubData() {
   listen(q("subInvoices"), (s) => { S.subInv = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); S.subInvLoaded = true; render(); });
 }
 
+/* ================================================================
+   Time clock. Everyone except subcontractors punches in on Home. A punch-in only works at
+   the shop or at the job their crew is scheduled on today (GPS). Punching in after the start
+   time (7:00; 7:01 is late) brings up a Level 1 write-up to sign first; signing it punches
+   them in at the time they arrived. A punch still open from an earlier day, or after they've
+   left the site, asks when they finished: that time goes on file as entered by the employee.
+   Shifts of 5 hours or more lose 30 minutes for lunch. Admins review, fix and add punches in
+   Admin Tools › Time clock. punches/{id}, timeclock/settings.
+   ================================================================ */
+const TC_DEF = { shopName: "Shop", shopAddress: "1030 rue de Vernon", radius: 300, start: "07:00" };
+const TC_LUNCH_AFTER = 5 * 60, TC_LUNCH = 30, TC_GEO_KEY = "stockroom.geo.v1";
+const tcSet = () => Object.assign({}, TC_DEF, S.tc || {});
+const tcMine = () => S.punches.filter((p) => p.uid === S.user.uid);
+const tcOpen = (uid) => S.punches.filter((p) => p.uid === (uid || S.user.uid) && p.status === "open").sort((a, b) => b.inAt - a.inAt)[0] || null;
+const tcClock = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+const tcHHMM = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const tcAt = (date, hhmm) => { const d = keyDate(date); const [a, b] = hhmm.split(":").map(Number); d.setHours(a, b, 0, 0); return d.getTime(); };
+const tcLunch = (inAt, outAt) => (outAt - inAt) / 60e3 >= TC_LUNCH_AFTER ? TC_LUNCH : 0;
+const tcWorked = (p) => p.outAt ? Math.max(0, Math.round((p.outAt - p.inAt) / 60e3) - num(p.lunchMin)) : null;
+const tcDur = (min) => min == null ? "–" : `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+const tcHrs = (min) => (Math.round(min / 6) / 10).toFixed(1);
+const tcStartMin = () => { const [a, b] = String(tcSet().start || "07:00").split(":").map(Number); return a * 60 + (b || 0); };
+const tcLateMin = (ms) => { const d = new Date(ms); return d.getHours() * 60 + d.getMinutes() - tcStartMin(); };   // above 0 = late
+const tcKm = (m) => m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`;
+const tcMap = (l) => l && l.lat != null ? "https://www.google.com/maps/search/?api=1&query=" + l.lat + "," + l.lng : null;
+function tcDist(a, b) {
+  const R = 6371e3, r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(x)));
+}
+function startPunchData() {
+  const docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  S.punchStart = Date.now(); setTimeout(() => { if (!S.punchLoaded && S.view === "home" && $("sheet").hidden) render(); }, 12000);
+  listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; });
+  listen(isAdmin() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
+    (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true;
+      if (["home", "admintools", "employees"].includes(S.view) && !(S.view === "admintools" && S.atTab !== "timeclock") && $("sheet").hidden) render();
+      tcResume(); setTimeout(tcMaybeForgot, 1500); });
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(tcMaybeForgot, 2000); if (S.view === "home" && S.me && $("sheet").hidden) render(); } });
+
+// Address → map point (OpenStreetMap). Cached on this device. null = not found, undefined = couldn't ask.
+async function tcGeocode(addr) {
+  const k = String(addr || "").trim().toLowerCase(); if (!k) return null;
+  let cache = {}; try { cache = JSON.parse(localStorage.getItem(TC_GEO_KEY) || "{}"); } catch (e) { cache = {}; }
+  if (cache[k]) return cache[k];
+  try {
+    const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ca&q=" + encodeURIComponent(addr), { signal: ctrl.signal, headers: { "Accept-Language": "en-CA" } });
+    clearTimeout(t); if (!res.ok) return undefined;
+    const d = (await res.json())[0]; if (!d) return null;
+    const g = { lat: Math.round(+d.lat * 1e5) / 1e5, lng: Math.round(+d.lon * 1e5) / 1e5 };
+    cache[k] = g; try { localStorage.setItem(TC_GEO_KEY, JSON.stringify(cache)); } catch (e) { /* full */ }
+    return g;
+  } catch (e) { return undefined; }
+}
+// Admins: put a map point on upcoming scheduled jobs so every phone checks against the same spot.
+let tcGeoRun = false;
+async function schedGeoFill() {
+  if (!isAdmin() || tcGeoRun) return;
+  const today = dayKey(), todo = S.sched.filter((x) => x.date >= today && x.date <= addDays(today, 21) && x.address && x.geoAddr !== x.address);
+  if (!todo.length) return; tcGeoRun = true;
+  for (const x of todo.slice(0, 40)) {
+    const g = await tcGeocode(x.address);
+    if (g !== undefined) await fb.updateDoc(ref("schedule", x.id), g ? { lat: g.lat, lng: g.lng, geoAddr: x.address, geoFail: false } : { geoAddr: x.address, geoFail: true }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1100));
+  }
+  tcGeoRun = false;
+}
+function tcPosition(ms, maxAge) {
+  return new Promise((res) => {
+    if (!navigator.geolocation) return res({ err: "none" });
+    navigator.geolocation.getCurrentPosition((p) => res({ lat: Math.round(p.coords.latitude * 1e5) / 1e5, lng: Math.round(p.coords.longitude * 1e5) / 1e5, acc: Math.round(p.coords.accuracy || 0) }),
+      (e) => res({ err: e && e.code === 1 ? "denied" : "fail" }), { enableHighAccuracy: true, timeout: ms || 15000, maximumAge: maxAge == null ? 30000 : maxAge });
+  });
+}
+// Where this person may punch in today: the shop, and their crew's scheduled job.
+async function tcSitesToday() {
+  const t = tcSet(), out = [];
+  let shop = t.shopLat != null ? { lat: t.shopLat, lng: t.shopLng } : await tcGeocode(t.shopAddress);
+  if (shop && t.shopLat == null && isAdmin()) fb.setDoc(ref("timeclock", "settings"), { shopLat: shop.lat, shopLng: shop.lng }, { merge: true }).catch(() => {});
+  out.push({ kind: "shop", label: t.shopName || "Shop", address: t.shopAddress, pt: shop || null });
+  const crewId = S.me.crewId;
+  if (crewId) {
+    let d = null; try { const s = await fb.getDoc(ref("schedule", schedId(dayKey(), crewId))); d = s.exists() ? s.data() : null; } catch (e) { d = S.sched.find((x) => x.date === dayKey() && x.crewId === crewId) || null; }
+    if (d && d.address) { const pt = d.lat != null ? { lat: d.lat, lng: d.lng } : await tcGeocode(d.address); out.push({ kind: "job", label: schedLabel(d), address: d.address, pt: pt || null }); }
+  }
+  return out;
+}
+function tcMatch(pos, sites) {
+  const r = num(tcSet().radius) || 300, slack = Math.min(pos.acc || 0, 150);
+  const ds = sites.map((s) => Object.assign({}, s, { dist: s.pt ? tcDist(pos, s.pt) : null }));
+  return { ok: ds.filter((s) => s.dist != null && s.dist <= r + slack).sort((a, b) => a.dist - b.dist)[0] || null, ds };
+}
+
+let tcBusy = false;
+async function tcPunchIn(btn) {
+  if (tcBusy) return;
+  const open = tcOpen(); if (open) { if (open.date < dayKey()) tcForgotSheet(open, true); else toast("You're already punched in."); return; }
+  tcBusy = true; const label = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = "Checking your location…"; }
+  const at = Date.now();
+  const [pos, sites] = await Promise.all([tcPosition(15000, 0), tcSitesToday()]);   // a fresh fix, not a cached one
+  tcBusy = false; if (btn) { btn.disabled = false; btn.textContent = label; }
+  if (pos.err) { tcNoGps(pos.err); return; }
+  const m = tcMatch(pos, sites);
+  if (!m.ok) { tcNotHere(m.ds, pos); return; }
+  const p = { at, loc: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, site: { kind: m.ok.kind, label: m.ok.label, address: m.ok.address || "", dist: m.ok.dist } };
+  const late = tcLateMin(at), first = !tcMine().some((x) => x.date === dayKey(new Date(at)));
+  if (late > 0 && first && !isAdmin()) { tcLate(p, late); return; }
+  tcCommitIn(p);
+}
+function tcCommitIn(p, wu) {
+  const d = { uid: S.user.uid, name: S.me.name, role: S.me.role, crewId: S.me.crewId || "", date: dayKey(new Date(p.at)), inAt: p.at, inServer: fb.serverTimestamp(),
+    inLoc: p.loc || null, inSite: p.site || null, status: "open", late: !!wu, lateMin: wu ? wu.lateMin : 0, writeUpId: wu ? wu.id : "", device: shortDevice(), createdAt: Date.now() };
+  fb.setDoc(newRef("punches"), d).catch((e) => toast("Your punch-in didn't save. " + errText(e), 6000));
+  toast(`Punched in at ${tcClock(p.at)} · ${p.site ? p.site.label : ""}`, 3500); if (S.view === "home") render();
+}
+// Late: a Level 1 write-up, filled in for them, to sign before they're punched in.
+const tcLateWu = () => S.writeUps.find((w) => w.uid === S.user.uid && w.auto === "late" && w.incidentDate === dayKey());
+function tcLate(p, lateMin) {
+  const ex = tcLateWu();
+  if (ex && ex.status === "void") { tcCommitIn(p); return; }   // the office withdrew today's: no new one
+  if (ex) { if (ex.signedAt || wuSignedHere.has(ex.id)) tcResume(); else wuMaybeForce(); return; }
+  const r = newRef("writeUps"), now = Date.now(), when = new Date(p.at), start = tcSet().start;
+  const prior = S.writeUps.filter((w) => w.uid === S.user.uid && w.status !== "void").map((w) => `${WU_LEVEL[w.level].name} · ${w.type ? w.type + " · " : ""}${w.reason} · ${fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" })}`);
+  const where = p.site.kind === "job" ? `today's job (${p.site.label}${p.site.address ? ", " + p.site.address : ""})` : p.site.label;
+  fb.setDoc(r, { number: "WU-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+    uid: S.user.uid, name: S.me.name, role: S.me.role, level: 1, type: WU_TYPES[0], violations: ["Attendance / lateness"], reason: "Attendance / lateness",
+    details: `${S.me.name} punched in at ${tcClock(p.at)} on ${when.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric", year: "numeric" })} at ${where}, ${lateMin} minute${lateMin === 1 ? "" : "s"} after the ${fmtTime(start)} start time.`,
+    actionPlan: `Be on site and punched in by ${fmtTime(start)} every work day.`, consequences: WU_CONSEQ[1], prior, incidentDate: dayKey(when), status: "active",
+    createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: "Time clock (automatic)", auto: "late", lateMin, punchAt: p.at, punchLoc: p.loc, punchSite: p.site })
+    .catch((e) => toast("Couldn't punch you in. " + errText(e), 6000));
+  toast(`You're ${lateMin} min late. Sign the write-up to punch in.`, 4000);
+  setTimeout(wuMaybeForce, 300);
+}
+// After a late write-up is signed (here or on another visit): punch them in at the time they arrived.
+const tcDoneWu = new Set();
+function tcResume() {
+  if (!S.me || isSub() || !S.punchLoaded) return;
+  const w = S.writeUps.find((x) => x.uid === S.user.uid && x.auto === "late" && x.status !== "void" && (x.signedAt || wuSignedHere.has(x.id)) && x.incidentDate === dayKey() && !tcDoneWu.has(x.id) && !S.punches.some((p) => p.writeUpId === x.id));
+  if (!w) return; tcDoneWu.add(w.id);
+  if (tcOpen()) return;
+  tcCommitIn({ at: w.punchAt, loc: w.punchLoc, site: w.punchSite }, { id: w.id, lateMin: w.lateMin || 0 });
+}
+async function tcPunchOut(btn) {
+  const p = tcOpen(); if (!p) return;
+  if (p.date < dayKey()) { tcForgotSheet(p, true); return; }
+  const at = Date.now();
+  if (!confirm(`Punch out now (${tcClock(at)})?`)) return;
+  if (btn) { btn.disabled = true; btn.textContent = "Punching out…"; }
+  const pos = await tcPosition(8000);
+  tcClose(p, at, pos.err ? {} : { outLoc: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, outDist: p.inLoc ? tcDist(pos, p.inLoc) : null });
+}
+function tcClose(p, outAt, extra) {
+  const lunch = tcLunch(p.inAt, outAt);
+  const upd = Object.assign({ status: "closed", outAt, outServer: fb.serverTimestamp(), lunchMin: lunch, workedMin: Math.max(0, Math.round((outAt - p.inAt) / 60e3) - lunch), updatedAt: Date.now() }, extra || {});
+  fb.updateDoc(ref("punches", p.id), upd).catch((e) => toast("Your punch-out didn't save. " + errText(e), 6000));
+  toast(`Punched out at ${tcClock(outAt)} · ${tcDur(upd.workedMin)} worked${lunch ? " (30 min lunch taken off)" : ""}`, 4500);
+  if (S.view === "home") render();
+}
+// Still punched in from an earlier day, or no longer at the shop or today's job: ask when they finished.
+let tcSnooze = 0, tcAsking = false;
+async function tcMaybeForgot() {
+  if (!S.me || isSub() || !S.punchLoaded || tcAsking || $("app").hidden) return;
+  const p = tcOpen(); if (!p) return;
+  if ($("pwu") || $("palert") || $("splash") || $("eula") || $("celebrate") || !$("sheet").hidden) { setTimeout(tcMaybeForgot, 4000); return; }
+  if (p.date < dayKey()) { tcForgotSheet(p, true); return; }
+  if (Date.now() < tcSnooze || Date.now() - p.inAt < 60 * 60e3) return;
+  try { const st = await navigator.permissions.query({ name: "geolocation" }); if (st.state !== "granted") return; } catch (e) { return; }   // never a surprise location pop-up
+  tcAsking = true; const [pos, sites] = await Promise.all([tcPosition(10000), tcSitesToday()]); tcAsking = false;
+  if (pos.err || tcMatch(pos, sites).ok) return;
+  if (p.inLoc && tcDist(pos, p.inLoc) <= (num(tcSet().radius) || 300) + Math.min(pos.acc || 0, 150)) return;
+  if (!$("sheet").hidden || tcOpen() !== p) return;
+  tcForgotSheet(p, false);
+}
+function tcForgotSheet(p, stale) {
+  const day = keyDate(p.date).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
+  const t = h("input", { type: "time" });
+  const note = h("textarea", { rows: "2", maxlength: "500", placeholder: "Optional: anything the office should know" });
+  const err = h("div", { class: "error", hidden: "" });
+  const fail = (m) => { err.textContent = m; err.hidden = false; };
+  openSheet([h("h2", { text: stale ? "You didn't punch out" : "Did you forget to punch out?" }),
+    h("p", { text: `You punched in at ${tcClock(p.inAt)} on ${day}${p.inSite ? " at " + p.inSite.label : ""}. ` + (stale ? "Enter the time you finished that day." : "You're not at the shop or today's job any more. If you're done for the day, enter the time you finished.") }),
+    h("div", { class: "fields" }, field("Time you finished", t), h("label", { class: "full" }, "Note (optional)", note)),
+    h("p", { class: "note", text: "This goes on your file as entered by you. The office sees it and can change it. Lunch (30 min) comes off a day of 5 hours or more." }), err,
+    h("div", { class: "actions" },
+      stale ? h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Later") : h("button", { class: "secondary", type: "button", onclick: () => { tcSnooze = Date.now() + 2 * 3600e3; closeSheet(); } }, "I'm still working"),
+      h("button", { class: "primary", type: "button", onclick: () => {
+        if (!t.value) return fail("Enter the time you finished.");
+        const outAt = tcAt(p.date, t.value);
+        if (outAt <= p.inAt) return fail(`That's before you punched in (${tcClock(p.inAt)}).`);
+        if (outAt > Date.now()) return fail("That time hasn't happened yet.");
+        tcClose(p, outAt, { outManual: true, outEnteredAt: Date.now(),
+          outNote: `Forgot to punch out. ${S.me.name} entered ${tcClock(outAt)} as the finish time on ${new Date().toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.${note.value.trim() ? " Their note: " + note.value.trim() : ""}` });
+        closeSheet();
+      } }, "Save"))]);
+}
+function tcNoGps(err) {
+  openSheet([h("h2", { text: err === "denied" ? "Turn on location to punch in" : "Couldn't find your location" }),
+    h("p", { text: err === "denied" ? "The time clock checks that you're at the shop or today's job, so it needs your location." : "Your phone didn't give a location in time. Step outside or away from metal buildings and try again." }),
+    err === "denied" ? h("ul", { class: "note" }, h("li", { text: "iPhone: Settings › Privacy & Security › Location Services: turn it on, then find Safari Websites (or this app) and choose While Using." }),
+      h("li", { text: "Android: tap the lock or settings icon next to the web address › Permissions › Location › Allow." }), h("li", { text: "Then come back and tap Punch in again." })) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); tcPunchIn(); } }, "Try again"))]);
+}
+function tcNotHere(ds, pos) {
+  const r = num(tcSet().radius) || 300;
+  openSheet([h("h2", { text: "You can't punch in here" }),
+    h("p", { text: `Punch in at the shop or at the job your crew is scheduled for today. You need to be within ${r} m of it.` }),
+    h("div", { class: "rows" }, ...ds.map((s) => h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, s.kind === "shop" ? s.label : "Today's job · " + s.label),
+      el("small", null, [s.address, s.dist != null ? `You're ${tcKm(s.dist)} away` : "This address couldn't be found on the map"].filter(Boolean).join(" · ")))))),
+    !ds.some((s) => s.kind === "job") ? h("p", { class: "note", text: S.me.crewId ? "Your crew has no job on the schedule today, so only the shop counts." : "You're not on a crew, so only the shop counts." }) : null,
+    pos.acc > 100 ? h("p", { class: "note", text: `Your phone's location is only accurate to about ${tcKm(pos.acc)} right now. Step outside and try again.` }) : null,
+    h("p", { class: "note", text: "At the right place and still can't punch in? Tell the office: they can add your punch." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); tcPunchIn(); } }, "Try again"))]);
+}
+// Home: the time clock card.
+function tcCard() {
+  if (!S.me || isSub()) return null;
+  if (!S.punchLoaded) return h("section", { class: "tc-card" }, h("div", { class: "tc-main" }, el("div", "tc-k", "Time clock"),
+    el("div", "t2", Date.now() - (S.punchStart || 0) > 10000 ? (navigator.onLine === false ? "Needs a connection the first time." : isAdmin() ? "Not switched on yet: publish the latest Firestore rules (v73) in the Firebase console." : "Not switched on yet. The office is setting it up.") : "Loading…")));
+  const p = tcOpen(), mine = tcMine(), today = mine.filter((x) => x.date === dayKey() && x.outAt);
+  const hist = h("button", { class: "linkish tc-hist", type: "button", onclick: tcMySheet }, "My hours");
+  if (p) { const stale = p.date < dayKey();
+    return h("section", { class: "tc-card on" + (stale ? " warn" : "") }, h("div", { class: "tc-main" }, el("div", "tc-k", stale ? "Still punched in from " + fmtDay(p.date) : "Punched in"), el("div", "tc-big", tcClock(p.inAt)),
+      el("div", "t2", [p.inSite && p.inSite.label, stale ? "" : tcDur(Math.max(0, Math.round((Date.now() - p.inAt) / 60e3))) + " so far"].filter(Boolean).join(" · ")), hist),
+      h("button", { class: "primary tc-btn", type: "button", onclick: (ev) => tcPunchOut(ev.currentTarget) }, "Punch out")); }
+  const done = today.reduce((n, x) => n + tcWorked(x), 0);
+  return h("section", { class: "tc-card" }, h("div", { class: "tc-main" }, el("div", "tc-k", "Time clock"), el("div", "tc-big", today.length ? "Punched out" : "Not punched in"),
+    el("div", "t2", today.length ? `Today: ${tcClock(today[today.length - 1].inAt)} – ${tcClock(today[0].outAt)} · ${tcDur(done)}` : `Start time ${fmtTime(tcSet().start)} · at the shop or today's job`), hist),
+    h("button", { class: "primary tc-btn", type: "button", onclick: (ev) => tcPunchIn(ev.currentTarget) }, today.length ? "Punch in again" : "Punch in"));
+}
+function tcMySheet() {
+  const since = addDays(dayKey(), -13), list = tcMine().filter((p) => p.date >= since);
+  const wk = weekOf(dayKey()), week = tcMine().filter((p) => p.date >= wk).reduce((n, p) => n + (tcWorked(p) || 0), 0);
+  openSheet([h("h2", { text: "My hours" }), h("p", { class: "note", text: `This week: ${tcDur(week)} (lunch already taken off).` }),
+    list.length ? h("div", { class: "rows" }, ...list.map((p) => h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, fmtDay(p.date, { weekday: "short", month: "short", day: "numeric" })),
+      el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
+      ...tcFlags(p).filter((f) => f[1] !== "On the clock").slice(0, 2).map((f) => el("span", "tag " + f[0], f[1])), el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : "")))) : h("p", { class: "note", text: "No punches in the last two weeks." }),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function tcFlags(p) {
+  const f = [], skew = (s, a) => s && s.toMillis && a && Math.abs(s.toMillis() - a) > 10 * 60e3;
+  if (p.status === "open") f.push(["acc", "On the clock"]);
+  if (p.late) f.push(["out", `Late ${p.lateMin} min`]);
+  if (p.outManual) f.push(["low", "Out time entered by employee"]);
+  if (p.addedBy) f.push(["", "Added by office"]);
+  if ((p.edits || []).length) f.push(["", "Edited"]);
+  if (!p.addedBy && (skew(p.inServer, p.inAt) || (!p.outManual && skew(p.outServer, p.outAt)))) f.push(["low", "Saved late (no signal or phone clock off)"]);
+  return f;
+}
+// Admin Tools › Time clock
+function adminTimeClock(view) {
+  if (!S.tcWeek) S.tcWeek = weekOf(dayKey());
+  const wk = S.tcWeek, end = addDays(wk, 6), who = S.tcWho || "";
+  const people = S.users.filter((u) => u.role !== "sub" && (u.active !== false || S.punches.some((p) => p.uid === u.id))).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const inWeek = S.punches.filter((p) => p.date >= wk && p.date <= end && (!who || p.uid === who));
+  const open = S.punches.filter((p) => p.status === "open" && (!who || p.uid === who));
+  const sel = h("select", { onchange: (ev) => { S.tcWho = ev.target.value; render(); } }, h("option", { value: "" }, "Everyone"), ...people.map((u) => h("option", { value: u.id, selected: u.id === who }, u.name)));
+  const nav = (n) => () => { S.tcWeek = addDays(wk, n); render(); };
+  view.append(h("div", { class: "tc-bar" }, h("button", { class: "secondary", type: "button", onclick: nav(-7) }, "‹"), el("b", null, `${fmtDay(wk, { month: "short", day: "numeric" })} – ${fmtDay(end, { month: "short", day: "numeric", year: "numeric" })}`),
+    h("button", { class: "secondary", type: "button", onclick: nav(7), disabled: wk >= weekOf(dayKey()) ? "" : null }, "›"), sel));
+  if (wk < addDays(dayKey(), -120)) view.append(h("p", { class: "note", text: "Only the last 120 days are loaded here." }));
+  const bad = S.sched.filter((x) => x.date >= dayKey() && x.date <= addDays(dayKey(), 7) && x.geoFail);
+  if (bad.length) view.append(h("div", { class: "notice warn" }, el("b", null, "Job addresses not found on the map"), el("div", "t2", "Nobody can punch in at these until the address is fixed in Job Scheduling: " + bad.map((x) => `${fmtDay(x.date, { weekday: "short" })} ${x.crewName || ""}: ${x.address}`).join(" · "))));
+  const row = (p) => h("button", { class: "row tc-row", type: "button", onclick: () => tcEditSheet(p) },
+    h("span", { class: "sds-row-main" }, el("b", null, p.name), el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
+    ...tcFlags(p).map((f) => el("span", "tag " + f[0], f[1])), el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : ""), el("span", "chev", "›"));
+  if (open.length) view.append(el("div", "section-title", `On the clock now (${open.length})`), h("div", { class: "rows" }, ...open.map(row)));
+  const days = [...new Set(inWeek.map((p) => p.date))].sort().reverse();
+  view.append(el("div", "section-title", "Punches"));
+  if (!days.length) view.append(h("p", { class: "note", text: "No punches this week." }));
+  days.forEach((d) => view.append(el("div", "tc-day", fmtDay(d, { weekday: "long", month: "short", day: "numeric" })), h("div", { class: "rows" }, ...inWeek.filter((p) => p.date === d).sort((a, b) => (a.name || "").localeCompare(b.name || "") || a.inAt - b.inAt).map(row))));
+  const tot = new Map(); inWeek.forEach((p) => { const t = tot.get(p.uid) || { name: p.name, min: 0, days: new Set(), late: 0, flags: 0 }; t.min += tcWorked(p) || 0; t.days.add(p.date); if (p.late) t.late++; if (p.outManual) t.flags++; tot.set(p.uid, t); });
+  if (tot.size) view.append(el("div", "section-title", "Hours this week"), h("div", { class: "rows" }, ...[...tot.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) =>
+    h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, t.name), el("small", null, [`${t.days.size} day${t.days.size === 1 ? "" : "s"}`, t.late ? `${t.late} late` : "", t.flags ? `${t.flags} out time entered by them` : ""].filter(Boolean).join(" · "))), el("span", "tc-hrs", tcDur(t.min))))));
+  view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => tcEditSheet(null) }, "+ Add punch"),
+    h("button", { class: "secondary", type: "button", onclick: () => tcExport(inWeek, wk) }, "Download (CSV)"), h("button", { class: "secondary", type: "button", onclick: tcSettingsSheet }, "Settings")),
+    h("p", { class: "note", text: `Hours have lunch taken off (${TC_LUNCH} min on days of ${TC_LUNCH_AFTER / 60} hours or more). Start time ${fmtTime(tcSet().start)}; punch-in within ${tcSet().radius} m of the shop or the crew's scheduled job.` }));
+}
+function tcEditSheet(p) {
+  const fresh = !p;
+  const who = fresh ? h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.role !== "sub").sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: S.tcWho === u.id }, u.name))) : null;
+  const date = inp("date", p ? p.date : dayKey());
+  const tin = h("input", { type: "time", value: p ? tcHHMM(p.inAt) : tcSet().start });
+  const tout = h("input", { type: "time", value: p && p.outAt ? tcHHMM(p.outAt) : "" });
+  const cur = p && p.outAt ? String(p.lunchMin || 0) : "auto";
+  const lunch = h("select", {}, ...[["auto", `Automatic (${TC_LUNCH} min on ${TC_LUNCH_AFTER / 60}+ h)`], ["0", "None"], ["15", "15 min"], ["30", "30 min"], ["45", "45 min"], ["60", "60 min"]].map(([v, l]) => h("option", { value: v, selected: v === cur }, l)));
+  const note = h("textarea", { rows: "2", maxlength: "500", placeholder: fresh ? "e.g. Phone died, was at the shop at 6:50" : "e.g. Forgot to punch out, confirmed with foreman" });
+  const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; };
+  const lnk = (l, t) => tcMap(l) ? h("a", { href: tcMap(l), target: "_blank", rel: "noopener" }, t) : null;
+  const wu = p && p.writeUpId && S.writeUps.find((w) => w.id === p.writeUpId);
+  const info = p ? h("div", { class: "tc-info" },
+    el("div", "t2", `Punched in ${fmtWhen(p.inAt)}${p.inSite ? " · " + p.inSite.label + (p.inSite.dist != null ? ` (${tcKm(p.inSite.dist)} away)` : "") : ""}${p.device ? " · " + p.device : ""}`), lnk(p.inLoc, "Punch-in location on map"),
+    p.outAt ? el("div", "t2", `Punched out ${fmtWhen(p.outAt)}${p.outDist != null ? ` · ${tcKm(p.outDist)} from where they punched in` : ""}`) : null, lnk(p.outLoc, "Punch-out location on map"),
+    p.outNote ? h("p", { class: "tc-note" }, el("b", null, "On file: "), p.outNote) : null,
+    p.late ? el("div", "t2", `Late ${p.lateMin} min · Level 1 write-up ${wu ? (wu.signedAt ? "signed " + fmtWhen(wu.signedAt) : "not signed yet") + (wu.status === "void" ? " (withdrawn)" : "") : ""}`) : null,
+    ...(p.edits || []).map((x) => el("div", "t2", `Changed ${fmtWhen(x.at)} by ${x.by}: ${x.note}`))) : null;
+  openSheet([h("h2", { text: fresh ? "Add a punch" : p.name }), info,
+    h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, field("Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch),
+      h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
+    h("div", { class: "actions" },
+      p ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Punch deleted"); } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async () => {
+        const u = fresh ? S.users.find((x) => x.id === who.value) : null;
+        if (fresh && !u) return fail("Choose the person.");
+        if (!date.value || !tin.value) return fail("Enter the date and the punch-in time.");
+        if (!note.value.trim()) return fail(fresh ? "Say why it's being added." : "Give a reason for the change.");
+        const inAt = tcAt(date.value, tin.value); let outAt = tout.value ? tcAt(date.value, tout.value) : null;
+        if (outAt != null && outAt <= inAt) outAt += 864e5;   // past midnight
+        if (outAt != null && outAt - inAt > 20 * 3600e3) return fail("That's more than 20 hours. Check the times.");
+        const lm = outAt == null ? 0 : lunch.value === "auto" ? tcLunch(inAt, outAt) : +lunch.value;
+        const now = Date.now(), edit = { at: now, by: S.me.name, note: note.value.trim() + (p ? ` (was ${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}${p.date !== date.value ? " on " + p.date : ""}, lunch ${p.lunchMin || 0} min)` : "") };
+        const data = { date: date.value, inAt, outAt, lunchMin: lm, workedMin: outAt == null ? null : Math.max(0, Math.round((outAt - inAt) / 60e3) - lm), status: outAt == null ? "open" : "closed", updatedAt: now };
+        try {
+          if (fresh) await fb.setDoc(newRef("punches"), Object.assign(data, { uid: u.id, name: u.name, role: u.role, crewId: u.crewId || "", inSite: { kind: "office", label: "Added by office" }, late: false, lateMin: 0, writeUpId: "", addedBy: S.me.name, createdAt: now, edits: [edit] }));
+          else await fb.updateDoc(ref("punches", p.id), Object.assign(data, { edits: (p.edits || []).concat(edit) }));
+          closeSheet(); toast(fresh ? "Punch added" : "Saved");
+        } catch (e) { fail(errText(e)); }
+      } }, fresh ? "Add punch" : "Save"))]);
+}
+function tcSettingsSheet() {
+  const t = tcSet();
+  const name = inp("text", t.shopName, { maxlength: "40" }), addr = inp("text", t.shopAddress, { maxlength: "160" });
+  const rad = inp("number", String(t.radius), { min: "50", max: "2000", step: "10" }), start = h("input", { type: "time", value: t.start });
+  let pin = t.shopLat != null ? { lat: t.shopLat, lng: t.shopLng } : null;
+  const pinTxt = el("div", "t2"), drawPin = () => { pinTxt.replaceChildren(pin ? h("span", {}, `Shop pinned at ${pin.lat}, ${pin.lng} · `, h("a", { href: tcMap(pin), target: "_blank", rel: "noopener" }, "check on map")) : document.createTextNode("Not pinned yet. It will be looked up from the address.")); };
+  drawPin();
+  const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Time clock settings" }),
+    h("div", { class: "fields" }, field("Shop name", name), field("Start time", start), h("label", { class: "full" }, "Shop address", addr), field("Punch-in distance (m)", rad)),
+    pinTxt,
+    h("div", { class: "btn-row" },
+      h("button", { class: "secondary", type: "button", onclick: async (ev) => { const b = ev.currentTarget; b.disabled = true; const p = await tcPosition(); b.disabled = false; if (p.err) { toast("Couldn't get your location."); return; } pin = { lat: p.lat, lng: p.lng }; drawPin(); toast(`Pinned where you are (accurate to about ${p.acc} m). Save to keep it.`, 3500); } }, "Pin the shop where I'm standing"),
+      h("button", { class: "secondary", type: "button", onclick: async () => { const g = await tcGeocode(addr.value); if (!g) { toast(g === null ? "That address wasn't found on the map." : "Couldn't reach the map. Try again."); return; } pin = g; drawPin(); } }, "Find the address on the map")),
+    h("p", { class: "note", text: "Most accurate: stand in the shop yard and tap Pin the shop where I'm standing. Job sites use the address in Job Scheduling for that crew and day." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      if (!addr.value.trim()) { err.textContent = "Enter the shop address."; err.hidden = false; return; }
+      if (addr.value.trim() !== t.shopAddress && pin && t.shopLat != null && pin.lat === t.shopLat && pin.lng === t.shopLng) pin = await tcGeocode(addr.value) || null;   // address changed: re-find it
+      await fb.setDoc(ref("timeclock", "settings"), { shopName: name.value.trim() || "Shop", shopAddress: addr.value.trim(), radius: Math.max(50, Math.min(2000, num(rad.value) || 300)), start: start.value || "07:00",
+        shopLat: pin ? pin.lat : null, shopLng: pin ? pin.lng : null, updatedAt: Date.now(), updatedBy: S.me.name }).catch((e) => toast(errText(e)));
+      closeSheet(); toast("Saved");
+    } }, "Save"))]);
+}
+function tcExport(list, wk) {
+  const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const rows = [["Date", "Name", "In", "Out", "Lunch (min)", "Hours", "Where", "Late (min)", "Out time entered by employee", "Note", "Changes"]].concat(list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.name || "").localeCompare(b.name || "")).map((p) =>
+    [p.date, p.name, tcClock(p.inAt), p.outAt ? tcClock(p.outAt) : "", p.lunchMin || 0, p.outAt ? tcHrs(tcWorked(p)) : "", p.inSite ? p.inSite.label + (p.inSite.address ? " · " + p.inSite.address : "") : "", p.late ? p.lateMin : "", p.outManual ? "yes" : "", p.outNote || "", (p.edits || []).map((x) => `${x.by}: ${x.note}`).join(" | ")]));
+  const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: `time-clock-${wk}.csv` }); document.body.append(a); a.click(); a.remove();
+}
+
 // ---- The labourer's Home: their own records only.
 function renderLabHome(view) {
   $("viewTitle").textContent = "ProCore Toolkit";
@@ -8534,6 +8898,7 @@ function renderLabHome(view) {
   view.append(h("section", { class: "home-hello" },
     h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.labourer + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  view.append(tcCard());
   const v = vacation(S.user.uid), lvl = wuCurrent(S.user.uid), d = dmgStats(S.user.uid);
   view.append(h("div", { class: "me-tiles lab-tiles" },
     h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${v.pending ? ` · ${v.pending} pending` : ""}`)),

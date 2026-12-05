@@ -1,4 +1,4 @@
-// stockroom-rules v69: check this line in the Firebase console to see which version is live.
+// stockroom-rules v73: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -227,7 +227,8 @@ service cloud.firestore {
     }
     // Job schedule: one job per crew per day. Everyone signed in sees it; admins plan it.
     match /schedule/{id} {
-      allow read: if active();
+      // Labourers read only their own crew's days (the time clock checks today's job address).
+      allow read: if active() || (self() && resource.data.crewId == me().crewId);
       allow write: if isAdmin();
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
@@ -261,9 +262,34 @@ service cloud.firestore {
       allow delete: if false;
     }
     // Write-ups: admins issue (and can withdraw) them; people read their own. Never deleted.
+    // Time clock. Settings: everyone reads, admins change. Punches: people punch themselves in (the time must be
+    // close to the server's, allowing up to 12 h for a phone with no signal) and out once; admins see and fix all.
+    match /timeclock/{id} {
+      allow read: if self();
+      allow write: if isAdmin();
+    }
+    match /punches/{id} {
+      allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || (self() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'open'
+        && request.resource.data.inServer == request.time && request.resource.data.inAt is int
+        && request.resource.data.inAt <= request.time.toMillis() + 300000 && request.resource.data.inAt >= request.time.toMillis() - 43200000
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'role', 'crewId', 'date', 'inAt', 'inServer', 'inLoc', 'inSite', 'status', 'late', 'lateMin', 'writeUpId', 'device', 'createdAt']));
+      allow update: if isAdmin() || (self() && resource.data.uid == request.auth.uid && resource.data.status == 'open' && request.resource.data.status == 'closed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'outAt', 'outServer', 'outLoc', 'outDist', 'outManual', 'outNote', 'outEnteredAt', 'lunchMin', 'workedMin', 'updatedAt'])
+        && request.resource.data.outServer == request.time && request.resource.data.outAt is int
+        && request.resource.data.outAt > resource.data.inAt && request.resource.data.outAt <= request.time.toMillis() + 300000
+        && (request.resource.data.lunchMin == 30 || (request.resource.data.lunchMin == 0 && request.resource.data.outAt - resource.data.inAt < 18000000)));
+      allow delete: if isAdmin();
+    }
     match /writeUps/{id} {
       allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
       allow create, update: if isAdmin();
+      // The time clock writes a late arrival up for the person punching in: Level 1, their own, unsigned.
+      allow create: if self() && request.resource.data.uid == request.auth.uid && request.resource.data.auto == 'late'
+        && request.resource.data.level == 1 && request.resource.data.status == 'active' && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.incidentDate is string && request.resource.data.reason is string && request.resource.data.details is string && request.resource.data.punchAt is int
+        && request.resource.data.keys().hasOnly(['number', 'uid', 'name', 'role', 'level', 'type', 'violations', 'reason', 'details', 'actionPlan', 'consequences', 'prior',
+             'incidentDate', 'status', 'createdAt', 'serverAt', 'createdByUid', 'createdByName', 'auto', 'lateMin', 'punchAt', 'punchLoc', 'punchSite']);
       // The employee signs their own write-up once: signature, comment and time only.
       allow update: if self() && resource.data.uid == request.auth.uid && !('signedAt' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeSignature', 'employeeComment', 'signedAt', 'signedDevice', 'signedStatement']);
