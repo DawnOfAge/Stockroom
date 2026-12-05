@@ -1,14 +1,23 @@
 {
-  "version": 68,
+  "version": 69,
   "date": "2026-12-05",
   "notes": [
-    "Jobber labour cost is now split between the people in each job's Visits assigned to, by hourly pay (same hours each). Each share counts on that person's profile, in Labour costs by person and crew, and in the Leaderboards",
-    "The Labour costs report lists anyone on a Jobber job who isn't in Employees, anyone with no hourly pay (their share uses the job's average rate), and jobs with nobody assigned",
-    "Employees › Import reads Jobber's team member rates file (Team member, labour cost per hour). A rate of 0 or blank leaves pay as it is, and people not in Employees with no rate aren't added",
-    "An employee's lifetime job value and job count now include the Jobber jobs they were on",
-    "Names match regardless of accents and case (Stéphane = Stephane)"
+    "New role: Labourer. They see only their own profile: book time off, write-ups, PPE, damage & warranty, and their account. No stockroom, job list, tools or checklists",
+    "A labourer's labour cost still shows as what they earned (profile and Labour costs report), but counts in the foreman's labour %: the foreman on the same Jobber job, or their crew's foreman",
+    "The user agreement screen is turned off for now",
+    "Needs the v69 Firebase rules (first line: stockroom-rules v69) so labourers are limited to their own records"
   ],
   "releases": [
+    {
+      "version": 69,
+      "date": "2026-12-05",
+      "notes": [
+        "New role: Labourer. They see only their own profile: book time off, write-ups, PPE, damage & warranty, and their account. No stockroom, job list, tools or checklists",
+        "A labourer's labour cost still shows as what they earned (profile and Labour costs report), but counts in the foreman's labour %: the foreman on the same Jobber job, or their crew's foreman",
+        "The user agreement screen is turned off for now",
+        "Needs the v69 Firebase rules (first line: stockroom-rules v69) so labourers are limited to their own records"
+      ]
+    },
     {
       "version": 68,
       "date": "2026-12-05",

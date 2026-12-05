@@ -12,9 +12,9 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 68; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 69; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", sub: "Subcontractor" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -82,6 +82,7 @@ const S = {
 const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
 const isAdmin = () => S.me && S.me.role === "admin";
 const isSub = () => !!(S.me && S.me.role === "sub");
+const isLab = () => !!(S.me && S.me.role === "labourer");   // Labourer: sees only their own profile (time off, write-ups, PPE, damage) for now
 const saveCart = () => prefs.set("cart", JSON.stringify(S.cart));
 const cartCount = () => Object.keys(S.cart).filter((id) => S.cart[id] > 0).length;
 const itemById = (id) => S.items.find((i) => i.id === id);
@@ -270,6 +271,10 @@ function listen(q, fn) {
 function startData() {
   stopData();
   if (isSub()) { startSubData(); return; } // subcontractors only get their own jobs and invoices
+  if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
+    listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
+    startTimeOffData(); startDamageData(); return;
+  }
   if (isAdmin()) startSubData();
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
@@ -317,6 +322,7 @@ function showApp() {
   if (S.view === "cledit" && !S.ckEdit) S.view = "admintools";
   render();
   if (isSub()) { ensureAgreement(); setTimeout(logAppOpen, 800); return; }
+  if (isLab()) { ensureAgreement(); setTimeout(logAppOpen, 800); setTimeout(wuMaybeForce, 1600); setTimeout(() => toMaybePrompt(), 3600); return; }
   if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
   ensureAgreement();
   offerOldImport();
@@ -345,6 +351,7 @@ const ICONS = {
 };
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
+  if (isLab()) return ["home"];
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
@@ -380,6 +387,7 @@ function renderDeskNav() {
     h("span", { class: "dn-ic" }, homeIcon(key)), el("span", "dn-l", label), tagEl(tag));
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
+  if (isLab()) { box.replaceChildren(...out); return; }
   if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
     out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
@@ -446,6 +454,7 @@ function render() {
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
   document.body.dataset.view = S.view;
   document.body.classList.toggle("is-sub", isSub());
+  document.body.classList.toggle("is-lab", isLab());
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
@@ -1256,7 +1265,7 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null);
-  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Subcontractor: sees only their own jobs and invoices, nothing else." });
+  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
     err.hidden = true;
@@ -3991,7 +4000,9 @@ function eulaBody(lang = "en") {
   return h("div", { class: "eula-text", lang }, ...eulaSections(lang).map(([h2, p], i) => i === 0 ? h("h3", { text: p }) : h("section", {}, h2 ? h("h4", { text: h2 }) : null, h("p", { text: p }))));
 }
 // Show the agreement if this person hasn't accepted the current version.
+const EULA_ON = false;   // the user agreement screen is turned off for now; set to true to ask everyone again
 async function ensureAgreement() {
+  if (!EULA_ON) return;
   if (!S.user || !S.me) return;
   if (prefs.get(eulaLocalKey(S.user.uid), "") === EULA_VERSION) return;
   try {
@@ -4152,7 +4163,7 @@ function ckWindow(c, k) {
     default: return null;
   }
 }
-function ckFor(u, c) { const a = c.audience || {}; return !!u && u.active !== false && c.active !== false && ((a.roles || []).includes(u.role) || (!!u.crewId && (a.crewIds || []).includes(u.crewId)) || (a.uids || []).includes(u.id)); }
+function ckFor(u, c) { const a = c.audience || {}; return !!u && u.active !== false && c.active !== false && u.role !== "labourer" && u.role !== "sub" && ((a.roles || []).includes(u.role) || (!!u.crewId && (a.crewIds || []).includes(u.crewId)) || (a.uids || []).includes(u.id)); }
 function ckExpected(u, c, k) {
   if (!ckFor(u, c) || c.freq === "ondemand") return null;
   if (c.startDate && k < c.startDate) return null;
@@ -5152,24 +5163,38 @@ function labourRecords(a, b) {
       out.push(Object.assign({}, base, { e: p.e, who: p.n, hours: hrs, cost: L.cost * w, rate: hrs > 0 ? (L.cost * w) / hrs : p.rate, crew: (p.e && p.e.crewId) || jobCrew,
         split: !p.e ? "unmatched" : p.rate == null ? "nopay" : "pay" })); });
   });
+  // Labourers keep their own amount (what they earn), but their cost counts in the foreman's labour %:
+  // on a Jobber job, the non-labourers named on it (by pay share); otherwise their crew's foreman.
+  const crewForeman = (crewId) => { const c = S.crews.find((x) => x.id === crewId); return c && c.foremanUid ? S.employees.find((e) => e.userUid === c.foremanUid) || null : null; };
+  out.forEach((x) => { x.lab = !!x.e && empIsLabourer(x.e); });
+  out.forEach((x) => { if (!x.lab) return;
+    const mates = x.src === "Jobber" ? out.filter((y) => y.key === x.key && y.e && !y.lab) : [];
+    if (mates.length) { const tot = mates.reduce((s, y) => s + num(y.cost), 0) || mates.length; x.absorbBy = mates.map((y) => ({ e: y.e, frac: tot === mates.length && !mates.some((y) => num(y.cost)) ? 1 / mates.length : num(y.cost) / tot })); }
+    else { const f = crewForeman(x.e.crewId) || crewForeman(x.crew); x.absorbBy = f && f !== x.e ? [{ e: f, frac: 1 }] : []; } });
   labourMemo.m.set(key, out); return out;
 }
+const empIsLabourer = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && u.role === "labourer"; };
 function empStats(e) {
   const jobs = e.jobs || [], off = e.timeOff || [], bon = e.bonuses || [];
   const all = labourRecords("", "").filter((x) => x.e === e), allV = new Map(); all.forEach((x) => allV.set(x.key, Math.max(allV.get(x.key) || 0, num(x.value))));
   // records the Jobber split replaced still count as jobs worked if this person isn't named on that Jobber job
   jobs.forEach((j) => { const k = (j.job || "").trim().toLowerCase() + "|" + j.date; if (!all.some((x) => x.src === "Employees" && x.key === k) && !all.some((x) => x.src === "Jobber" && x.date === j.date)) allV.set(k, num(j.value)); });
   const value = [...allV.values()].reduce((p, q) => p + q, 0), jobCount = allV.size;
+  const isLabr = empIsLabourer(e);
   const mine = all.filter((x) => x.cost != null && x.value > 0);
+  const earned = all.reduce((n, x) => n + num(x.cost), 0);
+  const theirs = isLabr ? [] : labourRecords("", "").filter((x) => x.lab && x.cost != null && (x.absorbBy || []).some((a) => a.e === e));
+  const absorbed = theirs.reduce((n, x) => n + (x.absorbBy || []).filter((a) => a.e === e).reduce((s, a) => s + num(x.cost) * a.frac, 0), 0);
   const jv = new Map(); mine.forEach((x) => jv.set(x.key, Math.max(jv.get(x.key) || 0, x.value)));
+  theirs.forEach((x) => { if (x.value > 0) jv.set(x.key, Math.max(jv.get(x.key) || 0, x.value)); });   // a labourer-only job counts for the foreman who carries its cost
   const labour = mine.reduce((n, x) => n + x.cost, 0), costedValue = [...jv.values()].reduce((p, q) => p + q, 0);
-  const labourPct = costedValue > 0 && labour > 0 ? Math.round(1000 * labour / costedValue) / 10 : null;
+  const labourPct = isLabr ? null : costedValue > 0 && labour + absorbed > 0 ? Math.round(1000 * (labour + absorbed) / costedValue) / 10 : null;
   const yr = thisYear();
   const daysOf = (t, y) => off.filter((o) => o.type === t && (!y || (o.start || "").startsWith(y))).reduce((n, o) => n + num(o.days), 0);
   const u = e.userUid && S.users.find((x) => x.id === e.userUid);
   const cl = u ? clStats(u, clPeriodDays(30)) : null;
   const ratings = Object.values(e.skills || {}).filter((v) => v > 0);
-  return { value, jobs: jobCount, labourPct, sickYr: daysOf("sick", yr), vacYr: daysOf("vacation", yr), sickAll: daysOf("sick"), vacAll: daysOf("vacation"),
+  return { value, jobs: jobCount, labourPct, isLabr, earned, absorbed, sickYr: daysOf("sick", yr), vacYr: daysOf("vacation", yr), sickAll: daysOf("sick"), vacAll: daysOf("vacation"),
     bonusN: bon.length, bonusTotal: bon.reduce((n, b) => n + num(b.amount), 0), bonusYr: bon.filter((b) => (b.date || "").startsWith(yr)).reduce((n, b) => n + num(b.amount), 0),
     cl, skillAvg: ratings.length ? Math.round(10 * ratings.reduce((a, b) => a + b, 0) / ratings.length) / 10 : null,
     certBad: (e.certs || []).filter((c) => { const s = certState(c); return s && s.cls !== "ok"; }).length };
@@ -5407,7 +5432,8 @@ function renderEmployee(view, e) {
   const clCls = s.cl && s.cl.rate != null ? (s.cl.rate >= 90 ? "ok" : s.cl.rate >= 60 ? "low" : "out") : "";
   const tiles = h("div", { class: "emp-tiles" },
     tile("Lifetime job value", money(s.value), `${s.jobs} job${s.jobs === 1 ? "" : "s"} completed`),
-    tile("Labour cost", s.labourPct == null ? "–" : s.labourPct + "%", "of job value", s.labourPct == null ? "" : s.labourPct <= 25 ? "ok" : s.labourPct <= 40 ? "low" : "out"),
+    s.isLabr ? tile("Labour (earned)", money(s.earned, 0), "on jobs · counts in the foreman's labour %", "")
+      : tile("Labour cost", s.labourPct == null ? "–" : s.labourPct + "%", s.absorbed > 0 ? `of job value · includes ${money(s.absorbed, 0)} of labourers` : "of job value", s.labourPct == null ? "" : s.labourPct <= 25 ? "ok" : s.labourPct <= 40 ? "low" : "out"),
     tile("Checklist", s.cl && s.cl.rate != null ? s.cl.rate + "%" : "–", s.cl ? `${s.cl.done} of ${s.cl.exp} done (30 days)` : e.userUid ? "No checklists" : "No app account linked", clCls),
     tile("Sick days", String(s.sickYr), `this year · ${s.sickAll} total`),
     tile("Vacation days", String(s.vacYr), `this year · ${s.vacAll} total`),
@@ -8392,6 +8418,7 @@ function attentionItems() {
 }
 function renderHome(view) {
   if (isSub()) return renderSubHome(view);
+  if (isLab()) return renderLabHome(view);
   $("viewTitle").textContent = "ProCore Toolkit";
   view.replaceChildren();
   const hr = new Date().getHours();
@@ -8438,6 +8465,22 @@ function startSubData() {
   listen(q("subInvoices"), (s) => { S.subInv = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); S.subInvLoaded = true; render(); });
 }
 
+// ---- The labourer's Home: their own records only.
+function renderLabHome(view) {
+  $("viewTitle").textContent = "ProCore Toolkit";
+  view.replaceChildren();
+  const hr = new Date().getHours(), crew = S.crews.find((c) => c.id === S.me.crewId);
+  view.append(h("section", { class: "home-hello" },
+    h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
+    h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.labourer + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  const v = vacation(S.user.uid), lvl = wuCurrent(S.user.uid), d = dmgStats(S.user.uid);
+  view.append(h("div", { class: "me-tiles lab-tiles" },
+    h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${v.pending ? ` · ${v.pending} pending` : ""}`)),
+    h("button", { class: "me-tile", type: "button", onclick: openWriteUps }, el("b", null, "Write-ups"), wuBadge(lvl)),
+    h("button", { class: "me-tile", type: "button", onclick: openMyPPE }, el("b", null, "My PPE"), el("span", "t2", "What you've been issued")),
+    h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
+    h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));
+}
 // ---- The subcontractor's Home: two sections, like the Toolkit Home.
 function subSections() {
   const open = S.subJobs.filter(sjOpen), nw = open.filter((j) => j.status === "assigned").length;
@@ -9029,8 +9072,8 @@ const PR_BUILD = {
       trend: { title: "Labour cost", f: "money0", series: [{ name: "Labour cost", vals: x.buckets.map((bk) => prSum(cur.filter((r) => prBucketOf(r.date, x.g) === bk.k), (r) => r.cost)) }], extra: (i) => prH(prSum(cur.filter((r) => prBucketOf(r.date, x.g) === x.buckets[i].k), (r) => r.hours)) },
       bars: [{ title: "By crew", f: "money0", rows: byCrew, by: "crew" }, { title: "By person", f: "money0", rows: byPerson, by: "person" }],
       tables: [{ title: "Job records", cols: [["date", "Date"], ["src", "From"], ["name", "Employee"], ["crew", "Crew"], ["job", "Job"], ["hours", "Hours", "num"], ["rate", "Rate", "money"], ["cost", "Cost", "money"], ["value", "Job value", "money"], ["pct", "Labour %", "pct"]],
-        rows: cur.map((r) => ({ date: r.date, src: r.src, name: r.e ? r.e.name : r.who ? r.who + " (not in Employees)" : "", crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e ? r.e.id : "" })), sort: ["date", -1] }],
-      note: `Jobber jobs${fromJb ? ` (${fromJb} in this range)` : ""}: each completed Job List job's labour cost is split between the people in Visits assigned to, by hourly pay (same hours each), on the completed date, under each person's crew. Employees hour records for those jobs are left out so nothing counts twice. Everything else comes from the job records in Employees (hours × that person's hourly pay). A job worked by several people counts its value once.`,
+        rows: cur.map((r) => ({ date: r.date, src: r.src, name: r.e ? r.e.name : r.who ? r.who + " (not in Employees)" : "", crew: prCrewName(r.crew), job: r.job, hours: r.hours, rate: r.rate, cost: r.cost, value: r.value || null, pct: !r.lab && r.value > 0 && r.cost != null ? 100 * r.cost / r.value : null, _crew: r.crew, _person: r.e ? r.e.id : "" })), sort: ["date", -1] }],
+      note: `Jobber jobs${fromJb ? ` (${fromJb} in this range)` : ""}: each completed Job List job's labour cost is split between the people in Visits assigned to, by hourly pay (same hours each), on the completed date, under each person's crew. Employees hour records for those jobs are left out so nothing counts twice. Everything else comes from the job records in Employees (hours × that person's hourly pay). A job worked by several people counts its value once. Labourers show what they earned but no labour % of their own: their cost counts in the labour % of the foreman on the same job (or their crew's foreman).`,
     };
   },
   materials(x) {

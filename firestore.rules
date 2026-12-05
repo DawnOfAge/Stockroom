@@ -1,9 +1,10 @@
-// stockroom-rules v63: check this line in the Firebase console to see which version is live.
+// stockroom-rules v69: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
 // Roles: admin (everything), staff (manage items, check out for anyone, see log),
 // foreman (view items, check out for themselves, see their own checkouts),
+// labourer (their own profile records only: time off, write-ups, PPE, damage and warranty),
 // sub (subcontractor: only their own subJobs and subInvoices).
 // Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
 service cloud.firestore {
@@ -15,12 +16,14 @@ service cloud.firestore {
     // inApp: any signed-in, turned-on account. active: everyone except subcontractors, who only
     // see their own subcontractor jobs and invoices (and their own profile).
     function inApp() { return signedIn() && exists(profilePath()) && me().active == true; }
-    function active() { return inApp() && me().role != 'sub'; }
+    function active() { return inApp() && !(me().role in ['sub', 'labourer']); }
+    // self: anyone on the team (labourers too, not subcontractors), for reading and answering their OWN records.
+    function self() { return inApp() && me().role != 'sub'; }
     function isSub() { return inApp() && me().role == 'sub'; }
     function isAdmin() { return active() && me().role == 'admin'; }
     function isStaff() { return active() && me().role in ['admin', 'staff']; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
-    function seenByRequester(field) { return active() && resource.data[field] == request.auth.uid
+    function seenByRequester(field) { return self() && resource.data[field] == request.auth.uid
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requesterSeenAt']) && request.resource.data.requesterSeenAt is int; }
     function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
 
@@ -45,7 +48,7 @@ service cloud.firestore {
         && (uid != request.auth.uid
             || (request.resource.data.role == 'admin' && request.resource.data.active == true));
       // Everyone can set or remove their own profile photo (nothing else on their account).
-      allow update: if active() && uid == request.auth.uid
+      allow update: if self() && uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoAt'])
         && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 120000));
       allow delete: if false;
@@ -62,7 +65,7 @@ service cloud.firestore {
     }
 
     match /crews/{id} {
-      allow read: if active();
+      allow read: if self();
       allow write: if isAdmin();
     }
 
@@ -101,7 +104,7 @@ service cloud.firestore {
 
     // PPE issued to a person, signed for. Staff record it; people can see their own.
     match /ppeIssues/{id} {
-      allow read: if isStaff() || (active() && resource.data.personUid == request.auth.uid);
+      allow read: if isStaff() || (self() && resource.data.personUid == request.auth.uid);
       allow create: if isStaff() && request.resource.data.createdByUid == request.auth.uid;
       allow update, delete: if false;
     }
@@ -195,7 +198,7 @@ service cloud.firestore {
     // Damage reports: anyone reports (status new, no cost); the reporter and the people named can read it;
     // admins complete it with the cost. The reporter can only mark the office's answer as seen.
     match /damageReports/{id} {
-      allow read: if isAdmin() || (active() && (resource.data.createdByUid == request.auth.uid || request.auth.uid in resource.data.blameUids));
+      allow read: if isAdmin() || (self() && (resource.data.createdByUid == request.auth.uid || request.auth.uid in resource.data.blameUids));
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new'
         && !('cost' in request.resource.data) && request.resource.data.blameUids is list;
       allow update: if isAdmin() || seenByRequester('createdByUid');
@@ -203,7 +206,7 @@ service cloud.firestore {
     }
     // Warranty callbacks: admins only; the people it's attributed to can read theirs.
     match /warranties/{id} {
-      allow read: if isAdmin() || (active() && request.auth.uid in resource.data.blameUids);
+      allow read: if isAdmin() || (self() && request.auth.uid in resource.data.blameUids);
       allow create, update: if isAdmin();
       allow delete: if false;
     }
@@ -248,21 +251,21 @@ service cloud.firestore {
     // Time-off requests: people request for themselves (pending) and can cancel while pending;
     // admins approve or decline. Never deleted.
     match /timeOffRequests/{id} {
-      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
-      allow create: if active() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending'
+      allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
+      allow create: if self() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending'
         && request.resource.data.days == request.resource.data.dates.size() && request.resource.data.days >= 1 && request.resource.data.days <= 14;
       allow update: if isAdmin()
-        || (active() && resource.data.uid == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
+        || (self() && resource.data.uid == request.auth.uid && resource.data.status == 'pending' && request.resource.data.status == 'cancelled'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt']))
         || seenByRequester('uid');
       allow delete: if false;
     }
     // Write-ups: admins issue (and can withdraw) them; people read their own. Never deleted.
     match /writeUps/{id} {
-      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
       allow create, update: if isAdmin();
       // The employee signs their own write-up once: signature, comment and time only.
-      allow update: if active() && resource.data.uid == request.auth.uid && !('signedAt' in resource.data)
+      allow update: if self() && resource.data.uid == request.auth.uid && !('signedAt' in resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['employeeSignature', 'employeeComment', 'signedAt', 'signedDevice', 'signedStatement']);
       allow delete: if false;
     }
