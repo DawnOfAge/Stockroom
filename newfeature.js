@@ -814,7 +814,7 @@ function draw() {
     h("button", { type: "button", role: "tab", "aria-selected": String((live ? "live" : "sandbox") === k), class: (live ? "live" : "sandbox") === k ? "on" : "", onclick: () => { ui.mode = k; ui.stack = []; try { localStorage.setItem("nf-mode", k); } catch (e) { /* private mode */ } draw(); window.scrollTo(0, 0); } }, ico(i), l))) : null;
   if (live) {
     root.append(h("div", { class: "nf-top" },
-      h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow (beta)"), el("small", null, "Live clients, properties and settings"))),
+      h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow (beta)"), el("small", null, "Clients, quotes, jobs and billing"))),
         h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox nf-live", "Live data · admins only"), modeSeg)),
       h("nav", { class: "nf-nav" }, ...LTABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + ((ui.ltab || "lclients") === k && !ui.stack.length ? " on" : ""), type: "button", onclick: () => { ui.ltab = k; ui.stack = []; draw(); window.scrollTo(0, 0); } }, ico(i), el("span", null, l))))));
     const lb = h("div", { class: "nf-body" }); root.append(lb); drawLive(lb); return;
@@ -1777,9 +1777,9 @@ function runChecks() {
    wfProperties { clientId, label, street, city, postal, access, jobNumbers[], source, createdAt, updatedAt, createdBy, updatedBy }
    Nothing in the Job List, Jobs / POs or the schedule is changed: links are kept on these records by job number. */
 let L = null, IXL = null;
-const LTABS = [["lclients", "Clients", "users"], ["ljobs", "Jobs", "brief"], ["lweek", "Crew week", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lwarr", "Warranties", "shield"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
+const LTABS = [["lclients", "Clients", "users"], ["lpipe", "Pipeline", "columns"], ["lfollow", "Follow-ups", "bell"], ["ljobs", "Jobs", "brief"], ["lweek", "Crew week", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lwarr", "Warranties", "shield"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
 function liveStart() {
-  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "", signoffs: new Map(), warr: new Map(), sgOk: false, wOk: false, sgErr: "" }; IXL = null;
+  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "", signoffs: new Map(), warr: new Map(), sgOk: false, wOk: false, sgErr: "", quotes: [], invs: [], pays: [], cos: [], fu: new Map(), ctr: null, bOk: {}, bErr: "" }; IXL = null;
   const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
   const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
   // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
@@ -1796,6 +1796,12 @@ function liveStart() {
   const wfail = (e) => { L.sgErr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v79), then reload." : String(e && e.message || e); redraw(); };
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfSignoffs"), (s) => { L.signoffs = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); L.sgOk = true; redraw(); }, wfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfWarranties"), (s) => { L.warr = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); L.wOk = true; redraw(); }, wfail));
+  // Quotes, invoices, payments (step 5) fail on their own too.
+  const bfail = (e) => { L.bErr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v80), then reload." : String(e && e.message || e); redraw(); };
+  const arr = (k) => (s) => { L[k] = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.bOk[k] = true; redraw(); };
+  ["quotes:wfQuotes", "invs:wfInvoices", "pays:wfPayments", "cos:wfChangeOrders"].forEach((x) => { const [k, c] = x.split(":"); C.unsubs.push(fb.onSnapshot(fb.collection(C.db, c), arr(k), bfail)); });
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFollowups"), (s) => { L.fu = new Map(s.docs.map((d) => [d.id, d.data()])); L.bOk.fu = true; redraw(); }, bfail));
+  C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfCounters", "main"), (d) => { L.ctr = d.exists() ? d.data() : null; L.bOk.ctr = true; redraw(); }, bfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
 }
 // Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
@@ -1871,13 +1877,21 @@ async function writeBuild(plan, prog) {
 }
 
 // ---- Screens
+// Step 5 screens need every feed they add up from; returns what to show instead while they load or fail.
+function bReady() {
+  if (L.bErr) return callout("danger", "lock", el("b", null, "Can't read quotes and invoices"), el("p", null, L.bErr));
+  if (L.jerr) return callout("danger", "lock", el("p", null, L.jerr));
+  if (!["quotes", "invs", "pays", "cos", "fu", "ctr"].every((k) => L.bOk[k]) || !L.jOk || !L.stOk || !L.sOk || !L.wOk) return empty("refresh", "Loading…", "");
+  return null;
+}
 function drawLive(body) {
   liveStart();
   if (L.err) return body.append(callout("danger", "lock", el("b", null, "Can't read the live records"), el("p", null, L.err)));
   if (!L.cOk || !L.pOk) return body.append(empty("refresh", "Loading clients…", ""));
   const top = ui.stack[ui.stack.length - 1];
-  if (top) { const base = LTABS.find((x) => x[0] === (ui.ltab || "lclients")) || LTABS[0], lab = (r) => r.type === "ljob" ? "Job " + ((jbById(r.id) || {}).jobNumber || "") : r.type === "lwarr" ? "Warranty " + ((L.warr.get(r.id) || {}).number || "") : (lget(r.id) || {}).name || "…";
+  if (top) { const base = LTABS.find((x) => x[0] === (ui.ltab || "lclients")) || LTABS[0], lab = (r) => r.type === "ljob" ? "Job " + ((jbById(r.id) || {}).jobNumber || "") : r.type === "lwarr" ? "Warranty " + ((L.warr.get(r.id) || {}).number || "") : r.type === "lquote" ? "Quote #" + ((qById(r.id) || {}).number || "") : r.type === "linv" ? iL(invById(r.id) || {}) : (lget(r.id) || {}).name || "…";
     body.append(h("nav", { class: "nf-crumbs" }, h("button", { type: "button", onclick: () => { ui.stack = []; draw(); } }, base[1]), ...ui.stack.flatMap((r, i) => [ico("chev", "nf-sep"), i === ui.stack.length - 1 ? el("span", "cur", lab(r)) : h("button", { type: "button", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); draw(); } }, lab(r))])));
+    if (top.type === "lquote" || top.type === "linv") { const e = bReady(); if (e) return body.append(e); const x = top.type === "lquote" ? qById(top.id) : invById(top.id); return !x ? body.append(empty("info", "Not found", "")) : top.type === "lquote" ? liveQuotePage(body, x) : liveInvoicePage(body, x); }
     if (top.type === "lwarr") { if (L.sgErr) return body.append(callout("danger", "lock", el("p", null, L.sgErr))); if (!L.wOk || !L.sgOk) return body.append(empty("refresh", "Loading…", "")); const w = L.warr.get(top.id); return w ? liveWarrantyPage(body, w) : body.append(empty("info", "Not found", "That warranty isn't here.")); }
     if (top.type === "ljob") { const j = jbById(top.id); if (!j) return body.append(empty("info", "Not found", "That job isn't in the Job List any more.")); if (L.jerr) return body.append(callout("danger", "lock", el("p", null, L.jerr))); if (!L.jOk || !L.stOk || !L.sOk) return body.append(empty("refresh", "Loading…", ""));
       if (!L.settings) return body.append(empty("gear", "Set up the settings first", "")); return liveJobPage(body, j); }
@@ -1889,6 +1903,7 @@ function drawLive(body) {
   if (ui.ltab === "lweek") return liveWeekTab(body);
   if (ui.ltab === "lcrew") return liveCrewTab(body);
   if (ui.ltab === "lwarr") return liveWarrTab(body);
+  if (ui.ltab === "lpipe" || ui.ltab === "lfollow") { const e = bReady(); if (e) return body.append(e); return ui.ltab === "lpipe" ? livePipeTab(body) : liveFollowTab(body); }
   return liveClientsTab(body);
 }
 function liveClientsTab(v) {
@@ -1913,7 +1928,7 @@ function liveClientPage(v, c) {
   const total = jobs.reduce((n, j) => n + (Number(j.value) || 0), 0), open = jobs.filter((j) => (j.status || "open") === "open").length, inProp = new Set(ps.flatMap((p) => (p.jobNumbers || []).map(String)));
   const missing = (c.jobNumbers || []).filter((n) => !X.job.has(String(n)));
   v.append(recHead({ type: "clients", lead: avatar(c.name, "lg"), title: c.name, badges: [c.source === "joblist" ? badge("jobber", "From the Job List") : null], sub: [c.phone ? h("span", { class: "nf-addr" }, ico("phone"), c.phone) : null, c.email ? h("span", { class: "nf-addr" }, ico("mail"), c.email) : null],
-    actions: [btn("Edit", () => liveEditClient(c), "secondary", { icon: "edit" }), btn("Merge into…", () => liveMergeSheet(c), "secondary", { icon: "swap" }), btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })],
+    actions: [btn("Edit", () => liveEditClient(c), "secondary", { icon: "edit" }), btn("Merge into…", () => liveMergeSheet(c), "secondary", { icon: "swap" }), btn("Add property", () => livePropSheet(c), "secondary", { icon: "plus" }), btn("New quote", () => newQuoteSheet(c), "primary", { icon: "plus" })],
     kpis: [["Properties", String(ps.length)], ["Jobs", String(jobs.length)], ["Open jobs", String(open)], ["Job List total", $m(total)]] }));
   const jobTable = (nums) => { const js = nums.map((n) => X.job.get(String(n))).filter(Boolean).sort((a, b) => String(b.createdDate || b.startDate || "").localeCompare(String(a.createdDate || a.startDate || "")));
     return js.length ? table([{ l: "Job" }, { l: "Status" }, { l: "Date", cls: "hide-sm" }, { l: "Total", cls: "num" }, { l: "", cls: "chev" }], js.map((j) => ({ go: () => go({ type: "ljob", id: j.id }), cells: [cellMain(`${j.jobNumber}${j.title ? " · " + j.title : ""}`, j.type || ""),
@@ -1922,6 +1937,7 @@ function liveClientPage(v, c) {
   const loose = (c.jobNumbers || []).filter((n) => !inProp.has(String(n)));
   if (loose.length) main.push(panel("Jobs without a property", { icon: "brief", sub: "Linked to this client but not to one of its addresses" }, jobTable(loose)));
   if (!ps.length && !loose.length) main.push(empty("home", "No properties yet", "Add the address where the work happens.", btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })));
+  if (!bReady()) main.unshift(liveClientMoney(c));
   if (missing.length) main.push(callout("warn", "alert", el("p", null, `${missing.length} linked job number${missing.length === 1 ? " is" : "s are"} no longer in the Job List: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}`)));
   const merged = L.clients.filter((x) => x.mergedInto === c.id);
   v.append(layout(main, [panel("Details", { icon: "user", action: btn("Edit", () => liveEditClient(c), "ghost") }, kv([["Phone", c.phone || "—"], ["Email", c.email || "—"], ["Bill to", [c.billing && c.billing.street, c.billing && c.billing.city, c.billing && c.billing.postal].filter(Boolean).join(", ") || "—"], ["Lead source", c.leadSource || "Not recorded"],
@@ -2151,7 +2167,7 @@ function jobInfo(j) {
   const X = lix(), cid = X.linked.get(String(j.jobNumber)), c = cid && lget(cid), p = c && (X.props.get(c.id) || []).find((x) => (x.jobNumbers || []).map(String).includes(String(j.jobNumber)));
   return { c, p, name: (c && c.name) || j.customer || "", phone: (c && c.phone) || fmtPhone(j.clientPhone) || "", address: p ? [p.street, p.city].filter(Boolean).join(", ") : j.address || j.street || "", access: (p && p.access) || "" };
 }
-const jobLines = (j) => (C.lineItems ? C.lineItems(j) : []).map((l) => ({ name: l.name, qty: l.qty == null ? 1 : l.qty, unit: l.unit, total: l.total == null ? 1 : l.total, desc: l.desc }));
+const jobLines = (j) => (Array.isArray(j.items) && j.items.length ? j.items : C.lineItems ? C.lineItems(j) : []).map((l) => ({ name: l.name, qty: l.qty == null ? 1 : l.qty, unit: l.unit, total: l.total == null ? 1 : l.total, desc: l.desc }));
 const stamp2 = (o, isNew) => Object.assign(o, { updatedAt: Date.now(), updatedBy: whoAmI() }, isNew ? { createdAt: Date.now(), createdBy: whoAmI() } : {});
 const jobErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v78), then try again." : e.message || String(e));
 function stageDocFor(j, def, order) {
@@ -2230,7 +2246,8 @@ function liveJobPage(v, j) {
       h("div", { class: "nf-form-a" }, plan.length ? btn(`Create ${plan.length} stage${plan.length === 1 ? "" : "s"}`, async (ev) => { ev.currentTarget.disabled = true; try { await createStages(j, plan.map((p) => p.def)); C.toast("Stages created"); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } }, "primary", { icon: "check" }) : btn("Add stage", () => addStageSheet(j), "primary", { icon: "plus" })));
   } else stagesPanel = panel("Stages", { icon: "layers", sub: "In the order they run. Book each one on a crew and day; that also fills Job Scheduling." }, h("div", { class: "nf-stlist" }, ...ss.map((s) => stageRow(s, j))));
   const linesPanel = panel("Line items", { icon: "file", sub: "From the Job List" }, lines.length ? table([{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Total", cls: "num" }], lines.map((l) => ({ cells: [cellMain(l.name, l.desc || ""), l.qty != null ? String(l.qty) : "—", l.total != null && l.total !== 1 ? $m(l.total) : "—"] })), "minmax(0,1fr) 70px 110px", { cls: "bare" }) : el("p", "nf-muted", "None on the Job List row."));
-  v.append(layout([stagesPanel, liveSignPanel(j), linesPanel], [liveLocatePanel(j), livePermitPanel(j), panel("For the crew", { icon: "users", sub: "Shown on their phone with each stage" }, kv([["Client", I.name || "—"], ["Phone", I.phone || "—"], ["Address", I.address || "—"], ["Access", I.access || "—"]]),
+  const money = bReady() ? null : true;
+  v.append(layout([money ? liveScopePanel(j) : linesPanel, stagesPanel, liveSignPanel(j), money ? liveBillingPanel(j) : null], [money ? liveTracker({ job: j }) : null, liveLocatePanel(j), livePermitPanel(j), panel("For the crew", { icon: "users", sub: "Shown on their phone with each stage" }, kv([["Client", I.name || "—"], ["Phone", I.phone || "—"], ["Address", I.address || "—"], ["Access", I.access || "—"]]),
       I.p ? null : el("p", "nf-muted nf-foot", "Link this job to a client and property (Build from Job List) to add access notes."))]));
 }
 function stageRow(s, j) {
@@ -2511,6 +2528,359 @@ function certTermsSheet() {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { t.value = CERT_TERMS; } }, "Use the default"), h("button", { class: "primary", type: "button", onclick: () => { const x = t.value.trim(); C.closeSheet(); saveSettings((s) => { s.certTerms = x === CERT_TERMS ? "" : x.slice(0, 2000); }); } }, "Save"))]);
 }
 
+// ===== Live step 5: quotes, change orders, invoices, payments, follow-ups. Nothing is sent to clients and nothing goes to Jobber.
+const NUM0 = { quote: 1001, invoice: 1001, co: 1 };
+const b5Err = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v80), then try again." : e.message || String(e));
+const qL = (q) => `Quote #${q.number}`, iL = (i) => i.number ? `Invoice #${i.number}` : "Draft invoice", coL = (c) => `Change order #${c.number}`;
+const qCur = (q) => q.versions[q.versions.length - 1];
+const qSums = (q) => q.approved || quoteSums(qCur(q).lines);
+const qById = (id) => L.quotes.find((q) => q.id === id);
+const invById = (id) => L.invs.find((i) => i.id === id);
+const jobQuote = (j) => j && (L.quotes.find((q) => q.jobId === j.id) || qById(wfJob(j).quoteId));
+const jobCOs = (j) => L.cos.filter((c) => c.jobId === j.id && c.status !== "void").sort((a, b) => a.number - b.number);
+const coSum = (c) => r2(c.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0));
+const jobBudget = (j) => r2((Number(j.value) || 0) + jobCOs(j).filter((c) => c.status === "approved").reduce((n, c) => n + coSum(c), 0));
+const jobInvs = (j) => L.invs.filter((i) => i.jobId === j.id && i.status !== "void");
+const invSub = (i) => r2(i.lines.reduce((n, l) => n + (Number(l.amount) || 0), 0));
+const jobBilled = (j) => r2((Number(wfJob(j).billedBefore) || 0) + jobInvs(j).reduce((n, i) => n + invSub(i), 0));
+const okPays = () => L.pays.filter((p) => p.status !== "void");
+const depositOf = (q) => q && okPays().find((p) => p.kind === "deposit" && p.quoteId === q.id);
+const depLeft = (p) => p ? r2(p.amount - L.invs.filter((i) => i.status !== "void").reduce((n, i) => n + (i.depositApplied || []).filter((d) => d.paymentId === p.id).reduce((m, d) => m + d.amount, 0), 0)) : 0;
+function invBal(i) {
+  const ok = new Set(okPays().map((p) => p.id)), dep = r2((i.depositApplied || []).filter((d) => ok.has(d.paymentId)).reduce((n, d) => n + d.amount, 0));
+  const paid = r2(okPays().filter((p) => p.kind === "payment" && p.invoiceId === i.id).reduce((n, p) => n + p.amount, 0));
+  return { dep, paid, due: r2(i.total - dep - paid) };
+}
+const invStateL = (i) => i.status === "void" ? "void" : i.status === "draft" ? "invdraft" : invBal(i).due <= 0 ? "paid" : "issued";
+const invBadge = (i) => invStateL(i) === "void" ? h("span", { class: "nf-badge danger" }, el("i"), "Void") : badge(invStateL(i));
+const qBadge = (q) => q.status === "declined" ? badge("closed", "Declined") : badge(q.status);
+// Bigger number for a counter, in one transaction so two people never get the same one.
+async function nextNumber(kind, then) {
+  const fb = C.fb, r = fb.doc(C.db, "wfCounters", "main");
+  return fb.runTransaction(C.db, async (tx) => { const s = await tx.get(r), cur = s.exists() ? s.data()[kind] : null, n = cur != null ? cur + 1 : NUM0[kind];
+    tx.set(r, { [kind]: n, updatedAt: Date.now(), updatedBy: whoAmI() }, { merge: true }); if (then) then(tx, n); return n; });
+}
+const nextJobNumber = () => { const ns = liveJobs().map((j) => String(j.jobNumber || "")).filter((n) => /^\d+$/.test(n)).map(Number); return String(ns.length ? Math.max(...ns) + 1 : 1001); };
+const clean = (lines) => lines.filter((l) => String(l.name || "").trim()).slice(0, 150).map((l) => ({ id: l.id || nid("l"), pbId: l.pbId || "", name: String(l.name).trim().slice(0, 200), desc: String(l.desc || "").slice(0, 1000), qty: l.qty == null ? null : Number(l.qty), unit: l.unit == null ? null : Number(l.unit), total: lineTotal(l), optional: !!l.optional }));
+
+// ---- Line editor (quotes and change orders): the price book at today's price, or a line typed in
+function lineEditor(start, o) {
+  const lines = clone(start || []), list = h("div", { class: "nf-edit" }), sum = h("div");
+  const paintSum = () => { const s = quoteSums(lines); fill(sum, totals([["Subtotal", $m(s.subtotal)], [`HST (${TAX}%)`, $m(s.tax)], ["Total", $m(s.total), "grand"]])); };
+  const paint = () => { fill(list, lines.length ? h("div", { class: "nf-edit-row nf-edit-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Unit price"), o && o.optional ? el("span", null, "") : null, el("span", null, "")) : null,
+    ...lines.map((l, i) => h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, "aria-label": "Item", oninput: (e) => { l.name = e.target.value; } }),
+      h("input", { type: "number", value: l.qty ?? "", step: "any", "aria-label": "Quantity", oninput: (e) => { l.qty = e.target.value === "" ? null : Number(e.target.value); l.total = null; paintSum(); } }),
+      h("input", { type: "number", value: l.unit ?? "", step: "any", "aria-label": "Unit price", oninput: (e) => { l.unit = e.target.value === "" ? null : Number(e.target.value); l.total = null; paintSum(); } }),
+      o && o.optional ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; paintSum(); } }), " Optional") : null,
+      h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove")))); paintSum(); };
+  const pick = h("select", { "aria-label": "Add from the price book" }, h("option", { value: "" }, "+ Add from the price book (today's price)"), ...pbList().map((b) => h("option", { value: b.id }, `${b.name}${b.price != null ? " · " + $m(b.price) : ""}`)));
+  pick.addEventListener("change", () => { const b = pbList().find((x) => x.id === pick.value); pick.value = ""; if (!b) return; lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: 1, unit: b.price != null ? Number(b.price) : null, total: null, optional: false }); paint(); });
+  const wts = ((L.settings && L.settings.workTypes) || []).filter((w) => w.items && w.items.length);
+  const tpl = wts.length ? h("select", { "aria-label": "Start from a template" }, h("option", { value: "" }, "Add a work type's lines…"), ...wts.map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length})`))) : null;
+  if (tpl) tpl.addEventListener("change", () => { const w = wts.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return;
+    w.items.forEach((it) => { const b = pbList().find((x) => x.id === it.itemId); if (b) lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: Number(it.qty) || 1, unit: b.price != null ? Number(b.price) : null, total: null, optional: false }); }); paint(); });
+  const custom = btn("Type a line", () => { lines.push({ id: nid("l"), pbId: "", name: "", desc: "", qty: 1, unit: null, total: null, optional: false }); paint(); const ins = list.querySelectorAll(".nf-edit-row input[type=text]"); if (ins.length) ins[ins.length - 1].focus(); }, "ghost", { icon: "plus" });
+  paint();
+  return { nodes: [list, h("div", { class: "nf-edit-add" }, pick, tpl, custom), sum], get: () => clean(lines) };
+}
+
+// ---- Quotes
+function newQuoteSheet(c0) {
+  const cs = L.clients.filter((c) => !c.mergedInto).sort((a, b) => a.name.localeCompare(b.name));
+  const who = h("select", {}, h("option", { value: "" }, "Pick the client…"), ...cs.map((c) => h("option", { value: c.id, selected: c0 && c.id === c0.id }, c.name + (c.phone ? " · " + c.phone : ""))));
+  const prop = h("select", {}), title = h("input", { type: "text", maxlength: "160", placeholder: "e.g. Piers on the north wall" });
+  const fillProps = () => { const ps = (lix().props.get(who.value) || []); fill(prop, ...ps.map((p) => h("option", { value: p.id }, [p.label, p.street].filter(Boolean).join(" · "))), h("option", { value: "" }, ps.length ? "No property" : "No property yet (add one on the client)")); };
+  who.addEventListener("change", fillProps); fillProps();
+  C.openSheet([h("h2", { text: "New quote" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Client", who), h("label", { class: "full" }, "Property", prop), h("label", { class: "full" }, "Title", title)),
+    el("p", "note", "You add the line items next. Nothing is sent to the client."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const c = lget(who.value); if (!c) return C.toast("Pick the client."); const p = (lix().props.get(c.id) || []).find((x) => x.id === prop.value), b = ev.currentTarget; b.disabled = true;
+      try { const n = await nextNumber("quote"), r = C.fb.doc(C.fb.collection(C.db, "wfQuotes"));
+        await C.fb.setDoc(r, stamp2({ number: n, clientId: c.id, propertyId: p ? p.id : null, clientName: c.name.slice(0, 160), address: p ? [p.street, p.city].filter(Boolean).join(", ").slice(0, 200) : "", title: title.value.trim().slice(0, 160) || "Quote",
+          status: "draft", versions: [{ v: 1, at: Date.now(), by: whoAmI(), lines: [] }], approved: null, sentAt: null, changeNote: "", jobId: null, jobNumber: null }, true));
+        C.closeSheet(); go({ type: "lquote", id: r.id }); const q = { id: r.id, number: n, versions: [{ v: 1, lines: [] }] }; setTimeout(() => editLinesSheet(qById(r.id) || q), 300);
+      } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, "Create quote"))]);
+}
+async function updQuote(q, patch, msg) { try { await C.fb.updateDoc(C.fb.doc(C.db, "wfQuotes", q.id), stamp2(patch)); if (msg) C.toast(msg); return true; } catch (e) { C.toast(b5Err(e), 6000); return false; } }
+function editLinesSheet(q) {
+  const ed = lineEditor(qCur(q).lines, { optional: true });
+  C.openSheet([h("h2", { text: `${qL(q)} · line items` }), el("p", "note", "Each save keeps a new version; earlier versions stay on the quote."), ...ed.nodes,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const lines = ed.get(), fresh = qById(q.id) || q; if (fresh.approved) return C.toast("This quote is approved. New scope goes on a change order.");
+      const first = fresh.versions.length === 1 && !fresh.versions[0].lines.length;   // the empty version a new quote starts with is filled in, not kept
+      if (await updQuote(fresh, { versions: first ? [{ v: 1, at: Date.now(), by: whoAmI(), lines }] : fresh.versions.concat({ v: fresh.versions.length + 1, at: Date.now(), by: whoAmI(), lines }), status: "draft" }, "Saved")) C.closeSheet(); } }, "Save version"))]);
+}
+function approveQuoteSheet(q) {
+  const ver = qCur(q), sf = signFields({ name: q.clientName }), dep = h("input", { type: "number", value: "30", min: "0", max: "100", step: "any" });
+  const opts = ver.lines.filter((l) => l.optional).map((l) => ({ l, box: h("input", { type: "checkbox" }) }));
+  C.openSheet([h("h2", { text: `Approve ${qL(q)} v${ver.v}` }), opts.length ? el("div", "section-title", "Optional items the client accepted") : null, ...opts.map((o) => h("label", { class: "check" }, o.box, ` ${o.l.name} · ${$m(lineTotal(o.l))}`)),
+    h("div", { class: "fields" }, h("label", {}, "Deposit %", dep)), el("div", "section-title", "Client signature"), ...sf.nodes, el("p", "note", "Approving locks this version: lines, accepted options, tax, signature and deposit can't be changed after."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const sg = sf.read(); if (!sg) return;
+      const acc = new Set(opts.filter((o) => o.box.checked).map((o) => o.l.id)), lines = ver.lines.map((l) => Object.assign({}, l, { accepted: !l.optional || acc.has(l.id) })), s = quoteSums(lines, true), pct = Math.min(100, Math.max(0, Number(dep.value) || 0));
+      const approved = { v: ver.v, at: Date.now(), lines, subtotal: s.subtotal, tax: s.tax, total: s.total, signature: { name: sg.name.slice(0, 160), img: sg.img, at: Date.now() }, deposit: { pct, amount: r2(s.total * pct / 100) }, by: whoAmI() };
+      if (await updQuote(q, { status: "approved", approved }, "Approved. Nothing was sent.")) C.closeSheet(); } }, "Approve"))]);
+}
+function convertQuoteSheet(q) {
+  const lines = q.approved.lines.filter((l) => l.accepted && (lineTotal(l) || 0) !== 0), c = lget(q.clientId) || {}, p = L.props.find((x) => x.id === q.propertyId);
+  const num = h("input", { type: "text", maxlength: "40", value: nextJobNumber() }), title = h("input", { type: "text", maxlength: "160", value: q.title || "" }), type = h("input", { type: "text", maxlength: "80", placeholder: "e.g. Piering", value: (workTypesFor(L.settings, lines.map((l) => l.name).join(" "))[0] || {}).name || "" });
+  C.openSheet([h("h2", { text: `Make a job from ${qL(q)}` }), el("p", "note", "Adds the job to the Job List with these line items at the approved prices. The quote is then locked; new scope goes on a change order."),
+    h("div", { class: "fields" }, h("label", {}, "Job number", num), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Title", title)),
+    table(LINE_COLS, lineRows(lines, false), LINE_TPL, { cls: "bare", foot: ["Job value (before tax)", "", "", $m(q.approved.subtotal)] }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const n = num.value.trim(); if (!n) return C.toast("Enter the job number."); if (liveJobs().some((j) => String(j.jobNumber).trim().toLowerCase() === n.toLowerCase())) return C.toast(`Job ${n} is already in the Job List.`);
+      const b = ev.currentTarget; b.disabled = true;
+      try { const fb = C.fb, bt = fb.writeBatch(C.db), now = Date.now();
+        const data = { jobNumber: n, customer: q.clientName, address: q.address || "", street: (q.address || "").split(",")[0].trim(), type: type.value.trim(), value: q.approved.subtotal, soldDate: today(), crewIds: [], status: "open", completedDate: null, cancelledDate: null,
+          notes: `From Workflow ${qL(q)}`, title: title.value.trim(), clientPhone: c.phone || "", clientEmail: c.email || "", leadSource: c.leadSource || "", updatedAt: now,
+          items: lines.map((l) => ({ pbId: l.pbId || "", name: l.name, desc: l.desc || "", qty: l.qty ?? null, unit: l.unit ?? null, total: lineTotal(l), priceFrom: "quote" })), itemsAt: now, itemsSource: "edited", itemsBy: whoAmI(), lineItems: lines.map((l) => l.name) };
+        const jid = C.addJob(bt, data);
+        bt.update(fb.doc(C.db, "wfQuotes", q.id), stamp2({ status: "converted", jobId: jid, jobNumber: n, convertedAt: now }));
+        bt.set(fb.doc(C.db, "wfJobs", jid), stamp2({ jobNumber: n, quoteId: q.id }, true), { merge: true });
+        if (c.id) bt.update(fb.doc(C.db, "wfClients", c.id), stamp2({ jobNumbers: union(c.jobNumbers, [n]) }));
+        if (p) bt.update(fb.doc(C.db, "wfProperties", p.id), stamp2({ jobNumbers: union(p.jobNumbers, [n]) }));
+        await bt.commit(); C.closeSheet(); C.toast(`Job ${n} added to the Job List`); ui.stack = [{ type: "ljob", id: jid }]; ui.ltab = "ljobs"; draw();
+      } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, "Create job"))]);
+}
+function liveQuotePage(v, q) {
+  const locked = !!q.approved, ver = qCur(q), shown = q.approved ? q.approved.lines : ver.lines, sums = qSums(q), dep = depositOf(q), j = q.jobId && jbById(q.jobId), acts = [];
+  if (!locked && q.status !== "declined") acts.push(btn(q.status === "changes" ? "New version" : "Edit lines", () => editLinesSheet(q), "secondary", { icon: "edit" }));
+  if (q.status === "draft" || q.status === "changes") acts.push(btn("Mark as sent", () => updQuote(q, { status: "sent", sentAt: Date.now() }, "Marked as sent. Nothing was emailed."), "primary", { disabled: !ver.lines.length }));
+  if (q.status === "sent") acts.push(btn("Client wants changes", () => { const n = prompt("What changes did the client ask for?"); if (n) updQuote(q, { status: "changes", changeNote: n.slice(0, 1000) }); }, "secondary"), btn("Mark approved", () => approveQuoteSheet(q), "primary", { icon: "check" }));
+  if (q.status === "approved") { if (!dep && q.approved.deposit.amount > 0) acts.push(btn("Record deposit", () => paymentSheet({ kind: "deposit", quote: q, amount: q.approved.deposit.amount }), "secondary", { icon: "dollar" })); acts.push(btn("Make the job", () => convertQuoteSheet(q), "primary", { icon: "brief" })); }
+  if (!locked && q.status !== "declined") acts.push(btn("Declined", () => { const n = prompt("Why did the client decline? (optional)", ""); if (n !== null) updQuote(q, { status: "declined", changeNote: n.slice(0, 1000) }); }, "ghost"));
+  acts.push(btn("Print or save PDF", () => printCert(v.querySelector(".nf-doc")), "ghost", { icon: "file" }));
+  v.append(recHead({ type: "quotes", title: qL(q), eyebrow: "Quote · " + (q.title || ""), badges: [qBadge(q), el("span", "nf-ver", q.approved ? `v${q.approved.v} approved` : `v${ver.v}`)], sub: whereL(q), actions: acts,
+    kpis: [["Total", $m(sums.total)], ["Subtotal", $m(sums.subtotal)], ["Deposit", q.approved ? $m(q.approved.deposit.amount) : "—", q.approved ? `${q.approved.deposit.pct}% · ${dep ? "received" : "not received"}` : null, q.approved && !dep && q.approved.deposit.amount > 0 ? "warn" : ""], ["Job", j ? String(j.jobNumber) : "Not made yet"]] }));
+  const main = [];
+  if ((q.status === "changes" || q.status === "declined") && q.changeNote) main.push(callout("warn", "msg", el("b", null, q.status === "declined" ? "Declined" : "Client asked for changes"), el("p", null, q.changeNote)));
+  const c = lget(q.clientId) || { billing: {} };
+  const doc = h("div", { class: "nf-doc" }, h("div", { class: "nf-doc-brand" }, el("b", null, "ProCore Foundation Repair Systems"), el("span", null, `${qL(q)}${q.title ? " · " + q.title : ""}`)),
+    h("div", { class: "nf-doc-top" }, h("div", {}, el("span", "nf-label", "Prepared for"), el("b", null, q.clientName), el("span", null, [c.phone, c.email].filter(Boolean).join(" · "))), h("div", {}, el("span", "nf-label", "Property"), el("b", null, q.address || "—")),
+      h("div", {}, el("span", "nf-label", q.approved ? "Approved" : "Date"), el("b", null, fmtY(dayKey(q.approved ? q.approved.at : ver.at))))),
+    shown.length ? table(LINE_COLS, lineRows(shown, !!q.approved), LINE_TPL) : empty("file", "No line items yet", "Add items from the price book.", btn("Edit lines", () => editLinesSheet(q), "primary", { icon: "plus" })),
+    shown.length ? totals([["Subtotal", $m(sums.subtotal)], [`HST (${TAX}%)`, $m(sums.tax)], ["Total", $m(sums.total), "grand"], q.approved && q.approved.deposit.amount ? [`Deposit (${q.approved.deposit.pct}%)`, $m(q.approved.deposit.amount)] : null]) : null,
+    q.approved ? h("div", { class: "nf-sign one" }, sigBlock(q.approved.signature, "Approved")) : null);
+  main.push(panel("Quote", { icon: "file", sub: q.approved ? `Approved version v${q.approved.v}. Locked at the approved prices.` : `Draft version v${ver.v}. Prices from the price book when each line was added.`, action: q.approved ? h("span", { class: "nf-lock" }, ico("lock"), "Locked") : null }, doc));
+  if (q.approved) main.push(panel("Approval", { icon: "check" }, kv([["Signed by", `${q.approved.signature.name} · ${fmtW(q.approved.at)}`], ["Accepted options", q.approved.lines.filter((l) => l.optional && l.accepted).map((l) => l.name).join(", ") || "None"], ["Declined options", q.approved.lines.filter((l) => l.optional && !l.accepted).map((l) => l.name).join(", ") || "None"],
+    ["Deposit", `${q.approved.deposit.pct}% · ${$m(q.approved.deposit.amount)}`], ["Deposit received", dep ? `${$m(dep.amount)} on ${fmtY(dep.date)} (${dep.method}) · ${$m(depLeft(dep))} not applied to an invoice yet` : "Not yet"]]),
+    dep ? h("div", { class: "nf-form-a" }, btn("Void deposit", () => voidPaySheet(dep), "ghost")) : null));
+  v.append(layout(main, [liveTracker({ quote: q, job: j }), panel("Versions", { icon: "clock" }, h("ol", { class: "nf-feed" }, ...q.versions.slice().reverse().map((x) => h("li", {}, el("span", null, `Version ${x.v}${q.approved && q.approved.v === x.v ? " · approved" : ""}`), el("small", null, `${x.lines.length} lines · ${$m(quoteSums(x.lines).total)} · ${fmtW(x.at)}${x.by ? " · " + x.by : ""}`))))), sideClientL(q)]));
+}
+const whereL = (x) => [x.clientId && lget(x.clientId) ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: x.clientId }) }, x.clientName) : el("span", null, x.clientName || ""), x.address ? h("span", { class: "nf-addr" }, ico("pin"), x.address) : null];
+function sideClientL(x) {
+  const c = lget(x.clientId), p = L.props.find((y) => y.id === x.propertyId); if (!c) return null;
+  return panel("Client", { icon: "user" }, h("button", { class: "nf-who", type: "button", onclick: () => go({ type: "lclient", id: c.id }) }, avatar(c.name), h("span", {}, el("b", null, c.name), el("small", null, c.phone || ""))),
+    p ? h("div", { class: "nf-site" }, el("span", "nf-label", "Service property"), el("b", null, p.label || p.street), el("span", null, [p.street, p.city].filter(Boolean).join(", ")), p.access ? el("small", null, "Access: " + p.access) : null) : null);
+}
+// Where a record came from and what it led to: quote → job → stages → invoices.
+function liveTracker({ quote, job }) {
+  const q = quote || jobQuote(job), j = job || (q && q.jobId && jbById(q.jobId)), steps = [], cur = quote ? "q" : "j";
+  const node = (k, onclick, title, meta, b) => h("button", { class: "nf-step-rec" + (k === cur ? " cur" : ""), type: "button", onclick: k === cur ? null : onclick }, h("span", {}, el("b", null, title), meta ? el("small", null, meta) : null), b || null);
+  const step = (t, label, kids, none) => steps.push(h("li", { class: "nf-step" + (kids.length ? " has" : "") }, ico(TYPE[t][1], "nf-step-ic t-" + t), h("div", { class: "nf-step-b" }, el("span", "nf-step-l", label), ...(kids.length ? kids : [el("small", "nf-step-none", none)]))));
+  step("quotes", "Quote", q ? [node("q", () => go({ type: "lquote", id: q.id }), qL(q), $m(qSums(q).total), qBadge(q))] : [], j ? "Came from Jobber" : "None");
+  step("jobs", "Job", j ? [node("j", () => go({ type: "ljob", id: j.id }), `Job ${j.jobNumber}`, `${j.title || ""} · ${$m(jobBudget(j))}`)] : [], "Not made yet");
+  const ss = j ? jobStagesL(j.jobNumber) : [];
+  step("visits", `Stages${ss.length ? ` · ${ss.filter((s) => s.status === "done").length} of ${ss.length} done` : ""}`, ss.slice(0, 8).map((s) => node("s" + s.id, () => go({ type: "ljob", id: j.id }), s.name, s.date ? `${fmtD(s.date)}${s.crewName ? " · " + s.crewName : ""}` : "Not booked", stBadge(s))), "No stages yet");
+  const is = j ? jobInvs(j) : [];
+  step("invoices", "Invoices", is.map((i) => node("i" + i.id, () => go({ type: "linv", id: i.id }), iL(i), `${i.kind === "final" ? "Final" : i.kind === "progress" ? "Progress" : "Invoice"} · ${$m(i.total)}`, invBadge(i))), "Nothing billed yet");
+  return panel("Workflow", { icon: "columns", sub: "Where this came from and what it led to" }, h("ol", { class: "nf-steps" }, ...steps));
+}
+
+// ---- Change orders (separate from the crews' change order requests in Onsite Tools)
+function coSheetL(j, co) {
+  const ed = lineEditor(co ? co.lines : []), title = h("input", { type: "text", maxlength: "160", value: co ? co.title || "" : "", placeholder: "e.g. Two extra piers at the corner" });
+  C.openSheet([h("h2", { text: co ? `${coL(co)} · job ${j.jobNumber}` : `New change order · job ${j.jobNumber}` }), el("p", "note", "New scope on this job. The approved quote and the Job List line items aren't changed; once signed, it adds to what this job can be billed."),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "What it's for", title)), ...ed.nodes,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const lines = ed.get(); if (!lines.length) return C.toast("Add at least one line."); const b = ev.currentTarget; b.disabled = true;
+      try { if (co) await C.fb.updateDoc(C.fb.doc(C.db, "wfChangeOrders", co.id), stamp2({ lines, title: title.value.trim().slice(0, 160) }));
+        else { const n = await nextNumber("co"); await C.fb.setDoc(C.fb.doc(C.fb.collection(C.db, "wfChangeOrders")), stamp2({ number: n, jobId: j.id, jobNumber: String(j.jobNumber), quoteId: (jobQuote(j) || {}).id || null, clientId: (jobInfo(j).c || {}).id || null, title: title.value.trim().slice(0, 160), lines, status: "draft", signature: null, approvedAt: null, voidReason: "" }, true)); }
+        C.closeSheet(); C.toast(co ? "Saved" : "Change order drafted. Nothing was sent."); } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, co ? "Save" : "Draft change order"))]);
+}
+function coView(j, co) {
+  const sf = co.status === "draft" ? signFields({ name: jobInfo(j).name }) : null;
+  C.openSheet([h("h2", { text: `${coL(co)} · job ${j.jobNumber}` }), co.title ? el("p", "note", co.title) : null, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL, { cls: "bare" }),
+    totals([["Subtotal", $m(coSum(co))], [`HST (${TAX}%)`, $m(r2(coSum(co) * TAX / 100))], ["Total", $m(r2(coSum(co) * (1 + TAX / 100))), "grand"]]),
+    co.status === "approved" ? h("div", { class: "nf-sign one" }, sigBlock(co.signature, "Approved")) : co.status === "void" ? callout("danger", "x", el("p", null, "Void: " + (co.voidReason || ""))) : h("div", {}, el("div", "section-title", "Client signature"), ...sf.nodes),
+    h("div", { class: "actions" }, co.status !== "void" ? h("button", { class: "danger", type: "button", onclick: async () => { const r = prompt("Why is this change order void?"); if (!r) return;
+        try { await C.fb.updateDoc(C.fb.doc(C.db, "wfChangeOrders", co.id), stamp2({ status: "void", voidReason: r.slice(0, 300) })); C.closeSheet(); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Void") : null,
+      co.status === "draft" ? h("button", { class: "secondary", type: "button", onclick: () => coSheetL(j, co) }, "Edit lines") : h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Close"),
+      co.status === "draft" ? h("button", { class: "primary", type: "button", onclick: async () => { const sg = sf.read(); if (!sg) return;
+        try { await C.fb.updateDoc(C.fb.doc(C.db, "wfChangeOrders", co.id), stamp2({ status: "approved", approvedAt: Date.now(), signature: { name: sg.name.slice(0, 160), img: sg.img, at: Date.now() } })); C.closeSheet(); C.toast("Approved. Nothing was sent."); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Approve") : null)]);
+}
+
+// ---- Invoices and payments
+function newInvoiceSheet(j) {
+  const q = jobQuote(j), dep = depositOf(q), left = r2(jobBudget(j) - jobBilled(j)), I = jobInfo(j);
+  const kind = h("select", {}, h("option", { value: "progress" }, "Progress (a % of the job)"), h("option", { value: "final" }, "Final (everything left)"), h("option", { value: "custom" }, "Set amount"));
+  const pct = h("input", { type: "number", value: "50", min: "1", max: "100", step: "any" }), amt = h("input", { type: "number", min: "0", step: "0.01" }), desc = h("input", { type: "text", maxlength: "300" });
+  const useDep = h("input", { type: "checkbox", checked: depLeft(dep) > 0, disabled: !(depLeft(dep) > 0) }), prev = h("div");
+  const calc = () => { const k = kind.value, a = k === "final" ? left : k === "progress" ? r2(Math.min(left, jobBudget(j) * (Number(pct.value) || 0) / 100)) : r2(Number(amt.value) || 0);
+    const d = desc.value.trim() || `${j.title || "Job " + j.jobNumber}${k === "final" ? " (balance of the work)" : k === "progress" ? ` (${Number(pct.value) || 0}% progress)` : ""}`; return { a, d, k }; };
+  const paint = () => { const { a } = calc(), tax = r2(a * TAX / 100), tot = r2(a + tax), dp = useDep.checked ? r2(Math.min(depLeft(dep), tot)) : 0;
+    pct.closest("label").hidden = kind.value !== "progress"; amt.closest("label").hidden = kind.value !== "custom";
+    fill(prev, totals([["Amount", $m(a)], [`HST (${TAX}%)`, $m(tax)], ["Invoice total", $m(tot), "strong"], dp ? ["Less deposit", "−" + $m(dp)] : null, ["Balance due", $m(r2(tot - dp)), "grand"]]), a > left + 0.005 ? callout("warn", "alert", el("p", null, `That's more than the ${$m(left)} left to bill on this job.`)) : null); };
+  [kind, pct, amt, desc, useDep].forEach((x) => x.addEventListener("input", paint)); kind.addEventListener("change", paint);
+  C.openSheet([h("h2", { text: `New invoice · job ${j.jobNumber}` }), el("p", "note", `${$m(jobBudget(j))} job value${jobCOs(j).some((c) => c.status === "approved") ? " (with change orders)" : ""} · ${$m(jobBilled(j))} billed · ${$m(left)} left. It's saved as a draft; the number is given when you issue it.`),
+    h("div", { class: "fields" }, h("label", {}, "Kind", kind), h("label", {}, "Progress %", pct), h("label", {}, "Amount before tax", amt), h("label", { class: "full" }, "Description (optional)", desc)),
+    dep ? h("label", { class: "check" }, useDep, ` Apply the deposit from ${qL(q)} (${$m(depLeft(dep))} not applied yet)`) : null, prev,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const { a, d, k } = calc(); if (!(a > 0)) return C.toast("Nothing to bill."); const tax = r2(a * TAX / 100), total = r2(a + tax), dp = useDep.checked ? r2(Math.min(depLeft(dep), total)) : 0; const b = ev.currentTarget; b.disabled = true;
+      const c = I.c || {}, r = C.fb.doc(C.fb.collection(C.db, "wfInvoices"));
+      try { await C.fb.setDoc(r, stamp2({ number: null, status: "draft", kind: k, clientId: c.id || null, propertyId: I.p ? I.p.id : null, clientName: I.name.slice(0, 160), billTo: [c.billing && c.billing.street, c.billing && c.billing.city, c.billing && c.billing.postal].filter(Boolean).join(", ").slice(0, 200), address: I.address.slice(0, 200),
+          jobId: j.id, jobNumber: String(j.jobNumber), quoteId: q ? q.id : null, lines: [{ desc: d.slice(0, 300), amount: a }], subtotal: a, tax, total, depositApplied: dp ? [{ paymentId: dep.id, amount: dp }] : [], issuedAt: null, issuedBy: null, dueDate: null, voidReason: "" }, true));
+        C.closeSheet(); go({ type: "linv", id: r.id }); } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, "Save draft"))]);
+  paint();
+}
+async function issueInvoice(i) {
+  const terms = (L.settings && L.settings.followUp && L.settings.followUp.terms) || 30;
+  if (!confirm(`Issue this invoice for ${$m(i.total)}? It gets the next invoice number and can't be edited after (only voided). Nothing is sent to the client.`)) return;
+  try { const n = await nextNumber("invoice", (tx, n) => tx.update(C.fb.doc(C.db, "wfInvoices", i.id), stamp2({ status: "issued", number: n, issuedAt: Date.now(), issuedBy: whoAmI(), dueDate: addDays(today(), terms) }))); C.toast(`Invoice #${n} issued. Nothing was sent.`); } catch (e) { C.toast(b5Err(e), 6000); }
+}
+const METHODS = ["E-transfer", "Cheque", "Cash", "Credit card", "Debit", "Financing", "Other"];
+function paymentSheet({ kind, quote, inv, amount }) {
+  const amt = h("input", { type: "number", min: "0.01", step: "0.01", value: amount > 0 ? String(amount) : "" }), date = h("input", { type: "date", value: today(), max: today() }), how = h("select", {}, ...METHODS.map((m) => h("option", { value: m }, m))), refx = h("input", { type: "text", maxlength: "120", placeholder: "Cheque # or reference (optional)" });
+  const x = quote || inv;
+  C.openSheet([h("h2", { text: kind === "deposit" ? `Deposit on ${qL(quote)}` : `Payment on ${iL(inv)}` }), el("p", "note", "Records money you've received. It can be voided but not edited."),
+    h("div", { class: "fields" }, h("label", {}, "Amount", amt), h("label", {}, "Received on", date), h("label", {}, "How", how), h("label", {}, "Reference", refx)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const a = r2(Number(amt.value)); if (!(a > 0)) return C.toast("Enter the amount."); const b = ev.currentTarget; b.disabled = true;
+      try { await C.fb.setDoc(C.fb.doc(C.fb.collection(C.db, "wfPayments")), { kind, amount: a, method: how.value, ref: refx.value.trim().slice(0, 120), date: date.value || today(), clientId: x.clientId || null, clientName: (x.clientName || "").slice(0, 160),
+          quoteId: quote ? quote.id : inv.quoteId || null, invoiceId: inv ? inv.id : null, jobNumber: (inv && inv.jobNumber) || (quote && quote.jobNumber) || null, status: "ok", voidReason: "", at: Date.now(), by: whoAmI(), byUid: C.uid || "" });
+        C.closeSheet(); C.toast("Recorded"); } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, "Record"))]);
+}
+function voidPaySheet(p) {
+  const why = h("textarea", { rows: "2", maxlength: "300", placeholder: "e.g. cheque bounced, entered twice" });
+  C.openSheet([h("h2", { text: `Void ${p.kind} of ${$m(p.amount)}` }), el("p", "note", "It stays on record marked void and stops counting."), h("label", { class: "cl-notes" }, "Reason", why),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "danger confirm", type: "button", onclick: async () => { if (!why.value.trim()) return C.toast("Enter the reason.");
+      try { await C.fb.updateDoc(C.fb.doc(C.db, "wfPayments", p.id), { status: "void", voidReason: why.value.trim().slice(0, 300), voidedAt: Date.now(), voidedBy: whoAmI() }); C.closeSheet(); C.toast("Voided"); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Void"))]);
+}
+function liveInvoicePage(v, i) {
+  const b = invBal(i), pays = L.pays.filter((p) => p.kind === "payment" && p.invoiceId === i.id), j = jbById(i.jobId), st = invStateL(i);
+  v.append(recHead({ type: "invoices", title: iL(i), eyebrow: `Invoice · ${i.kind === "final" ? "final" : i.kind === "progress" ? "progress" : "set amount"}`, badges: [invBadge(i)], sub: whereL(i),
+    actions: [i.status === "draft" ? btn("Issue invoice", () => issueInvoice(i), "primary", { icon: "receipt" }) : null, i.status === "issued" && b.due > 0 ? btn("Record payment", () => paymentSheet({ kind: "payment", inv: i, amount: b.due }), "primary", { icon: "dollar" }) : null,
+      btn("Print or save PDF", () => printCert(v.querySelector(".nf-doc")), "secondary", { icon: "file" }), i.status !== "void" ? btn("Void", async () => { const r = prompt(i.status === "draft" ? "Why throw this draft away?" : "Why is this invoice void? Payments on it stay recorded."); if (!r) return;
+        try { await C.fb.updateDoc(C.fb.doc(C.db, "wfInvoices", i.id), stamp2({ status: "void", voidReason: r.slice(0, 300), voidedAt: Date.now() })); } catch (e) { C.toast(b5Err(e), 6000); } }, "ghost") : null],
+    kpis: [["Invoice total", $m(i.total)], ["Deposit applied", $m(b.dep)], ["Paid", $m(b.paid)], ["Balance due", $m(Math.max(0, b.due)), i.dueDate && st === "issued" ? "Due " + fmtY(i.dueDate) : null, st === "issued" ? (i.dueDate && i.dueDate < today() ? "warn" : "") : "ok"]] }));
+  if (i.status === "void") v.append(callout("danger", "x", el("b", null, "Void"), el("p", null, i.voidReason || "")));
+  const doc = h("div", { class: "nf-doc" }, h("div", { class: "nf-doc-brand" }, el("b", null, "ProCore Foundation Repair Systems"), el("span", null, i.number ? `Invoice #${i.number}` : "DRAFT · not issued")),
+    h("div", { class: "nf-doc-top" }, h("div", {}, el("span", "nf-label", "Bill to"), el("b", null, i.clientName), el("span", null, i.billTo || "")), h("div", {}, el("span", "nf-label", "Service address"), el("b", null, i.address || "—"), el("span", null, "Job " + i.jobNumber)),
+      h("div", {}, el("span", "nf-label", "Issued"), el("b", null, i.issuedAt ? fmtY(dayKey(i.issuedAt)) : "Not issued yet"), i.dueDate ? el("span", null, "Due " + fmtY(i.dueDate)) : null)),
+    table([{ l: "Description" }, { l: "Amount", cls: "num" }], i.lines.map((l) => ({ cells: [cellMain(l.desc, ""), $m(l.amount)] })), "minmax(0,1fr) 140px"),
+    totals([["Subtotal", $m(i.subtotal)], [`HST (${TAX}%)`, $m(i.tax)], ["Invoice total", $m(i.total), "strong"],
+      ...(i.depositApplied || []).map((d) => { const p = L.pays.find((x) => x.id === d.paymentId); return [`Less deposit received ${p ? fmtY(p.date) : ""}${p && p.status === "void" ? " (void)" : ""}`, "−" + $m(d.amount)]; }),
+      ...pays.filter((p) => p.status !== "void").map((p) => [`Less payment ${fmtY(p.date)} (${p.method})`, "−" + $m(p.amount)]), ["Balance due", $m(Math.max(0, b.due)), "grand"]]));
+  const ev = [["Drafted", i.createdAt, i.createdBy], ["Issued", i.issuedAt, i.issuedBy], ...pays.map((p) => [`Payment ${$m(p.amount)} · ${p.method}${p.ref ? " · " + p.ref : ""}${p.status === "void" ? " · VOID: " + p.voidReason : ""}`, p.at, p.by, p])];
+  v.append(layout([panel("Invoice", { icon: "receipt", sub: "Linked to its job by job number, never matched by client name." }, doc)],
+    [panel("Billing events", { icon: "clock" }, h("ol", { class: "nf-timeline" }, ...ev.map(([l, at, by, p]) => h("li", { class: at ? "on" : "" }, el("b", null, l), el("small", null, at ? `${fmtW(at)}${by ? " · " + by : ""}` : "Not yet"), p && p.status !== "void" ? btn("Void payment", () => voidPaySheet(p), "ghost") : null)))),
+      j ? liveTracker({ job: j }) : null, sideClientL(i)]));
+}
+// Job page panels
+function liveScopePanel(j) {
+  const cos = jobCOs(j), q = jobQuote(j), lines = Array.isArray(j.items) && j.items.length ? j.items : C.lineItems ? C.lineItems(j) : [];
+  return panel("Scope", { icon: "file", sub: q ? `From ${qL(q)} at the approved prices` : "From the Job List", action: btn("Change order", () => coSheetL(j), "ghost", { icon: "plus" }) },
+    lines.length ? table(LINE_COLS, lineRows(lines, false), LINE_TPL, { foot: ["Job value", "", "", $m(Number(j.value) || 0)] }) : el("p", "nf-muted", "No line items on the Job List row."),
+    cos.length ? h("div", {}, el("div", "nf-label nf-gap", "Change orders"), table([{ l: "Change order" }, { l: "Status" }, { l: "Amount", cls: "num" }, { l: "", cls: "chev" }], cos.map((c) => ({ go: () => coView(j, c), cells: [cellMain(coL(c), c.title || c.lines.map((l) => l.name).join(", ")), c.status === "approved" ? badge("approved", "Signed") : badge("codraft"), $m(coSum(c)), ico("chev")] })), "minmax(0,1fr) 150px 120px 24px")) : null);
+}
+function liveBillingPanel(j) {
+  const bud = jobBudget(j), billed = jobBilled(j), left = r2(bud - billed), is = jobInvs(j), q = jobQuote(j), dep = depositOf(q), before = wfJob(j).billedBefore;
+  return panel("Billing", { icon: "receipt", action: btn("New invoice", () => newInvoiceSheet(j), "secondary", { icon: "plus" }) },
+    h("div", { class: "nf-bar" }, h("i", { style: `width:${bud ? Math.min(100, 100 * billed / bud) : 0}%` })), h("div", { class: "nf-kvline" }, el("span", null, `${$m(billed)} billed of ${$m(bud)}`), el("b", null, bud ? Math.round(100 * billed / bud) + "%" : "—")),
+    kv([["Left to bill", $m(left)], ["Billed before Workflow", before != null ? $m(before) : "Not set"], ["Deposit", q && q.approved ? (dep ? `${$m(dep.amount)} received · ${$m(depLeft(dep))} not applied yet` : `${$m(q.approved.deposit.amount)} not received`) : "—"]]),
+    is.length ? table([{ l: "Invoice" }, { l: "Status" }, { l: "Total", cls: "num" }, { l: "", cls: "chev" }], is.map((i) => ({ go: () => go({ type: "linv", id: i.id }), cells: [cellMain(iL(i), i.lines[0] ? i.lines[0].desc : ""), invBadge(i), $m(i.total), ico("chev")] })), "minmax(0,1fr) 150px 120px 24px", { cls: "bare" }) : null,
+    h("div", { class: "nf-form-a" }, btn(before != null ? "Change billed before Workflow" : "Set billed before Workflow", () => { const x = prompt(`How much of job ${j.jobNumber} was already invoiced (in Jobber), before tax? Leave empty to clear.`, before != null ? String(before) : ""); if (x === null) return; const n = x.trim() === "" ? null : r2(Number(x)); if (n != null && !(n >= 0)) return C.toast("Enter an amount.");
+      C.fb.setDoc(C.fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), billedBefore: n }, !L.jobs.has(j.id)), { merge: true }).catch((e) => C.toast(b5Err(e), 6000)); }, "ghost")));
+}
+
+// ---- Pipeline
+function livePipeTab(v) {
+  const t = today(), jobsToBill = liveJobs().filter((j) => j.jobNumber && j.status !== "cancelled" && billable(j) && r2(jobBudget(j) - jobBilled(j)) > 0.005 && workDone(j));
+  const cols = [
+    ["quotes", "Quotes", L.quotes.filter((q) => ["draft", "sent", "changes"].includes(q.status)), (q) => [q.clientName, qL(q) + (q.title ? " · " + q.title : ""), qSums(q).total, qBadge(q), () => go({ type: "lquote", id: q.id })]],
+    ["quotes", "Approved, no job yet", L.quotes.filter((q) => q.status === "approved"), (q) => [q.clientName, qL(q), q.approved.total, depositOf(q) || !q.approved.deposit.amount ? badge("approved") : badge("issued", "No deposit yet"), () => go({ type: "lquote", id: q.id })]],
+    ["jobs", "Done, to invoice", jobsToBill, (j) => [j.customer || "", `Job ${j.jobNumber}${j.title ? " · " + j.title : ""}`, r2(jobBudget(j) - jobBilled(j)), badge("ready"), () => go({ type: "ljob", id: j.id })]],
+    ["invoices", "Invoices out", L.invs.filter((i) => i.status === "draft" || (i.status === "issued" && invBal(i).due > 0)), (i) => [i.clientName, `${iL(i)} · job ${i.jobNumber}`, i.status === "draft" ? i.total : invBal(i).due, i.status === "issued" && i.dueDate < t ? badge("w_danger", "Overdue") : invBadge(i), () => go({ type: "linv", id: i.id })]]];
+  ui.pipe = ui.pipe || {};
+  v.append(pageHead("Pipeline", "From the quote to the last payment. Nothing here is sent to clients or Jobber.", [btn("Numbering", numberingSheet, "secondary", { icon: "gear" }), btn("New quote", () => newQuoteSheet(), "primary", { icon: "plus" })]));
+  v.append(h("div", { class: "nf-board" }, ...cols.map(([ty, l, items, f], ci) => { const sum = items.reduce((n, x) => n + (f(x)[2] || 0), 0), all = ui.pipe[ci];
+    return h("section", { class: "nf-col" }, h("header", {}, ico(TYPE[ty][1], "t-" + ty), el("b", null, l), el("span", "nf-count", String(items.length)), sum ? el("span", "nf-col-sum", $m(sum, 0)) : null),
+      ...(items.length ? items.slice(0, all ? 9999 : 12).map((x) => { const [who, title, amt, b, open] = f(x); return h("button", { class: "nf-kcard", type: "button", onclick: open }, h("div", { class: "nf-kcard-top" }, el("span", null, who), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b)); })
+        .concat(items.length > 12 && !all ? [h("button", { class: "nf-col-more", type: "button", onclick: () => { ui.pipe[ci] = true; draw(); } }, `Show all ${items.length}`)] : []) : [el("p", "nf-col-empty", "Nothing here")])); })));
+  if (!L.quotes.length && !L.invs.length) v.append(callout("info", "info", el("p", null, "Jobs from Jobber only show under \"Done, to invoice\" once you've set what was already billed in Jobber (on the job, under Billing), so nothing billed there is counted twice.")));
+}
+const billable = (j) => !!(jobQuote(j) || jobInvs(j).length || wfJob(j).billedBefore != null);
+const workDone = (j) => j.status === "completed" || (() => { const ss = jobStagesL(j.jobNumber); return ss.length > 0 && ss.every((s) => s.status === "done"); })();
+function numberingSheet() {
+  const ctr = L.ctr || {}, q = h("input", { type: "number", min: "1", value: String(ctr.quote != null ? ctr.quote + 1 : NUM0.quote) }), i = h("input", { type: "number", min: "1", value: String(ctr.invoice != null ? ctr.invoice + 1 : NUM0.invoice) });
+  C.openSheet([h("h2", { text: "Numbering" }), el("p", "note", "Set these above the last quote and invoice numbers you used in Jobber, so numbers never repeat."), h("div", { class: "fields" }, h("label", {}, "Next quote number", q), h("label", {}, "Next invoice number", i)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const nq = Math.floor(Number(q.value)), ni = Math.floor(Number(i.value)); if (!(nq >= 1 && ni >= 1)) return C.toast("Enter whole numbers.");
+      const usedI = Math.max(0, ...L.invs.map((x) => x.number || 0)), usedQ = Math.max(0, ...L.quotes.map((x) => x.number || 0)); if (ni <= usedI || nq <= usedQ) return C.toast(`Already used: quote #${usedQ}, invoice #${usedI}. Pick higher numbers.`, 6000);
+      try { await C.fb.setDoc(C.fb.doc(C.db, "wfCounters", "main"), { quote: nq - 1, invoice: ni - 1, updatedAt: Date.now(), updatedBy: whoAmI() }, { merge: true }); C.closeSheet(); C.toast("Saved"); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Save"))]);
+}
+
+// ---- Follow-ups
+function liveFollowUps() {
+  const cfg = (L.settings && L.settings.followUp) || { quoteDays: 7, terms: 30 }, now = Date.now(), t = today(), days = (ms) => Math.floor((now - ms) / 864e5), out = [], fn = (n) => String(n || "").split(" ")[0];
+  const add = (kind, id, o) => out.push(Object.assign({ key: `${kind}:${id}`, kind, id }, o));
+  L.quotes.forEach((q) => { if (q.status === "sent" && q.sentAt && days(q.sentAt) >= cfg.quoteDays) add("quote", q.id, { client: q.clientName, rec: { type: "lquote", id: q.id }, title: `${qL(q)} · ${q.clientName}`, sub: `Sent ${days(q.sentAt)} days ago, no answer yet`, age: days(q.sentAt), amount: qSums(q).total,
+    msg: `Hi ${fn(q.clientName)}, just checking in on the quote we sent for ${(q.address || "your property").split(",")[0]}. Happy to answer any questions or go over the options. ProCore Foundation Repair` }); });
+  L.quotes.forEach((q) => { if (["approved", "converted"].includes(q.status) && q.approved.deposit.amount > 0 && !depositOf(q)) add("deposit", q.id, { client: q.clientName, rec: { type: "lquote", id: q.id }, title: `Deposit on ${qL(q)} · ${q.clientName}`, sub: `Approved ${days(q.approved.at)} days ago · ${q.approved.deposit.pct}% deposit`, age: days(q.approved.at), amount: q.approved.deposit.amount,
+    msg: `Hi ${fn(q.clientName)}, thanks again for choosing ProCore. To book your work at ${(q.address || "your property").split(",")[0]}, we just need the ${$m(q.approved.deposit.amount)} deposit. Let us know if you have any questions.` }); });
+  L.invs.forEach((i) => { if (i.status !== "issued") return; const due = invBal(i).due, over = i.dueDate ? daysBetween(i.dueDate, t) : 0; if (due <= 0.005 || over < 1) return;
+    add("overdue", i.id, { client: i.clientName, rec: { type: "linv", id: i.id }, title: `${iL(i)} · ${i.clientName}`, sub: `${over} days overdue · issued ${fmtY(dayKey(i.issuedAt))}`, age: over, amount: due, bucket: over > 90 ? "90+" : over > 60 ? "61–90" : over > 30 ? "31–60" : "1–30",
+      msg: `Hi ${fn(i.clientName)}, a friendly reminder that invoice #${i.number} for the work at ${(i.address || "your property").split(",")[0]} has a balance of ${$m(due)}, due ${new Date(i.dueDate + "T12:00:00").toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" })}. If it's already on its way, thank you!` }); });
+  liveJobs().forEach((j) => { if (!j.jobNumber || j.status === "cancelled" || !billable(j) || !workDone(j)) return; const left = r2(jobBudget(j) - jobBilled(j)); if (left <= 0.005) return;
+    add("uninvoiced", j.id, { client: j.customer || "", rec: { type: "ljob", id: j.id }, title: `Job ${j.jobNumber}${j.title ? " · " + j.title : ""} · ${j.customer || ""}`, sub: `Work done · ${$m(left)} not invoiced`, age: 0, amount: left, msg: null }); });
+  L.stages.forEach((s) => { if (!s.needsLocate || s.status === "done" || s.status === "cancelled" || !s.date || s.date > addDays(t, 21) || stLocOk(s, s.date < t ? t : s.date)) return; const j = jbById(s.jobId); if (!j) return;
+    add("locate", s.id, { client: s.clientName, rec: { type: "ljob", id: j.id }, title: `Job ${s.jobNumber} · ${s.clientName}`, sub: `${s.name} on ${fmtD(s.date)}: no valid locate for that day`, age: daysBetween(t, s.date), state: "missing", msg: null }); });
+  callbacks().forEach((x) => { if (x.status === "done") return; const j = liveJobs().find((y) => String(y.jobNumber).trim() === String(x.po || "").trim()); const w = j && L.warr.get(j.id);
+    add("claim", x.id, { client: x.jobName || "", rec: w ? { type: "lwarr", id: w.id } : j ? { type: "ljob", id: j.id } : null, title: `${x.number} · ${x.jobName || "job " + x.po}`, sub: `Warranty callback: ${x.issue || ""}`, age: x.createdAt ? days(x.createdAt) : 0, msg: null }); });
+  return out;
+}
+const lfu = (key) => L.fu.get(key) || { snooze: null, log: [] };
+const lfuHidden = (key) => { const f = L.fu.get(key); return !!(f && f.snooze && f.snooze > today()); };
+async function setFu(key, patch) { const f = lfu(key); try { await C.fb.setDoc(C.fb.doc(C.db, "wfFollowups", key.replace(/[\/]/g, "_")), { snooze: patch.snooze !== undefined ? patch.snooze : f.snooze || null, log: (patch.log || f.log || []).slice(0, 30), updatedAt: Date.now(), updatedBy: whoAmI() }); } catch (e) { C.toast(b5Err(e), 6000); } }
+function liveFollowTab(v) {
+  const all = liveFollowUps(), hidden = all.filter((x) => lfuHidden(x.key)), items = ui.lfsn ? hidden : all.filter((x) => !lfuHidden(x.key)); ui.lff = ui.lff || "all"; ui.lfn = ui.lfn || 40;
+  const kinds = Object.keys(FU).filter((k) => items.some((x) => x.kind === k)); if (ui.lff !== "all" && !kinds.includes(ui.lff)) ui.lff = "all";
+  const order = Object.keys(FU), list = items.filter((x) => ui.lff === "all" || x.kind === ui.lff).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || b.age - a.age), cfg = (L.settings && L.settings.followUp) || { quoteDays: 7, terms: 30 };
+  v.append(pageHead("Follow-ups", "Who to call next. Nothing is sent from here: copy the message, call or email, then log it.", [btn(ui.lfsn ? "Back to the list" : `Snoozed (${hidden.length})`, () => { ui.lfsn = !ui.lfsn; ui.lfn = 40; draw(); }, "secondary", { icon: "clock" })]));
+  const od = all.filter((x) => x.kind === "overdue");
+  v.append(panel("Money owed", { icon: "receipt", sub: "Issued invoices past their due date, by days overdue" }, h("div", { class: "nf-stats" }, ...AGING.map((b) => { const xs = od.filter((x) => x.bucket === b); return h("div", { class: "nf-stat" + (b === "90+" && xs.length ? " danger" : "") }, el("b", null, $m(xs.reduce((n, x) => n + x.amount, 0), 0)), el("span", null, `${b} days · ${xs.length} invoice${xs.length === 1 ? "" : "s"}`)); }))));
+  const seg = h("div", { class: "nf-seg nf-filter", role: "tablist" }, h("button", { type: "button", role: "tab", "aria-selected": String(ui.lff === "all"), class: ui.lff === "all" ? "on" : "", onclick: () => { ui.lff = "all"; ui.lfn = 40; draw(); } }, "All", el("span", "nf-count", String(items.length))),
+    ...kinds.map((k) => h("button", { type: "button", role: "tab", "aria-selected": String(ui.lff === k), class: ui.lff === k ? "on" : "", onclick: () => { ui.lff = k; ui.lfn = 40; draw(); } }, FU[k][1], el("span", "nf-count", String(items.filter((x) => x.kind === k).length)))));
+  const row = (x) => { const f = lfu(x.key), last = (f.log || [])[0];
+    return h("div", { class: "nf-fu" }, ico(FU[x.kind][0], "nf-fu-ic k-" + x.kind),
+      h("button", { class: "nf-fu-main", type: "button", onclick: () => x.rec && go(x.rec) }, el("b", null, x.title), el("small", null, x.sub), last ? el("small", "nf-fu-last", `Last: ${last.how.toLowerCase()} ${fmtW(last.at)} by ${last.by}`) : null, ui.lfsn && f.snooze ? el("small", "nf-fu-last", "Snoozed until " + fmtD(f.snooze)) : null),
+      h("div", { class: "nf-fu-amt" }, x.amount != null ? el("b", null, $m(x.amount, 0)) : null, x.kind === "overdue" ? badge(x.bucket === "90+" || x.bucket === "61–90" ? "w_danger" : "issued", x.bucket + " days") : x.kind === "locate" ? badge("loc_" + x.state) : null),
+      h("div", { class: "nf-fu-a" }, x.msg ? btn("Message", () => msgSheet(x), "ghost", { icon: "msg" }) : null, btn("Contacted", () => liveContactSheet(x), "secondary", { icon: "check" }),
+        ui.lfsn ? btn("Unsnooze", () => setFu(x.key, { snooze: null }), "ghost") : btn("Snooze", () => liveSnoozeSheet(x), "ghost", { icon: "clock" }))); };
+  const shown = list.slice(0, ui.lfn), qd = h("input", { type: "number", min: "1", value: cfg.quoteDays }), tm = h("input", { type: "number", min: "0", value: cfg.terms });
+  v.append(layout([panel(null, null, seg, list.length ? h("div", { class: "nf-fulist" }, ...shown.map(row)) : empty("check", ui.lfsn ? "Nothing snoozed" : "All caught up", ui.lfsn ? "" : "Nothing needs a follow-up right now."),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 40 more", () => { ui.lfn += 40; draw(); }, "secondary")) : null)],
+    [panel("Rules", { icon: "gear", sub: "When something shows up here" }, h("div", { class: "nf-form one" }, h("label", {}, el("span", null, "Quote with no answer after (days)"), qd), h("label", {}, el("span", null, "Invoice payment terms (days)"), tm),
+        h("div", { class: "nf-form-a" }, btn("Save rules", () => L.settings ? saveSettings((s) => { s.followUp = Object.assign({}, s.followUp, { quoteDays: Math.max(1, Math.floor(Number(qd.value)) || 7), terms: Math.max(0, Math.floor(Number(tm.value)) || 0) }); }) : C.toast("Set up the settings first."), "secondary")))),
+      callout("info", "lock", el("p", null, "No email or text is ever sent from here. Messages are there to copy."))]));
+}
+function liveContactSheet(x) {
+  const how = h("select", {}, ...["Called", "Left a voicemail", "Texted", "Emailed", "Spoke in person"].map((t) => h("option", { value: t }, t)));
+  C.openSheet([h("h2", { text: "Log a follow-up" }), el("p", "note", `${x.title}. It leaves the list for 3 days.`), h("div", { class: "fields" }, h("label", { class: "full" }, "How", how)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); setFu(x.key, { snooze: addDays(today(), 3), log: [{ at: Date.now(), by: whoAmI(), how: how.value }].concat(lfu(x.key).log || []) }); } }, "Log it"))]);
+}
+function liveSnoozeSheet(x) {
+  C.openSheet([h("h2", { text: "Snooze" }), el("p", "note", x.title), h("div", { class: "nf-snz" }, ...[[1, "Tomorrow"], [3, "3 days"], [7, "1 week"], [14, "2 weeks"]].map(([n, l]) => h("button", { class: "secondary", type: "button", onclick: () => { C.closeSheet(); setFu(x.key, { snooze: addDays(today(), n) }); } }, l))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"))]);
+}
+// Client page: quotes and invoices
+function liveClientMoney(c) {
+  const qs = L.quotes.filter((q) => q.clientId === c.id).sort((a, b) => b.number - a.number), is = L.invs.filter((i) => i.clientId === c.id && i.status !== "void"), owed = is.filter((i) => i.status === "issued").reduce((n, i) => n + Math.max(0, invBal(i).due), 0);
+  return panel("Quotes and invoices", { icon: "receipt", sub: owed > 0 ? `${$m(owed)} owed on issued invoices` : null, action: btn("New quote", () => newQuoteSheet(c), "ghost", { icon: "plus" }) },
+    qs.length || is.length ? table([{ l: "Record" }, { l: "Status" }, { l: "Amount", cls: "num" }, { l: "", cls: "chev" }],
+      qs.map((q) => ({ go: () => go({ type: "lquote", id: q.id }), cells: [cellMain(qL(q), q.title || ""), qBadge(q), $m(qSums(q).total), ico("chev")] })).concat(is.map((i) => ({ go: () => go({ type: "linv", id: i.id }), cells: [cellMain(iL(i), "Job " + i.jobNumber), invBadge(i), $m(i.total), ico("chev")] }))), "minmax(0,1fr) 150px 120px 24px", { cls: "bare" })
+      : el("p", "nf-muted", "No Workflow quotes or invoices yet."));
+}
+
 const CSS = `
 .nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
   --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
@@ -2730,6 +3100,9 @@ const CSS = `
 .nf-form.one { grid-template-columns: 1fr; }
 /* certificate */
 .nf-cert-wrap .nf-pb { padding: 0; }
+.nf-doc-brand { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px solid var(--fg); } .nf-doc-brand b { font-size: 1.05rem; } .nf-doc-brand span { color: var(--muted); font-family: var(--f-mono); font-size: .85rem; }
+.nf-edit-h { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .nf-edit-add { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; } .nf-edit-add select { flex: 1 1 220px; min-width: 0; }
+.nf-timeline .nf-btn { margin-top: 4px; }
 .nf-link.nf-cell { text-align: left; text-decoration: none; } .nf-label.nf-gap { display: block; margin: 16px 0 8px; } .nf-cert.void { opacity: .6; } .nf-cert.void .nf-cert-top small { color: var(--danger, #c0392b); font-weight: 700; }
 @media print { body.nf-printing * { visibility: hidden !important; } body.nf-printing .nf-print-me, body.nf-printing .nf-print-me * { visibility: visible !important; }
   body.nf-printing .nf-print-me { position: fixed; left: 0; top: 0; width: 100%; margin: 0; background: #fff !important; color: #000 !important; box-shadow: none; }

@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 92; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 93; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8869,7 +8869,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), callbacks: () => S.warranties || [], newCallback: (pre) => openWarrantyForm(null, pre), openCallback: (x) => openWarrantyForm(x) }))
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, callbacks: () => S.warranties || [], newCallback: (pre) => openWarrantyForm(null, pre), openCallback: (x) => openWarrantyForm(x) }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {

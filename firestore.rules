@@ -1,4 +1,4 @@
-// stockroom-rules v79: check this line in the Firebase console to see which version is live.
+// stockroom-rules v80: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -245,7 +245,8 @@ service cloud.firestore {
     match /wfJobs/{id} {
       allow read: if isAdmin();
       allow create, update: if isAdmin()
-        && request.resource.data.keys().hasOnly(['jobNumber', 'locate', 'permit', 'notes', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['jobNumber', 'locate', 'permit', 'notes', 'quoteId', 'billedBefore', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && (!('billedBefore' in request.resource.data) || request.resource.data.billedBefore == null || request.resource.data.billedBefore is number)
         && request.resource.data.jobNumber is string && request.resource.data.updatedAt is int;
       allow delete: if false;
     }
@@ -303,6 +304,85 @@ service cloud.firestore {
       allow create: if isAdmin() && okWfWarranty(id) && request.resource.data.status == 'active' && request.resource.data.issuedUid == request.auth.uid;
       allow update: if isAdmin() && okWfWarranty(id) && resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['holder', 'transfers', 'items', 'claims', 'status', 'voidReason', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+    }
+    // Step 5: quotes, change orders, invoices, payments, follow-ups. Admins only; prices never reach crews.
+    // An approved quote, a signed change order, an issued invoice and a recorded payment can't be edited, only voided.
+    function wfStamp2(d) { return d.updatedAt is int && d.updatedBy is string && d.updatedBy.size() <= 120; }
+    function okWfQuote() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['number', 'clientId', 'propertyId', 'clientName', 'address', 'title', 'status', 'versions', 'approved', 'sentAt', 'changeNote', 'jobId', 'jobNumber', 'convertedAt',
+          'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.number is int && d.clientId is string && d.clientName is string && d.clientName.size() <= 160 && d.title is string && d.title.size() <= 160
+        && d.status in ['draft', 'sent', 'changes', 'approved', 'converted', 'declined'] && d.versions is list && d.versions.size() >= 1 && d.versions.size() <= 60
+        && (d.status in ['draft', 'sent', 'changes', 'declined'] ? d.approved == null : d.approved is map)
+        && (d.status != 'converted' || (d.jobId is string && d.jobNumber is string)) && wfStamp2(d);
+    }
+    match /wfQuotes/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && okWfQuote() && request.resource.data.status == 'draft' && request.resource.data.versions.size() == 1;
+      allow update: if isAdmin() && okWfQuote() && resource.data.status != 'converted'
+        && request.resource.data.number == resource.data.number && request.resource.data.clientId == resource.data.clientId
+        && request.resource.data.versions.size() >= resource.data.versions.size()
+        && (request.resource.data.versions[0:resource.data.versions.size()] == resource.data.versions
+          || (resource.data.versions.size() == 1 && resource.data.versions[0].lines.size() == 0 && request.resource.data.versions.size() == 1))
+        && (resource.data.approved == null || request.resource.data.approved == resource.data.approved)
+        && (request.resource.data.status != 'converted' || resource.data.status == 'approved');
+      allow delete: if false;
+    }
+    function okWfCO() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['number', 'jobId', 'jobNumber', 'quoteId', 'clientId', 'title', 'lines', 'status', 'signature', 'approvedAt', 'voidReason', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.number is int && d.jobId is string && d.jobNumber is string && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 150
+        && d.status in ['draft', 'approved', 'void'] && (d.status != 'approved' || (d.signature is map && d.approvedAt is int)) && wfStamp2(d);
+    }
+    match /wfChangeOrders/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && okWfCO() && request.resource.data.status == 'draft';
+      allow update: if isAdmin() && okWfCO() && request.resource.data.number == resource.data.number && request.resource.data.jobId == resource.data.jobId
+        && (resource.data.status == 'draft'
+          || (resource.data.status == 'approved' && request.resource.data.status == 'void'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidReason', 'updatedAt', 'updatedBy'])));
+      allow delete: if false;
+    }
+    function okWfInvoice() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['number', 'status', 'kind', 'clientId', 'propertyId', 'clientName', 'billTo', 'address', 'jobId', 'jobNumber', 'quoteId', 'lines', 'subtotal', 'tax', 'total',
+          'depositApplied', 'issuedAt', 'issuedBy', 'dueDate', 'voidReason', 'voidedAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.status in ['draft', 'issued', 'void'] && d.kind in ['progress', 'final', 'custom'] && d.jobId is string && d.jobNumber is string
+        && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 50 && d.subtotal is number && d.tax is number && d.total is number && d.total >= 0
+        && d.depositApplied is list && d.depositApplied.size() <= 5 && (d.status != 'issued' || (d.number is int && d.issuedAt is int)) && wfStamp2(d);
+    }
+    match /wfInvoices/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && okWfInvoice() && request.resource.data.status == 'draft' && request.resource.data.number == null;
+      allow update: if isAdmin() && okWfInvoice() && request.resource.data.jobId == resource.data.jobId
+        && (resource.data.status == 'draft'
+          || (resource.data.status == 'issued' && request.resource.data.status == 'void'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidReason', 'voidedAt', 'updatedAt', 'updatedBy'])));
+      allow delete: if false;
+    }
+    match /wfPayments/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['kind', 'amount', 'method', 'ref', 'date', 'clientId', 'clientName', 'quoteId', 'invoiceId', 'jobNumber', 'status', 'voidReason', 'at', 'by', 'byUid'])
+        && request.resource.data.kind in ['deposit', 'payment'] && request.resource.data.amount is number && request.resource.data.amount > 0
+        && request.resource.data.date is string && request.resource.data.status == 'ok' && request.resource.data.byUid == request.auth.uid
+        && (request.resource.data.kind == 'deposit' ? request.resource.data.quoteId is string : request.resource.data.invoiceId is string);
+      allow update: if isAdmin() && resource.data.status == 'ok' && request.resource.data.status == 'void'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidReason', 'voidedAt', 'voidedBy']);
+      allow delete: if false;
+    }
+    match /wfCounters/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && id == 'main' && request.resource.data.keys().hasOnly(['quote', 'invoice', 'co', 'updatedAt', 'updatedBy'])
+        && (!('quote' in request.resource.data) || request.resource.data.quote is int) && (!('invoice' in request.resource.data) || request.resource.data.invoice is int)
+        && (!('co' in request.resource.data) || request.resource.data.co is int);
+      allow delete: if false;
+    }
+    match /wfFollowups/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['snooze', 'log', 'updatedAt', 'updatedBy']) && request.resource.data.log is list && request.resource.data.log.size() <= 30;
       allow delete: if false;
     }
     match /wfClients/{id} {
