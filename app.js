@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 107; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 108; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -7241,6 +7241,9 @@ const JV_ITEM_PIC = `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg"
    ================================================================ */
 const PB_CATS = ["Service", "Material"];
 const r2 = (n) => Math.round(num(n) * 100) / 100;
+// What a price book item is priced per (v108); quotes use it as the line's default.
+const PB_PERS = [["", "Not set"], ["each", "Each"], ["ft", "Foot (ft)"], ["sq ft", "Square foot (sq ft)"], ["cu yd", "Cubic yard (cu yd)"], ["hr", "Hour"], ["day", "Day"], ["lump", "Lump sum"]];
+const pbPer = (b) => b && b.per && !["lump"].includes(b.per) ? " / " + ({ hr: "hour" }[b.per] || b.per) : "";
 function startPriceBookData() {
   if (!isAdmin()) return;
   listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null;
@@ -7316,7 +7319,7 @@ function jvEditItems(j) {
   const q = inp("search", "", { placeholder: "Search Line items to add…" }), res = h("div", { class: "rows pb-pick" });
   q.addEventListener("input", () => { const t = normName(q.value); res.replaceChildren(...(t.length < 2 ? [] : S.pb.filter((b) => b.active !== false && normName(b.name + " " + (b.desc || "")).includes(t)).slice(0, 8).map((b) =>
     h("button", { class: "row", type: "button", onclick: () => { items.push({ pbId: b.id, name: b.name, desc: b.desc || "", qty: 1, unit: r2(b.price), total: r2(b.price), priceFrom: "book" }); q.value = ""; res.replaceChildren(); draw(); } },
-      pbPic(b), h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, b.category || "")), el("span", "tc-hrs", money(b.price)))))); });
+      pbPic(b), h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, b.category || "")), el("span", "tc-hrs", money(b.price) + pbPer(b)))))); });
   openSheet([h("h2", { text: `Line items · Job ${j.jobNumber}` }),
     h("p", { class: "note", text: "These are this job's own prices. A line you add takes today's price from Line items and then stays at that price." }), box, totBox,
     el("div", "section-title", "Add a line item"), q, res, err,
@@ -7338,7 +7341,7 @@ function adminPriceBook(view) {
       return h("button", { class: "row pb-row", type: "button", onclick: () => pbEdit(b) }, pbPic(b),
         h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, [b.category, String(b.desc || "").split("\n")[0].slice(0, 90), used.get(b.id) ? `on ${used.get(b.id)} job${used.get(b.id) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "))),
         !b.thumb && b.jobberPhoto ? el("span", "tag low", "Picture in Jobber") : null,
-        h("span", { class: "pb-price" }, el("b", null, money(b.price)), el("small", null, b.cost != null ? `cost ${money(b.cost)}${m != null ? ` · ${m}%` : ""}` : "")), el("span", "chev", "›")); }));
+        h("span", { class: "pb-price" }, el("b", null, money(b.price) + pbPer(b)), el("small", null, b.cost != null ? `cost ${money(b.cost)}${m != null ? ` · ${m}%` : ""}` : "")), el("span", "chev", "›")); }));
     if (!rows.length) list.append(h("p", { class: "note", text: S.pb.length ? "Nothing matches." : "No line items yet. Import Jobber's Product / Service list, or add one." })); };
   q.addEventListener("input", draw);
   view.append(h("div", { class: "emp-tools" }, q, h("button", { class: "primary", type: "button", onclick: () => pbEdit(null) }, "+ New line item")), chips, list,
@@ -7348,6 +7351,7 @@ function adminPriceBook(view) {
 }
 function pbEdit(b) {
   const name = inp("text", b ? b.name : "", { maxlength: "200" }), cat = h("select", {}, ...PB_CATS.map((c) => h("option", { value: c, selected: (b ? b.category : "Service") === c }, c)));
+  const per = h("select", {}, ...PB_PERS.map(([k, t]) => h("option", { value: k, selected: ((b && b.per) || "") === k }, t)));
   const price = inp("number", b && b.price != null ? b.price : "", { min: "0", step: "0.01" }), cost = inp("number", b && b.cost != null ? b.cost : "", { min: "0", step: "0.01" });
   const dur = inp("number", b && b.durationMin != null ? b.durationMin : "", { min: "0", step: "1" }), desc = h("textarea", { rows: "6", maxlength: "8000" }); desc.value = b ? b.desc || "" : "";
   const tax = h("input", { type: "checkbox", checked: b ? b.taxable !== false : true }), act = h("input", { type: "checkbox", checked: !b || b.active !== false });
@@ -7361,7 +7365,7 @@ function pbEdit(b) {
   const err = h("div", { class: "error", hidden: "" });
   const uses = b ? S.jobBook.filter((j) => (j.items || []).some((x) => x.pbId === b.id)).length : 0;
   openSheet([h("h2", { text: b ? "Edit line item" : "New line item" }), picBox, file,
-    h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Unit price ($)", price), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Price ($)", price), field("Priced per", per), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
       h("label", { class: "full" }, "Description", desc)),
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
@@ -7373,7 +7377,7 @@ function pbEdit(b) {
         if (price.value === "") { err.textContent = "Enter the unit price."; err.hidden = false; return; }
         const dupe = S.pb.find((x) => x.id !== (b && b.id) && normName(x.name) === normName(n)); if (dupe) { err.textContent = `There's already a line item called "${dupe.name}".`; err.hidden = false; return; }
         const r = b ? ref("pricebook", b.id) : newRef("pricebook"), now = Date.now();
-        const data = { name: n, category: cat.value, price: r2(price.value), cost: cost.value === "" ? null : r2(cost.value), durationMin: dur.value === "" ? null : Math.round(num(dur.value)), desc: desc.value.trim(),
+        const data = { name: n, category: cat.value, price: r2(price.value), per: per.value, cost: cost.value === "" ? null : r2(cost.value), durationMin: dur.value === "" ? null : Math.round(num(dur.value)), desc: desc.value.trim(),
           taxable: tax.checked, active: act.checked, thumb: thumb || null, updatedAt: now, updatedBy: S.me.name };
         if (b && b.price !== data.price) data.priceHistory = (b.priceHistory || []).concat({ at: now, by: S.me.name, from: b.price, to: data.price }).slice(-30);
         const bt = fb.writeBatch(db);

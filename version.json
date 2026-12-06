@@ -1,8 +1,9 @@
 {
-  "version": 107,
+  "version": 108,
   "date": "2026-12-06",
   "notes": [
-    "When Firebase's free daily limit is reached, the app now says so (and that it resets at 3 a.m. Ottawa time) instead of a bare \"Quota exceeded\""
+    "Quote, change order and invoice lines have a Per column (each, ft, sq ft, cu yd, hour, day or lump sum). Enter 10 and $500 per ft and the line shows $5,000.00 as you type. The quote shows 10 ft at $500.00 / ft",
+    "Price book items have a Priced per setting, used when you add them to a quote"
   ],
   "releases": [
     {

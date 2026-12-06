@@ -87,6 +87,11 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
    jobber      { payload, index{ "account:type:id": localId }, snap{ key: lastSyncedFields }, runs[] }   */
 
 // ---------- quote math ----------
+// What a line's price is per (v108): "ft" shows as "$500.00 / ft" and "10 ft".
+const PERS = [["", "—"], ["each", "each"], ["ft", "ft"], ["sq ft", "sq ft"], ["cu yd", "cu yd"], ["hr", "hour"], ["day", "day"], ["lump", "lump sum"]];
+const perOf = (l) => (l && l.per && PERS.some((x) => x[0] === l.per) ? l.per : "");
+const qtyTxt = (l) => l.qty == null ? "—" : perOf(l) && !["each", "lump"].includes(perOf(l)) ? `${l.qty} ${perOf(l)}` : String(l.qty);
+const unitTxt = (l) => l.unit == null ? "—" : $m(l.unit) + (perOf(l) && perOf(l) !== "lump" ? " / " + (PERS.find((x) => x[0] === perOf(l))[1]) : "");
 function lineTotal(l) { return l.total != null ? l.total : l.qty != null && l.unit != null ? r2(l.qty * l.unit) : null; }
 function quoteSums(lines, acceptedOnly) {
   const inc = lines.filter((l) => !l.optional || (acceptedOnly ? l.accepted : true));
@@ -914,10 +919,10 @@ function requestPage(v, r) {
 // ----- Quote
 function lineRows(lines, approved) {
   return lines.map((l) => ({ cls: l.optional && approved && !l.accepted ? "muted" : "", cells: [cellMain(l.name, [l.desc, l.optional ? (approved ? (l.accepted ? "Optional · accepted" : "Optional · declined") : "Optional") : "", l.qty === 0 ? "Removed (quantity 0)" : "", l.srcCoNo ? `From change order #${l.srcCoNo}` : ""].filter(Boolean).join(" · ")),
-    l.qty == null ? "—" : String(l.qty), l.unit == null ? "—" : $m(l.unit), h("b", {}, lineTotal(l) == null ? "—" : $m(lineTotal(l)))] }));
+    qtyTxt(l), unitTxt(l), h("b", {}, lineTotal(l) == null ? "—" : $m(lineTotal(l)))] }));
 }
 const LINE_COLS = [{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Unit price", cls: "num hide-sm" }, { l: "Total", cls: "num" }];
-const LINE_TPL = "minmax(0,1fr) 70px 120px 120px";
+const LINE_TPL = "minmax(0,1fr) 80px 140px 120px";
 const totals = (rows) => h("div", { class: "nf-totals" }, ...rows.filter(Boolean).map(([l, v, cls]) => h("div", { class: cls || "" }, el("span", null, l), el("b", null, v))));
 function matsPanel(lines, used, price) {
   const est = materialsFor(db, lines);
@@ -2490,24 +2495,26 @@ async function nextNumber(kind, then) {
     tx.set(r, { [kind]: n, updatedAt: Date.now(), updatedBy: whoAmI() }, { merge: true }); if (then) then(tx, n); return n; });
 }
 const nextJobNumber = () => { const ns = liveJobs().map((j) => String(j.jobNumber || "")).filter((n) => /^\d+$/.test(n)).map(Number); return String(ns.length ? Math.max(...ns) + 1 : 1001); };
-const clean = (lines) => lines.filter((l) => String(l.name || "").trim()).slice(0, 150).map((l) => ({ id: l.id || nid("l"), pbId: l.pbId || "", name: String(l.name).trim().slice(0, 200), desc: String(l.desc || "").slice(0, 1000), qty: l.qty == null ? null : Number(l.qty), unit: l.unit == null ? null : Number(l.unit), total: lineTotal(l), optional: !!l.optional }));
+const clean = (lines) => lines.filter((l) => String(l.name || "").trim()).slice(0, 150).map((l) => ({ id: l.id || nid("l"), pbId: l.pbId || "", name: String(l.name).trim().slice(0, 200), desc: String(l.desc || "").slice(0, 1000), qty: l.qty == null ? null : Number(l.qty), unit: l.unit == null ? null : Number(l.unit), per: perOf(l), total: lineTotal(l), optional: !!l.optional }));
 
 // ---- Line editor (quotes and change orders): the price book at today's price, or a line typed in
 function lineEditor(start, o) {
   const lines = clone(start || []), list = h("div", { class: "nf-edit" }), sum = h("div");
   const paintSum = () => { const s = quoteSums(lines); fill(sum, totals([["Subtotal", $m(s.subtotal)], [`HST (${TAX}%)`, $m(s.tax)], ["Total", $m(s.total), "grand"]])); };
-  const paint = () => { fill(list, lines.length ? h("div", { class: "nf-edit-row nf-edit-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Unit price"), o && o.optional ? el("span", null, "") : null, el("span", null, "")) : null,
-    ...lines.map((l, i) => h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, "aria-label": "Item", oninput: (e) => { l.name = e.target.value; } }),
-      h("input", { type: "number", value: l.qty ?? "", step: "any", "aria-label": "Quantity", oninput: (e) => { l.qty = e.target.value === "" ? null : Number(e.target.value); l.total = null; paintSum(); } }),
-      h("input", { type: "number", value: l.unit ?? "", step: "any", "aria-label": "Unit price", oninput: (e) => { l.unit = e.target.value === "" ? null : Number(e.target.value); l.total = null; paintSum(); } }),
+  const paint = () => { fill(list, lines.length ? h("div", { class: "nf-edit-row nf-edit-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Per"), el("span", null, "Price per"), el("span", null, "Line total"), o && o.optional ? el("span", null, "") : null, el("span", null, "")) : null,
+    ...lines.map((l, i) => { const tot = el("b", "nf-edit-tot"), upd = () => { const t = lineTotal(l); tot.textContent = t == null ? "—" : $m(t); paintSum(); };
+      const r = h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, "aria-label": "Item", oninput: (e) => { l.name = e.target.value; } }),
+      h("input", { type: "number", value: l.qty ?? "", step: "any", "aria-label": "Quantity", placeholder: "Qty", oninput: (e) => { l.qty = e.target.value === "" ? null : Number(e.target.value); l.total = null; upd(); } }),
+      h("select", { "aria-label": "Priced per", onchange: (e) => { l.per = e.target.value; } }, ...PERS.map(([k, t]) => h("option", { value: k, selected: perOf(l) === k }, t))),
+      h("input", { type: "number", value: l.unit ?? "", step: "any", "aria-label": "Price per", placeholder: "$", oninput: (e) => { l.unit = e.target.value === "" ? null : Number(e.target.value); l.total = null; upd(); } }), tot,
       o && o.optional ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; paintSum(); } }), " Optional") : null,
-      h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove")))); paintSum(); };
-  const pick = h("select", { "aria-label": "Add from the price book" }, h("option", { value: "" }, "+ Add from the price book (today's price)"), ...pbList().map((b) => h("option", { value: b.id }, `${b.name}${b.price != null ? " · " + $m(b.price) : ""}`)));
-  pick.addEventListener("change", () => { const b = pbList().find((x) => x.id === pick.value); pick.value = ""; if (!b) return; lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: 1, unit: b.price != null ? Number(b.price) : null, total: null, optional: false }); paint(); });
+      h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove")); upd(); return r; })); paintSum(); };
+  const pick = h("select", { "aria-label": "Add from the price book" }, h("option", { value: "" }, "+ Add from the price book (today's price)"), ...pbList().map((b) => h("option", { value: b.id }, `${b.name}${b.price != null ? " · " + unitTxt({ unit: b.price, per: b.per }) : ""}`)));
+  pick.addEventListener("change", () => { const b = pbList().find((x) => x.id === pick.value); pick.value = ""; if (!b) return; lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: 1, unit: b.price != null ? Number(b.price) : null, per: b.per || "", total: null, optional: false }); paint(); });
   const wts = ((L.settings && L.settings.workTypes) || []).filter((w) => w.items && w.items.length);
   const tpl = wts.length ? h("select", { "aria-label": "Start from a template" }, h("option", { value: "" }, "Add a work type's lines…"), ...wts.map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length})`))) : null;
   if (tpl) tpl.addEventListener("change", () => { const w = wts.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return;
-    w.items.forEach((it) => { const b = pbList().find((x) => x.id === it.itemId); if (b) lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: Number(it.qty) || 1, unit: b.price != null ? Number(b.price) : null, total: null, optional: false }); }); paint(); });
+    w.items.forEach((it) => { const b = pbList().find((x) => x.id === it.itemId); if (b) lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: Number(it.qty) || 1, unit: b.price != null ? Number(b.price) : null, per: b.per || "", total: null, optional: false }); }); paint(); });
   const custom = btn("Type a line", () => { lines.push({ id: nid("l"), pbId: "", name: "", desc: "", qty: 1, unit: null, total: null, optional: false }); paint(); const ins = list.querySelectorAll(".nf-edit-row input[type=text]"); if (ins.length) ins[ins.length - 1].focus(); }, "ghost", { icon: "plus" });
   paint();
   return { nodes: [list, h("div", { class: "nf-edit-add" }, pick, tpl, custom), sum], get: () => clean(lines) };
@@ -3605,9 +3612,11 @@ const CSS = `
 .nf-qa { padding: 12px 0; border-top: 1px solid var(--line); } .nf-qa:first-child { border-top: 0; padding-top: 0; } .nf-qa p { margin: 6px 0 0; font-size: .9rem; } .nf-qa .nf-label { margin-bottom: 2px; }
 .nf-pre { white-space: pre; overflow-x: auto; max-width: 100%; font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); padding: 14px; border-radius: 10px; margin: 0; }
 /* sheets (forms that open from the sandbox) */
-.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; } .nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px auto auto; gap: 6px; align-items: center; }
+.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; } .nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 86px 96px 92px auto auto; gap: 6px; align-items: center; }
+.nf-edit-row select { width: 100%; padding: 8px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
+.nf-edit-tot { text-align: right; font-variant-numeric: tabular-nums; } .nf-edit-h span:nth-child(5) { text-align: right; }
 .nf-edit-row input[type=text], .nf-edit-row input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
-@media (max-width: 560px) { .nf-edit-row { grid-template-columns: 1fr 1fr; } .nf-edit-row > :first-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .nf-edit-row { grid-template-columns: 1fr 1fr 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); } .nf-edit-row > :first-child { grid-column: 1 / -1; } .nf-edit-h { display: none; } .nf-edit-tot { text-align: left; } }
 .nf-alloc { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .nf-alloc select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .nf-prev { display: grid; gap: 10px; } .nf-prev-job { border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .nf-prev-job input { width: 100%; font-weight: 700; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--surface); color: var(--fg); }
 .nf-prev-l { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 4px 0; } .nf-prev-l.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-weight: 600; }
