@@ -1,10 +1,9 @@
 {
-  "version": 96,
+  "version": 97,
   "date": "2026-12-06",
   "notes": [
-    "Locates: upload the locate PDFs on a Workflow job. The app reads the ticket, utilities, marked date and expiry from each sheet for you to check",
-    "Each job shows the relocate-by date (the first sheet to run out) and when to ask Ontario One Call for the relocate; digging stages follow it",
-    "Locate PDFs are kept on the job and open in the app's PDF viewer. Needs the v81 rules"
+    "Filters: choosing from a dropdown or date filter now updates the screen straight away (it used to wait until you tapped elsewhere)",
+    "Job costing on a Workflow job refreshes when someone clocks in or out, instead of showing the figures from when the job was first opened"
   ],
   "releases": [
     {

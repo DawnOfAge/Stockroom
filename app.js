@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 96; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 97; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -428,7 +428,9 @@ function renderTabs() {
     tabs.append(b);
   }
 }
-let lastView = null, sigBusy = false;
+let lastView = null, sigBusy = false, userPick = false;
+// A filter the person just changed (a dropdown, date or tick box) must redraw at once, even while that control still has focus.
+document.addEventListener("change", (e) => { if (e.target && /^(SELECT|INPUT)$/.test(e.target.tagName)) { userPick = true; setTimeout(() => { userPick = false; }, 0); } }, true);
 function go(v) {
   if (v === "trucks" && S.me && !isStaff()) { v = "mytruck"; S.mtTab = S.mtTab || "inventory"; S.fleetTruck = null; } // foremen manage their truck in My Truck
   if (S.view === "cledit" && v !== "cledit" && v !== "clfill" && S.ckEdit && S.ckEdit.dirty && !confirm("Leave the checklist builder without saving your changes?")) return;
@@ -444,7 +446,7 @@ function render() {
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
   if ((S.view === "clfill" || S.view === "cledit") && S.view === lastView) { renderTabs(); return; }
-  if ((textEntry || choosing || sigBusy) && S.view === lastView) {
+  if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
     else if (S.view === "log") drawLog();
@@ -7773,7 +7775,8 @@ const jcPunchJob = (p) => p.inSite && typeof p.inSite.jobNumber === "string" ? p
 const jcChunks = (a, n) => { const out = []; for (let i = 0; i < a.length; i += n) out.push(a.slice(i, i + n)); return out; };
 async function jcLoad(j) {
   const jn = String(j.jobNumber).trim(), v = jcVariants(jn), docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-  const key = j.id; S.jc = { id: key, state: "loading" };
+  const key = j.id, old = S.jc && S.jc.id === key && S.jc.state === "ready" ? S.jc : null;   // a refresh keeps showing the last figures until the new ones are in
+  S.jc = old ? Object.assign(old, { refreshing: true, stale: false }) : { id: key, state: "loading" };
   try {
     const [sched, tagged, outs, rets] = await Promise.all([
       fb.getDocs(fb.query(col("schedule"), fb.where("jobNumber", "in", v))).then(docs),
@@ -7792,7 +7795,7 @@ async function jcLoad(j) {
       if (sd) add(p, pj === jn ? (p.source === "jobber" ? "jobber" : "here") : "sched"); });
     if (!S.jc || S.jc.id !== key) return;
     S.jc = { id: key, state: "ready", at: Date.now(), punches: [...byId.values()], outs, rets, sched };
-  } catch (e) { console.warn(e); if (S.jc && S.jc.id === key) S.jc = { id: key, state: "error", msg: errText(e) }; }
+  } catch (e) { console.warn(e); if (S.jc && S.jc.id === key) S.jc = old ? Object.assign(old, { refreshing: false }) : { id: key, state: "error", msg: errText(e) }; }
   if (S.view === "jobview" && S.jbId === key && $("sheet").hidden) render();
   if (S.view === "newfeature") nfRender();
 }
@@ -8870,7 +8873,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j) => { if (!S.jc || S.jc.id !== j.id) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },
     openPdf: (url, title) => openPdf(url, title),
@@ -8967,6 +8970,7 @@ function startPunchData() {
   listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; });
   listen(isAdmin() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
+      if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
       if (["home", "admintools", "employees"].includes(S.view) && !(S.view === "admintools" && S.atTab !== "timeclock") && $("sheet").hidden) render();
       tcResume(); setTimeout(tcMaybeForgot, 1500); });
 }

@@ -828,7 +828,7 @@ function draw() {
         btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office", mode: "sandbox" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
     office() ? h("nav", { class: "nf-nav" }, ...TABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + (ui.tab === k ? " on" : ""), type: "button", onclick: () => tab(k) }, ico(i), el("span", null, l)))) : null));
   const body = h("div", { class: "nf-body" }); root.append(body);
-  const top = ui.stack[ui.stack.length - 1];
+  const top = ui.stack[ui.stack.length - 1]; if (!top || top.type !== "ljob") ui.jcSeen = null;
   if (top) { body.append(crumbs()); const x = get(top.type, top.id); if (!x) { body.append(empty("info", "Not found", "That record isn't here any more.")); return; }
     ({ clients: clientPage, properties: propertyPage, requests: requestPage, quotes: quotePage, jobs: jobPage, visits: visitPage, invoices: invoicePage, changeOrders: coPage, warranties: warrantyPage }[top.type])(body, x); return; }
   if (!office()) return crewHome(body);
@@ -2919,7 +2919,7 @@ function liveJobsTab(v) {
 // ---- One job
 function liveJobPage(v, j) {
   const I = jobInfo(j), W = wfJob(j), ss = jobStagesL(j.jobNumber), m = money5(), lines = rawLines(j), t = today(), st = curStage(j);
-  const cos = m ? jobCOs(j) : [], bud = m ? jobBudget(j) : Number(j.value) || 0, billed = m ? jobBilled(j) : 0, jc = C.jobCost ? C.jobCost(j) : { ready: false };
+  const cos = m ? jobCOs(j) : [], bud = m ? jobBudget(j) : Number(j.value) || 0, billed = m ? jobBilled(j) : 0, jc = C.jobCost ? C.jobCost(j, ui.jcSeen !== j.id) : { ready: false }; ui.jcSeen = j.id;
   const lab = jc.ready ? jc.labourCost : 0, mat = jc.ready ? jc.matCost : 0, margin = jc.ready && bud && (lab || mat) ? Math.round(100 * (bud - lab - mat) / bud) : null, sg = signoffOf(j);
   const completeBtn = jStatus(j) === "open" && C.completeJob ? btn("Complete job", async () => {
     if (!(ss.length && ss.every((s) => s.status === "done")) && !confirm("Some stages aren't done. Complete the job anyway?")) return;
