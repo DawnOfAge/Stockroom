@@ -1,9 +1,9 @@
 {
-  "version": 108,
+  "version": 109,
   "date": "2026-12-06",
   "notes": [
-    "Quote, change order and invoice lines have a Per column (each, ft, sq ft, cu yd, hour, day or lump sum). Enter 10 and $500 per ft and the line shows $5,000.00 as you type. The quote shows 10 ft at $500.00 / ft",
-    "Price book items have a Priced per setting, used when you add them to a quote"
+    "Quote, change order and invoice lines: the price book is now a search box with a list you tap. Each item shows its name, category or description, and price per ft or each. Category chips narrow the list. Tapping an item adds it and jumps to its quantity",
+    "On phones each line is a card with labelled Qty, Per and Price per boxes, the line total and a remove button. The totals stay at the bottom of the sheet"
   ],
   "releases": [
     {

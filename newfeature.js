@@ -2499,25 +2499,53 @@ const clean = (lines) => lines.filter((l) => String(l.name || "").trim()).slice(
 
 // ---- Line editor (quotes and change orders): the price book at today's price, or a line typed in
 function lineEditor(start, o) {
-  const lines = clone(start || []), list = h("div", { class: "nf-edit" }), sum = h("div");
-  const paintSum = () => { const s = quoteSums(lines); fill(sum, totals([["Subtotal", $m(s.subtotal)], [`HST (${TAX}%)`, $m(s.tax)], ["Total", $m(s.total), "grand"]])); };
-  const paint = () => { fill(list, lines.length ? h("div", { class: "nf-edit-row nf-edit-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Per"), el("span", null, "Price per"), el("span", null, "Line total"), o && o.optional ? el("span", null, "") : null, el("span", null, "")) : null,
-    ...lines.map((l, i) => { const tot = el("b", "nf-edit-tot"), upd = () => { const t = lineTotal(l); tot.textContent = t == null ? "—" : $m(t); paintSum(); };
-      const r = h("div", { class: "nf-edit-row" }, h("input", { type: "text", value: l.name, "aria-label": "Item", oninput: (e) => { l.name = e.target.value; } }),
-      h("input", { type: "number", value: l.qty ?? "", step: "any", "aria-label": "Quantity", placeholder: "Qty", oninput: (e) => { l.qty = e.target.value === "" ? null : Number(e.target.value); l.total = null; upd(); } }),
-      h("select", { "aria-label": "Priced per", onchange: (e) => { l.per = e.target.value; } }, ...PERS.map(([k, t]) => h("option", { value: k, selected: perOf(l) === k }, t))),
-      h("input", { type: "number", value: l.unit ?? "", step: "any", "aria-label": "Price per", placeholder: "$", oninput: (e) => { l.unit = e.target.value === "" ? null : Number(e.target.value); l.total = null; upd(); } }), tot,
-      o && o.optional ? h("label", { class: "check" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; paintSum(); } }), " Optional") : null,
-      h("button", { class: "linkish", type: "button", onclick: () => { lines.splice(i, 1); paint(); } }, "Remove")); upd(); return r; })); paintSum(); };
-  const pick = h("select", { "aria-label": "Add from the price book" }, h("option", { value: "" }, "+ Add from the price book (today's price)"), ...pbList().map((b) => h("option", { value: b.id }, `${b.name}${b.price != null ? " · " + unitTxt({ unit: b.price, per: b.per }) : ""}`)));
-  pick.addEventListener("change", () => { const b = pbList().find((x) => x.id === pick.value); pick.value = ""; if (!b) return; lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: 1, unit: b.price != null ? Number(b.price) : null, per: b.per || "", total: null, optional: false }); paint(); });
+  const lines = clone(start || []), list = h("div", { class: "nf-edit" }), sum = h("div", { class: "nf-edit-sum" }), count = el("span", "nf-count");
+  const paintSum = () => { const s = quoteSums(lines); fill(sum, totals([["Subtotal", $m(s.subtotal)], [`HST (${TAX}%)`, $m(s.tax)], ["Total", $m(s.total), "grand"]])); count.textContent = String(lines.filter((l) => String(l.name || "").trim()).length); };
+  const num = (v, label, set, ph, pre) => h("label", { class: "nf-ef" }, el("span", "nf-ef-l", label), h("span", { class: "nf-ef-in" + (pre ? " pre" : "") }, pre ? el("i", null, pre) : null,
+    h("input", { type: "number", inputmode: "decimal", value: v ?? "", step: "any", "aria-label": label, placeholder: ph || "", oninput: (e) => set(e.target.value === "" ? null : Number(e.target.value)) })));
+  const paint = (focusLast) => {
+    fill(list, lines.length ? h("div", { class: "nf-edit-row nf-ln nf-edit-h" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Per"), el("span", null, "Price per"), el("span", null, "Line total"), el("span", null, "")) : el("p", "nf-edit-none", "No lines yet. Search the price book below, or type a line."),
+      ...lines.map((l, i) => { const tot = el("b", "nf-edit-tot"), upd = () => { const t = lineTotal(l); tot.textContent = t == null ? "—" : $m(t); paintSum(); };
+        const r = h("div", { class: "nf-edit-row nf-ln" + (l.pbId ? " pb" : "") },
+          h("label", { class: "nf-ef nf-ef-name" }, el("span", "nf-ef-l", "Item"), h("input", { type: "text", value: l.name, "aria-label": "Item", placeholder: "What's the work?", oninput: (e) => { l.name = e.target.value; paintSum(); } })),
+          num(l.qty, "Qty", (v) => { l.qty = v; l.total = null; upd(); }, "Qty"),
+          h("label", { class: "nf-ef" }, el("span", "nf-ef-l", "Per"), h("select", { "aria-label": "Priced per", onchange: (e) => { l.per = e.target.value; } }, ...PERS.map(([k, t]) => h("option", { value: k, selected: perOf(l) === k }, t)))),
+          num(l.unit, "Price per", (v) => { l.unit = v; l.total = null; upd(); }, "0.00", "$"),
+          h("div", { class: "nf-ef nf-ef-tot" }, el("span", "nf-ef-l", "Line total"), tot),
+          h("div", { class: "nf-ef-acts" }, o && o.optional ? h("label", { class: "nf-ef-opt" }, h("input", { type: "checkbox", checked: l.optional, onchange: (e) => { l.optional = e.target.checked; paintSum(); } }), el("span", null, "Optional")) : null,
+            h("button", { class: "nf-ef-x", type: "button", "aria-label": "Remove " + (l.name || "line"), title: "Remove", onclick: () => { lines.splice(i, 1); paint(); } }, ico("x"))));
+        upd(); return r; }));
+    paintSum();
+    if (focusLast) { const rows = list.querySelectorAll(".nf-ln:not(.nf-edit-h)"), last = rows[rows.length - 1]; if (last) { last.classList.add("added"); last.scrollIntoView({ block: "nearest", behavior: "smooth" }); const q = last.querySelector(focusLast === "name" ? "input[type=text]" : "input[aria-label=Qty]"); if (q) setTimeout(() => { q.focus(); if (q.select) q.select(); }, 250); } }
+  };
+  const addPb = (b, qty) => { lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: qty || 1, unit: b.price != null ? Number(b.price) : null, per: b.per || "", total: null, optional: false }); };
+  // The price book: a search box and a list you tap (name, description, price per).
+  const all = pbList().slice().sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  const cats = [...new Set(all.map((b) => b.category).filter(Boolean))].sort();
+  let cat = "";
+  const q = h("input", { type: "search", class: "nf-pbp-q", placeholder: all.length ? `Search ${all.length} price book items…` : "The price book is empty", autocomplete: "off", "aria-label": "Search the price book", enterkeyhint: "search" });
+  const res = h("div", { class: "nf-pbp-list", role: "list" });
+  const chips = cats.length > 1 ? h("div", { class: "nf-pbp-cats" }) : null;
+  const drawChips = () => chips && fill(chips, ...[["", "All"]].concat(cats.map((c) => [c, c])).map(([k, t]) => h("button", { type: "button", class: "nf-pbp-cat" + (cat === k ? " on" : ""), "aria-pressed": String(cat === k), onclick: () => { cat = k; drawChips(); draw(); } }, t)));
+  const draw = () => { const ws = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    const hits = all.filter((b) => (!cat || b.category === cat) && ws.every((w) => `${b.name} ${b.desc || ""} ${b.category || ""}`.toLowerCase().includes(w)));
+    fill(res, ...hits.slice(0, 80).map((b) => h("button", { type: "button", class: "nf-pbp-item", role: "listitem", onclick: (e) => { addPb(b); paint("qty"); const t = e.currentTarget; t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 700); } },
+        b.thumb ? h("img", { src: b.thumb, alt: "", loading: "lazy" }) : h("span", { class: "nf-pbp-ic" }, ico("receipt")),
+        h("span", { class: "nf-pbp-t" }, el("b", null, b.name || "(no name)"), el("small", null, [b.category, b.desc].filter(Boolean).join(" · ") || " ")),
+        h("span", { class: "nf-pbp-p" }, el("b", null, b.price != null ? $m(b.price) : "—"), b.per && b.per !== "lump" ? el("small", null, "per " + (PERS.find((x) => x[0] === b.per) || ["", b.per])[1]) : null),
+        h("span", { class: "nf-pbp-add", "aria-hidden": "true" }, ico("plus")))),
+      hits.length > 80 ? el("p", "nf-muted", `${hits.length - 80} more. Keep typing to narrow it down.`) : null,
+      !hits.length ? el("p", "nf-muted nf-pbp-none", all.length ? "Nothing matches. Try another word, or type a line." : "Add items under Admin Tools › Price book.") : null); };
+  q.addEventListener("input", draw); drawChips(); draw();
   const wts = ((L.settings && L.settings.workTypes) || []).filter((w) => w.items && w.items.length);
-  const tpl = wts.length ? h("select", { "aria-label": "Start from a template" }, h("option", { value: "" }, "Add a work type's lines…"), ...wts.map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length})`))) : null;
+  const tpl = wts.length ? h("select", { "aria-label": "Start from a template", class: "nf-edit-tpl" }, h("option", { value: "" }, "Add a work type's lines…"), ...wts.map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length})`))) : null;
   if (tpl) tpl.addEventListener("change", () => { const w = wts.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return;
-    w.items.forEach((it) => { const b = pbList().find((x) => x.id === it.itemId); if (b) lines.push({ id: nid("l"), pbId: b.id, name: b.name || "", desc: b.desc || "", qty: Number(it.qty) || 1, unit: b.price != null ? Number(b.price) : null, per: b.per || "", total: null, optional: false }); }); paint(); });
-  const custom = btn("Type a line", () => { lines.push({ id: nid("l"), pbId: "", name: "", desc: "", qty: 1, unit: null, total: null, optional: false }); paint(); const ins = list.querySelectorAll(".nf-edit-row input[type=text]"); if (ins.length) ins[ins.length - 1].focus(); }, "ghost", { icon: "plus" });
+    w.items.forEach((it) => { const b = pbList().find((x) => x.id === it.itemId); if (b) addPb(b, Number(it.qty) || 1); }); paint(); });
+  const custom = btn("Type a line", () => { lines.push({ id: nid("l"), pbId: "", name: "", desc: "", qty: 1, unit: null, per: "", total: null, optional: false }); paint("name"); }, "secondary", { icon: "pen" });
   paint();
-  return { nodes: [list, h("div", { class: "nf-edit-add" }, pick, tpl, custom), sum], get: () => clean(lines) };
+  const picker = h("section", { class: "nf-pbp" }, h("div", { class: "nf-pbp-h" }, el("b", null, "Add from the price book"), el("small", null, "Today's prices · tap to add")), h("div", { class: "nf-pbp-search" }, ico("search"), q), chips, res,
+    h("div", { class: "nf-edit-add" }, custom, tpl));
+  return { nodes: [h("div", { class: "nf-edit-lh" }, el("b", null, "Lines"), count), list, picker, sum], get: () => clean(lines) };
 }
 
 // ---- Quotes
@@ -3612,11 +3640,47 @@ const CSS = `
 .nf-qa { padding: 12px 0; border-top: 1px solid var(--line); } .nf-qa:first-child { border-top: 0; padding-top: 0; } .nf-qa p { margin: 6px 0 0; font-size: .9rem; } .nf-qa .nf-label { margin-bottom: 2px; }
 .nf-pre { white-space: pre; overflow-x: auto; max-width: 100%; font-family: var(--f-mono); font-size: .78rem; line-height: 1.55; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); padding: 14px; border-radius: 10px; margin: 0; }
 /* sheets (forms that open from the sandbox) */
-.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; } .nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 86px 96px 92px auto auto; gap: 6px; align-items: center; }
-.nf-edit-row select { width: 100%; padding: 8px 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
-.nf-edit-tot { text-align: right; font-variant-numeric: tabular-nums; } .nf-edit-h span:nth-child(5) { text-align: right; }
-.nf-edit-row input[type=text], .nf-edit-row input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
-@media (max-width: 560px) { .nf-edit-row { grid-template-columns: 1fr 1fr 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); } .nf-edit-row > :first-child { grid-column: 1 / -1; } .nf-edit-h { display: none; } .nf-edit-tot { text-align: left; } }
+.nf-edit { display: grid; gap: 8px; margin-bottom: 8px; }
+.nf-edit-lh { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; } .nf-edit-lh b { font-size: 1rem; }
+.nf-edit-none { margin: 0; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; font-size: .9rem; }
+.nf-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 86px 96px 92px auto auto; gap: 6px; align-items: center; }
+.nf-edit-row input[type=text], .nf-edit-row input[type=number], .nf-edit-row select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); font: inherit; }
+.nf-edit-row select { padding: 8px 4px; }
+.nf-edit-row.nf-ln { grid-template-columns: minmax(0, 1fr) 70px 86px 104px 96px auto; }
+.nf-ef { display: block; min-width: 0; } .nf-ef-l { display: none; }
+.nf-ef-in { display: block; position: relative; } .nf-ef-in.pre i { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--muted); pointer-events: none; } .nf-ef-in.pre input { padding-left: 20px; }
+.nf-edit-tot { display: block; text-align: right; font-variant-numeric: tabular-nums; } .nf-edit-h span:nth-child(5) { text-align: right; }
+.nf-ef-acts { display: flex; align-items: center; gap: 6px; } .nf-ef-opt { display: inline-flex !important; flex-direction: row !important; align-items: center; gap: 5px; font-size: .82rem; color: var(--muted); white-space: nowrap; margin: 0; } .nf-ef-opt input { width: 18px !important; height: 18px; margin: 0; flex: none; }
+.nf-ef-x { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; } .nf-ef-x:hover { color: var(--danger, #c0392b); border-color: var(--line); } .nf-ef-x .nf-ic { width: 16px; height: 16px; }
+.nf-edit-row.added { animation: nfAdded 1.2s ease-out; } @keyframes nfAdded { from { background: color-mix(in srgb, var(--accent, #f39c12) 22%, transparent); } to { background: transparent; } }
+.nf-pbp { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin: 12px 0 10px; background: var(--sunk, rgba(127,127,127,.06)); display: grid; gap: 10px; }
+.nf-pbp-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .nf-pbp-h small { color: var(--muted); }
+.nf-pbp-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); } .nf-pbp-search .nf-ic { color: var(--muted); width: 18px; height: 18px; flex: none; }
+.nf-pbp-q { flex: 1; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; padding: 12px 0; outline: none; }
+.nf-pbp-search:focus-within { border-color: var(--accent, #f39c12); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #f39c12) 25%, transparent); }
+.nf-pbp-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } .nf-pbp-cat { flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; font-size: .84rem; cursor: pointer; } .nf-pbp-cat.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.nf-pbp-list { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+.nf-pbp-item { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto 30px; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; transition: transform .1s, border-color .2s, background .3s; }
+.nf-pbp-item:active { transform: scale(.98); } .nf-pbp-item:hover { border-color: var(--accent, #f39c12); }
+.nf-pbp-item.hit { background: color-mix(in srgb, #2ecc71 18%, var(--surface)); border-color: #2ecc71; }
+.nf-pbp-item img, .nf-pbp-ic { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; display: grid; place-items: center; background: var(--sunk, #eef1f4); color: var(--muted); }
+.nf-pbp-t { display: grid; min-width: 0; } .nf-pbp-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nf-pbp-t small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.nf-pbp-p { display: grid; justify-items: end; font-variant-numeric: tabular-nums; } .nf-pbp-p small { color: var(--muted); font-size: .76rem; }
+.nf-pbp-add { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent, #f39c12); color: #fff; } .nf-pbp-add .nf-ic { width: 16px; height: 16px; }
+.nf-pbp-none { margin: 4px 0; text-align: center; }
+.nf-edit-sum { position: sticky; bottom: -1px; background: var(--surface); padding: 8px 0 4px; z-index: 2; border-top: 1px solid var(--line); box-shadow: 0 -8px 12px -8px rgba(16,24,32,.18); }
+@media (max-width: 560px) {
+  .nf-edit-row { grid-template-columns: 1fr 1fr 1fr; } .nf-edit-row > :first-child { grid-column: 1 / -1; } .nf-edit-h { display: none; }
+  .nf-edit-row.nf-ln { grid-template-columns: 1fr 1fr 1fr; gap: 8px 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 1px 2px rgba(16,24,32,.05); }
+  .nf-ln.pb { border-left: 4px solid var(--accent, #f39c12); }
+  .nf-ef-name { grid-column: 1 / -1; } .nf-ef-name input { font-weight: 600; font-size: 16px; }
+  .nf-ef-l { display: block; font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 3px; }
+  .nf-ln input[type=text], .nf-ln input[type=number], .nf-ln select { font-size: 16px; padding: 0 8px; height: 44px; box-sizing: border-box; } .nf-ef-in.pre input { padding-left: 22px; }
+  .nf-ef-tot { grid-column: 1 / 3; align-self: end; } .nf-ef-tot .nf-edit-tot { text-align: left; font-size: 1.15rem; }
+  .nf-ef-acts { grid-column: 3; justify-content: flex-end; align-self: end; }
+  .nf-pbp { margin-left: -4px; margin-right: -4px; padding: 10px; }
+  .nf-pbp-list { max-height: 46vh; }
+}
 .nf-alloc { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .nf-alloc select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .nf-prev { display: grid; gap: 10px; } .nf-prev-job { border: 1px solid var(--line); border-radius: 12px; padding: 12px; } .nf-prev-job input { width: 100%; font-weight: 700; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; background: var(--surface); color: var(--fg); }
 .nf-prev-l { display: flex; justify-content: space-between; gap: 10px; font-size: .9rem; padding: 4px 0; } .nf-prev-l.tot { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; font-weight: 600; }
@@ -3631,7 +3695,7 @@ const CSS = `
 /* certificate */
 .nf-cert-wrap .nf-pb { padding: 0; }
 .nf-doc-brand { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px solid var(--fg); } .nf-doc-brand b { font-size: 1.05rem; } .nf-doc-brand span { color: var(--muted); font-family: var(--f-mono); font-size: .85rem; }
-.nf-edit-h { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .nf-edit-add { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; } .nf-edit-add select { flex: 1 1 220px; min-width: 0; }
+.nf-edit-h { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .nf-edit-add { display: flex; gap: 8px; flex-wrap: wrap; } .nf-edit-add select { flex: 1 1 200px; min-width: 0; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .nf-timeline .nf-btn { margin-top: 4px; }
 .nf-danger-t { color: var(--danger, #c0392b); font-weight: 600; } .nf-drop { display: grid; justify-items: center; gap: 4px; padding: 18px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; margin: 8px 0 12px; text-align: center; } .nf-drop input { max-width: 100%; }
 .nf-ldocs-new { display: grid; gap: 12px; } .nf-ldoc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-ldoc-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-ldoc-h b { overflow-wrap: anywhere; } .nf-ldoc-h .nf-link { margin-left: auto; }
