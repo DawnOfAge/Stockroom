@@ -1,11 +1,10 @@
 {
-  "version": 95,
+  "version": 96,
   "date": "2026-12-06",
   "notes": [
-    "Workflow live screens now match the sandbox: Clients list with Active / Owes money / Completed filters, client page grouped by property",
-    "Jobs list filters by the stage each job is on; job page has Scope, Stages, Locates & permits, Job costing, Materials, Closeout, Communications and Billing",
-    "Each stage opens its own page (checklists, booking, client message); Schedule tab has a List and a Crew week view",
-    "Complete job button on the Workflow job page marks it completed in the Job List"
+    "Locates: upload the locate PDFs on a Workflow job. The app reads the ticket, utilities, marked date and expiry from each sheet for you to check",
+    "Each job shows the relocate-by date (the first sheet to run out) and when to ask Ontario One Call for the relocate; digging stages follow it",
+    "Locate PDFs are kept on the job and open in the app's PDF viewer. Needs the v81 rules"
   ],
   "releases": [
     {
