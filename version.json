@@ -1,9 +1,11 @@
 {
-  "version": 94,
+  "version": 95,
   "date": "2026-12-06",
   "notes": [
-    "Workflow Pipeline: Active jobs column is back (every open Job List job, soonest booked first, with where its stages stand)",
-    "Approved quotes now sit in the Quotes column, marked Approved"
+    "Workflow live screens now match the sandbox: Clients list with Active / Owes money / Completed filters, client page grouped by property",
+    "Jobs list filters by the stage each job is on; job page has Scope, Stages, Locates & permits, Job costing, Materials, Closeout, Communications and Billing",
+    "Each stage opens its own page (checklists, booking, client message); Schedule tab has a List and a Crew week view",
+    "Complete job button on the Workflow job page marks it completed in the Job List"
   ],
   "releases": [
     {

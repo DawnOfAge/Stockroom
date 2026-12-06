@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 94; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 95; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -7794,6 +7794,7 @@ async function jcLoad(j) {
     S.jc = { id: key, state: "ready", at: Date.now(), punches: [...byId.values()], outs, rets, sched };
   } catch (e) { console.warn(e); if (S.jc && S.jc.id === key) S.jc = { id: key, state: "error", msg: errText(e) }; }
   if (S.view === "jobview" && S.jbId === key && $("sheet").hidden) render();
+  if (S.view === "newfeature") nfRender();
 }
 function jcCompute(j) {
   const d = S.jc && S.jc.id === j.id && S.jc.state === "ready" ? S.jc : null;
@@ -8869,7 +8870,9 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, callbacks: () => S.warranties || [], newCallback: (pre) => openWarrantyForm(null, pre), openCallback: (x) => openWarrantyForm(x) }))
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j) => { if (!S.jc || S.jc.id !== j.id) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
+    callbacks: () => S.warranties || [], newCallback: (pre) => openWarrantyForm(null, pre), openCallback: (x) => openWarrantyForm(x) }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {
