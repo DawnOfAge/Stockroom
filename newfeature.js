@@ -1802,6 +1802,8 @@ function liveStart() {
   ["quotes:wfQuotes", "invs:wfInvoices", "pays:wfPayments", "cos:wfChangeOrders"].forEach((x) => { const [k, c] = x.split(":"); C.unsubs.push(fb.onSnapshot(fb.collection(C.db, c), arr(k), bfail)); });
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFollowups"), (s) => { L.fu = new Map(s.docs.map((d) => [d.id, d.data()])); L.bOk.fu = true; redraw(); }, bfail));
   C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfCounters", "main"), (d) => { L.ctr = d.exists() ? d.data() : null; L.bOk.ctr = true; redraw(); }, bfail));
+  // Project files (v102) fail on their own too.
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFiles"), (s) => { L.files = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.fOk = true; redraw(); }, (e) => { L.fErr = fErr(e); L.fOk = true; redraw(); }));
   // Locate sheets (v96) fail on their own too.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfLocateDocs"), (s) => { L.ldocs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.ldOk = true; redraw(); }, (e) => { L.ldErr = ldErr(e); L.ldOk = true; redraw(); }));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
@@ -2863,7 +2865,7 @@ function liveClientPage(v, c) {
     h("button", { type: "button", class: "add", onclick: () => livePropSheet(c) }, ico("plus"), "Add property"));
   const merged = L.clients.filter((x) => x.mergedInto === c.id), missing = (c.jobNumbers || []).filter((n) => !X.job.has(String(n)));
   v.append(layout([switcher, p ? livePropertyWork(c, p) : pid === "_other" ? livePropertyWork(c, null, loose) : empty("home", "No properties yet", "Add the address where the work happens.", btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })),
-      missing.length ? callout("warn", "alert", el("p", null, `${missing.length} linked job number${missing.length === 1 ? " is" : "s are"} no longer in the Job List: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}`)) : null],
+      missing.length ? callout("warn", "alert", el("p", null, `${missing.length} linked job number${missing.length === 1 ? " is" : "s are"} no longer in the Job List: ${missing.slice(0, 8).join(", ")}${missing.length > 8 ? "…" : ""}`)) : null, filesPanel(c, null)],
     [panel("Billing", { icon: "receipt", sub: "Invoices go here. Work addresses are kept per property.", action: btn("Edit", () => liveEditClient(c), "ghost") }, kv([["Bill to", [c.billing && c.billing.street, c.billing && c.billing.city, c.billing && c.billing.postal].filter(Boolean).join(", ") || "—"], ["Phone", c.phone || "—"], ["Email", c.email || "—"], ["Lead source", c.leadSource || "Not recorded"], ["Merged in", merged.length ? merged.map((x) => x.name).join(", ") : null]])),
       panel("Source", { icon: "refresh" }, el("p", "nf-muted", c.source === "joblist" ? "Built from the Job List (Jobber CSV) and linked by job number. Your edits here are kept; the Job List itself isn't changed." : "Added by hand in Workflow.")),
       liveActivity(clientEvents(c, jobs))]));
@@ -2949,7 +2951,7 @@ function liveJobPage(v, j) {
         s.date ? cellMain(stDays(s).length > 1 ? `${fmtD(stDays(s)[0])} – ${fmtD(stDays(s).slice(-1)[0])}` : fmtD(s.date), s.crewName || "No crew yet") : el("span", "nf-muted", "Not booked"),
         (s.checklistIds || []).length ? `${ckFilled(s)} of ${s.checklistIds.length}` : "—", h("span", { class: "nf-inline" }, stBadge(s), s.needsLocate && s.status !== "done" && s.date && !stLocOk(s, s.date < t ? t : s.date) ? badge("loc_missing", "No locate") : null), ico("chev")] })),
       "30px minmax(0,2fr) minmax(0,1fr) 76px 150px 24px"));
-  const main = [scope, stages, liveLocPermitPanel(j, ss), liveCostingPanel(j, jc, bud), liveMatsPanel(j, lines, cos, jc, bud), liveCloseout(j, ss), liveComms(j, ss), m ? liveBillingPanel(j) : null];
+  const main = [scope, stages, liveLocPermitPanel(j, ss), liveCostingPanel(j, jc, bud), liveMatsPanel(j, lines, cos, jc, bud), liveCloseout(j, ss), liveComms(j, ss), filesPanel(jobInfo(j).c || null, j), m ? liveBillingPanel(j) : null];
   v.append(layout(main, [m ? liveTracker({ job: j }) : null, liveWarrantySide(j), liveJobClient(j, I), liveActivity(jobEvents(j))]));
 }
 function liveLocPermitPanel(j, ss) {
@@ -3216,6 +3218,82 @@ function locDocsBlock(j) {
       "minmax(0,1.6fr) minmax(0,1fr) 100px 110px 70px"));
 }
 
+// ===== Project files (v102): files kept on a client, each one for a job (project) or for the client in general. Admins only.
+// Stored like the locate sheets: a record per file (wfFiles) and the file in pieces (wfFileParts).
+const FILE_MAX = 5 * 1024 * 1024;
+const fErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v82), then try again." : e.message || String(e));
+const fKind = (f) => /^image\//.test(f.type) ? "photo" : f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : /sheet|excel|csv/i.test(f.type + f.name) ? "sheet" : /word|document|rtf|\.docx?$/i.test(f.type + f.name) ? "doc" : "file";
+const FKIND = { photo: ["camera", "Photo"], pdf: ["file", "PDF"], sheet: ["list", "Spreadsheet"], doc: ["file", "Document"], file: ["file", "File"] };
+const fSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+const filesOf = (pred) => (L.files || []).filter(pred).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+const dataUrlBytes = (u) => { const bin = atob(u.split(",")[1]), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a.buffer; };
+async function fileBytes(f) {
+  if (fKind(f) === "photo" && f.size > 600 * 1024 && C.shrinkImage && !/gif|svg/i.test(f.type)) { try { const u = await C.shrinkImage(f, 2400); return { buf: dataUrlBytes(u), type: "image/jpeg", name: f.name.replace(/\.(heic|heif|png|webp|jpe?g)$/i, "") + ".jpg" }; } catch (e) { /* keep the original */ } }
+  return { buf: await f.arrayBuffer(), type: f.type || "application/octet-stream", name: f.name };
+}
+async function fileBlob(d) {
+  const fb = C.fb, parts = await Promise.all(Array.from({ length: d.chunks }, (_, i) => fb.getDoc(fb.doc(C.db, "wfFileParts", `${d.id}_${i}`))));
+  if (parts.some((p) => !p.exists())) throw new Error("Part of this file is missing.");
+  const bin = atob(parts.map((p) => p.data().data).join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], { type: d.type || "application/octet-stream" });
+}
+async function openFile(d) {
+  try { const url = URL.createObjectURL(await fileBlob(d)), k = d.kind || "file";
+    if (k === "pdf" && C.openPdf) return C.openPdf(url, d.name);
+    if (k === "photo") return C.openSheet([h("h2", { text: d.name }), h("img", { class: "nf-fview", src: url, alt: d.name }), d.note ? el("p", "note", d.note) : null,
+      h("div", { class: "actions" }, h("a", { class: "nf-btn secondary", href: url, download: d.name }, "Download"), h("button", { class: "primary", type: "button", onclick: C.closeSheet }, "Close"))]);
+    const a = h("a", { href: url, download: d.name }); document.body.append(a); a.click(); a.remove();
+  } catch (e) { C.toast(fErr(e), 6000); }
+}
+const projOpts = (c, sel) => { const X = lix(), js = (c ? c.jobNumbers || [] : []).map((n) => X.job.get(String(n))).filter(Boolean).concat(sel && jbById(sel) && !(c && (c.jobNumbers || []).map(String).includes(String(jbById(sel).jobNumber))) ? [jbById(sel)] : []).sort((a, b) => String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
+  return h("select", {}, h("option", { value: "" }, "General (the whole client)"), ...js.map((j) => h("option", { value: j.id, selected: j.id === sel }, `Job ${j.jobNumber}${j.title ? " · " + j.title : ""}`))); };
+function fileUploadSheet(c, j) {
+  const inp = h("input", { type: "file", multiple: true }), list = h("div", { class: "nf-ldocs-new" }), picked = [], proj = projOpts(c, j && j.id), note = h("input", { type: "text", maxlength: "300", placeholder: "Optional, e.g. signed contract, before photos" });
+  const save = h("button", { class: "primary", type: "button", disabled: true }, "Save");
+  inp.addEventListener("change", () => { [...inp.files].forEach((f) => { if (f.size > FILE_MAX * 4) return C.toast(`${f.name} is too big.`, 5000);
+    const r = { f }, row = h("div", { class: "nf-frow" }, ico(FKIND[fKind(f)][0]), h("span", {}, el("b", null, f.name), el("small", null, `${FKIND[fKind(f)][1]} · ${fSize(f.size)}${fKind(f) === "photo" && f.size > 600 * 1024 ? " · will be made smaller" : f.size > FILE_MAX ? " · over 5 MB, can't be saved" : ""}`)),
+      h("button", { class: "nf-link", type: "button", onclick: () => { picked.splice(picked.indexOf(r), 1); row.remove(); save.disabled = !picked.length; } }, "Remove"));
+    picked.push(r); list.append(row); }); inp.value = ""; save.disabled = !picked.length; });
+  save.onclick = async () => {
+    save.disabled = true; const fb = C.fb, jb = proj.value ? jbById(proj.value) : null; let n = 0;
+    try {
+      for (const r of picked) { fill(save, `Saving ${n + 1} of ${picked.length}…`);
+        const x = await fileBytes(r.f); if (x.buf.byteLength > FILE_MAX) { C.toast(`${r.f.name} is over 5 MB, skipped.`, 6000); continue; }
+        const data = b64of(x.buf), k = Math.ceil(data.length / LCHUNK), ref = fb.doc(fb.collection(C.db, "wfFiles")), b = fb.writeBatch(C.db);
+        for (let i = 0; i < k; i++) b.set(fb.doc(C.db, "wfFileParts", `${ref.id}_${i}`), { fileId: ref.id, i, data: data.slice(i * LCHUNK, (i + 1) * LCHUNK) });
+        b.set(ref, stamp2({ clientId: c ? c.id : "", jobId: jb ? jb.id : "", jobNumber: jb ? String(jb.jobNumber) : "", name: x.name.slice(0, 200), type: x.type.slice(0, 100), kind: fKind({ type: x.type, name: x.name }), size: x.buf.byteLength, chunks: k, note: note.value.trim().slice(0, 300) }, true));
+        await b.commit(); n++; }
+      C.closeSheet(); C.toast(`${n} file${n === 1 ? "" : "s"} saved`);
+    } catch (e) { save.disabled = false; fill(save, "Save"); C.toast(fErr(e), 7000); }
+  };
+  C.openSheet([h("h2", { text: `Add files · ${c ? c.name : "Job " + j.jobNumber}` }),
+    h("label", { class: "nf-drop" }, ico("file"), el("b", null, "Choose files"), el("small", null, "Photos, PDFs, documents · up to 5 MB each (photos are made smaller)"), inp), list,
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Which project", proj), h("label", { class: "full" }, "Note", note)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), save)]);
+}
+function fileEditSheet(c, d) {
+  const name = h("input", { type: "text", value: d.name, maxlength: "200" }), proj = projOpts(c, d.jobId), note = h("input", { type: "text", value: d.note || "", maxlength: "300" });
+  C.openSheet([h("h2", { text: "File" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Which project", proj), h("label", { class: "full" }, "Note", note)),
+    el("p", "note", `${FKIND[d.kind || "file"][1]} · ${fSize(d.size)} · added ${fmtW(d.createdAt)} by ${d.createdBy || "?"}`),
+    h("div", { class: "actions" }, h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${d.name}? This can't be undone.`)) return; const fb = C.fb, b = fb.writeBatch(C.db);
+        b.delete(fb.doc(C.db, "wfFiles", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfFileParts", `${d.id}_${i}`)); try { await b.commit(); C.closeSheet(); C.toast("Deleted"); } catch (e) { C.toast(fErr(e), 6000); } } }, "Delete"),
+      h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Give it a name.");
+        const jb = proj.value ? jbById(proj.value) : null; ev.currentTarget.disabled = true;
+        try { await C.fb.updateDoc(C.fb.doc(C.db, "wfFiles", d.id), stamp2({ name: name.value.trim().slice(0, 200), jobId: jb ? jb.id : "", jobNumber: jb ? String(jb.jobNumber) : "", note: note.value.trim().slice(0, 300) })); C.closeSheet(); } catch (e) { ev.currentTarget.disabled = false; C.toast(fErr(e), 6000); } } }, "Save"))]);
+}
+const fileRow = (c, d, showJob) => ({ go: () => openFile(d), cells: [cellMain(d.name, [showJob ? (d.jobNumber ? "Job " + d.jobNumber : "General") : "", d.note || ""].filter(Boolean).join(" · "), ico(FKIND[d.kind || "file"][0], "nf-ftile k-" + (d.kind || "file"))),
+  el("span", "nf-muted", `${fmtD(dayKey(d.createdAt))} · ${fSize(d.size)}`), h("span", { onclick: (e) => e.stopPropagation() }, btn("Edit", () => fileEditSheet(c, d), "ghost"))] });
+function filesPanel(c, j) {
+  if (L.fErr) return panel("Files", { icon: "file" }, callout("warn", "lock", el("p", null, L.fErr)));
+  const list = !L.fOk ? null : j ? filesOf((d) => d.jobId === j.id) : filesOf((d) => d.clientId === c.id);
+  const groups = !list || j ? null : [["", "General"]].concat([...new Set(list.filter((d) => d.jobId).map((d) => d.jobNumber))].sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true })).map((n) => [n, "Job " + n]));
+  return panel("Files", { icon: "file", sub: j ? "Files for this project, kept on the client" : "Contracts, photos, drawings and anything else, by project", action: btn("Add files", () => fileUploadSheet(c, j), "secondary", { icon: "plus" }) },
+    !L.fOk ? el("p", "nf-muted", "Loading…") : !list.length ? empty("file", "No files yet", j ? "Add the contract, photos or drawings for this job." : "Add files and choose which project each one is for.") :
+      j ? table([{ l: "" }, { l: "", cls: "hide-sm" }, { l: "" }], list.map((d) => fileRow(c, d, false)), "minmax(0,1fr) auto 70px", { cls: "bare" })
+        : h("div", { class: "nf-groups" }, ...groups.map(([n, l]) => { const fs = list.filter((d) => (d.jobNumber || "") === n); return fs.length ? h("div", { class: "nf-group" }, h("div", { class: "nf-group-h" }, ico(n ? "brief" : "user"), el("span", null, l), el("span", "nf-count", String(fs.length))),
+          table([{ l: "" }, { l: "", cls: "hide-sm" }, { l: "" }], fs.map((d) => fileRow(c, d, false)), "minmax(0,1fr) auto 70px", { cls: "bare" })) : null; })));
+}
+
 const CSS = `
 .nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
   --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
@@ -3440,6 +3518,9 @@ const CSS = `
 .nf-timeline .nf-btn { margin-top: 4px; }
 .nf-danger-t { color: var(--danger, #c0392b); font-weight: 600; } .nf-drop { display: grid; justify-items: center; gap: 4px; padding: 18px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; margin: 8px 0 12px; text-align: center; } .nf-drop input { max-width: 100%; }
 .nf-ldocs-new { display: grid; gap: 12px; } .nf-ldoc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-ldoc-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-ldoc-h b { overflow-wrap: anywhere; } .nf-ldoc-h .nf-link { margin-left: auto; }
+.nf-frow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; } .nf-frow > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .nf-frow b { overflow-wrap: anywhere; } .nf-frow small { color: var(--muted); }
+.nf-ftile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--sunk, #eef1f4); flex: none; } .nf-ftile.k-photo { color: #2f7d4f; } .nf-ftile.k-pdf { color: #c0392b; } .nf-ftile.k-sheet { color: #2f7d4f; } .nf-ftile.k-doc { color: #2c5fa8; }
+.nf-fview { display: block; max-width: 100%; max-height: 65vh; margin: 8px auto; border-radius: 10px; object-fit: contain; }
 .nf-link.nf-cell { text-align: left; text-decoration: none; } .nf-label.nf-gap { display: block; margin: 16px 0 8px; } .nf-cert.void { opacity: .6; } .nf-cert.void .nf-cert-top small { color: var(--danger, #c0392b); font-weight: 700; }
 @media print { body.nf-printing * { visibility: hidden !important; } body.nf-printing .nf-print-me, body.nf-printing .nf-print-me * { visibility: visible !important; }
   body.nf-printing .nf-print-me { position: fixed; left: 0; top: 0; width: 100%; margin: 0; background: #fff !important; color: #000 !important; box-shadow: none; }

@@ -1,9 +1,9 @@
 {
-  "version": 101,
+  "version": 102,
   "date": "2026-12-06",
   "notes": [
-    "Timesheets: when editing a punch, the date has its own line and Punched in / Punched out sit side by side under it",
-    "Timesheets: tapping a punch opens a clearer card: who and which day, In / Out / Worked at a glance, job and late tags, and a timeline of what happened (punched in where, late, punched out, every change and who made it), with the edit fields below"
+    "Workflow clients have a Files section: add photos, PDFs and documents, each for one of the client's jobs or for the client in general. Photos are made smaller; PDFs open in the app; other files download",
+    "Each Workflow job shows its own files, with Add files set to that job. Rename, move to another project or delete from Edit. Needs the v82 rules"
   ],
   "releases": [
     {

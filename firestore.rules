@@ -1,4 +1,4 @@
-// stockroom-rules v81: check this line in the Firebase console to see which version is live.
+// stockroom-rules v82: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -379,6 +379,21 @@ service cloud.firestore {
         && (!('quote' in request.resource.data) || request.resource.data.quote is int) && (!('invoice' in request.resource.data) || request.resource.data.invoice is int)
         && (!('co' in request.resource.data) || request.resource.data.co is int);
       allow delete: if false;
+    }
+    // Project files (v102): a record per file on a client (and optionally one of its jobs), and the file in pieces. Admins only.
+    match /wfFiles/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['clientId', 'jobId', 'jobNumber', 'name', 'type', 'kind', 'size', 'chunks', 'note', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && request.resource.data.clientId is string && request.resource.data.jobId is string && request.resource.data.name is string && request.resource.data.name.size() <= 200
+        && request.resource.data.chunks is int && request.resource.data.chunks >= 1 && request.resource.data.chunks <= 10 && request.resource.data.size is int && request.resource.data.size <= 5242880;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'jobId', 'jobNumber', 'note', 'updatedAt', 'updatedBy'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200 && request.resource.data.jobId is string;
+    }
+    match /wfFileParts/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['fileId', 'i', 'data']) && request.resource.data.fileId is string
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
+      allow update: if false;
     }
     // Locate sheets (v96): one record per uploaded PDF, and the PDF itself in pieces of up to 700,000 characters. Admins only.
     match /wfLocateDocs/{id} {
