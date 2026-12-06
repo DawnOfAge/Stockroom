@@ -1,11 +1,9 @@
 {
-  "version": 89,
+  "version": 90,
   "date": "2026-12-05",
   "notes": [
-    "Workflow (beta) step 2: live Settings tab, admins only. Start it from your sandbox settings or the standard set",
-    "Line items are your price book: tag the Stockroom items one unit uses and its warranty. Names and prices stay in Admin Tools \u203a Line items",
-    "Stages & checklists, work types and quote templates (from price book items), lead sources and follow-up rules, shared by everyone",
-    "Needs the v77 rules published"
+    "Workflow (beta) settings: each stage now uses checklists you build in Admin Tools \u203a Checklists (pick one or more per stage). Tap a checklist's name to open it in the builder",
+    "Stages still holding the sandbox's text checklists are flagged so you can pick an app checklist for each"
   ],
   "releases": [
     {

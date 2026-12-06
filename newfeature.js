@@ -1139,25 +1139,32 @@ const SBX = { st: () => db.settings, cat: () => db.catalog, commit: (f, note) =>
   side: () => [panel("Test data", { icon: "db", sub: "Everything is made up and stays on this device" }, kv([["Clients", db.clients.length.toLocaleString("en-CA")], ["Jobs", db.jobs.length.toLocaleString("en-CA")], ["Stages", db.visits.length.toLocaleString("en-CA")], ["Invoices", db.invoices.length.toLocaleString("en-CA")]]),
       h("div", { class: "nf-acts" }, btn("1,000 test clients", () => { if (!confirm("Replace the sandbox with 1,000 test clients? What you did here is cleared.")) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", () => { if (!confirm("Replace the sandbox with the small 2-client sample?")) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
     callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))] };
+// Live stages use the checklists built in the app (Admin Tools › Checklists), by id. The sandbox keeps its own text checklists.
+const ckQs = (c) => (c.items || []).filter((q) => q.type !== "heading" && q.type !== "info");
+const stageCks = (E, x) => (x.checklistIds || []).map((id) => E.ck().find((c) => c.id === id) || { id, name: "(checklist deleted)", gone: true, items: [] });
+const stageSize = (E, x) => E.ck ? (() => { const cs = stageCks(E, x); return cs.length ? cs.map((c) => `${c.name} · ${ckQs(c).length} question${ckQs(c).length === 1 ? "" : "s"}`).join(", ") : "No checklist"; })() : `${x.checklist.length} checks`;
 const catName = (E, id) => (E.cat().find((c) => c.id === id) || { name: "(line item removed)" }).name;
 const perUnit = (c) => `${$m(c.price)}${c.unit ? "/" + c.unit : ""}`;
 function stagesView(v, E) {
   const st = E.st();
   v.append(pageHead("Stages & checklists", "Line items decide a job's stages, and each stage brings its own checklist. Changes apply to stages made from now on; jobs already set up keep theirs.",
     [btn("New stage", () => stageDefSheet(E), "secondary", { icon: "plus" }), btn("New work type", () => workTypeSheet(E), "primary", { icon: "plus" })]));
+  const legacy = E.ck ? st.stages.filter((x) => !(x.checklistIds || []).length && (x.checklist || []).length) : [];
+  if (E.ck) v.append(callout(legacy.length ? "warn" : "info", "list", el("p", null, legacy.length ? `${legacy.length} stage${legacy.length === 1 ? " still has" : "s still have"} the sandbox's text checklist (${legacy.map((x) => x.name).join(", ")}). Edit ${legacy.length === 1 ? "it" : "each one"} to pick one of your app checklists.` : "Each stage uses checklists you build in Admin Tools › Checklists. Build or change a checklist there; stages pick it up right away."),
+    btn("Open Checklists", () => C.openChecklists(), "secondary", { icon: "list" })));
   const move = (i, d) => E.commit((S2) => { const k = i + d; if (k < 0 || k >= S2.stages.length) return; [S2.stages[i], S2.stages[k]] = [S2.stages[k], S2.stages[i]]; });
   const lib = h("ol", { class: "nf-lib" }, ...st.stages.map((x, i) => { const used = st.workTypes.filter((w) => w.stages.includes(x.id)).map((w) => w.name);
-    return h("li", { class: "nf-libcard" }, h("header", {}, el("span", "nf-num", String(i + 1)), h("div", { class: "nf-lib-t" }, el("b", null, x.name), el("small", null, `${x.checklist.length} checks`)),
+    return h("li", { class: "nf-libcard" }, h("header", {}, el("span", "nf-num", String(i + 1)), h("div", { class: "nf-lib-t" }, el("b", null, x.name), el("small", null, stageSize(E, x))),
       h("div", { class: "nf-lib-a" }, h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move up", disabled: i === 0, onclick: () => move(i, -1) }, ico("up")), h("button", { type: "button", class: "nf-icbtn", "aria-label": "Move down", disabled: i === st.stages.length - 1, onclick: () => move(i, 1) }, ico("down")), btn("Edit", () => stageDefSheet(E, x), "secondary", { icon: "edit" }))),
       h("div", { class: "nf-lib-meta" }, el("span", null, used.length ? "Used by" : x.id === st.fallback ? "Default stage" : "Not used by a work type yet"), ...used.map((u) => el("span", "nf-tag", u)), x.needsLocate ? el("span", "nf-tag dig", "Digs: needs a locate") : null),
-      h("ul", { class: "nf-lib-list" }, ...x.checklist.map((t) => h("li", {}, ico("check"), el("span", null, t))))); }));
+      E.ck ? stageCkList(E, x) : h("ul", { class: "nf-lib-list" }, ...x.checklist.map((t) => h("li", {}, ico("check"), el("span", null, t))))); }));
   const types = st.workTypes.length ? table([{ l: "Work type" }, { l: "Line items containing", cls: "hide-sm" }, { l: "Stages" }, { l: "", cls: "chev" }],
     st.workTypes.map((w) => ({ go: () => workTypeSheet(E, w), cells: [cellMain(w.name, w.items && w.items.length ? "Template: " + w.items.map((x) => `${catName(E, x.itemId)} × ${x.qty}`).join(", ") : "No quote template"), el("span", "nf-muted", w.match.map((m) => `“${m}”`).join(", ")), h("span", { class: "nf-flow" }, ...st.stages.filter((x) => w.stages.includes(x.id)).flatMap((x, i) => [i ? ico("chev", "nf-flow-sep") : null, el("span", "nf-chip", x.name)]).filter(Boolean)), ico("chev")] })),
     "minmax(0,1fr) minmax(0,1fr) minmax(0,1.7fr) 28px") : el("p", "nf-muted", "No work types yet.");
   const tryIn = h("input", { type: "search", placeholder: "e.g. Exterior membrane, north wall", value: ui.tryLine || "" }), out = h("div", { class: "nf-try" });
   const paint = () => { const n = tryIn.value.trim(); ui.tryLine = n; if (!n) { fill(out, el("p", "nf-muted", "Type a line item to see which stages it makes.")); return; }
     const w = workTypesFor(st, n), plan = stagePlan(st, [{ name: n, qty: 1, total: 1 }]);
-    fill(out, el("small", null, w.length ? "Work type: " + w.map((x) => x.name).join(", ") : "No work type matches. The job gets the default stage."), h("ol", { class: "nf-try-list" }, ...plan.map((x) => h("li", {}, el("b", null, x.def.name), el("small", null, x.def.checklist.length + " checks"))))); };
+    fill(out, el("small", null, w.length ? "Work type: " + w.map((x) => x.name).join(", ") : "No work type matches. The job gets the default stage."), h("ol", { class: "nf-try-list" }, ...plan.map((x) => h("li", {}, el("b", null, x.def.name), el("small", null, stageSize(E, x.def)))))); };
   tryIn.addEventListener("input", paint); paint();
   const fbSel = h("select", { class: "nf-select", "aria-label": "Default stage", onchange: (e) => E.commit((S2) => { S2.fallback = e.target.value; }, "Default stage changed") }, ...st.stages.map((x) => h("option", { value: x.id, selected: x.id === st.fallback }, x.name)));
   v.append(layout([panel("Work types", { icon: "brief", sub: "A line item whose name contains one of these words gets the work type's stages. A job with several work types gets each stage once, in library order." }, types),
@@ -1165,13 +1172,39 @@ function stagesView(v, E) {
     [panel("Try a line item", { icon: "search" }, h("label", { class: "nf-search" }, ico("search"), tryIn), out),
       panel("Default stage", { icon: "info", sub: "Used when none of a job's lines match a work type" }, fbSel), ...(E.side ? E.side() : [])]));
 }
+function stageCkList(E, x) {
+  const cs = stageCks(E, x);
+  if (!cs.length) return (x.checklist || []).length ? h("div", { class: "nf-lib-list" }, el("small", "nf-warn-t", `Sandbox text checklist (${x.checklist.length} checks): pick an app checklist instead`)) : el("p", "nf-muted nf-lib-none", "No checklist yet.");
+  return h("ul", { class: "nf-lib-list nf-lib-cks" }, ...cs.map((c) => h("li", {}, ico(c.gone ? "alert" : "list"), h("div", {}, c.gone ? el("span", "nf-warn-t", "A checklist that was deleted: edit the stage to pick another") : h("button", { class: "nf-link", type: "button", onclick: () => C.editChecklist(c.id) }, c.name),
+    c.active === false ? el("span", "nf-tag", "Turned off") : null, c.gone ? null : el("small", null, ckQs(c).slice(0, 4).map((q) => q.label || "(no text)").join(" · ") + (ckQs(c).length > 4 ? ` · +${ckQs(c).length - 4} more` : ""))))));
+}
 function stageDefSheet(E, x) {
+  if (E.ck) return stageCkSheet(E, x);
   const st = E.st(), name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) }); list.value = x ? x.checklist.join("\n") : "";
   const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 40); if (!n) return C.toast("Give the stage a name.");
     C.closeSheet(); E.commit((S2) => { const y = x && S2.stages.find((z) => z.id === x.id); if (y) Object.assign(y, { name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); else S2.stages.splice(Math.max(0, S2.stages.length - 1), 0, { id: nid("st"), name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); }, `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); };
   const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }, `Stage "${x.name}" deleted`); } }, "Delete") : null;
   C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)), h("label", { class: "check" }, dig, " This stage digs: it needs a valid locate before it can be completed"),
     el("p", "note", "Jobs that already have this stage keep the checklist they were given."), h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
+}
+function stageCkSheet(E, x) {
+  const st = E.st(), name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) });
+  const all = E.ck().slice().sort((a, b) => (a.active === false) - (b.active === false) || String(a.name || "").localeCompare(String(b.name || ""))), on = new Set(x ? x.checklistIds || [] : []);
+  const q = h("input", { type: "search", placeholder: "Search your checklists" }), box = h("div", { class: "nf-ckpick" });
+  const paint = () => { const t = q.value.toLowerCase().trim(), list = all.filter((c) => !t || String(c.name || "").toLowerCase().includes(t));
+    fill(box, ...(list.length ? list.map((c) => { const b = h("input", { type: "checkbox", checked: on.has(c.id), onchange: (e) => { if (e.target.checked) on.add(c.id); else on.delete(c.id); } });
+      return h("label", { class: "check nf-ckrow" }, b, h("span", {}, el("b", null, c.name || "(no name)"), el("small", null, `${ckQs(c).length} question${ckQs(c).length === 1 ? "" : "s"}${c.active === false ? " · turned off" : ""}${c.description ? " · " + c.description : ""}`))); })
+      : [el("p", "nf-muted", all.length ? "No checklist matches." : "You haven't built any checklists yet.")])); };
+  q.addEventListener("input", paint); paint();
+  const save1 = () => { const n = name.value.trim(); if (!n) return C.toast("Give the stage a name."); const ids = [...on].filter((id) => all.some((c) => c.id === id));   // in the order picked; a deleted checklist drops off when the stage is saved
+    C.closeSheet(); E.commit((S2) => { const y = x && S2.stages.find((z) => z.id === x.id), d = { name: n.slice(0, 80), checklistIds: ids, checklist: [], needsLocate: dig.checked };
+      if (y) Object.assign(y, d); else S2.stages.splice(Math.max(0, S2.stages.length - 1), 0, Object.assign({ id: nid("st") }, d)); }); };
+  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }); } }, "Delete") : null;
+  C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name)),
+    el("div", "section-title", "Checklists the crew fills in for this stage"), el("p", "note", "From Admin Tools › Checklists. Pick one or more; on the job they come in the order you tick them."), all.length > 6 ? h("div", { class: "fields" }, h("label", { class: "full" }, "Find a checklist", q)) : null, box,
+    h("button", { class: "linkish", type: "button", onclick: () => { C.closeSheet(); C.openChecklists(); } }, "Build a new checklist in Admin Tools ›"),
+    h("label", { class: "check" }, dig, " This stage digs: it needs a valid locate before it can be completed"),
+    h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
 function workTypeSheet(E, w) {
   const st = E.st(), cat = E.cat().slice().sort((a, b) => a.name.localeCompare(b.name)), name = h("input", { type: "text", value: w ? w.name : "", placeholder: "e.g. Interior waterproofing" }), words = h("input", { type: "text", value: w ? w.match.join(", ") : "", placeholder: "e.g. interior membrane, dimple" });
@@ -1960,7 +1993,7 @@ const NOWTY = { term: "none", years: 0, transferable: false };
 const pbList = () => ((C.pb ? C.pb() : []) || []).filter((b) => b.active !== false);
 const stockItems = () => ((C.items ? C.items() : []) || []).filter((x) => x.name);
 const lextra = (id) => L.extras.get(id) || { materials: [], warranty: NOWTY };
-const LIVE_E = { st: () => L.settings, cat: () => pbList().map((b) => ({ id: b.id, name: b.name || "(no name)", price: b.price, unit: "" })), commit: (f) => saveSettings(f) };
+const LIVE_E = { ck: () => (C.ckDefs ? C.ckDefs() : []) || [], st: () => L.settings, cat: () => pbList().map((b) => ({ id: b.id, name: b.name || "(no name)", price: b.price, unit: "" })), commit: (f) => saveSettings(f) };
 async function saveSettings(f) {
   const next = JSON.parse(JSON.stringify(L.settings)); f(next); delete next.createdAt; delete next.createdBy;
   try { await C.fb.setDoc(C.fb.doc(C.db, "wfSettings", "main"), Object.assign(next, { updatedAt: Date.now(), updatedBy: whoAmI() })); C.toast("Saved"); }
@@ -1990,14 +2023,15 @@ function liveSettingsSetup(v) {
     const plan = (src) => { const st = JSON.parse(JSON.stringify(src === "sandbox" && sb ? sb.settings : defaultSettings())), cat = src === "sandbox" && sb ? sb.catalog : upgradeCatalog(defaultCatalog());
       let kept = 0, dropped = []; st.workTypes.forEach((w) => { w.items = (w.items || []).map((it) => { const c = cat.find((x) => x.id === it.itemId), b = c && pbMatch(c.name); if (b) { kept++; return { itemId: b.id, qty: it.qty }; } dropped.push(c ? c.name : "?"); return null; }).filter(Boolean); });
       const wty = cat.filter((c) => c.warranty && c.warranty.term !== "none").map((c) => ({ c, b: pbMatch(c.name) })), wOk = wty.filter((x) => x.b && !L.extras.has(x.b.id));
-      const out = { stages: st.stages.map((x) => ({ id: x.id, name: x.name, checklist: x.checklist, needsLocate: !!x.needsLocate })), workTypes: st.workTypes.map((w) => ({ id: w.id, name: w.name, match: w.match, stages: w.stages, items: w.items })),
+      const cks = (C.ckDefs ? C.ckDefs() : []) || [], ckFor = (n) => cks.filter((c) => c.active !== false && normName(c.name).includes(normName(n))).map((c) => c.id);
+      const out = { stages: st.stages.map((x) => ({ id: x.id, name: x.name, checklistIds: ckFor(x.name), checklist: [], needsLocate: !!x.needsLocate })), workTypes: st.workTypes.map((w) => ({ id: w.id, name: w.name, match: w.match, stages: w.stages, items: w.items })),
         fallback: st.fallback, locateDays: st.locateDays || 60, leadSources: st.leadSources || LEADS.slice(), followUp: st.followUp || { quoteDays: 7, terms: 30 } };
-      return { out, kept, dropped: [...new Set(dropped)], wty: wOk, wMiss: wty.filter((x) => !x.b).map((x) => x.c.name) }; };
+      return { out, ckMatched: out.stages.filter((x) => x.checklistIds.length).length, kept, dropped: [...new Set(dropped)], wty: wOk, wMiss: wty.filter((x) => !x.b).map((x) => x.c.name) }; };
     const pick = h("div", { class: "nf-seg" }), det = h("div"); ui.lsrc = ui.lsrc || (sb ? "sandbox" : "defaults");
     const show = () => { const p = plan(ui.lsrc);
       fill(pick, ...[["sandbox", "My sandbox settings", !sb], ["defaults", "Standard defaults", false]].map(([k, l, dis]) => h("button", { type: "button", class: ui.lsrc === k ? "on" : "", disabled: dis, onclick: () => { ui.lsrc = k; show(); } }, l)));
       fill(det, kv([["Stages", `${p.out.stages.length}: ${p.out.stages.map((x) => x.name).join(", ")}`], ["Work types", `${p.out.workTypes.length}: ${p.out.workTypes.map((w) => w.name).join(", ")}`], ["Lead sources", String(p.out.leadSources.length)], ["Follow-ups", `quotes after ${p.out.followUp.quoteDays} days, terms ${p.out.followUp.terms} days, locates last ${p.out.locateDays} days`],
-          ["Quote templates", `${p.kept} line${p.kept === 1 ? "" : "s"} matched your price book`], ["Warranty terms", `${p.wty.length} price book item${p.wty.length === 1 ? "" : "s"} get a warranty term`]]),
+          ["Checklists", `${p.ckMatched} of ${p.out.stages.length} stages matched one of your app checklists by name; pick the rest after`], ["Quote templates", `${p.kept} line${p.kept === 1 ? "" : "s"} matched your price book`], ["Warranty terms", `${p.wty.length} price book item${p.wty.length === 1 ? "" : "s"} get a warranty term`]]),
         p.dropped.length || p.wMiss.length ? callout("warn", "alert", el("p", null, `Not in your price book by that exact name, so left out: ${[...new Set(p.dropped.concat(p.wMiss))].slice(0, 12).join(", ")}${p.dropped.length + p.wMiss.length > 12 ? "…" : ""}. Add them to templates or set their warranty after.`)) : null,
         !pbList().length ? callout("warn", "file", el("p", null, "Your price book is empty, so templates and warranty terms have nothing to link to yet. Import it in Admin Tools › Line items first, or set these up after.")) : null,
         h("div", { class: "nf-form-a" }, btn("Save as the live settings", async (ev) => { const bt = ev.currentTarget; bt.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), now = Date.now();
@@ -2336,7 +2370,9 @@ const CSS = `
 .nf-live { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); }
 .nf-mode button { height: 32px; padding: 0 10px; font-size: .82rem; }
 .nf-pick { display: grid; gap: 6px; margin: 10px 0; max-height: 50vh; overflow: auto; } .nf-pick-i { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); } .nf-pick-i small { color: var(--muted); font-size: .8rem; } .nf-pick-i:hover { border-color: var(--muted); }
-.nf-chip.gone { color: var(--out); } .nf-srcx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; } .nf-srcx p { margin: 0 6px 0 0; font-size: .84rem; }
+.nf-chip.gone { color: var(--out); }
+.nf-ckpick { display: grid; gap: 2px; max-height: 42vh; overflow: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; } .nf-ckrow { align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0; } .nf-ckrow:last-child { border-bottom: 0; } .nf-ckrow span { display: grid; gap: 2px; } .nf-ckrow small { color: var(--muted); font-size: .8rem; }
+.nf-lib-cks li { align-items: flex-start; } .nf-lib-cks li > div { display: grid; gap: 2px; justify-items: start; } .nf-lib-cks small { color: var(--muted); font-size: .8rem; } .nf-lib-none { margin: 8px 0 0; font-size: .86rem; } .nf-srcx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; } .nf-srcx p { margin: 0 6px 0 0; font-size: .84rem; }
 .nf-flag { grid-template-columns: 34px minmax(0, 1fr) auto; } @media (max-width: 760px) { .nf-flag .nf-seg { grid-column: 2; } }
 `;
 
