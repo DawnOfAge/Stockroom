@@ -1199,12 +1199,15 @@ body.is-lab #alertBtn, body.is-lab #safetyBtn, body.is-lab #scanBtn, body.is-lab
 .tc-bar select { margin-left: auto; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; }
 .tc-day { margin: 14px 0 6px; font-weight: 600; color: var(--muted); font-size: .9rem; }
 .tc-row .tag { flex: none; }
+.tc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .tc-line b { margin-right: 2px; }
+.tc-body small { color: var(--muted); font-size: .8rem; line-height: 1.35; overflow-wrap: anywhere; }
 .tc-hrs { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; margin-left: 6px; }
 .tc-info { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .tc-info a { font-size: .85rem; }
 .tc-note { margin: 4px 0; padding: 8px 10px; border-radius: 10px; background: var(--sunk); font-size: .9rem; }
 .tc-tile { cursor: pointer; }
-@media (max-width: 520px) { .tc-card { flex-direction: column; align-items: stretch; } .tc-btn { width: 100%; } .tc-row { flex-wrap: wrap; } }
+@media (max-width: 520px) { .tc-card { flex-direction: column; align-items: stretch; } .tc-btn { width: 100%; } .tc-row { align-items: flex-start; } .tc-row .tc-hrs { white-space: nowrap; } }
 .sj-kv { margin: 12px 0 4px; }
 .sj-scope { white-space: pre-wrap; margin: 4px 0 0; line-height: 1.45; }
 .si-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }

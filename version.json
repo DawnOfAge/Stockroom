@@ -1,7 +1,8 @@
 {
-  "version": 98,
+  "version": 99,
   "date": "2026-12-06",
   "notes": [
+    "Timesheets: punch rows no longer squeeze on phones. Name, job and status tags on top, the full times and site underneath, hours on the right",
     "Timesheets is now its own section on Home (admins): who's on the clock, each week's punches and hours, late arrivals, fixing and adding punches, the Jobber import and download. It's no longer under Admin Tools",
     "Punching in and out stays on the Home time clock card, as before"
   ],

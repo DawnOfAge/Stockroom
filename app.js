@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 98; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 99; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -9209,9 +9209,9 @@ function adminTimeClock(view) {
   const bad = S.sched.filter((x) => x.date >= dayKey() && x.date <= addDays(dayKey(), 7) && x.geoFail);
   if (bad.length) view.append(h("div", { class: "notice warn" }, el("b", null, "Job addresses not found on the map"), el("div", "t2", "Nobody can punch in at these until the address is fixed in Job Scheduling: " + bad.map((x) => `${fmtDay(x.date, { weekday: "short" })} ${x.crewName || ""}: ${x.address}`).join(" · "))));
   const row = (p) => h("button", { class: "row tc-row", type: "button", onclick: () => tcEditSheet(p) },
-    h("span", { class: "sds-row-main" }, el("b", null, p.name), el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
-    tcJobOf(p) ? el("span", "tag acc", "Job " + tcJobOf(p)) : null,
-    ...tcFlags(p).map((f) => el("span", "tag " + f[0], f[1])), el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : ""), el("span", "chev", "›"));
+    h("span", { class: "tc-body" }, h("span", { class: "tc-line" }, el("b", null, p.name), tcJobOf(p) ? el("span", "tag acc", "Job " + tcJobOf(p)) : null, ...tcFlags(p).map((f) => el("span", "tag " + f[0], f[1]))),
+      el("small", null, [`${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}`, p.inSite && p.inSite.label, p.lunchMin ? `${p.lunchMin} min lunch` : ""].filter(Boolean).join(" · "))),
+    el("span", "tc-hrs", p.outAt ? tcDur(tcWorked(p)) : ""), el("span", "chev", "›"));
   if (open.length) view.append(el("div", "section-title", `On the clock now (${open.length})`), h("div", { class: "rows" }, ...open.map(row)));
   const days = [...new Set(inWeek.map((p) => p.date))].sort().reverse();
   view.append(el("div", "section-title", "Punches"));
