@@ -3016,7 +3016,7 @@ function liveJobsTab(v) {
 function liveJobPage(v, j) {
   const I = jobInfo(j), W = wfJob(j), ss = jobStagesL(j.jobNumber), m = money5(), lines = rawLines(j), t = today(), st = curStage(j);
   const cos = m ? jobCOs(j) : [], bud = m ? jobBudget(j) : Number(j.value) || 0, billed = m ? jobBilled(j) : 0, jc = C.jobCost ? C.jobCost(j, ui.jcSeen !== j.id) : { ready: false }; ui.jcSeen = j.id;
-  const lab = jc.ready ? jc.labourCost : 0, mat = jc.ready ? jc.matCost : 0, margin = jc.ready && bud && (lab || mat) ? Math.round(100 * (bud - lab - mat) / bud) : null, sg = signoffOf(j);
+  const lab = jc.ready ? jc.labourCost : 0, mat = jc.ready ? jc.matCost : 0, dmg = jc.ready ? jc.dmgCost || 0 : 0, margin = jc.ready && bud && (lab || mat || dmg) ? Math.round(100 * (bud - lab - mat - dmg) / bud) : null, sg = signoffOf(j);
   const completeBtn = jStatus(j) === "open" && C.completeJob ? btn("Complete job", async () => {
     if (!(ss.length && ss.every((s) => s.status === "done")) && !confirm("Some stages aren't done. Complete the job anyway?")) return;
     if (!sg && !confirm("The client hasn't signed off on the work. Complete the job anyway?")) return;
@@ -3025,7 +3025,7 @@ function liveJobPage(v, j) {
     sub: [I.c ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: I.c.id }) }, I.name) : el("span", null, I.name), I.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(I.phone) }, ico("phone"), I.phone) : null, I.address ? h("span", { class: "nf-addr" }, ico("pin"), I.address) : null],
     actions: [completeBtn, C.openJob ? btn("Open in Job List", () => C.openJob(j), "ghost", { icon: "brief" }) : null, btn("Add stage", () => addStageSheet(j), "secondary", { icon: "layers" }), m ? btn("New invoice", () => newInvoiceSheet(j), "primary", { icon: "receipt" }) : null],
     kpis: [["Contract value", $m(bud), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Stages", `${st.done} of ${ss.length}`, st.cur ? st.cur.name + " next" : null], ["Invoiced", m ? $m(billed) : "—", m && bud ? Math.round(100 * billed / bud) + "% of contract" : null],
-      ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? (jc.ready ? "no costs yet" : "loading costs…") : `${$m(bud - lab - mat)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
+      ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? (jc.ready ? "no costs yet" : "loading costs…") : `${$m(bud - lab - mat - dmg)} ${bud - lab - mat - dmg < 0 ? "loss" : "profit"}${dmg ? " after damage" : ""}`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
   // Scope
   const q = m ? jobQuote(j) : null;
   const scope = panel("Scope", { icon: "file", sub: q ? `Copied from the approved ${qL(q)}. Prices are as sold.` : "Line items from the Job List", action: m ? btn("Change order", () => coSheetL(j), "ghost", { icon: "plus" }) : null },
@@ -3045,7 +3045,7 @@ function liveJobPage(v, j) {
         s.date ? cellMain(stDays(s).length > 1 ? `${fmtD(stDays(s)[0])} – ${fmtD(stDays(s).slice(-1)[0])}` : fmtD(s.date), s.crewName || "No crew yet") : el("span", "nf-muted", "Not booked"),
         (s.checklistIds || []).length ? `${ckFilled(s)} of ${s.checklistIds.length}` : "—", h("span", { class: "nf-inline" }, stBadge(s), s.needsLocate && s.status !== "done" && s.date && !stLocOk(s, s.date < t ? t : s.date) ? badge("loc_missing", "No locate") : null), ico("chev")] })),
       "30px minmax(0,2fr) minmax(0,1fr) 76px 150px 24px"));
-  const main = [scope, stages, liveLocPermitPanel(j, ss), liveCostingPanel(j, jc, bud), liveMatsPanel(j, lines, cos, jc, bud), liveCloseout(j, ss), liveComms(j, ss), filesPanel(jobInfo(j).c || null, j), m ? liveBillingPanel(j) : null];
+  const main = [scope, stages, liveLocPermitPanel(j, ss), liveCostingPanel(j, jc, bud), liveMatsPanel(j, lines, cos, jc, bud), liveCloseout(j, ss), liveOnsitePanel(j), liveComms(j, ss), filesPanel(jobInfo(j).c || null, j), m ? liveBillingPanel(j) : null];
   v.append(layout(main, [m ? liveTracker({ job: j }) : null, liveWarrantySide(j), liveJobClient(j, I), liveActivity(jobEvents(j))]));
 }
 function liveLocPermitPanel(j, ss) {
@@ -3061,12 +3061,27 @@ function liveLocPermitPanel(j, ss) {
       ["Utilities", Lc && Lc.ticket ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + ((Lc.utilities || {})[k] ? " ok" : " pend"), ((Lc.utilities || {})[k] ? "✓ " : "Waiting · ") + l))) : null],
       ["Permit", P ? h("span", { class: "nf-inline" }, h("span", { class: "nf-badge " + pk[0] }, el("i"), pk[1]), P.number ? el("span", null, P.number + (P.issued ? " · issued " + fmtD(P.issued) : "")) : null) : "Not recorded"]]));
 }
+// v113: change orders, incidents and damage reports from Onsite Tools filed on this job. Completed damage counts in Job costing.
+const OS_KIND = { co: ["swap", "Change order request"], dr: ["alert", "Damage"], ir: ["shield", "Incident"] };
+const OS_ST = { new: ["warn", "New"], review: ["info", "In review"], approved: ["ok", "Approved"], declined: ["neutral", "Declined"], done: ["ok", "Completed"], closed: ["ok", "Closed"] };
+function liveOnsitePanel(j) {
+  if (!C.onsite || !C.onsiteOnJob) return null;
+  const o = C.onsite(), rows = [["co", o.cos], ["dr", o.dr], ["ir", o.ir]].flatMap(([k, list]) => C.onsiteOnJob(j, list).map((x) => ({ k, x }))).sort((a, b) => b.x.createdAt - a.x.createdAt);
+  const dmg = rows.filter((r) => r.k === "dr" && r.x.status === "done" && r.x.cost != null).reduce((n, r) => n + Number(r.x.cost || 0), 0), open = rows.filter((r) => ["new", "review"].includes(r.x.status)).length;
+  return panel("Onsite reports", { icon: "alert", sub: "Change orders, incidents and damage the crews filed on this job from Onsite Tools. Completed damage is counted in Job costing." },
+    rows.length ? h("div", { class: "nf-kvline" }, el("span", null, `${rows.length} report${rows.length === 1 ? "" : "s"}${open ? ` · ${open} to handle` : ""}`), dmg ? el("b", null, `Damage cost ${$m(dmg)}`) : null) : null,
+    rows.length ? table([{ l: "Report" }, { l: "From", cls: "hide-sm" }, { l: "Status" }, { l: "Cost", cls: "num" }, { l: "", cls: "chev" }],
+      rows.map(({ k, x }) => ({ go: () => C.openOnsite(k, x), cells: [h("span", { class: "nf-inline" }, ico(OS_KIND[k][0]), cellMain(`${OS_KIND[k][1]} ${x.number || ""}`, String(x.problem || x.statement || x.what || x.description || "").slice(0, 80))),
+        cellMain(x.createdByName || "—", fmtW(x.createdAt)), h("span", { class: "nf-badge " + (OS_ST[x.status] || ["neutral"])[0] }, el("i"), (OS_ST[x.status] || ["", x.status])[1]), k === "dr" && x.cost != null ? $m(x.cost) : el("span", "nf-muted", "—"), ico("chev")] })),
+      "minmax(0,2fr) minmax(0,1fr) 120px 100px 24px") : el("p", "nf-muted", o.loaded ? "Nothing filed on this job." : "Loading…"));
+}
 function liveCostingPanel(j, jc, bud) {
   if (!jc.ready) return panel("Job costing", { icon: "dollar", sub: "Time clock hours and Stockroom checkouts on this job number" }, el("p", "nf-muted", jc.error ? "Couldn't load: " + jc.error : "Loading time and Stockroom movements…"));
-  const lab = jc.labourCost, mat = jc.matCost, left = r2(bud - lab - mat);
-  return panel("Job costing", { icon: "dollar", sub: "Time clock hours × pay rates, and Stockroom checkouts less returns on this job number. Admins only." },
-    h("div", { class: "nf-costbar" }, ...[["Contract", bud, ""], ["Labour", lab, "lab"], ["Materials", mat, "mat"], ["Left", left, "left"]].map(([l, n, c]) => h("div", { class: c }, el("span", null, l), el("b", null, $m(n))))),
-    bud ? h("div", { class: "nf-stack", role: "img", "aria-label": `Labour ${$m(lab)}, materials ${$m(mat)}, left ${$m(left)}` }, ...[["lab", lab], ["mat", mat], ["left", Math.max(0, left)]].map(([c, n]) => h("i", { class: c, style: `flex:${Math.max(0, n)}` }))) : null,
+  const lab = jc.labourCost, mat = jc.matCost, dmg = jc.dmgCost || 0, left = r2(bud - lab - mat - dmg);
+  return panel("Job costing", { icon: "dollar", sub: "Time clock hours × pay rates, Stockroom checkouts less returns, and completed damage on this job number. Admins only." },
+    h("div", { class: "nf-costbar" + (dmg ? " five" : "") }, ...[["Contract", bud, ""], ["Labour", lab, "lab"], ["Materials", mat, "mat"], dmg ? ["Damage", dmg, "dmg"] : null, ["Left", left, "left"]].filter(Boolean).map(([l, n, c]) => h("div", { class: c }, el("span", null, l), el("b", null, $m(n))))),
+    bud ? h("div", { class: "nf-stack", role: "img", "aria-label": `Labour ${$m(lab)}, materials ${$m(mat)}${dmg ? `, damage ${$m(dmg)}` : ""}, left ${$m(left)}` }, ...[["lab", lab], ["mat", mat], ["dmg", dmg], ["left", Math.max(0, left)]].filter(([, n]) => n > 0).map(([c, n]) => h("i", { class: c, style: `flex:${n}` }))) : null,
+    dmg ? h("div", {}, el("div", "nf-label", "Damage"), table([{ l: "Report" }, { l: "Caused by", cls: "hide-sm" }, { l: "Cost", cls: "num" }], jc.damages.map((x) => ({ go: C.openOnsite ? () => C.openOnsite("dr", x) : null, cells: [cellMain(x.number || "Damage", String(x.statement || "").slice(0, 70)), (x.blameNames || []).join(", ") || x.blameOther || "—", $m(x.cost)] })), "minmax(0,2fr) minmax(0,1fr) 100px", { foot: ["Total", "", $m(dmg)] })) : null,
     h("div", { class: "nf-split" },
       h("div", {}, el("div", "nf-label", "Labour"), jc.labour.length ? table([{ l: "Employee" }, { l: "Hours", cls: "num" }, { l: "Cost", cls: "num" }], jc.labour.map((r) => ({ cells: [cellMain(r.name, r.rate != null ? `${$m(r.rate)}/h · ${r.days.length} day${r.days.length === 1 ? "" : "s"}` : "No pay rate on file"), (Math.round(r.hours * 10) / 10).toString(), r.cost != null ? $m(r.cost) : "—"] })), "minmax(0,1fr) 60px 100px", { foot: ["Total", (Math.round(jc.hours * 10) / 10).toString(), $m(lab)] })
         : el("p", "nf-muted", jc.labourFrom === "jobber" && lab ? `${$m(lab)} labour from the Jobber export.` : "No time entries yet.")),
@@ -3491,8 +3506,8 @@ function asgPanel(s) {
 
 const CSS = `
 .nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
-  --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
-@media (prefers-color-scheme: dark) { .nf { --nf-info: #7aa9ff; --nf-info-soft: #182841; --nf-violet: #b19cff; --nf-violet-soft: #272040; --nf-teal: #4fd1bf; --nf-teal-soft: #12302c; --nf-shadow: 0 1px 2px rgba(0,0,0,.35); --nf-lab: #338ced; --nf-mat: #e76624; --nf-left: #00a888; } }
+  --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; --nf-dmg: #c2347a; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
+@media (prefers-color-scheme: dark) { .nf { --nf-info: #7aa9ff; --nf-info-soft: #182841; --nf-violet: #b19cff; --nf-violet-soft: #272040; --nf-teal: #4fd1bf; --nf-teal-soft: #12302c; --nf-shadow: 0 1px 2px rgba(0,0,0,.35); --nf-dmg: #d94a8f; --nf-lab: #338ced; --nf-mat: #e76624; --nf-left: #00a888; } }
 .nf * { box-sizing: border-box; }
 .nf-ic { display: inline-flex; width: 18px; height: 18px; flex: none; } .nf-ic svg { width: 100%; height: 100%; }
 .t-requests { color: var(--nf-violet); } .t-quotes { color: var(--nf-info); } .t-jobs { color: var(--accent-ink); } .t-visits { color: var(--nf-teal); } .t-invoices { color: var(--ok); } .t-changeOrders { color: var(--low); } .t-clients, .t-properties { color: var(--muted); }
@@ -3635,7 +3650,8 @@ const CSS = `
 .nf-costbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; } .nf-costbar > div { padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); display: grid; gap: 2px; }
 .nf-costbar span { font-size: .74rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; } .nf-costbar b { font-size: 1.02rem; }
 .nf-costbar .lab span::before, .nf-costbar .mat span::before, .nf-costbar .left span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; } .nf-costbar .lab span::before { background: var(--nf-lab); } .nf-costbar .mat span::before { background: var(--nf-mat); } .nf-costbar .left span::before { background: var(--nf-left); }
-@media (max-width: 560px) { .nf-costbar { grid-template-columns: 1fr 1fr; } }
+.nf-costbar.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } .nf-costbar .dmg span::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--nf-dmg); } .nf-stack i.dmg { background: var(--nf-dmg); }
+@media (max-width: 560px) { .nf-costbar, .nf-costbar.five { grid-template-columns: 1fr 1fr; } }
 .nf-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; background: var(--sunk); } .nf-stack i.lab { background: var(--nf-lab); } .nf-stack i.mat { background: var(--nf-mat); } .nf-stack i.left { background: var(--nf-left); }
 .nf-split { display: grid; gap: 16px; } @media (min-width: 760px) { .nf-split { grid-template-columns: 1fr 1fr; } } .nf-split .nf-label { margin-bottom: 8px; }
 .nf-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; } .nf-photos figure { margin: 0; } .nf-photos figcaption { font-size: .78rem; color: var(--muted); margin-top: 6px; }

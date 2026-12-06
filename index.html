@@ -331,6 +331,8 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 
 /* Help, safety, value, user activity */
 .icon-btn.safety { width: 44px; padding: 0; justify-content: center; color: var(--ok); }
+.asg-os { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .asg-os button { display: grid; justify-items: center; gap: 4px; padding: 10px 6px; min-height: 64px; font-size: .85rem; }
+.asg-os button svg { width: 22px; height: 22px; }
 .asg-back, .asg-wait { margin-top: 12px; padding: 10px 12px; border-radius: 12px; display: grid; gap: 4px; } .asg-back p, .asg-wait p { margin: 0; } .asg-back small { color: var(--muted); }
 .asg-back { background: color-mix(in srgb, #e67e22 13%, var(--surface)); border: 1px solid color-mix(in srgb, #e67e22 45%, transparent); }
 .asg-wait { background: color-mix(in srgb, #7f8c8d 12%, var(--surface)); border: 1px solid color-mix(in srgb, #7f8c8d 35%, transparent); }
@@ -1442,8 +1444,8 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 .ck-body .chip, .cl-item .chip { flex: 0 1 auto; max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; border-radius: 14px; }
 .nf-home { border-color: var(--accent); } .nf-home-ic { font-size: 1.2rem; color: var(--accent-ink); }
 /* Job costing */
-:root { --jc-lab: #257de0; --jc-mat: #f47230; --jc-pro: #00b894; }
-@media (prefers-color-scheme: dark) { :root { --jc-lab: #338ced; --jc-mat: #e76624; --jc-pro: #00a888; } }
+:root { --jc-lab: #257de0; --jc-mat: #f47230; --jc-pro: #00b894; --jc-dmg: #c2347a; }
+@media (prefers-color-scheme: dark) { :root { --jc-lab: #338ced; --jc-mat: #e76624; --jc-pro: #00a888; --jc-dmg: #d94a8f; } }
 .jv-stats b.jc-pos { color: #5fe0bd; } .jv-stats b.jc-neg { color: #ff8a80; }
 .jc-card { position: relative; overflow: hidden; }
 .jc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; } .jc-head h3 { margin: 0; }
@@ -1455,7 +1457,7 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 .jc-donut { pointer-events: none; display: block; width: 100%; height: 100%; overflow: visible; }
 .jc-track { stroke: var(--sunk); }
 .jc-seg { cursor: pointer; pointer-events: stroke; transition: opacity .15s, stroke-width .15s; outline: none; }
-.jc-seg.lab { stroke: var(--jc-lab); } .jc-seg.mat { stroke: var(--jc-mat); } .jc-seg.pro { stroke: var(--jc-pro); }
+.jc-seg.lab { stroke: var(--jc-lab); } .jc-seg.mat { stroke: var(--jc-mat); } .jc-seg.pro { stroke: var(--jc-pro); } .jc-seg.dmg { stroke: var(--jc-dmg); }
 .jc-seg.dim { opacity: .28; } .jc-seg:focus-visible { stroke-width: 32; }
 .jc-centre { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; padding: 46px; }
 .jc-centre small { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -1467,7 +1469,7 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
 .jc-leg-row.price { background: var(--sunk); margin-bottom: 4px; }
 .jc-leg-row.profit, .jc-leg-row.loss { border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; margin-top: 2px; padding-top: 12px; }
 .jc-leg-row.loss .jc-leg-v { color: var(--out); }
-.jc-sw { width: 14px; height: 14px; border-radius: 4px; } .jc-sw.lab { background: var(--jc-lab); } .jc-sw.mat { background: var(--jc-mat); } .jc-sw.pro { background: var(--jc-pro); }
+.jc-sw { width: 14px; height: 14px; border-radius: 4px; } .jc-sw.lab { background: var(--jc-lab); } .jc-sw.mat { background: var(--jc-mat); } .jc-sw.pro { background: var(--jc-pro); } .jc-sw.dmg { background: var(--jc-dmg); }
 .jc-sw.none { background: var(--muted); height: 4px; border-radius: 2px; }
 .jc-leg-l { min-width: 0; } .jc-leg-l b { display: block; } .jc-leg-l small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.3; }
 .jc-leg-v { font-size: 1.05rem; font-variant-numeric: tabular-nums; white-space: nowrap; }

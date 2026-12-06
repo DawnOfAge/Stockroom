@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 112; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 113; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -6548,6 +6548,26 @@ function openWriteUpForm(person) {
    decide (In review / Approved / Declined) with a note the foreman sees.
    changeOrders/{id}.
    ================================================================ */
+// v113: a foreman reports against the jobs they're assigned to (their crew's assignments), and every report is linked to
+// the Workflow job (wfJobId + jobNumber) so it shows on that job and, for completed damage, counts against its profit.
+const osAsgMode = () => isForemanA() && !isStaff();
+function osJobs(withOther) {
+  if (!osAsgMode()) return S.jobs.filter((j) => j.active !== false);
+  const seen = new Set(), list = S.asg.filter((a) => a.status !== "cancelled").filter((a) => { const k = a.stageId || a.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  return list.map((a) => ({ id: "asg:" + a.id, name: [a.title, a.address || a.jobTitle].filter(Boolean).join(" · "), po: a.jobNumber || "", _a: a }));
+}
+const osOpts = (jobs) => jobs.map((j) => h("option", { value: j.id, selected: S.osPre && j.id === "asg:" + S.osPre ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name));
+function osExtra(j) {
+  if (!j) return { wfJobId: "", jobNumber: "", asgId: "", stageId: "" };
+  if (j._a) { const a = j._a; return { jobId: "", jobName: a.jobTitle || a.title || "", po: a.jobNumber || "", wfJobId: a.jobId || "", jobNumber: a.jobNumber || "", asgId: a.id, stageId: a.stageId || "", address: a.address || "" }; }
+  const jb = j.po ? (S.jobBook || []).find((x) => String(x.jobNumber) === String(j.po).trim()) : null;
+  return { wfJobId: jb ? jb.id : "", jobNumber: j.po ? String(j.po).trim() : "", asgId: "", stageId: "" };
+}
+const osNoAsg = () => osAsgMode() && !osJobs().length ? h("p", { class: "note", text: "You can only report on a job your crew is assigned to, and there are none right now. For anything else, call the office." }) : null;
+// Reports on one Job List / Workflow job.
+const onsiteOnJob = (j, list) => (list || []).filter((x) => (x.wfJobId && x.wfJobId === j.id) || (!x.wfJobId && x.po && String(x.po).trim() === String(j.jobNumber)));
+function onsiteOpen(kind, x) { if (kind === "co") openChangeOrder(x); else if (kind === "dr") openDamageReport(x); else openIncident(x); }
+function osFormFor(a, kind) { S.osPre = a.id; try { (kind === "co" ? openChangeOrderForm : kind === "dr" ? openDamageForm : openIncidentForm)(); } finally { S.osPre = null; } }
 const CO_STATUS = { new: ["out", "New"], review: ["low", "In review"], approved: ["ok", "Approved"], declined: ["", "Declined"] };
 const CO_AWARE = { yes: "Yes, they know", no: "No, not yet", unsure: "Not sure" };
 function startOnsiteData() {
@@ -6555,7 +6575,7 @@ function startOnsiteData() {
     (s) => { const before = new Set(S.cos.filter((c) => c.status === "new").map((c) => c.id));
       S.cos = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.cosLoaded && S.cos.some((c) => c.status === "new" && !before.has(c.id) && c.createdByUid !== S.user.uid); S.cosLoaded = true;
-      if (["home", "onsite"].includes(S.view)) render(); coMaybePrompt(fresh); noticesCheck(); });
+      if (["home", "onsite"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); coMaybePrompt(fresh); noticesCheck(); });
 }
 const coJob = (c) => [c.po, c.jobName].filter(Boolean).join(" · ") || "No job given";
 function coRow(c, showWho) {
@@ -6658,8 +6678,8 @@ function openChangeOrder(c) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 function openChangeOrderForm() {
-  const jobs = S.jobs.filter((j) => j.active !== false);
-  const job = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other" }, "Not listed: type the job number"));
+  const jobs = osJobs();
+  const job = h("select", {}, h("option", { value: "" }, osAsgMode() ? "Choose the assignment" : "Choose the job"), ...osOpts(jobs), osAsgMode() ? null : h("option", { value: "__other" }, "Not listed: type the job number"));
   const jobOther = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", hidden: "" });
   job.addEventListener("change", () => { jobOther.hidden = job.value !== "__other"; if (!jobOther.hidden) jobOther.focus(); });
   const problem = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What did you find? e.g. Second crack on the north wall, bigger than quoted, water coming in at the footing." });
@@ -6687,7 +6707,7 @@ function openChangeOrderForm() {
   const mnotes = h("input", { type: "text", maxlength: "200", placeholder: "Notes on the measurements (optional)" });
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Request change order" }),
-    h("label", { class: "cl-notes" }, "Job number", job, jobOther),
+    h("label", { class: "cl-notes" }, osAsgMode() ? "Which job (your assignments)" : "Job number", job, jobOther), osNoAsg(),
     h("label", { class: "cl-notes" }, "What is the problem?", problem),
     el("div", "section-title", "Is the homeowner aware?"), aw,
     h("label", { class: "cl-notes" }, "What do you think needs to be done?", rec),
@@ -6707,7 +6727,7 @@ function openChangeOrderForm() {
       const r = newRef("changeOrders"); const now = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId);
       try {
         await fb.setDoc(r, { number: "CR-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
-          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "",
+          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "", ...osExtra(j),
           problem: problem.value.trim(), homeownerAware: aware, recommendation: rec.value.trim(), photos,
           measurements: meas.filter((m) => (m.label || "").trim() || (m.value || "").trim()).map((m) => ({ label: m.label.trim(), value: m.value.trim() })), measureNotes: mnotes.value.trim(),
           status: "new", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, createdByRole: S.me.role, crewName: crew ? crew.name : "" });
@@ -6753,7 +6773,7 @@ function startIncidentData() {
     (s) => { const before = new Set(S.incidents.filter((r) => r.status === "new").map((r) => r.id));
       S.incidents = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.irLoaded && S.incidents.some((r) => r.status === "new" && !before.has(r.id) && r.createdByUid !== S.user.uid); S.irLoaded = true;
-      if (["home", "onsite"].includes(S.view)) render(); irMaybePrompt(fresh); noticesCheck(); });
+      if (["home", "onsite"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); irMaybePrompt(fresh); noticesCheck(); });
 }
 function irRow(r, showWho) {
   const st = IR_STATUS[r.status] || ["", r.status], k = IR_KIND[r.kind] || ["", r.kind];
@@ -6814,7 +6834,7 @@ function openIncident(r) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 function openIncidentForm() {
-  const jobs = S.jobs.filter((j) => j.active !== false);
+  const jobs = osJobs();
   let kind = "";
   const kinds = h("div", { class: "co-aware ir-kinds" });
   const injBox = h("div", { class: "ir-inj", hidden: "" });
@@ -6822,7 +6842,7 @@ function openIncidentForm() {
   const now = new Date();
   const date = h("input", { type: "date", value: dayKey(), max: dayKey() });
   const time = h("input", { type: "time", value: String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") });
-  const job = h("select", {}, h("option", { value: "" }, "Not at a job / not listed"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)));
+  const job = h("select", {}, h("option", { value: "" }, osAsgMode() ? "Not at one of my assignments" : "Not at a job / not listed"), ...osOpts(jobs));
   const place = h("input", { type: "text", maxlength: "120", placeholder: "Where exactly? e.g. basement stairs, shop, Hwy 417 on-ramp" });
   const desc = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What happened, step by step. e.g. Carrying a bag of mortar down the stairs, the bottom step was wet and I slipped." });
   const injured = h("input", { type: "text", maxlength: "120", placeholder: "Name(s)", value: S.me.name });
@@ -6870,7 +6890,7 @@ function openIncidentForm() {
       const r = newRef("incidents"); const t = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId);
       try {
         await fb.setDoc(r, { number: "IR-" + new Date(t).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
-          kind, date: date.value, time: time.value, jobId: j ? j.id : "", jobName: j ? j.name : "", po: j ? j.po || "" : "", location: place.value.trim(),
+          kind, date: date.value, time: time.value, jobId: j ? j.id : "", jobName: j ? j.name : "", po: j ? j.po || "" : "", ...osExtra(j), location: place.value.trim(),
           description: desc.value.trim(), injured: kind === "injury" ? injured.value.trim() : "", injury: kind === "injury" ? injury.value.trim() : "", treatment: kind === "injury" ? treat : "",
           witnesses: wit.value.trim(), immediate: imm.value.trim(), photos,
           status: "new", createdAt: t, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, createdByRole: S.me.role, crewName: crew ? crew.name : "" });
@@ -7846,13 +7866,15 @@ function jcCompute(j) {
   d.rets.forEach((c) => (c.lines || []).forEach((l) => addLine(l, -1, c, "ret")));
   const materials = [...mat.values()].map((m) => Object.assign(m, { qty: Math.round(m.qty * 100) / 100, cost: r2(m.cost), moves: m.moves.sort((a, b) => a.at - b.at) })).filter((m) => m.qty || m.cost).sort((a, b) => b.cost - a.cost);
   const matCost = r2(materials.reduce((n, m) => n + m.cost, 0));
-  const profit = r2(price - labourCost - matCost);
-  return { ready: true, price, itemsTotal, items, labour, labourCost, labourFrom, noRate, materials, matCost, profit, margin: price > 0 ? Math.round(100 * profit / price) : null,
+  // v113: completed damage reports on this job count against its profit.
+  const damages = onsiteOnJob(j, S.damages).filter((x) => x.status === "done" && x.cost != null).sort((a, b) => a.createdAt - b.createdAt), dmgCost = r2(damages.reduce((n, x) => n + num(x.cost), 0));
+  const profit = r2(price - labourCost - matCost - dmgCost);
+  return { ready: true, price, itemsTotal, items, labour, labourCost, labourFrom, noRate, materials, matCost, damages, dmgCost, profit, margin: price > 0 ? Math.round(100 * profit / price) : null,
     hours: labour.reduce((n, r) => n + r.min, 0) / 60, outs: d.outs.length, rets: d.rets.length, jobberLabour: jl.cost };
 }
 // Donut: labour, materials, profit (or, at a loss, labour and materials of the total cost).
 function jcDonut(c) {
-  const segs = [["lab", "Labour", c.labourCost], ["mat", "Materials", c.matCost]].concat(c.profit >= 0 ? [["pro", "Profit", c.profit]] : []).filter((s) => s[2] > 0);
+  const segs = [["lab", "Labour", c.labourCost], ["mat", "Materials", c.matCost], ["dmg", "Damage", c.dmgCost || 0]].concat(c.profit >= 0 ? [["pro", "Profit", c.profit]] : []).filter((s) => s[2] > 0);
   const total = segs.reduce((n, s) => n + s[2], 0), R = 80, W = 26, C = 2 * Math.PI * R, NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 200 200"); svg.setAttribute("class", "jc-donut"); svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `Price ${money(c.price, 0)}: labour ${money(c.labourCost, 0)}, materials ${money(c.matCost, 0)}, ${c.profit >= 0 ? "profit" : "loss"} ${money(Math.abs(c.profit), 0)}`);
@@ -7861,7 +7883,7 @@ function jcDonut(c) {
   const centre = h("div", { class: "jc-centre" });
   const setCentre = (k) => { const s = segs.find((x) => x[0] === k);
     if (s) centre.replaceChildren(el("small", null, s[1]), el("b", null, money(s[2], 0)), el("span", null, c.price > 0 ? Math.round(100 * s[2] / (c.profit >= 0 ? c.price : total)) + "%" : ""));
-    else if (!c.labourCost && !c.matCost) centre.replaceChildren(el("small", null, "No costs yet"), el("b", null, money(c.price, 0)), el("span", null, "price"));
+    else if (!c.labourCost && !c.matCost && !c.dmgCost) centre.replaceChildren(el("small", null, "No costs yet"), el("b", null, money(c.price, 0)), el("span", null, "price"));
     else if (c.profit >= 0) centre.replaceChildren(el("small", null, "Profit"), el("b", { class: "pos" }, money(c.profit, 0)), el("span", null, c.margin != null ? `${c.margin}% margin` : ""));
     else centre.replaceChildren(el("small", null, "Loss"), el("b", { class: "neg" }, "−" + money(-c.profit, 0)), el("span", null, c.price > 0 ? `${Math.round(-100 * c.profit / c.price)}% over the price` : "no price set"));
     svg.querySelectorAll(".jc-seg").forEach((p) => p.classList.toggle("dim", !!k && p.dataset.k !== k));
@@ -7889,7 +7911,8 @@ function jcCard(j, c) {
     row(null, "Price", money(c.price), c.itemsTotal > 0 ? `${c.items.length} line item${c.items.length === 1 ? "" : "s"}` : "Job value (no line items)", "price"),
     row("lab", "Labour", money(c.labourCost), c.labourFrom === "jobber" ? "Jobber's labour cost (no time sheets on this job)" + pct(c.labourCost) : c.labour.length ? `${tcHrs(Math.round(c.hours * 60))} h · ${c.labour.length} ${c.labour.length === 1 ? "person" : "people"}` + pct(c.labourCost) : "No time sheets yet"),
     row("mat", "Materials", money(c.matCost), c.materials.length ? `${c.materials.length} item${c.materials.length === 1 ? "" : "s"} from the Stockroom` + pct(c.matCost) : "Nothing checked out yet"),
-    row(c.profit >= 0 ? "pro" : null, c.profit >= 0 ? "Profit" : "Loss", (c.profit < 0 ? "−" : "") + money(Math.abs(c.profit)), !c.labourCost && !c.matCost ? "No costs recorded yet" : c.margin != null ? `${c.margin}% of the price` : "", c.profit >= 0 ? "profit" : "loss"));
+    c.dmgCost ? row("dmg", "Damage", money(c.dmgCost), `${c.damages.length} completed damage report${c.damages.length === 1 ? "" : "s"}` + pct(c.dmgCost)) : null,
+    row(c.profit >= 0 ? "pro" : null, c.profit >= 0 ? "Profit" : "Loss", (c.profit < 0 ? "−" : "") + money(Math.abs(c.profit)), !c.labourCost && !c.matCost && !c.dmgCost ? "No costs recorded yet" : c.margin != null ? `${c.margin}% of the price` : "", c.profit >= 0 ? "profit" : "loss"));
   const notes = [];
   if (c.noRate.length) notes.push(`${c.noRate.map((r) => r.name).join(", ")} ${c.noRate.length === 1 ? "has" : "have"} no hourly pay in Employees, so ${c.noRate.length === 1 ? "their" : "their"} ${tcHrs(Math.round(c.noRate.reduce((n, r) => n + r.min, 0)))} h aren't in labour.`);
   if (c.labourFrom === "time" && c.jobberLabour) notes.push(`Jobber's labour cost for this job was ${money(c.jobberLabour)}.`);
@@ -7960,7 +7983,7 @@ function renderJobView(view) {
     h("div", { class: "jv-who" }, j.customer ? el("b", null, j.customer) : null, j.address ? h("a", { class: "jv-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null),
     h("div", { class: "jv-stats" },
       h("div", {}, el("small", null, cst.itemsTotal > 0 ? "Price (line items)" : "Job value"), el("b", null, money(cst.price, 0))),
-      cst.ready && (cst.labourCost || cst.matCost) ? h("div", {}, el("small", null, cst.profit >= 0 ? "Profit so far" : "Loss so far"), el("b", { class: cst.profit >= 0 ? "jc-pos" : "jc-neg" }, (cst.profit < 0 ? "−" : "") + money(Math.abs(cst.profit), 0) + (cst.margin != null ? ` · ${cst.margin}%` : ""))) : null,
+      cst.ready && (cst.labourCost || cst.matCost || cst.dmgCost) ? h("div", {}, el("small", null, cst.profit >= 0 ? "Profit so far" : "Loss so far"), el("b", { class: cst.profit >= 0 ? "jc-pos" : "jc-neg" }, (cst.profit < 0 ? "−" : "") + money(Math.abs(cst.profit), 0) + (cst.margin != null ? ` · ${cst.margin}%` : ""))) : null,
       h("div", {}, el("small", null, "Days of work"), el("b", null, fmtDays(daysW))),
       h("div", {}, el("small", null, "Type of job"), el("b", null, j.type || "Not set")),
       sched.length ? h("div", {}, el("small", null, "On the schedule"), el("b", null, `${sched.length} day${sched.length === 1 ? "" : "s"}`)) : j.visits != null ? h("div", {}, el("small", null, "Visits"), el("b", null, String(j.visits))) : null)));
@@ -8585,8 +8608,8 @@ function peoplePicker(selected) {
   draw(); return { box, people };
 }
 function openDamageForm() {
-  const jobs = S.jobs.filter((j) => j.active !== false);
-  const job = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other" }, "Not listed: type the job number"));
+  const jobs = osJobs();
+  const job = h("select", {}, h("option", { value: "" }, osAsgMode() ? "Choose the assignment" : "Choose the job"), ...osOpts(jobs), osAsgMode() ? null : h("option", { value: "__other" }, "Not listed: type the job number"));
   const jobOther = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", hidden: "" });
   job.addEventListener("change", () => { jobOther.hidden = job.value !== "__other"; });
   const stmt = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What was damaged and how. e.g. Backed the skid steer into the garage door frame while moving the bin; frame cracked, door still closes." });
@@ -8598,7 +8621,7 @@ function openDamageForm() {
   const photos = photoPicker(6); const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Report damage" }),
     el("div", "section-title", "Pictures (at least one)"), ...photos.nodes,
-    h("label", { class: "cl-notes" }, "Job number", job, jobOther),
+    h("label", { class: "cl-notes" }, osAsgMode() ? "Which job (your assignments)" : "Job number", job, jobOther), osNoAsg(),
     h("label", { class: "cl-notes" }, "What happened?", stmt),
     el("div", "section-title", "Was the client made aware?"), aw,
     el("div", "section-title", "Who caused the damage?"), pp.box, h("div", { class: "co-aware" }, unk), other,
@@ -8617,7 +8640,7 @@ function openDamageForm() {
       const r = newRef("damageReports"); const now = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId); const ppl = pp.people.filter((u) => sel.has(u.id));
       try {
         await fb.setDoc(r, { number: "DR-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
-          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "", statement: stmt.value.trim(), clientAware: aware,
+          jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "", ...osExtra(j), statement: stmt.value.trim(), clientAware: aware,
           blameUids: ppl.map((u) => u.id), blameNames: ppl.map((u) => u.name), blameOther: unknown ? other.value.trim() : "", photos: photos.photos,
           status: "new", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, crewName: crew ? crew.name : "" });
         closeSheet(); toast("Damage report sent to the office."); S.onsiteTab = "dr"; S.view !== "onsite" ? go("onsite") : render();
@@ -8902,7 +8925,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
     subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },
@@ -9108,6 +9131,9 @@ function renderAsgOne(view, a) {
       h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.done ? `Sent ${fmtWhen(x.done.completedAt)}${x.done.userName && x.done.uid !== S.user.uid ? " by " + x.done.userName : ""}` : x.draft ? "Started, not sent yet" : "Fill in and send")),
       el("span", "tag " + (x.done ? "ok" : x.draft ? "acc" : "out"), x.done ? "Done" : x.draft ? "Draft" : "To do"), el("span", "chev", "›"))))));
   else ckSlot.remove();
+  // Onsite Tools, filled in against this assignment (foremen)
+  if (isForemanA() || (asgPv() && a.kind === "crew")) view.append(h("section", { class: "sj-card" }, el("h3", null, "Onsite Tools"), h("p", { class: "note", text: "Reports you send from here are filed on this job." }),
+    h("div", { class: "asg-os" }, ...[["co", "changeorder", "Change order"], ["ir", "incident", "Incident"], ["dr", "damage", "Damage"]].map(([k, ic, l]) => h("button", { class: "secondary", type: "button", onclick: () => asgPv() ? asgPvNo() : osFormFor(a, k) }, homeIcon(ic), el("span", null, l))))));
   // Instructions
   view.append(h("section", { class: "sj-card" }, el("h3", null, "Instructions"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No instructions from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
