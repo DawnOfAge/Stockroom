@@ -1,9 +1,14 @@
 {
-  "version": 90,
+  "version": 91,
   "date": "2026-12-05",
   "notes": [
-    "Workflow (beta) settings: each stage now uses checklists you build in Admin Tools \u203a Checklists (pick one or more per stage). Tap a checklist's name to open it in the builder",
-    "Stages still holding the sandbox's text checklists are flagged so you can pick an app checklist for each"
+    "Workflow (beta) step 3: Jobs. Each open Job List job gets stages from its line items, each with the checklists set in Settings",
+    "Book a stage on a crew and days: it also fills Job Scheduling, so the time clock and the schedule board see it",
+    "Locates and building permits per job. A digging stage can't be marked done without a valid locate (the rules enforce it)",
+    "Crew week: stages by crew and day, drag to move, other Job Scheduling entries in grey. Crew phone view preview with the client's phone, address, access notes and checklists to fill in",
+    "Checklists filled in from a stage open whatever their schedule and go back to Workflow when sent",
+    "Fix: switching tabs while Build from Job List is saving no longer jumps back to Clients",
+    "Needs the v78 rules published"
   ],
   "releases": [
     {

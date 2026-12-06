@@ -1777,9 +1777,9 @@ function runChecks() {
    wfProperties { clientId, label, street, city, postal, access, jobNumbers[], source, createdAt, updatedAt, createdBy, updatedBy }
    Nothing in the Job List, Jobs / POs or the schedule is changed: links are kept on these records by job number. */
 let L = null, IXL = null;
-const LTABS = [["lclients", "Clients", "users"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
+const LTABS = [["lclients", "Clients", "users"], ["ljobs", "Jobs", "brief"], ["lweek", "Crew week", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
 function liveStart() {
-  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "" }; IXL = null;
+  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "" }; IXL = null;
   const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
   const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
   // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
@@ -1788,6 +1788,10 @@ function liveStart() {
   // Settings (step 2) fail on their own: clients keep working if only the older rules are published.
   const sfail = (e) => { L.serr = settingsErr(e); redraw(); };
   C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfSettings", "main"), (d) => { L.settings = d.exists() ? upgradeSettings(Object.assign({ stages: [], workTypes: [] }, d.data())) : null; L.sOk = true; redraw(); }, sfail));
+  // Jobs and stages (step 3) fail on their own too.
+  const jfail = (e) => { L.jerr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v78), then reload." : String(e && e.message || e); redraw(); };
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfJobs"), (s) => { L.jobs = new Map(s.docs.map((d) => [d.id, d.data()])); L.jOk = true; redraw(); }, jfail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfStages"), (s) => { L.stages = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.stOk = true; redraw(); }, jfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
 }
 // Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
@@ -1868,11 +1872,17 @@ function drawLive(body) {
   if (L.err) return body.append(callout("danger", "lock", el("b", null, "Can't read the live records"), el("p", null, L.err)));
   if (!L.cOk || !L.pOk) return body.append(empty("refresh", "Loading clients…", ""));
   const top = ui.stack[ui.stack.length - 1];
-  if (top) { body.append(h("nav", { class: "nf-crumbs" }, h("button", { type: "button", onclick: () => { ui.stack = []; ui.ltab = "lclients"; draw(); } }, "Clients"), ico("chev", "nf-sep"), el("span", "cur", (lget(top.id) || {}).name || "…")));
+  if (top) { const base = LTABS.find((x) => x[0] === (ui.ltab || "lclients")) || LTABS[0], lab = (r) => r.type === "ljob" ? "Job " + ((jbById(r.id) || {}).jobNumber || "") : (lget(r.id) || {}).name || "…";
+    body.append(h("nav", { class: "nf-crumbs" }, h("button", { type: "button", onclick: () => { ui.stack = []; draw(); } }, base[1]), ...ui.stack.flatMap((r, i) => [ico("chev", "nf-sep"), i === ui.stack.length - 1 ? el("span", "cur", lab(r)) : h("button", { type: "button", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); draw(); } }, lab(r))])));
+    if (top.type === "ljob") { const j = jbById(top.id); if (!j) return body.append(empty("info", "Not found", "That job isn't in the Job List any more.")); if (L.jerr) return body.append(callout("danger", "lock", el("p", null, L.jerr))); if (!L.jOk || !L.stOk || !L.sOk) return body.append(empty("refresh", "Loading…", ""));
+      if (!L.settings) return body.append(empty("gear", "Set up the settings first", "")); return liveJobPage(body, j); }
     const c = lget(top.id); if (!c) return body.append(empty("info", "Not found", "That client isn't here any more.")); if (c.mergedInto) return body.append(callout("info", "swap", h("p", {}, "This client was merged into ", h("button", { class: "nf-link", type: "button", onclick: () => { ui.stack = [{ type: "lclient", id: c.mergedInto }]; draw(); } }, (lget(c.mergedInto) || {}).name || "another client"), ".")));
     return liveClientPage(body, c); }
   if ((ui.ltab || "lclients") === "lbuild") return liveBuildTab(body);
   if (ui.ltab === "lsettings") return liveSettingsTab(body);
+  if (ui.ltab === "ljobs") return liveJobsTab(body);
+  if (ui.ltab === "lweek") return liveWeekTab(body);
+  if (ui.ltab === "lcrew") return liveCrewTab(body);
   return liveClientsTab(body);
 }
 function liveClientsTab(v) {
@@ -1900,8 +1910,8 @@ function liveClientPage(v, c) {
     actions: [btn("Edit", () => liveEditClient(c), "secondary", { icon: "edit" }), btn("Merge into…", () => liveMergeSheet(c), "secondary", { icon: "swap" }), btn("Add property", () => livePropSheet(c), "primary", { icon: "plus" })],
     kpis: [["Properties", String(ps.length)], ["Jobs", String(jobs.length)], ["Open jobs", String(open)], ["Job List total", $m(total)]] }));
   const jobTable = (nums) => { const js = nums.map((n) => X.job.get(String(n))).filter(Boolean).sort((a, b) => String(b.createdDate || b.startDate || "").localeCompare(String(a.createdDate || a.startDate || "")));
-    return js.length ? table([{ l: "Job" }, { l: "Status" }, { l: "Date", cls: "hide-sm" }, { l: "Total", cls: "num" }, { l: "", cls: "chev" }], js.map((j) => ({ go: C.openJob ? () => C.openJob(j) : null, cells: [cellMain(`${j.jobNumber}${j.title ? " · " + j.title : ""}`, j.type || ""),
-      badge(j.status === "completed" ? "complete" : j.status === "cancelled" ? "closed" : "open", j.status === "completed" ? "Completed" : j.status === "cancelled" ? "Cancelled" : "Open"), j.createdDate || j.startDate || "—", j.value != null ? $m(j.value) : "—", C.openJob ? ico("chev") : ""] })), "minmax(0,1.8fr) 120px 110px 120px 24px", { cls: "bare" }) : el("p", "nf-muted", "No jobs at this address yet."); };
+    return js.length ? table([{ l: "Job" }, { l: "Status" }, { l: "Date", cls: "hide-sm" }, { l: "Total", cls: "num" }, { l: "", cls: "chev" }], js.map((j) => ({ go: () => go({ type: "ljob", id: j.id }), cells: [cellMain(`${j.jobNumber}${j.title ? " · " + j.title : ""}`, j.type || ""),
+      badge(j.status === "completed" ? "complete" : j.status === "cancelled" ? "closed" : "open", j.status === "completed" ? "Completed" : j.status === "cancelled" ? "Cancelled" : "Open"), j.createdDate || j.startDate || "—", j.value != null ? $m(j.value) : "—", ico("chev")] })), "minmax(0,1.8fr) 120px 110px 120px 24px", { cls: "bare" }) : el("p", "nf-muted", "No jobs at this address yet."); };
   const main = ps.map((p) => panel(p.label || p.street || "Property", { icon: "home", sub: [[p.label ? p.street : "", p.city, p.postal].filter(Boolean).join(", "), p.access ? "Access: " + p.access : ""].filter(Boolean).join(" · "), action: btn("Edit", () => livePropSheet(c, p), "ghost", { icon: "edit" }) }, jobTable(p.jobNumbers || [])));
   const loose = (c.jobNumbers || []).filter((n) => !inProp.has(String(n)));
   if (loose.length) main.push(panel("Jobs without a property", { icon: "brief", sub: "Linked to this client but not to one of its addresses" }, jobTable(loose)));
@@ -1973,7 +1983,7 @@ function liveBuildTab(v) {
   v.append(panel(null, null, h("div", { class: "nf-stats" }, ...[["New clients", plan.create.length, "info"], ["Added to existing", plan.attach.length, "accent"], ["New properties", nProps, "neutral"], ["Jobs linked", linked, "neutral"]].map(([l, n, k]) => h("div", { class: "nf-stat " + k }, el("b", null, n.toLocaleString("en-CA")), el("span", null, l)))),
     plan.noName.length ? callout("warn", "alert", el("p", null, `${plan.noName.length} job${plan.noName.length === 1 ? " has" : "s have"} no client name, phone or email, so ${plan.noName.length === 1 ? "it isn't" : "they aren't"} linked: ${plan.noName.slice(0, 10).join(", ")}${plan.noName.length > 10 ? "…" : ""}`)) : null,
     h("div", { class: "nf-form-a" }, btn(`Build ${plan.create.length.toLocaleString("en-CA")} clients and link ${linked.toLocaleString("en-CA")} jobs`, async (ev) => { const bt = ev.currentTarget; bt.disabled = true;
-      try { const n = await writeBuild(planBuild(liveJobs(), L.clients, L.props, ui.ldec), (a, b) => { bt.textContent = `Saving… ${a} of ${b}`; }); ui.ldec = {}; ui.ltab = "lclients"; C.toast(`Done: ${n} records saved`); draw(); }
+      try { const n = await writeBuild(planBuild(liveJobs(), L.clients, L.props, ui.ldec), (a, b) => { bt.textContent = `Saving… ${a} of ${b}`; }); ui.ldec = {}; if (ui.ltab === "lbuild" && !ui.stack.length) ui.ltab = "lclients"; C.toast(`Done: ${n} records saved`); draw(); }
       catch (e) { bt.disabled = false; bt.textContent = "Try again"; C.toast(String(e.code || "").includes("permission") ? "Firebase refused it: publish the latest rules file (v76), then try again." : e.message, 6000); } }, "primary", { icon: "check" }))));
   const fl = plan.flags;
   v.append(panel("Check these matches", { icon: "users", sub: fl.length ? `${fl.length} case${fl.length === 1 ? "" : "s"} where the Job List could go either way. The default is shown; change any you know better.` : "Nothing unclear: every match is by phone or email." },
@@ -2105,6 +2115,239 @@ function liveSourceSheet(name) {
   C.openSheet([h("h2", { text: name ? "Edit lead source" : "New lead source" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", inp)), name && n ? el("p", "note", `Renaming changes the list only. The ${n} client${n === 1 ? "" : "s"} with "${name}" keep it as it is.`) : null,
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const x = inp.value.trim().slice(0, 80); if (!x) return C.toast("Enter a name.");
       if (x !== name && st.leadSources.includes(x)) return C.toast("That source is already on the list."); C.closeSheet(); saveSettings((S2) => { if (name) S2.leadSources = S2.leadSources.map((y) => (y === name ? x : y)); else S2.leadSources.push(x); }); } }, "Save"))]);
+}
+
+/* ================= Workflow (beta) · LIVE — step 3: jobs, stages, locates, crew week =================
+   wfJobs/{jobBook id}  admin: { jobNumber, locate{ ticket, requested, marked, expires, utilities{} }, permit{ status, number, issued, note }, notes, ... }
+   wfStages/{id}  what a crew needs, no money: { jobNumber, jobId, defId, name, order, checklistIds[], needsLocate, locateUntilMs, date, days, crewId, crewName,
+                  status open|inprog|done|cancelled, title, clientName, clientPhone, address, access, startedAt, completedAt, completedBy, completedUid, ... }
+   Booking a stage also writes Job Scheduling's schedule/{date_crewId} (the time clock and Job Scheduling read it); wfStageIds on that entry says which stages it's for.
+   Completing a digging stage needs a locate valid on that day: the rules check locateUntilMs. Checklists are the app's own, filled in as runs with period od-wf<stage id>. */
+const ST_STATE = { open: ["neutral", "Not booked"], booked: ["info", "Booked"], inprog: ["accent", "In progress"], done: ["ok", "Done"], cancelled: ["neutral", "Removed"] };
+const stState = (s) => s.status === "open" ? (s.date && s.crewId ? "booked" : "open") : s.status;
+const stBadge = (s) => { const k = ST_STATE[stState(s)]; return h("span", { class: "nf-badge " + k[0] }, el("i"), k[1]); };
+const jbById = (id) => liveJobs().find((j) => j.id === id);
+const jobStagesL = (jn) => L.stages.filter((s) => s.jobNumber === String(jn) && s.status !== "cancelled").sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+const wfJob = (j) => (j && L.jobs.get(j.id)) || {};
+const locS = (j, on) => locateState({ settings: L.settings || { locateDays: 60 } }, { locate: wfJob(j).locate }, on);
+const dayEnd = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999).getTime(); };
+// Last moment a dig may be completed: the end of the day the locate expires; null unless every utility is marked.
+const locUntilMs = (loc) => { if (!loc || !loc.ticket || !loc.marked || UTIL.some(([k]) => !(loc.utilities || {})[k])) return null; const e = locExpiry({ settings: L.settings || { locateDays: 60 } }, loc); return e ? dayEnd(e) : null; };
+const stDays = (s) => (s.date ? (C.schedDays ? C.schedDays(s.date, s.days || 1) : [s.date]) : []);
+const stLocOk = (s, on) => !s.needsLocate || (s.locateUntilMs != null && dayEnd(on || today()) - 1 <= s.locateUntilMs && (on || today()) >= ((wfJob(jbById(s.jobId)).locate || {}).marked || "9999"));
+const crewsL = () => (C.crewsF ? C.crewsF() : C.crews) || [];
+const schedAt = (k, crewId) => ((C.sched ? C.sched() : []) || []).find((x) => x.id === `${k}_${crewId}`);
+const runKey = (s) => "od-wf" + s.id;
+const ckRunsFor = (s, cid) => ((C.ckRuns ? C.ckRuns() : []) || []).filter((r) => r.checklistId === cid && r.period === runKey(s));
+const ckDone = (s, cid) => ckRunsFor(s, cid).find((r) => r.status === "complete");
+// Who the job is for and where: the client and property records when the job is linked, else the Job List row.
+function jobInfo(j) {
+  const X = lix(), cid = X.linked.get(String(j.jobNumber)), c = cid && lget(cid), p = c && (X.props.get(c.id) || []).find((x) => (x.jobNumbers || []).map(String).includes(String(j.jobNumber)));
+  return { c, p, name: (c && c.name) || j.customer || "", phone: (c && c.phone) || fmtPhone(j.clientPhone) || "", address: p ? [p.street, p.city].filter(Boolean).join(", ") : j.address || j.street || "", access: (p && p.access) || "" };
+}
+const jobLines = (j) => (C.lineItems ? C.lineItems(j) : []).map((l) => ({ name: l.name, qty: l.qty == null ? 1 : l.qty, unit: l.unit, total: l.total == null ? 1 : l.total, desc: l.desc }));
+const stamp2 = (o, isNew) => Object.assign(o, { updatedAt: Date.now(), updatedBy: whoAmI() }, isNew ? { createdAt: Date.now(), createdBy: whoAmI() } : {});
+const jobErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v78), then try again." : e.message || String(e));
+function stageDocFor(j, def, order) {
+  const I = jobInfo(j), loc = wfJob(j).locate;
+  return stamp2({ jobNumber: String(j.jobNumber), jobId: j.id, defId: def.id || "", name: String(def.name || "Stage").slice(0, 80), order, checklistIds: (def.checklistIds || []).slice(0, 10), needsLocate: !!def.needsLocate, locateUntilMs: def.needsLocate ? locUntilMs(loc) : null,
+    date: null, days: 1, crewId: null, crewName: "", status: "open", title: String(j.title || "").slice(0, 160), clientName: I.name.slice(0, 160), clientPhone: I.phone.slice(0, 60), address: I.address.slice(0, 200), access: I.access.slice(0, 300) }, true);
+}
+async function createStages(j, defs) {
+  const fb = C.fb, b = fb.writeBatch(C.db), have = jobStagesL(j.jobNumber), base = have.reduce((n, s) => Math.max(n, s.order || 0), 0);
+  defs.forEach((d, i) => b.set(fb.doc(fb.collection(C.db, "wfStages")), stageDocFor(j, d, base + i + 1)));
+  b.set(fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber) }, !L.jobs.has(j.id)), { merge: true });
+  await b.commit();
+}
+// Book (or move, or clear) a stage: the stage doc plus Job Scheduling's day entries, in one write.
+async function bookStage(s, to) {
+  const fb = C.fb, b = fb.writeBatch(C.db), j = jbById(s.jobId) || { jobNumber: s.jobNumber, type: "" }, now = Date.now(), crew = to && crewsL().find((c) => c.id === to.crewId);
+  const oldKs = s.crewId ? stDays(s).map((k) => [k, s.crewId]) : [], newKs = to ? (C.schedDays ? C.schedDays(to.date, to.days) : [to.date]).map((k) => [k, to.crewId]) : [];
+  const names = (ids) => ids.map((id) => (L.stages.find((x) => x.id === id) || { name: "" }).name).filter(Boolean).join(" + ");
+  oldKs.filter(([k, c]) => !newKs.some(([k2, c2]) => k2 === k && c2 === c)).forEach(([k, c]) => { const x = schedAt(k, c); if (!x || !(x.wfStageIds || []).includes(s.id)) return;
+    const rest = x.wfStageIds.filter((id) => id !== s.id); if (rest.length) b.update(fb.doc(C.db, "schedule", x.id), { wfStageIds: rest, note: x.noteFromWf ? "Stages: " + names(rest) : x.note || "", noteFromWf: !!x.noteFromWf, updatedAt: now, updatedBy: whoAmI() }); else b.delete(fb.doc(C.db, "schedule", x.id)); });
+  newKs.forEach(([k, c]) => { const x = schedAt(k, c), same = x && String(x.jobNumber) === String(s.jobNumber), ids = union(same ? x.wfStageIds : [], [s.id]), keepNote = same && x.note && !x.noteFromWf;
+    b.set(fb.doc(C.db, "schedule", `${k}_${c}`), { date: k, crewId: c, crewName: crew ? crew.name : "", address: (same && x.address) || s.address || "", note: keepNote ? x.note : "Stages: " + names(ids.filter((id) => id !== s.id).concat(s.id)).replace(/^\+ /, ""), noteFromWf: !keepNote,
+      jobNumber: String(s.jobNumber), customer: s.clientName || "", type: j.type || "", wfStageIds: ids, updatedAt: now, updatedBy: whoAmI() }); });
+  b.update(fb.doc(C.db, "wfStages", s.id), stamp2(to ? { date: to.date, days: to.days, crewId: to.crewId, crewName: crew ? crew.name : "" } : { date: null, days: s.days || 1, crewId: null, crewName: "" }));
+  await b.commit();
+}
+async function setStageStatus(s, status) {
+  const fb = C.fb, now = Date.now(), d = status === "done" ? { status, completedAt: now, completedBy: whoAmI(), completedUid: C.uid || "" } : status === "inprog" ? { status, startedAt: now } : { status: "open", completedAt: null, completedBy: null, completedUid: null };
+  await fb.updateDoc(fb.doc(C.db, "wfStages", s.id), stamp2(d));
+}
+async function tryComplete(s) {
+  if (s.needsLocate && !stLocOk(s)) return C.toast("This stage digs and there's no valid locate for today. Record the locate on the job first.", 6000);
+  const open = (s.checklistIds || []).filter((cid) => !ckDone(s, cid)).map((cid) => (((C.ckDefs ? C.ckDefs() : []) || []).find((c) => c.id === cid) || { name: "a checklist" }).name);
+  if (open.length && !confirm(`Not filled in yet: ${open.join(", ")}.\n\nMark "${s.name}" done anyway?`)) return;
+  try { await setStageStatus(s, "done"); C.toast(`${s.name} done`); } catch (e) { C.toast(jobErr(e), 6000); }
+}
+
+// ---- Jobs list
+function liveJobsTab(v) {
+  if (L.jerr) return v.append(callout("danger", "lock", el("b", null, "Can't read jobs and stages"), el("p", null, L.jerr)));
+  if (!L.jOk || !L.stOk || !L.sOk) return v.append(empty("refresh", "Loading jobs…", ""));
+  if (!L.settings) return v.append(panel(null, null, empty("gear", "Set up the settings first", "Stages come from the stage library in Settings.", btn("Open Settings", () => { ui.ltab = "lsettings"; draw(); }, "primary"))));
+  const by = new Map(); L.stages.forEach((s) => { if (s.status === "cancelled") return; if (!by.has(s.jobNumber)) by.set(s.jobNumber, []); by.get(s.jobNumber).push(s); });
+  const t = today(), info = (j) => { const ss = by.get(String(j.jobNumber)) || [], done = ss.filter((s) => s.status === "done").length, next = ss.filter((s) => s.status !== "done" && s.date).map((s) => s.date).sort()[0];
+    const locBad = ss.some((s) => s.needsLocate && s.status !== "done" && s.date && !stLocOk(s, s.date < t ? t : s.date));
+    const k = !ss.length ? "setup" : done === ss.length ? "done" : locBad ? "locate" : ss.some((s) => s.status !== "done" && !s.date) ? "unbooked" : "booked"; return { ss, done, next, k, locBad }; };
+  const open = liveJobs().filter((j) => j.jobNumber && (j.status || "open") === "open"), rows = open.map((j) => ({ j, ...info(j) }));
+  const cnt = (k) => rows.filter((r) => r.k === k).length; ui.ljf = ui.ljf || "all"; ui.ljn = ui.ljn || 50;
+  v.append(pageHead("Jobs", `${open.length.toLocaleString("en-CA")} open jobs from the Job List · stages, locates and bookings`, [impBtn()]));
+  const seg = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All open", rows.length], ["setup", "Needs stages", cnt("setup")], ["unbooked", "Stages to book", cnt("unbooked")], ["locate", "Locate issues", cnt("locate")], ["booked", "All booked", cnt("booked")], ["done", "Stages done", cnt("done")]].map(([k, l, n]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.ljf === k), class: ui.ljf === k ? "on" : "", onclick: () => { ui.ljf = k; ui.ljn = 50; draw(); } }, l, el("span", "nf-count", n.toLocaleString("en-CA")))));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by job #, client, title or address", value: ui.ljq || "" })), box = h("div");
+  const KB = { setup: ["warn", "Needs stages"], unbooked: ["info", "Stages to book"], locate: ["danger", "Locate issue"], booked: ["accent", "Booked"], done: ["ok", "Stages done"] };
+  const paint = () => { const q = (ui.ljq || "").toLowerCase().trim(), list = rows.filter((r) => (ui.ljf === "all" || r.k === ui.ljf) && (!q || [r.j.jobNumber, r.j.customer, r.j.title, r.j.address].join(" ").toLowerCase().includes(q)))
+      .sort((a, b) => (a.next || "9").localeCompare(b.next || "9") || String(b.j.jobNumber).localeCompare(String(a.j.jobNumber), undefined, { numeric: true })), shown = list.slice(0, ui.ljn);
+    fill(box, list.length ? table([{ l: "Job" }, { l: "Stages" }, { l: "Next day", cls: "hide-sm" }, { l: "Status" }, { l: "Value", cls: "num hide-sm" }, { l: "", cls: "chev" }],
+      shown.map((r) => ({ go: () => go({ type: "ljob", id: r.j.id }), cells: [cellMain(`${r.j.jobNumber}${r.j.title ? " · " + r.j.title : ""}`, [r.j.customer, (r.j.address || "").split(",")[0]].filter(Boolean).join(" · ")),
+        r.ss.length ? h("span", { class: "nf-flow" }, ...r.ss.sort((a, b) => (a.order || 0) - (b.order || 0)).map((s) => el("span", "nf-chip st-" + stState(s), s.name))) : el("span", "nf-muted", "None yet"), r.next ? fmtD(r.next) : "—",
+        h("span", { class: "nf-badge " + KB[r.k][0] }, el("i"), KB[r.k][1]), r.j.value != null ? $m(r.j.value) : "—", ico("chev")] })), "minmax(0,1.6fr) minmax(0,1.6fr) 120px 140px 110px 24px") : empty("brief", "No jobs here", ""),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 50 more", () => { ui.ljn += 50; paint(); }, "secondary")) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.ljq = e.target.value; ui.ljn = 50; paint(); });
+  v.append(panel(null, null, seg, search, box)); paint();
+}
+
+// ---- One job
+function liveJobPage(v, j) {
+  const I = jobInfo(j), W = wfJob(j), ss = jobStagesL(j.jobNumber), lines = jobLines(j), t = today(), loc = locS(j);
+  const next = ss.filter((s) => s.status !== "done" && s.date).map((s) => s.date).sort()[0];
+  v.append(recHead({ type: "jobs", title: `Job ${j.jobNumber}${j.title ? " · " + j.title : ""}`, badges: [badge("loc_" + loc)],
+    sub: [I.c ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: I.c.id }) }, I.name) : el("span", null, I.name), I.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(I.phone) }, ico("phone"), I.phone) : null, I.address ? h("span", { class: "nf-addr" }, ico("pin"), I.address) : null],
+    actions: [C.openJob ? btn("Open in Job List", () => C.openJob(j), "secondary", { icon: "brief" }) : null, btn("Add stage", () => addStageSheet(j), "primary", { icon: "plus" })].filter(Boolean),
+    kpis: [["Job value", j.value != null ? $m(j.value) : "—"], ["Stages done", `${ss.filter((s) => s.status === "done").length} of ${ss.length}`], ["Next day", next ? fmtD(next) : "—"], ["Locate", LOCTXT[loc]]] }));
+  let stagesPanel;
+  if (!ss.length) { const plan = stagePlan(L.settings, lines);
+    stagesPanel = panel("Stages", { icon: "layers", sub: "From this job's line items and the work types in Settings" }, plan.length ? h("ol", { class: "nf-try-list" }, ...plan.map((p) => h("li", {}, el("b", null, p.def.name), el("small", null, `${stageSize(LIVE_E, p.def)} · from ${p.from.join(", ")}`)))) : el("p", "nf-muted", "No line items on this job, so no stages are suggested. Add them by hand."),
+      h("div", { class: "nf-form-a" }, plan.length ? btn(`Create ${plan.length} stage${plan.length === 1 ? "" : "s"}`, async (ev) => { ev.currentTarget.disabled = true; try { await createStages(j, plan.map((p) => p.def)); C.toast("Stages created"); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } }, "primary", { icon: "check" }) : btn("Add stage", () => addStageSheet(j), "primary", { icon: "plus" })));
+  } else stagesPanel = panel("Stages", { icon: "layers", sub: "In the order they run. Book each one on a crew and day; that also fills Job Scheduling." }, h("div", { class: "nf-stlist" }, ...ss.map((s) => stageRow(s, j))));
+  const linesPanel = panel("Line items", { icon: "file", sub: "From the Job List" }, lines.length ? table([{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Total", cls: "num" }], lines.map((l) => ({ cells: [cellMain(l.name, l.desc || ""), l.qty != null ? String(l.qty) : "—", l.total != null && l.total !== 1 ? $m(l.total) : "—"] })), "minmax(0,1fr) 70px 110px", { cls: "bare" }) : el("p", "nf-muted", "None on the Job List row."));
+  v.append(layout([stagesPanel, linesPanel], [liveLocatePanel(j), livePermitPanel(j), panel("For the crew", { icon: "users", sub: "Shown on their phone with each stage" }, kv([["Client", I.name || "—"], ["Phone", I.phone || "—"], ["Address", I.address || "—"], ["Access", I.access || "—"]]),
+      I.p ? null : el("p", "nf-muted nf-foot", "Link this job to a client and property (Build from Job List) to add access notes."))]));
+}
+function stageRow(s, j) {
+  const cks = (s.checklistIds || []).map((cid) => ({ cid, c: ((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === cid), run: ckDone(s, cid) })), on = s.date && s.date > today() ? s.date : today();
+  const locBad = s.needsLocate && s.status !== "done" && !stLocOk(s, on);
+  return h("div", { class: "nf-st" + (s.status === "done" ? " done" : "") }, h("div", { class: "nf-st-h" }, el("b", null, s.name), stBadge(s), s.needsLocate ? (locBad ? badge("loc_missing", s.locateUntilMs ? "Locate not valid that day" : "Needs a locate") : el("span", "nf-tag dig", "Digs · locate OK")) : null),
+    el("small", null, s.date ? `${s.crewName || "No crew"} · ${(stDays(s).length > 1 ? `${fmtD(stDays(s)[0])} – ${fmtD(stDays(s).slice(-1)[0])}` : fmtD(s.date))}` : "Not booked yet"),
+    cks.length ? h("ul", { class: "nf-st-cks" }, ...cks.map((x) => h("li", { class: x.run ? "ok" : "" }, ico(x.run ? "check" : "list"), el("span", null, x.c ? x.c.name : "(checklist deleted)"), el("small", null, x.run ? `done by ${x.run.userName || "?"}` : "not filled in")))) : el("small", "nf-muted", "No checklist"),
+    s.status === "done" ? el("small", "nf-muted", `Done ${fmtW(s.completedAt)} by ${s.completedBy || "?"}`) : null,
+    h("div", { class: "nf-st-a" }, s.status !== "done" ? btn(s.date ? "Change booking" : "Book", () => bookSheet(s), s.date ? "secondary" : "primary", { icon: "calendar" }) : null,
+      s.status === "open" && s.date ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "ghost") : null,
+      s.status !== "done" ? btn("Mark done", () => tryComplete(s), "ghost", { icon: "check" }) : btn("Reopen", async () => { if (!confirm(`Reopen "${s.name}"?`)) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost"),
+      s.status !== "done" ? btn("Remove", async () => { if (!confirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`)) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); } catch (e) { C.toast(jobErr(e)); } }, "ghost") : null));
+}
+function addStageSheet(j) {
+  const st = L.settings, sel = h("select", {}, ...st.stages.map((x) => h("option", { value: x.id }, `${x.name}${x.needsLocate ? " (digs)" : ""}`)));
+  C.openSheet([h("h2", { text: "Add a stage · Job " + j.jobNumber }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage from the library", sel)), el("p", "note", "It brings the checklists set on that stage in Settings and goes at the end of the job's stages."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { ev.currentTarget.disabled = true; const d = st.stages.find((x) => x.id === sel.value);
+      try { await createStages(j, [d]); C.closeSheet(); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } } }, "Add"))]);
+}
+function bookSheet(s, preset) {
+  const crews = crewsL(), date = h("input", { type: "date", value: (preset && preset.date) || s.date || today() }), crew = h("select", {}, ...crews.map((c) => h("option", { value: c.id, selected: c.id === ((preset && preset.crewId) || s.crewId) }, c.name))), days = h("input", { type: "number", min: "1", max: "30", value: s.days || 1 });
+  const note = el("div", "nf-booknote");
+  const plan = () => { const n = Math.max(1, Math.min(30, Math.round(Number(days.value)) || 1)); return { date: date.value, crewId: crew.value, days: n, ks: date.value && C.schedDays ? C.schedDays(date.value, n) : [date.value] }; };
+  const upd = () => { const p = plan(); if (!p.date || !p.crewId) return fill(note);
+    const clash = p.ks.map((k) => schedAt(k, p.crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber)), bad = s.needsLocate ? p.ks.filter((k) => !stLocOk(s, k)) : [];
+    fill(note, el("p", "note", `${(crews.find((c) => c.id === p.crewId) || {}).name}: ${p.ks.map((k) => fmtD(k)).join(", ")} (weekends skipped).`),
+      clash.length ? callout("warn", "calendar", el("p", null, `Job Scheduling already has ${clash.map((x) => `#${x.jobNumber} on ${fmtD(x.date)}`).join(", ")} for this crew. Saving replaces ${clash.length === 1 ? "it" : "them"}.`)) : null,
+      bad.length ? callout("danger", "alert", el("p", null, `No valid locate on ${bad.map(fmtD).join(", ")}. You can book it, but it can't be marked done until there is one.`)) : null); };
+  [date, crew, days].forEach((x) => x.addEventListener("input", upd)); upd();
+  if (!crews.length) return C.toast("Add crews first (Admin Tools › Crews).");
+  C.openSheet([h("h2", { text: `Book ${s.name} · Job ${s.jobNumber}` }), h("div", { class: "fields" }, h("label", {}, "First day", date), h("label", {}, "Working days", days), h("label", { class: "full" }, "Crew", crew)), note,
+    el("p", "note", "This also puts the crew on the job in Job Scheduling, so the time clock and the schedule board see it."),
+    h("div", { class: "actions" }, s.date ? h("button", { class: "secondary", type: "button", onclick: async () => { C.closeSheet(); try { await bookStage(s, null); C.toast("Booking cleared"); } catch (e) { C.toast(jobErr(e), 6000); } } }, "Clear booking") : null,
+      h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { const p = plan(); if (!p.date) return C.toast("Pick a day.");
+        const clash = p.ks.map((k) => schedAt(k, p.crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber)); if (clash.length && !confirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`)) return;
+        ev.currentTarget.disabled = true; try { await bookStage(s, p); C.closeSheet(); C.toast(`${s.name} booked`); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } } }, "Save"))]);
+}
+function liveLocatePanel(j) {
+  const W = wfJob(j), Lc = W.locate || {}, st = locS(j), exp = locExpiry({ settings: L.settings }, Lc), dig = jobStagesL(j.jobNumber).some((s) => s.needsLocate);
+  return panel("Locate", { icon: "map", sub: dig ? "This job digs: Ontario One Call" : "No digging stage on this job", action: btn(Lc.ticket ? "Edit" : "Record", () => locateSheetL(j), "ghost", { icon: "edit" }) },
+    h("div", { class: "nf-locline" }, badge("loc_" + st), Lc.ticket ? el("span", null, "Ticket " + Lc.ticket) : null),
+    kv([["Requested", Lc.requested ? fmtD(Lc.requested) : null], ["Marked", Lc.marked ? fmtD(Lc.marked) : null], ["Good until", exp ? fmtY(exp) : null]]),
+    Lc.ticket ? h("div", { class: "nf-inline" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util " + ((Lc.utilities || {})[k] ? "ok" : "pend"), ((Lc.utilities || {})[k] ? "✓ " : "") + l))) : null);
+}
+function locateSheetL(j) {
+  const Lc = wfJob(j).locate || {}, tk = h("input", { type: "text", value: Lc.ticket || "", placeholder: "One Call ticket number" }), rq = h("input", { type: "date", value: Lc.requested || "" }), mk = h("input", { type: "date", value: Lc.marked || "" }), ex = h("input", { type: "date", value: Lc.expires || "" });
+  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: !!(Lc.utilities || {})[k] }), l }));
+  C.openSheet([h("h2", { text: "Locate · Job " + j.jobNumber }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked", mk), h("label", { class: "full" }, `Ticket's own expiry (if it says one; otherwise ${(L.settings && L.settings.locateDays) || 60} days from marking)`, ex)),
+    el("div", "section-title", "Utilities marked"), ...boxes.map((x) => h("label", { class: "check" }, x.b, " " + x.l)),
+    el("p", "note", "Digging stages can only be marked done while every utility is marked and the locate hasn't expired."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const loc = { ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value || null, expires: ex.value || null, utilities: Object.fromEntries(boxes.map((x) => [x.k, x.b.checked])) };
+      if (!loc.ticket && (loc.marked || loc.requested)) return C.toast("Enter the ticket number.");
+      ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), until = locUntilMs(loc);
+      b.set(fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), locate: loc }, !L.jobs.has(j.id)), { merge: true });
+      jobStagesL(j.jobNumber).filter((s) => s.needsLocate && s.status !== "done").forEach((s) => b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ locateUntilMs: until })));
+      try { await b.commit(); C.closeSheet(); C.toast("Locate saved"); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } } }, "Save"))]);
+}
+const PERMIT = { none: ["neutral", "Not needed"], needed: ["warn", "Needed, not applied"], applied: ["info", "Applied"], issued: ["ok", "Issued"] };
+function livePermitPanel(j) {
+  const P = wfJob(j).permit || { status: "none" }, k = PERMIT[P.status] || PERMIT.none;
+  return panel("Building permit", { icon: "shield", action: btn("Edit", () => permitSheetL(j), "ghost", { icon: "edit" }) }, h("span", { class: "nf-badge " + k[0] }, el("i"), k[1]), kv([["Permit #", P.number || null], ["Issued", P.issued ? fmtD(P.issued) : null], ["Note", P.note || null]]));
+}
+function permitSheetL(j) {
+  const P = wfJob(j).permit || { status: "none" }, stt = h("select", {}, ...Object.entries(PERMIT).map(([k, v]) => h("option", { value: k, selected: P.status === k }, v[1]))), num = h("input", { type: "text", value: P.number || "" }), iss = h("input", { type: "date", value: P.issued || "" }), note = h("input", { type: "text", value: P.note || "", placeholder: "e.g. City of Ottawa, pier permit" });
+  C.openSheet([h("h2", { text: "Building permit · Job " + j.jobNumber }), h("div", { class: "fields" }, h("label", { class: "full" }, "Status", stt), h("label", {}, "Permit number", num), h("label", {}, "Issued", iss), h("label", { class: "full" }, "Note", note)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { ev.currentTarget.disabled = true;
+      try { await C.fb.setDoc(C.fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), permit: { status: stt.value, number: num.value.trim().slice(0, 60), issued: iss.value || null, note: note.value.trim().slice(0, 200) } }, !L.jobs.has(j.id)), { merge: true }); C.closeSheet(); C.toast("Saved"); }
+      catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } } }, "Save"))]);
+}
+
+// ---- Crew week: stages on crews by day, with Job Scheduling's other entries shown in grey. Drag a stage to move it.
+function liveWeekTab(v) {
+  if (L.jerr) return v.append(callout("danger", "lock", el("p", null, L.jerr)));
+  if (!L.jOk || !L.stOk) return v.append(empty("refresh", "Loading…", ""));
+  ui.lwk = ui.lwk || monday(today()); const ks = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(ui.lwk, i)), crews = crewsL(), t = today(), sched = (C.sched ? C.sched() : []) || [];
+  const live = L.stages.filter((s) => s.status !== "cancelled"), on = (s, k, c) => s.crewId === c && stDays(s).includes(k);
+  v.append(pageHead("Crew week", `Week of ${fmtD(ui.lwk)}. Drag a stage to another day or crew, or tap it to change the booking. Grey entries are from Job Scheduling.`,
+    [btn("‹", () => { ui.lwk = addDays(ui.lwk, -7); draw(); }, "secondary"), btn("This week", () => { ui.lwk = monday(today()); draw(); }, "secondary"), btn("›", () => { ui.lwk = addDays(ui.lwk, 7); draw(); }, "secondary")]));
+  if (!crews.length) return v.append(panel(null, null, empty("users", "No crews yet", "Add crews in Admin Tools › Crews.")));
+  let drag = null;
+  const chip = (s, k) => { const bad = s.needsLocate && s.status !== "done" && !stLocOk(s, k), c = h("div", { class: `nf-wchip s-${stState(s) === "booked" ? "confirmed" : stState(s) === "open" ? "unscheduled" : stState(s)}${bad ? " bad" : ""}`, role: "button", tabindex: "0", draggable: s.status !== "done" ? "true" : "false", title: `${s.name} · Job ${s.jobNumber}`,
+      onclick: () => (s.status === "done" ? go({ type: "ljob", id: s.jobId }) : bookSheet(s)), onkeydown: (e) => { if (e.key === "Enter") c.click(); } }, h("b", {}, bad ? ico("alert") : null, `#${s.jobNumber} ${s.name}`), el("small", null, s.clientName || s.title || ""));
+    c.addEventListener("dragstart", (e) => { drag = s; c.classList.add("drag"); e.dataTransfer.setData("text/plain", s.id); }); c.addEventListener("dragend", () => c.classList.remove("drag")); return c; };
+  const drop = (cell, k, crewId) => { cell.addEventListener("dragover", (e) => { e.preventDefault(); cell.classList.add("over"); }); cell.addEventListener("dragleave", () => cell.classList.remove("over"));
+    cell.addEventListener("drop", async (e) => { e.preventDefault(); cell.classList.remove("over"); const s = drag || L.stages.find((x) => x.id === e.dataTransfer.getData("text/plain")); drag = null; if (!s) return;
+      const to = { date: k, crewId, days: s.days || 1 }, ksN = C.schedDays ? C.schedDays(k, to.days) : [k], clash = ksN.map((d) => schedAt(d, crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber));
+      if (clash.length && !confirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`)) return;
+      try { await bookStage(s, to); C.toast(`${s.name} → ${(crews.find((c) => c.id === crewId) || {}).name}, ${fmtD(k)}${s.needsLocate && ksN.some((d) => !stLocOk(s, d)) ? ". No valid locate that day yet" : ""}`, 4000); } catch (err) { C.toast(jobErr(err), 6000); } }); };
+  const grid = h("div", { class: "nf-week" }, el("div", "nf-wk-h corner", "Crew"), ...ks.map((k) => h("div", { class: "nf-wk-h" + (k === t ? " today" : "") }, el("b", null, new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short" })), el("small", null, new Date(k + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })))));
+  crews.forEach((c) => { grid.append(h("div", { class: "nf-wk-crew" }, ico("users"), h("div", {}, el("b", null, c.name))));
+    ks.forEach((k) => { const cell = h("div", { class: "nf-wk-cell" + (k === t ? " today" : k < t ? " past" : "") }), mine = live.filter((s) => on(s, k, c.id)), other = sched.find((x) => x.date === k && x.crewId === c.id && !(x.wfStageIds || []).some((id) => mine.some((s) => s.id === id)));
+      mine.forEach((s) => cell.append(chip(s, k))); if (other) cell.append(h("div", { class: "nf-wchip other", title: "From Job Scheduling" }, h("b", {}, `#${other.jobNumber || "?"}`), el("small", null, other.customer || other.note || "Job Scheduling")));
+      drop(cell, k, c.id); grid.append(cell); }); });
+  const pending = live.filter((s) => s.status !== "done" && !s.date && (jbById(s.jobId) || {}).status !== "completed").sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true }) || (a.order || 0) - (b.order || 0));
+  const tray = h("div", { class: "nf-tray" }, ...pending.slice(0, 60).map((s) => chip(s, ui.lwk)));
+  tray.addEventListener("dragover", (e) => { e.preventDefault(); tray.classList.add("over"); }); tray.addEventListener("dragleave", () => tray.classList.remove("over"));
+  tray.addEventListener("drop", async (e) => { e.preventDefault(); tray.classList.remove("over"); const s = drag; drag = null; if (s && s.date && confirm(`Clear the booking for ${s.name} (Job ${s.jobNumber})?`)) { try { await bookStage(s, null); } catch (err) { C.toast(jobErr(err), 6000); } } });
+  v.append(panel("Not booked yet", { icon: "inbox", sub: pending.length ? `${pending.length} stage${pending.length === 1 ? "" : "s"} on open jobs${pending.length > 60 ? " (first 60)" : ""}. Drag one onto a crew and day.` : "Every stage on an open job is booked." }, pending.length ? tray : null),
+    panel(null, null, h("div", { class: "nf-weekwrap" }, grid)));
+}
+
+// ---- What a foreman will see on their phone (preview; crews don't have this screen until it's switched on for them).
+function liveCrewTab(v) {
+  if (!L.jOk || !L.stOk) return v.append(empty("refresh", "Loading…", ""));
+  const crews = crewsL(); ui.lcrew = ui.lcrew || (crews[0] && crews[0].id); const t = today();
+  const sel = h("select", { class: "nf-select", "aria-label": "Crew", onchange: (e) => { ui.lcrew = e.target.value; draw(); } }, ...crews.map((c) => h("option", { value: c.id, selected: c.id === ui.lcrew }, c.name)));
+  v.append(pageHead("Crew phone view", "What a foreman sees for their crew. Preview for now: crews get this screen when you switch it on for them.", [sel]));
+  const mine = L.stages.filter((s) => s.crewId === ui.lcrew && s.status !== "cancelled" && (s.status === "inprog" || (s.date && stDays(s).some((k) => k >= t && k <= addDays(t, 6))) || (s.status === "done" && stDays(s).includes(t))))
+    .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.order || 0) - (b.order || 0));
+  if (!mine.length) return v.append(panel(null, null, empty("calendar", "Nothing booked this week", "Stages booked on this crew for the next 7 days show here.")));
+  const box = h("div", { class: "nf-phone" }); v.append(box);
+  mine.forEach((s) => { const cks = (s.checklistIds || []).map((cid) => ({ cid, c: ((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === cid), run: ckDone(s, cid) })), ks = stDays(s), now = ks.includes(t), bad = s.needsLocate && s.status !== "done" && !stLocOk(s, ks.find((k) => k >= t) || t);
+    box.append(h("div", { class: "nf-pcard" + (now ? " now" : "") }, h("div", { class: "nf-pc-h" }, el("small", null, now ? "Today" : fmtD(ks.find((k) => k >= t) || s.date)), stBadge(s)),
+      el("b", "nf-pc-t", `${s.name} · Job ${s.jobNumber}`), s.title ? el("small", "nf-muted", s.title) : null,
+      h("div", { class: "nf-pc-rows" }, s.clientName ? h("div", {}, ico("user"), el("span", null, s.clientName)) : null, s.clientPhone ? h("a", { href: "tel:" + digits(s.clientPhone) }, ico("phone"), el("span", null, s.clientPhone)) : null,
+        s.address ? h("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.address), target: "_blank", rel: "noopener" }, ico("pin"), el("span", null, s.address)) : null, s.access ? h("div", {}, ico("info"), el("span", null, "Access: " + s.access)) : null),
+      s.needsLocate ? (bad ? callout("danger", "alert", el("p", null, "Digging stage: no valid locate. Don't dig; call the office.")) : el("p", "nf-pc-ok", "✓ Locate valid")) : null,
+      cks.length ? h("div", { class: "nf-pc-cks" }, ...cks.map((x) => h("div", { class: "nf-pc-ck" + (x.run ? " ok" : "") }, ico(x.run ? "check" : "list"), el("span", null, x.c ? x.c.name : "(checklist deleted)"),
+        x.run ? el("small", null, "Done") : x.c && C.openFill && s.status !== "done" ? btn("Fill in", () => C.openFill(x.cid, runKey(s)), "secondary") : null))) : null,
+      s.status === "done" ? el("p", "nf-pc-ok", `✓ Done ${fmtW(s.completedAt)}`) : h("div", { class: "nf-pc-a" }, s.status === "open" && now ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
+        btn("Mark done", () => tryComplete(s), "primary", { icon: "check", disabled: bad })))); });
 }
 
 const CSS = `
@@ -2371,6 +2614,17 @@ const CSS = `
 .nf-mode button { height: 32px; padding: 0 10px; font-size: .82rem; }
 .nf-pick { display: grid; gap: 6px; margin: 10px 0; max-height: 50vh; overflow: auto; } .nf-pick-i { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); } .nf-pick-i small { color: var(--muted); font-size: .8rem; } .nf-pick-i:hover { border-color: var(--muted); }
 .nf-chip.gone { color: var(--out); }
+/* v91: live jobs, stages, crew week, crew phone view */
+.nf-chip.st-done { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); color: var(--ok); } .nf-chip.st-inprog { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); } .nf-chip.st-booked { background: color-mix(in srgb, var(--nf-info) 14%, var(--surface)); } .nf-chip.st-open { border: 1px dashed var(--line); background: none; }
+.nf-stlist { display: grid; gap: 10px; } .nf-st { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; } .nf-st.done { background: color-mix(in srgb, var(--ok) 5%, var(--surface)); }
+.nf-st-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-st > small { color: var(--muted); font-size: .84rem; } .nf-st-a { display: flex; gap: 6px; flex-wrap: wrap; }
+.nf-st-cks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .nf-st-cks li { display: flex; align-items: center; gap: 6px; font-size: .86rem; } .nf-st-cks li .nf-ic { width: 15px; height: 15px; color: var(--muted); } .nf-st-cks li.ok .nf-ic { color: var(--ok); } .nf-st-cks small { color: var(--muted); }
+.nf-wchip.other { border-left-color: var(--line); background: color-mix(in srgb, var(--sunk) 60%, var(--surface)); color: var(--muted); cursor: default; box-shadow: none; }
+.nf-phone { display: grid; gap: 12px; max-width: 420px; } .nf-pcard { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--nf-shadow); } .nf-pcard.now { border-color: var(--accent); }
+.nf-pc-h { display: flex; justify-content: space-between; align-items: center; } .nf-pc-h small { font-weight: 700; color: var(--muted); text-transform: uppercase; font-size: .74rem; letter-spacing: .04em; } .nf-pc-t { font-size: 1.05rem; }
+.nf-pc-rows { display: grid; gap: 6px; } .nf-pc-rows > * { display: flex; align-items: flex-start; gap: 8px; color: var(--fg); text-decoration: none; font-size: .92rem; } .nf-pc-rows a { color: var(--accent-ink); font-weight: 600; } .nf-pc-rows .nf-ic { width: 17px; height: 17px; flex: none; margin-top: 2px; color: var(--muted); }
+.nf-pc-ok { margin: 0; color: var(--ok); font-weight: 600; font-size: .88rem; } .nf-pc-cks { display: grid; gap: 6px; } .nf-pc-ck { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--sunk); } .nf-pc-ck span { flex: 1; font-weight: 600; font-size: .9rem; } .nf-pc-ck.ok { color: var(--ok); } .nf-pc-ck .nf-ic { width: 16px; height: 16px; }
+.nf-pc-a { display: flex; gap: 8px; } .nf-pc-a .nf-btn { flex: 1; justify-content: center; } .nf-booknote { display: grid; gap: 8px; }
 .nf-ckpick { display: grid; gap: 2px; max-height: 42vh; overflow: auto; margin: 8px 0; border: 1px solid var(--line); border-radius: 10px; padding: 4px 10px; } .nf-ckrow { align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0; } .nf-ckrow:last-child { border-bottom: 0; } .nf-ckrow span { display: grid; gap: 2px; } .nf-ckrow small { color: var(--muted); font-size: .8rem; }
 .nf-lib-cks li { align-items: flex-start; } .nf-lib-cks li > div { display: grid; gap: 2px; justify-items: start; } .nf-lib-cks small { color: var(--muted); font-size: .8rem; } .nf-lib-none { margin: 8px 0 0; font-size: .86rem; } .nf-srcx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; } .nf-srcx p { margin: 0 6px 0 0; font-size: .84rem; }
 .nf-flag { grid-template-columns: 34px minmax(0, 1fr) auto; } @media (max-width: 760px) { .nf-flag .nf-seg { grid-column: 2; } }

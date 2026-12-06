@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 90; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 91; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -4360,7 +4360,8 @@ function ckAnswerText(it, a) {
 function ckOpenFill(cid, period) {
   const c = ckById(cid); if (!c) return;
   if (!period) { if (c.freq === "ondemand") period = "od-" + Date.now().toString(36); else { const w = ckExpected(S.me, c, dayKey()); if (!w) { toast("This checklist isn't due for you today."); return; } period = w.period; } }
-  S.ckFill = { cid, period }; go("clfill");
+  // Workflow stage checklists (period od-wf<stage id>) open whatever the checklist's schedule, and go back to Workflow when sent.
+  S.ckFill = { cid, period, back: String(period).startsWith("od-wf") ? "newfeature" : null }; go("clfill");
 }
 // Preview: walk through it exactly as a crew member would (nothing is saved).
 // Stages: "open" (how it reaches them) → "fill" (the real form) → "sent" (what happens after).
@@ -4413,8 +4414,9 @@ function renderCkFill(view) {
   const saved = preview ? null : S.ckRuns.find((r) => r.id === runId);
   const locked = saved && saved.status !== "draft";
   if (locked) { view.append(ckRunDoc(saved), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "‹ My checklists"))); return; }
-  const w = preview ? null : c.freq === "ondemand" ? { period: F.period, start: dayKey(), end: null } : ckExpected(S.me, c, dayKey());
-  if (!preview && c.freq !== "ondemand" && (!w || w.period !== F.period)) { view.append(h("p", { class: "note", text: "That checklist's time has passed." }), h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "‹ My checklists")); return; }
+  const stageRun = !preview && String(F.period || "").startsWith("od-wf");
+  const w = preview ? null : c.freq === "ondemand" || stageRun ? { period: F.period, start: dayKey(), end: null } : ckExpected(S.me, c, dayKey());
+  if (!preview && c.freq !== "ondemand" && !stageRun && (!w || w.period !== F.period)) { view.append(h("p", { class: "note", text: "That checklist's time has passed." }), h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "‹ My checklists")); return; }
   const items = saved && saved.items && saved.items.length && saved.status === "draft" ? c.items : c.items; // drafts follow the current version
   const d = preview ? (F.d = F.d || { answers: {}, notes: "", startedAt: Date.now() }) : saved ? JSON.parse(JSON.stringify({ answers: saved.answers || {}, notes: saved.notes || "", startedAt: saved.startedAt })) : { answers: {}, notes: "", startedAt: Date.now() };
   const top = h("section", { class: "cl-head" }, h("div", {}, el("div", "cl-date", c.name), el("div", "t2", [preview ? fmtDay(dayKey()) : ckPeriodText({ period: F.period, date: dayKey() }), S.me.name].join(" · "))),
@@ -4525,7 +4527,7 @@ function renderCkFill(view) {
     // Drop answers to questions that ended up hidden.
     Object.keys(d.answers).forEach((k) => { const it = items.find((x) => x.id === k); if (!it || !vis(it)) delete d.answers[k]; });
     const qc = qCount();
-    if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { go("checklist"); showCkDone(Object.assign({ name: c.name || "Checklist" }, qc)); }
+    if (await ckSaveRun(c, w, d, "complete", c.signoff ? sig.toDataURL() : null)) { go(F.back || "checklist"); showCkDone(Object.assign({ name: c.name || "Checklist" }, qc)); }
     else { sub.disabled = false; sub.textContent = "Submit checklist"; }
   } }, "Submit checklist");
   const notesBox = h("label", { class: "cl-notes" }, "Notes", notes);
@@ -4651,7 +4653,7 @@ async function ckSaveRun(c, w, d, status, signature) {
   const flagList = ckQuestions(c.items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
   const data = { checklistId: c.id, name: c.name, uid: S.user.uid, userName: S.me.name || "", role: S.me.role, crewId: S.me.crewId || "", period: w.period, date: w.start, end: w.end || null, freq: c.freq,
     status, answers: d.answers, notes: d.notes || "", items: ckSnap(c.items), flags: flagList.length, flagList, alert: flagList.some((f) => f.alert), startedAt: d.startedAt || Date.now(), updatedAt: Date.now(), savedAt: fb.serverTimestamp() };
-  if (status === "complete") { const due = c.freq === "ondemand" ? null : ckDueAt(c, w); Object.assign(data, { completedAt: Date.now(), dueAt: due, late: !!due && Date.now() > due, signature: signature || null }); }
+  if (status === "complete") { const due = c.freq === "ondemand" || String(w.period).startsWith("od-wf") ? null : ckDueAt(c, w); Object.assign(data, { completedAt: Date.now(), dueAt: due, late: !!due && Date.now() > due, signature: signature || null }); }
   if (JSON.stringify(data).length > 990000) { toast("Too many photos to send. Remove a few and try again."); return false; }
   return fb.setDoc(ref("checklistRuns", ckRunId(c.id, S.user.uid, w.period)), data).then(() => true).catch((e) => { toast(errText(e)); return false; });
 }
@@ -8007,7 +8009,7 @@ const schedId = (date, crewId) => `${date}_${crewId}`;
 const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
 function startSchedData() {
   listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
-    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); schedGeoFill(); });
+    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view) || (S.view === "newfeature" && $("sheet").hidden)) render(); schedGeoFill(); });
 }
 const schedCrews = () => S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
 function schedAt(date, crewId) {
@@ -8864,7 +8866,8 @@ function renderNewFeatureView(view) {
   // Admins only (the view is admin-only and the rules refuse anyone else). Live mode reads and writes the wf* collections.
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
-    ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); } }))
+    ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j) }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {

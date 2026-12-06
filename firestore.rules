@@ -1,4 +1,4 @@
-// stockroom-rules v77: check this line in the Firebase console to see which version is live.
+// stockroom-rules v78: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -238,6 +238,38 @@ service cloud.firestore {
         && request.resource.data.materials is list && request.resource.data.materials.size() <= 40
         && request.resource.data.warranty is map && request.resource.data.updatedAt is int && request.resource.data.updatedBy is string
         && exists(/databases/$(database)/documents/pricebook/$(id));
+      allow delete: if false;
+    }
+    // Workflow jobs (step 3): locate and permit per Job List job. Admins only.
+    match /wfJobs/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['jobNumber', 'locate', 'permit', 'notes', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && request.resource.data.jobNumber is string && request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+    // Workflow stages: what a crew needs for one stage of a job (no prices). A crew reads its own crew's stages
+    // and may only start or finish them. A digging stage can't be finished after its locate runs out.
+    function okWfStage() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['jobNumber', 'jobId', 'defId', 'name', 'order', 'checklistIds', 'needsLocate', 'locateUntilMs', 'date', 'days', 'crewId', 'crewName', 'status',
+          'title', 'clientName', 'clientPhone', 'address', 'access', 'startedAt', 'completedAt', 'completedBy', 'completedUid', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && d.jobNumber is string && d.jobId is string && d.name is string && d.name.size() <= 80 && d.needsLocate is bool
+        && d.checklistIds is list && d.checklistIds.size() <= 10 && d.status in ['open', 'inprog', 'done', 'cancelled'] && d.updatedAt is int;
+    }
+    function wfLocOk() {
+      let d = request.resource.data;
+      return !(d.status == 'done' && resource.data.status != 'done' && d.needsLocate == true)
+        || (d.locateUntilMs is int && request.time.toMillis() <= d.locateUntilMs);
+    }
+    match /wfStages/{id} {
+      allow read: if isAdmin() || (active() && resource.data.crewId != null && resource.data.crewId == me().crewId);
+      allow create: if isAdmin() && okWfStage() && request.resource.data.status == 'open';
+      allow update: if (isAdmin() && okWfStage() && wfLocOk())
+        || (active() && resource.data.crewId != null && resource.data.crewId == me().crewId && resource.data.status in ['open', 'inprog']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'completedAt', 'completedBy', 'completedUid', 'updatedAt', 'updatedBy'])
+            && request.resource.data.status in ['inprog', 'done']
+            && (request.resource.data.status != 'done' || request.resource.data.completedUid == request.auth.uid) && wfLocOk());
       allow delete: if false;
     }
     match /wfClients/{id} {
