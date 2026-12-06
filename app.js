@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 97; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 98; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -354,18 +354,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -466,7 +466,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -3377,7 +3377,7 @@ const HELP = [
     "Punching in after the start time (7:00 AM) brings up a Level 1 write-up already filled in. Read it and sign it; you're punched in at the time you arrived.",
     "Punch out when you're done. 30 minutes for lunch comes off any day of 5 hours or more. My hours shows the last two weeks.",
     "Forgot to punch out? The app asks the next time you open it (or when you've left the site) and you enter the time you finished. That goes on your file as entered by you.",
-    "Admins: Admin Tools › Time clock shows who's on the clock, each week's punches and hours, late arrivals and times entered by employees. Tap a punch to fix it (a reason is required and kept), add a missing punch, download a CSV, or change the shop address, start time and distance in Settings.",
+    "Admins: Home › Timesheets shows who's on the clock, each week's punches and hours, late arrivals and times entered by employees. Tap a punch to fix it (a reason is required and kept), add a missing punch, download a CSV, or change the shop address, start time and distance in Settings.",
     "Every punch keeps a job number. Punching in at a scheduled job saves that job's number on its own; punches at the shop have none. Admins can set or change the Job # when fixing or adding a punch, and the job page counts those hours as labour for that job.",
     "Admins: Import from Jobber brings in Jobber's timesheet export (Reports › Timesheets › Export as CSV). A Job # column is read as the job number (or it's taken from the job name, like #1234). Check the preview: names are matched to app accounts (pick the account for any that aren't), hours that overlap a punch made in the app are left out, and importing the same file twice adds nothing new.",
   ] },
@@ -6257,7 +6257,6 @@ function atToolGroups() {
       V("crews", "crews", "Crews", `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`),
       T("users", "App accounts", `${S.users.filter((u) => u.active).length} people can sign in · roles, crews, passwords`),
       T("timeoff", "Time-off requests", pend ? `${pend} waiting for a decision` : "Requests and vacation days left", pend ? ["out", `${pend} new`] : null),
-      T("timeclock", "Time clock", (() => { const n = S.punches.filter((p) => p.status === "open").length; return n ? `${n} on the clock now · review and fix punches` : "Punches, hours, late arrivals; review and fix"; })(), (() => { const n = S.punches.filter((p) => p.outManual && p.date >= weekOf(dayKey())).length; return n ? ["low", `${n} to check`] : null; })()),
       T("writeups", "Write-ups", "Written warnings and signatures"),
       T("activity", "User activity", "Sign-ins, devices and locations"),
       T("agreements", "Agreements", "Who has accepted the user agreement"),
@@ -6282,7 +6281,7 @@ function atToolGroups() {
     ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { timeclock: adminTimeClock, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 function renderAdminTools(view) {
   view.replaceChildren();
   const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);
@@ -8794,7 +8793,9 @@ function toolkitSections() {
   if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length, rv = S.ckRuns.filter(ckNeedsReview).length, bg = newReports();
     const bits = [pn ? `${pn} time-off request${pn === 1 ? "" : "s"}` : "", rv ? `${rv} checklist${rv === 1 ? "" : "s"} to review` : "", bg ? `${bg} bug report${bg === 1 ? "" : "s"}` : ""].filter(Boolean);
     cl.push({ key: "admintools", name: "Admin Tools", desc: bits.length ? bits.join(" · ") : "Employees, crews, accounts, job list, checklists, trucks, damage, stockroom reports", go: () => { S.atTab = null; go("admintools"); },
-      tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null }); }
+      tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null });
+    const onNow = S.punches.filter((p) => p.status === "open").length;
+    cl.push({ key: "timesheets", name: "Timesheets", desc: onNow ? `${onNow} on the clock now · punches, hours and late arrivals` : "Punches, hours and late arrivals; review and fix", go: () => go("timesheets"), tag: onNow ? ["acc", `${onNow} in`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
     cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
@@ -8907,7 +8908,7 @@ function renderHome(view) {
     h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
     sct.tag ? el("span", "tag " + sct.tag[0], sct.tag[1]) : el("span", "sr-go", "Open ›")));
-  for (const sct of COMING_SOON) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
+  for (const sct of COMING_SOON.filter((x) => !(x.key === "timesheets" && isAdmin()))) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
     h("span", { class: "sr-icon" }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
     el("span", "tag acc", "Coming soon")));
@@ -8941,7 +8942,7 @@ function startSubData() {
    them in at the time they arrived. A punch still open from an earlier day, or after they've
    left the site, asks when they finished: that time goes on file as entered by the employee.
    Shifts of 5 hours or more lose 30 minutes for lunch. Admins review, fix and add punches in
-   Admin Tools › Time clock. punches/{id}, timeclock/settings.
+   Home › Timesheets. punches/{id}, timeclock/settings.
    ================================================================ */
 const TC_DEF = { shopName: "Shop", shopAddress: "1030 rue de Vernon", radius: 300, start: "07:00" };
 const TC_LUNCH_AFTER = 5 * 60, TC_LUNCH = 30, TC_GEO_KEY = "stockroom.geo.v1";
@@ -8971,7 +8972,7 @@ function startPunchData() {
   listen(isAdmin() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
-      if (["home", "admintools", "employees"].includes(S.view) && !(S.view === "admintools" && S.atTab !== "timeclock") && $("sheet").hidden) render();
+      if (["home", "timesheets", "employees"].includes(S.view) && $("sheet").hidden) render();
       tcResume(); setTimeout(tcMaybeForgot, 1500); });
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(tcMaybeForgot, 2000); if (S.view === "home" && S.me && $("sheet").hidden) render(); } });
@@ -9187,13 +9188,16 @@ function tcFlags(p) {
   if (!p.addedBy && !p.source && (skew(p.inServer, p.inAt) || (!p.outManual && skew(p.outServer, p.outAt)))) f.push(["low", "Saved late (no signal or phone clock off)"]);
   return f;
 }
-// Admin Tools › Time clock
+// Home › Timesheets (admins)
+function renderTimesheets(view) {
+  $("viewTitle").textContent = "Timesheets"; view.replaceChildren(); adminTimeClock(view);
+}
 function adminTimeClock(view) {
   if (!S.tcWeek) S.tcWeek = weekOf(dayKey());
   const wk = S.tcWeek, end = addDays(wk, 6), who = S.tcWho || "";
   const people = S.users.filter((u) => u.role !== "sub" && (u.active !== false || S.punches.some((p) => p.uid === u.id))).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   const cut = addDays(dayKey(), -120), old = wk < cut;
-  if (old && !S.tcOld[wk]) { S.tcOld[wk] = "loading"; fb.getDocs(fb.query(col("punches"), fb.where("date", ">=", wk), fb.where("date", "<=", end))).then((s) => { S.tcOld[wk] = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.atTab === "timeclock") render(); }).catch((e) => { delete S.tcOld[wk]; toast(errText(e)); }); }
+  if (old && !S.tcOld[wk]) { S.tcOld[wk] = "loading"; fb.getDocs(fb.query(col("punches"), fb.where("date", ">=", wk), fb.where("date", "<=", end))).then((s) => { S.tcOld[wk] = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === "timesheets") render(); }).catch((e) => { delete S.tcOld[wk]; toast(errText(e)); }); }
   const src = old ? (Array.isArray(S.tcOld[wk]) ? S.tcOld[wk] : []) : S.punches;
   const inWeek = src.filter((p) => p.date >= wk && p.date <= end && (!who || p.uid === who));
   const open = S.punches.filter((p) => p.status === "open" && (!who || p.uid === who));

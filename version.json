@@ -1,9 +1,9 @@
 {
-  "version": 97,
+  "version": 98,
   "date": "2026-12-06",
   "notes": [
-    "Filters: choosing from a dropdown or date filter now updates the screen straight away (it used to wait until you tapped elsewhere)",
-    "Job costing on a Workflow job refreshes when someone clocks in or out, instead of showing the figures from when the job was first opened"
+    "Timesheets is now its own section on Home (admins): who's on the clock, each week's punches and hours, late arrivals, fixing and adding punches, the Jobber import and download. It's no longer under Admin Tools",
+    "Punching in and out stays on the Home time clock card, as before"
   ],
   "releases": [
     {
