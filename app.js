@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 103; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 104; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -68,7 +68,7 @@ function commit(batch, failMsg) { batch.commit().catch((e) => toast((failMsg ? f
 
 // ---------- state ----------
 const S = {
-  user: null, me: null, items: [], users: [], crews: [], jobs: [], log: [], checkouts: [],
+  user: null, me: null, asg: [], asgPh: [], items: [], users: [], crews: [], jobs: [], log: [], checkouts: [],
   view: prefs.get("view", "items"), q: "", filter: "all", sort: prefs.get("sort", "name"),
   logFilter: "all", logQ: "", adminTab: "reports", reportMonth: null, report: null,
   cart: (() => { try { return JSON.parse(prefs.get("cart", "{}")) || {}; } catch (e) { return {}; } })(),
@@ -253,7 +253,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; stopSjPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -270,12 +270,13 @@ function listen(q, fn) {
 }
 function startData() {
   stopData();
-  if (isSub()) { startSubData(); return; } // subcontractors only get their own jobs and invoices
+  if (isSub()) { startSubData(); startAsgData(); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
     startTimeOffData(); startDamageData(); startPunchData(); return;
   }
   if (isAdmin()) startSubData();
+  startAsgData();
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
   listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); render(); });
@@ -352,20 +353,20 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isSub()) return ["home", "subjobs", "subinv", "subjob"];
+  if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg"];
   if (isLab()) return ["home"];
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"];
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -466,7 +467,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -8760,6 +8761,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  asg: '<path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
   subjobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
   subinv: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   home: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -8808,6 +8810,8 @@ function toolkitSections() {
       tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null });
     const onNow = S.punches.filter((p) => p.status === "open").length;
     cl.push({ key: "timesheets", name: "Timesheets", desc: onNow ? `${onNow} on the clock now · punches, hours and late arrivals` : "Punches, hours and late arrivals; review and fix", go: () => go("timesheets"), tag: onNow ? ["acc", `${onNow} in`] : null }); }
+  if (isForemanA()) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
+    cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
     cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
@@ -8887,6 +8891,7 @@ function renderNewFeatureView(view) {
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
     crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },
     openPdf: (url, title) => openPdf(url, title),
@@ -8946,6 +8951,128 @@ function startSubData() {
   const q = (c) => isSub() ? fb.query(col(c), fb.where("subUid", "==", S.user.uid)) : col(c);
   listen(q("subJobs"), (s) => { S.subJobs = docs(s).sort((a, b) => (a.startDate || "9").localeCompare(b.startDate || "9") || num(b.createdAt) - num(a.createdAt)); S.subJobsLoaded = true; render(); });
   listen(q("subInvoices"), (s) => { S.subInv = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); S.subInvLoaded = true; render(); });
+}
+
+/* ================================================================
+   Assignments (v104). Stage work the office sends from Workflow to a subcontractor or to a crew's
+   foreman: what, where, when, instructions, the files the office chose to share, and their photos.
+   ================================================================ */
+const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
+const canAsg = () => isSub() || isForemanA();
+const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: ["ok", "Done"], cancelled: ["", "Cancelled"] };
+const asgOpen = (a) => a.status === "assigned" || a.status === "started";
+const asgDates = (a) => !a.date ? "Date to be set" : Number(a.days) > 1 && typeof schedDays === "function" ? (() => { const ks = schedDays(a.date, Number(a.days)); return `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`; })() : fmtDay(a.date);
+const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v83) before this works." : errText(e);
+function startAsgData() {
+  if (!canAsg()) return;
+  const qy = isSub() ? fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid)) : fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId));
+  S.unsubs.push(fb.onSnapshot(qy, (s) => { S.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((a) => a.status !== "cancelled")
+    .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; render(); },
+    (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); }));
+}
+let asgPhUnsub = null;
+function stopAsgPhotos() { if (asgPhUnsub) asgPhUnsub(); asgPhUnsub = null; S.asgPhFor = null; S.asgPh = []; S.asgPhLoaded = false; }
+function watchAsgPhotos(a) {
+  if (S.asgPhFor === a.id) return;
+  stopAsgPhotos(); S.asgPhFor = a.id;
+  const qy = fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), isSub() ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
+  asgPhUnsub = fb.onSnapshot(qy, (s) => { S.asgPh = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at); S.asgPhLoaded = true; if (S.view === "asg") render(); },
+    (e) => { console.warn(e); S.asgPhLoaded = true; S.asgPhErr = asgErrText(e); if (S.view === "asg") render(); });
+}
+function openAsg(a) { S.asgId = a ? a.id : null; go("asg"); }
+async function asgAddPhotos(a, files) {
+  let n = 0;
+  for (const f of files) {
+    try { let data = await shrinkImage(f, 1600); if (data.length > 900000) data = await shrinkImage(f, 1100); if (data.length > 900000) { toast("That photo is too big to post."); continue; }
+      await fb.addDoc(col("wfAssignPhotos"), { assignmentId: a.id, assigneeUid: a.assigneeUid || "", crewId: a.crewId || "", byUid: S.user.uid, byName: S.me.name || "", at: Date.now(), data, caption: "" }); n++; }
+    catch (e) { toast(asgErrText(e)); }
+  }
+  if (n) toast(`${n} photo${n === 1 ? "" : "s"} posted`);
+}
+async function asgOpenFile(f, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref("wfFileParts", `${f.id}_${i}`))));
+    if (parts.some((p) => !p.exists())) throw new Error("This file isn't there any more. Ask the office.");
+    const bin = atob(parts.map((p) => p.data().data).join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([u], { type: f.type || "application/octet-stream" }));
+    if (f.kind === "pdf") openPdf(url, f.name);
+    else if (f.kind === "photo") openSheet([h("h2", { text: f.name }), h("img", { src: url, alt: f.name, style: "display:block;max-width:100%;max-height:65vh;margin:8px auto;border-radius:10px;object-fit:contain" }),
+      h("div", { class: "actions" }, h("a", { class: "secondary", href: url, download: f.name, style: "display:inline-flex;align-items:center;justify-content:center;padding:0 16px;border-radius:12px;text-decoration:none" }, "Download"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Close"))]);
+    else { const x = h("a", { href: url, download: f.name }); document.body.append(x); x.click(); x.remove(); }
+  } catch (e) { toast(asgErrText(e)); }
+  if (btn) btn.disabled = false;
+}
+async function asgSetStatus(a, status, note) {
+  const d = { status, updatedAt: Date.now(), updatedBy: S.me.name || "" };
+  if (status === "started" && !a.startedAt) d.startedAt = Date.now();
+  if (status === "done") { d.doneAt = Date.now(); d.doneNote = (note || "").slice(0, 2000); }
+  try { await fb.updateDoc(ref("wfAssignments", a.id), d); toast(status === "done" ? "Marked done. The office can see it." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
+}
+function asgDoneSheet(a) {
+  const note = h("textarea", { rows: "4", maxlength: "2000", placeholder: "Optional: anything the office should know" });
+  openSheet([h("h2", { text: "Mark this done?" }), h("p", { class: "note", text: "Post your after photos first. The office sees this right away." }), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { closeSheet(); await asgSetStatus(a, "done", note.value.trim()); } }, "Mark done"))]);
+}
+function asgRow(a) {
+  const t = ASG_TAG[a.status] || ["", a.status];
+  return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openAsg(a) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgDates(a)].filter(Boolean).join(" · "))),
+    el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
+}
+function renderAsg(view) {
+  view.replaceChildren();
+  const a = S.asgId && S.asg.find((x) => x.id === S.asgId);
+  if (S.asgId) return renderAsgOne(view, a);
+  stopAsgPhotos();
+  $("viewTitle").textContent = "Assignments";
+  if (S.asgErr) { view.append(h("p", { class: "status", text: S.asgErr })); return; }
+  const f = S.asgFilter || "open", sets = { open: S.asg.filter(asgOpen), done: S.asg.filter((x) => x.status === "done"), all: S.asg };
+  view.append(h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
+  if (!S.asgLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
+  const list = sets[f];
+  if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: f === "open" ? "Nothing assigned right now" : "Nothing here yet" }), h("p", { text: "When the office sends you work, it shows up here with the address, the dates, the instructions and any files." }))); return; }
+  view.append(h("div", { class: "rows sj-list" }, ...list.map(asgRow)));
+}
+function renderAsgOne(view, a) {
+  view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => openAsg(null) }, "‹ Assignments"));
+  if (!a) { $("viewTitle").textContent = "Assignment"; view.append(h("div", { class: "empty" }, h("h2", { text: S.asgLoaded ? "This assignment isn't here any more" : "Loading…" }))); return; }
+  $("viewTitle").textContent = a.title || "Assignment";
+  watchAsgPhotos(a);
+  const t = ASG_TAG[a.status] || ["", a.status];
+  view.append(h("section", { class: "sj-head" },
+    h("div", { class: "sj-head-top" }, h("div", {}, el("div", "sj-title", a.title || "Assignment"), el("div", "t2", [a.jobNumber ? "Job #" + a.jobNumber : "", a.jobTitle].filter(Boolean).join(" · "))),
+      h("div", { class: "sj-tags" }, el("span", "tag " + t[0], t[1]))),
+    a.clientName ? el("div", "sj-cust", a.clientName) : null,
+    a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null));
+  // When + what to do next
+  const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, Number(a.days) > 1 ? `When · ${a.days} days` : "When"), el("b", null, asgDates(a)))));
+  if (a.phone) when.append(h("p", { class: "note" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone)));
+  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The office sees it." }));
+  else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgDoneSheet(a) }, "Mark done"));
+  else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Done ${fmtWhen(a.doneAt)}`),
+    h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen")));
+  view.append(when);
+  // Instructions
+  view.append(h("section", { class: "sj-card" }, el("h3", null, "Instructions"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No instructions from the office." }),
+    a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
+  // Files
+  const fs = a.files || [];
+  view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fs.length ? ` (${fs.length})` : ""}`),
+    fs.length ? h("div", { class: "rows" }, ...fs.map((f) => h("button", { class: "row cl-hrow", type: "button", onclick: (e) => asgOpenFile(f, e.currentTarget) },
+      h("span", { class: "sds-row-main" }, el("b", null, f.name), el("small", null, [{ pdf: "PDF", photo: "Photo", sheet: "Spreadsheet", doc: "Document" }[f.kind] || "File", f.size ? (f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1024)) + " KB") : ""].filter(Boolean).join(" · "))),
+      el("span", "chev", "›")))) : h("p", { class: "note", text: "The office hasn't shared any files for this one." })));
+  // Photos
+  const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+  file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });
+  const ph = S.asgPhFor === a.id ? S.asgPh : [];
+  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), h("button", { class: "primary", type: "button", onclick: () => file.click() }, "+ Add photos")), file,
+    ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
+      h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.data), k) }, h("img", { src: p.data, alt: "", loading: "lazy" })),
+      el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
+      p.byUid === S.user.uid ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
+      : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : "Post photos as you work: before, during and after. The office sees them." })));
 }
 
 /* ================================================================
@@ -9482,7 +9609,9 @@ function subSections() {
   const open = S.subJobs.filter(sjOpen), nw = open.filter((j) => j.status === "assigned").length;
   const waiting = S.subInv.filter((i) => i.status === "submitted" || i.status === "approved").length, back = S.subInv.filter((i) => i.status === "rejected").length;
   const next = open.find((j) => j.startDate);
+  const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
   return [
+    { key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Work the office sends you, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null },
     { key: "subjobs", name: "Jobs", desc: !S.subJobsLoaded ? "Loading…" : open.length ? `${open.length} open job${open.length === 1 ? "" : "s"}${next ? ` · next: ${next.title || "job"} ${fmtDay(next.startDate)}` : ""}` : "No open jobs right now", go: () => go("subjobs"), tag: nw ? ["out", `${nw} new`] : null },
     { key: "subinv", name: "Invoices", desc: !S.subInvLoaded ? "Loading…" : S.subInv.length ? `${S.subInv.length} sent${waiting ? ` · ${waiting} waiting for payment` : ""}` : "Send an invoice for work you've done", go: () => go("subinv"), tag: back ? ["out", `${back} sent back`] : null },
   ];
@@ -9499,6 +9628,7 @@ function renderSubHome(view) {
   const noTime = S.subJobs.filter((j) => sjOpen(j) && !j.arriveAt);
   const att = [...soon.map((j) => ({ cls: "out", text: sjLate(j) ? `You haven't checked in at ${sjLabel(j)}` : `Check in at ${sjLabel(j)} · ${fmtArrive(j.arriveAt)}`, go: () => openSubJob(j) })),
     ...nw.filter((j) => !soon.includes(j)).map((j) => ({ cls: "out", text: `New job: ${sjLabel(j)}`, go: () => openSubJob(j) })),
+    ...S.asg.filter((a) => a.status === "assigned").map((a) => ({ cls: "out", text: `New assignment: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}${a.date ? " · " + fmtDay(a.date) : ""}`, go: () => openAsg(a) })),
     ...noTime.filter((j) => j.status !== "assigned").map((j) => ({ cls: "low", text: `Tell the office when you'll be at ${sjLabel(j)}`, go: () => openSubJob(j) })), ...back.map((i) => ({ cls: "out", text: `Invoice ${i.number} was sent back`, go: () => openSubInvoice(i) }))];
   if (att.length) view.append(el("div", "section-title", "Needs attention"),
     h("div", { class: "attn" }, ...att.map((x) => h("button", { class: "attn-item " + x.cls, type: "button", onclick: x.go }, el("span", "dot"), el("span", null, x.text), el("span", "chev", "›")))));

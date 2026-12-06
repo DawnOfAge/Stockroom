@@ -390,9 +390,45 @@ service cloud.firestore {
         && request.resource.data.name is string && request.resource.data.name.size() <= 200 && request.resource.data.jobId is string;
     }
     match /wfFileParts/{id} {
-      allow read, delete: if isAdmin();
+      // Assignees (v104) read the parts of a file the office shared with them (wfShares).
+      allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.fileId))
+        || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
+      allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['fileId', 'i', 'data']) && request.resource.data.fileId is string
         && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
+      allow update: if false;
+    }
+    // Assignments (v104): stage work the office sends to a subcontractor (assigneeUid) or a foreman's crew (crewId).
+    function asgPath(id) { return /databases/$(database)/documents/wfAssignments/$(id); }
+    function isMyAsg(d) { return inApp() && ((d.assigneeUid is string && d.assigneeUid != '' && d.assigneeUid == request.auth.uid)
+      || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId)); }
+    match /wfAssignments/{id} {
+      allow read: if isAdmin() || isMyAsg(resource.data);
+      allow delete: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['stageId', 'jobId', 'jobNumber', 'kind', 'assigneeUid', 'crewId', 'assigneeName', 'title', 'jobTitle', 'clientName', 'address', 'phone',
+          'date', 'days', 'instructions', 'files', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+        && request.resource.data.kind in ['sub', 'crew'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string
+        && request.resource.data.files is list && request.resource.data.files.size() <= 30 && request.resource.data.status in ['assigned', 'started', 'done', 'cancelled'];
+      allow update: if (isAdmin() && request.resource.data.kind in ['sub', 'crew'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string && request.resource.data.files is list && request.resource.data.files.size() <= 30)
+        || (isMyAsg(resource.data) && resource.data.status in ['assigned', 'started', 'done']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'doneNote', 'updatedAt', 'updatedBy'])
+            && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000)));
+    }
+    // A file shared through an assignment: id is <uid>_<fileId> for a subcontractor, crew_<crewId>_<fileId> for a crew.
+    match /wfShares/{id} {
+      allow read, write: if isAdmin();
+    }
+    // Photos the assignee posts (a shrunk JPEG as a data URL). Copies the assignment's people so reads need no lookup.
+    match /wfAssignPhotos/{id} {
+      allow read: if isAdmin() || isMyAsg(resource.data);
+      allow create: if inApp() && request.resource.data.keys().hasOnly(['assignmentId', 'assigneeUid', 'crewId', 'byUid', 'byName', 'at', 'data', 'caption'])
+        && request.resource.data.byUid == request.auth.uid && request.resource.data.byName is string && request.resource.data.at is int
+        && request.resource.data.data is string && request.resource.data.data.size() <= 900000 && request.resource.data.caption is string && request.resource.data.caption.size() <= 300
+        && exists(asgPath(request.resource.data.assignmentId))
+        && get(asgPath(request.resource.data.assignmentId)).data.assigneeUid == request.resource.data.assigneeUid
+        && get(asgPath(request.resource.data.assignmentId)).data.crewId == request.resource.data.crewId
+        && (isAdmin() || (isMyAsg(request.resource.data) && get(asgPath(request.resource.data.assignmentId)).data.status != 'cancelled'));
+      allow delete: if isAdmin() || (inApp() && resource.data.byUid == request.auth.uid);
       allow update: if false;
     }
     // Locate sheets (v96): one record per uploaded PDF, and the PDF itself in pieces of up to 700,000 characters. Admins only.

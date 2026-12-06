@@ -1780,7 +1780,7 @@ let L = null, IXL = null;
 const LTABS = [["lclients", "Clients", "users"], ["lpipe", "Pipeline", "columns"], ["lfollow", "Follow-ups", "bell"], ["ljobs", "Jobs", "brief"], ["lweek", "Schedule", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lwarr", "Warranties", "shield"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
 function liveStart() {
   if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "", signoffs: new Map(), warr: new Map(), sgOk: false, wOk: false, sgErr: "", quotes: [], invs: [], pays: [], cos: [], fu: new Map(), ctr: null, bOk: {}, bErr: "" }; IXL = null;
-  const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
+  const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); }; L.redraw = redraw; APH.clear();
   const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
   // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfClients"), (s) => { L.clients = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.cOk = true; redraw(); }, fail));
@@ -1802,6 +1802,8 @@ function liveStart() {
   ["quotes:wfQuotes", "invs:wfInvoices", "pays:wfPayments", "cos:wfChangeOrders"].forEach((x) => { const [k, c] = x.split(":"); C.unsubs.push(fb.onSnapshot(fb.collection(C.db, c), arr(k), bfail)); });
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFollowups"), (s) => { L.fu = new Map(s.docs.map((d) => [d.id, d.data()])); L.bOk.fu = true; redraw(); }, bfail));
   C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfCounters", "main"), (d) => { L.ctr = d.exists() ? d.data() : null; L.bOk.ctr = true; redraw(); }, bfail));
+  // Assignments (v104) fail on their own too.
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfAssignments"), (s) => { L.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.aOk = true; redraw(); }, (e) => { L.aErr = aErr(e); L.aOk = true; redraw(); }));
   // Project files (v102) fail on their own too.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFiles"), (s) => { L.files = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.fOk = true; redraw(); }, (e) => { L.fErr = fErr(e); L.fOk = true; redraw(); }));
   // Locate sheets (v96) fail on their own too.
@@ -3071,7 +3073,7 @@ function liveStagePage(v, s) {
     h("div", { class: "nf-form-a" }, s.date ? btn("Clear booking", async () => { if (!confirm("Take this stage off the schedule? Its Job Scheduling days are cleared too.")) return; try { await bookStage(s, null); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost") : null,
       btn("Save booking", () => { if (!date.value || !crew.value) return C.toast("Pick the day and the crew."); bookSheet(s, { date: date.value, days: Math.max(1, Math.min(30, Number(days.value) || 1)), crewId: crew.value }); }, "primary")),
     btn("Remove stage from the job", async () => { if (!confirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`)) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); ui.stack.pop(); draw(); } catch (e) { C.toast(jobErr(e)); } }, "ghost"));
-  v.append(layout([lc, chk, booking, s.date && j.id && jbById(j.id) ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent." }, h("div", { class: "nf-msg" }, el("p", null, clientMsgL(j, s))), btn("Copy", () => msgSheet({ client: s.clientName, msg: clientMsgL(j, s) }), "ghost", { icon: "msg" })) : null],
+  v.append(layout([lc, chk, booking, asgPanel(s), s.date && j.id && jbById(j.id) ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent." }, h("div", { class: "nf-msg" }, el("p", null, clientMsgL(j, s))), btn("Copy", () => msgSheet({ client: s.clientName, msg: clientMsgL(j, s) }), "ghost", { icon: "msg" })) : null],
     [!money5() || !jbById(s.jobId) ? null : liveTracker({ job: jbById(s.jobId) }), panel("On site", { icon: "users", sub: "What the crew sees with this stage" }, kv([["Client", s.clientName || "—"], ["Phone", s.clientPhone || "—"], ["Address", s.address || "—"], ["Access", s.access || "—"]])),
       liveActivity([{ at: s.createdAt, text: "Stage added", by: s.createdBy }, { at: s.startedAt, text: "Started" }, { at: s.completedAt, text: "Done", by: s.completedBy }])]));
 }
@@ -3292,6 +3294,87 @@ function filesPanel(c, j) {
       j ? table([{ l: "" }, { l: "", cls: "hide-sm" }, { l: "" }], list.map((d) => fileRow(c, d, false)), "minmax(0,1fr) auto 70px", { cls: "bare" })
         : h("div", { class: "nf-groups" }, ...groups.map(([n, l]) => { const fs = list.filter((d) => (d.jobNumber || "") === n); return fs.length ? h("div", { class: "nf-group" }, h("div", { class: "nf-group-h" }, ico(n ? "brief" : "user"), el("span", null, l), el("span", "nf-count", String(fs.length))),
           table([{ l: "" }, { l: "", cls: "hide-sm" }, { l: "" }], fs.map((d) => fileRow(c, d, false)), "minmax(0,1fr) auto 70px", { cls: "bare" })) : null; })));
+}
+
+// ===== Assignments (v104): send a stage's work to a subcontractor or to the booked crew's foreman.
+// wfAssignments holds what they see; wfShares lets them open the chosen project files; wfAssignPhotos holds their photos.
+const aErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v83), then try again." : e.message || String(e));
+const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["ok", "Done"], cancelled: ["neutral", "Cancelled"] };
+const asgBadge = (a) => { const b = ASG_ST[a.status] || ["neutral", a.status]; return h("span", { class: "nf-badge " + b[0] }, el("i"), b[1]); };
+const asgOf = (s) => (L.asg || []).filter((a) => a.stageId === s.id).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || (b.createdAt || 0) - (a.createdAt || 0));
+const shareKey = (a) => a.kind === "sub" ? a.assigneeUid : "crew_" + a.crewId;
+const APH = new Map();
+function asgPhotos(a) {
+  if (!APH.has(a.id)) { APH.set(a.id, { ok: false, list: [] }); const fb = C.fb;
+    C.unsubs.push(fb.onSnapshot(fb.query(fb.collection(C.db, "wfAssignPhotos"), fb.where("assignmentId", "==", a.id)), (q) => { APH.set(a.id, { ok: true, list: q.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at) }); L.redraw && L.redraw(); },
+      (e) => { APH.set(a.id, { ok: true, list: [], err: aErr(e) }); L.redraw && L.redraw(); })); }
+  return APH.get(a.id);
+}
+// Write the shares an assignment needs, and remove the ones no other live assignment for the same person/crew still uses.
+function asgShares(b, a, oldA) {
+  const fb = C.fb, live = (L.asg || []).filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => shareKey(x) === key && (x.files || []).some((f) => f.id === fid));
+  if (oldA) (oldA.files || []).forEach((f) => { const key = shareKey(oldA); if ((a.status === "cancelled" || shareKey(a) !== key || !(a.files || []).some((g) => g.id === f.id)) && !keep(key, f.id)) b.delete(fb.doc(C.db, "wfShares", `${key}_${f.id}`)); });
+  if (a.status !== "cancelled") (a.files || []).forEach((f) => b.set(fb.doc(C.db, "wfShares", `${shareKey(a)}_${f.id}`), { fileId: f.id, key: shareKey(a), assignmentId: a.id }));
+}
+function asgSheet(s, old) {
+  const j = jbById(s.jobId) || {}, subs = (C.subUsers ? C.subUsers() : []) || [];
+  const crew0 = old ? old.crewId : s.crewId || "", kind = { v: old ? old.kind : subs.length ? "sub" : "crew" };
+  const subSel = h("select", {}, h("option", { value: "" }, subs.length ? "Pick a subcontractor" : "No subcontractor accounts yet"), ...subs.map((u) => h("option", { value: u.id, selected: old && old.assigneeUid === u.id }, u.name || u.username || u.id)));
+  const crewSel = h("select", {}, h("option", { value: "" }, "Pick a crew"), ...crewsL().filter((c) => c.active !== false).map((c) => h("option", { value: c.id, selected: c.id === crew0 }, c.name)));
+  const who = h("div", { class: "nf-form" }), seg = h("div", { class: "nf-seg", role: "tablist" });
+  const drawWho = () => { seg.replaceChildren(...[["sub", "Subcontractor"], ["crew", "Our crew (foreman)"]].map(([k, l]) => h("button", { type: "button", role: "tab", "aria-selected": String(kind.v === k), class: kind.v === k ? "on" : "", onclick: () => { kind.v = k; drawWho(); } }, l)));
+    who.replaceChildren(kind.v === "sub" ? h("label", { class: "full" }, el("span", null, "Subcontractor"), subSel) : h("label", { class: "full" }, el("span", null, "Crew"), crewSel),
+      kind.v === "crew" ? el("p", "nf-muted", "The crew's foreman sees it on their phone under Assignments.") : el("p", "nf-muted", "They see it when they sign in, under Assignments.")); };
+  drawWho();
+  const instr = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What needs doing, anything they should know" }); instr.value = old ? old.instructions || "" : "";
+  const phone = h("input", { type: "checkbox", checked: old ? !!old.phone : false });
+  const files = filesOf((d) => d.jobId === s.jobId || (!d.jobId && j.id && (L.clients || []).some((c) => c.id === d.clientId && (c.jobNumbers || []).map(String).includes(String(s.jobNumber)))));
+  const picked = new Set(old ? (old.files || []).map((f) => f.id) : []);
+  const fl = files.length ? h("div", { class: "nf-asg-files" }, ...files.map((d) => { const cb = h("input", { type: "checkbox", checked: picked.has(d.id), onchange: () => cb.checked ? picked.add(d.id) : picked.delete(d.id) });
+    return h("label", { class: "nf-asg-file" }, cb, ico(FKIND[d.kind || "file"][0]), h("span", {}, el("b", null, d.name), el("small", null, [d.jobNumber ? "Job " + d.jobNumber : "General", fSize(d.size)].join(" · ")))); })) : el("p", "nf-muted", "No files on this job yet. Add them under the job's Files.");
+  const save = h("button", { class: "primary", type: "button" }, old ? "Save" : "Send");
+  save.onclick = async () => {
+    const isSub = kind.v === "sub", uid = isSub ? subSel.value : "", crewId = isSub ? "" : crewSel.value;
+    if (isSub && !uid) return C.toast("Pick the subcontractor."); if (!isSub && !crewId) return C.toast("Pick the crew.");
+    const u = subs.find((x) => x.id === uid), cr = crewsL().find((c) => c.id === crewId), fb = C.fb, ref = old ? fb.doc(C.db, "wfAssignments", old.id) : fb.doc(fb.collection(C.db, "wfAssignments"));
+    const a = stamp2({ stageId: s.id, jobId: s.jobId || "", jobNumber: String(s.jobNumber || ""), kind: kind.v, assigneeUid: uid, crewId, assigneeName: isSub ? (u && (u.name || u.username)) || "Subcontractor" : (cr && cr.name) || "Crew",
+      title: s.name || "Stage", jobTitle: j.title || s.title || "", clientName: s.clientName || j.customer || "", address: s.address || j.address || "", phone: phone.checked ? s.clientPhone || "" : "",
+      date: s.date || "", days: Number(s.days) || 1, instructions: instr.value.trim().slice(0, 3000),
+      files: files.filter((d) => picked.has(d.id)).map((d) => ({ id: d.id, name: d.name, kind: d.kind || "file", type: d.type || "", chunks: d.chunks, size: d.size })),
+      status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "" }, !old);
+    a.id = ref.id;
+    const b = fb.writeBatch(C.db); asgShares(b, a, old); const data = Object.assign({}, a); delete data.id;
+    if (old) { data.createdAt = old.createdAt || Date.now(); data.createdBy = old.createdBy || whoAmI(); }
+    b.set(ref, data); save.disabled = true;
+    try { await b.commit(); C.closeSheet(); C.toast(old ? "Assignment updated" : `Sent to ${a.assigneeName}`); } catch (e) { save.disabled = false; C.toast(aErr(e), 7000); }
+  };
+  C.openSheet([h("h2", { text: old ? "Edit assignment" : `Send "${s.name}" out` }), el("p", "note", `Job ${s.jobNumber}${s.address ? " · " + s.address : ""}${s.date ? " · " + fmtD(s.date) + (Number(s.days) > 1 ? ` for ${s.days} days` : "") : " · not booked yet"}`),
+    seg, who, h("div", { class: "fields" }, h("label", { class: "full" }, "Instructions", instr),
+      h("label", { class: "nf-check full" }, phone, el("span", null, s.clientPhone ? `Share the client's phone (${s.clientPhone})` : "Share the client's phone (none on this stage)"))),
+    el("div", "section-title", "Files they can open"), fl,
+    el("p", "nf-muted", "They see the job, address, dates, your instructions and these files. Never prices, pay or billing."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), save)]);
+}
+async function asgCancel(a) {
+  if (!confirm(`Cancel the assignment for ${a.assigneeName}? They stop seeing it and its files.`)) return;
+  const fb = C.fb, b = fb.writeBatch(C.db), n = Object.assign({}, a, { status: "cancelled" }); asgShares(b, n, a);
+  b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "cancelled" }));
+  try { await b.commit(); C.toast("Assignment cancelled"); } catch (e) { C.toast(aErr(e), 7000); }
+}
+function asgPhotoView(p) { C.openSheet([h("h2", { text: p.caption || "Photo" }), h("img", { class: "nf-fview", src: p.data, alt: p.caption || "Photo" }), el("p", "note", `${p.byName || "?"} · ${fmtW(p.at)}`),
+  h("div", { class: "actions" }, h("a", { class: "nf-btn secondary", href: p.data, download: `photo-${dayKey(p.at)}.jpg` }, "Download"), h("button", { class: "primary", type: "button", onclick: C.closeSheet }, "Close"))]); }
+function asgPanel(s) {
+  if (L.aErr) return panel("Sent out", { icon: "users" }, callout("warn", "lock", el("p", null, L.aErr)));
+  const list = L.aOk ? asgOf(s) : null, live = (list || []).filter((a) => a.status !== "cancelled");
+  return panel("Sent out", { icon: "users", sub: "Send this stage to a subcontractor or a crew's foreman. They see it on their phone and post photos.", action: s.status === "done" ? null : btn(live.length ? "Send to another" : "Send out", () => asgSheet(s), "secondary", { icon: "plus" }) },
+    !list ? el("p", "nf-muted", "Loading…") : !list.length ? empty("users", "Not sent to anyone", "Send it to a subcontractor or a crew and they'll see it under Assignments.") :
+      h("div", { class: "nf-asg-list" }, ...list.map((a) => { const ph = a.status === "cancelled" ? null : asgPhotos(a), moved = a.status !== "cancelled" && a.status !== "done" && (a.date || "") !== (s.date || "");
+        return h("div", { class: "nf-asg" + (a.status === "cancelled" ? " off" : "") },
+          h("div", { class: "nf-asg-h" }, h("span", {}, el("b", null, a.assigneeName), el("small", null, [a.kind === "sub" ? "Subcontractor" : "Crew", `sent ${fmtW(a.createdAt)}`, a.startedAt ? `started ${fmtW(a.startedAt)}` : "", a.doneAt ? `done ${fmtW(a.doneAt)}` : "", (a.files || []).length ? `${a.files.length} file${a.files.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "))), asgBadge(a)),
+          moved ? callout("warn", "calendar", el("p", null, `The stage is now ${s.date ? fmtD(s.date) : "not booked"}; they still see ${a.date ? fmtD(a.date) : "no date"}.`), btn("Update it", () => asgSheet(s, a), "secondary")) : null,
+          a.doneNote ? el("p", "nf-asg-note", `“${a.doneNote}”`) : null,
+          ph && ph.err ? el("p", "nf-muted", ph.err) : ph && ph.list.length ? h("div", { class: "nf-asg-ph" }, ...ph.list.map((p) => h("button", { type: "button", onclick: () => asgPhotoView(p), title: p.caption || "" }, h("img", { src: p.data, alt: p.caption || "Photo", loading: "lazy" })))) : null,
+          a.status === "cancelled" ? null : h("div", { class: "nf-form-a" }, btn("Cancel", () => asgCancel(a), "ghost"), btn("Edit", () => asgSheet(s, a), "secondary"))); })));
 }
 
 const CSS = `
@@ -3520,6 +3603,19 @@ const CSS = `
 .nf-ldocs-new { display: grid; gap: 12px; } .nf-ldoc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-ldoc-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-ldoc-h b { overflow-wrap: anywhere; } .nf-ldoc-h .nf-link { margin-left: auto; }
 .nf-frow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; } .nf-frow > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .nf-frow b { overflow-wrap: anywhere; } .nf-frow small { color: var(--muted); }
 .nf-ftile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--sunk, #eef1f4); flex: none; } .nf-ftile.k-photo { color: #2f7d4f; } .nf-ftile.k-pdf { color: #c0392b; } .nf-ftile.k-sheet { color: #2f7d4f; } .nf-ftile.k-doc { color: #2c5fa8; }
+.nf-asg-list { display: grid; gap: 10px; }
+.nf-asg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.nf-asg.off { opacity: .6; }
+.nf-asg-h { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.nf-asg-h > span:first-child { display: grid; min-width: 0; } .nf-asg-h small { color: var(--muted); }
+.nf-asg-note { margin: 0; font-style: italic; color: var(--muted); }
+.nf-asg-ph { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+.nf-asg-ph button { padding: 0; border: 0; background: none; border-radius: 8px; overflow: hidden; aspect-ratio: 1; cursor: pointer; }
+.nf-asg-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nf-asg-files { display: grid; gap: 6px; margin-bottom: 8px; }
+.nf-asg-file { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.nf-asg-file > span:last-child { display: grid; min-width: 0; } .nf-asg-file b { overflow-wrap: anywhere; } .nf-asg-file small { color: var(--muted); }
+.nf-check { display: flex !important; gap: 8px; align-items: center; flex-direction: row !important; }
 .nf-fview { display: block; max-width: 100%; max-height: 65vh; margin: 8px auto; border-radius: 10px; object-fit: contain; }
 .nf-link.nf-cell { text-align: left; text-decoration: none; } .nf-label.nf-gap { display: block; margin: 16px 0 8px; } .nf-cert.void { opacity: .6; } .nf-cert.void .nf-cert-top small { color: var(--danger, #c0392b); font-weight: 700; }
 @media print { body.nf-printing * { visibility: hidden !important; } body.nf-printing .nf-print-me, body.nf-printing .nf-print-me * { visibility: visible !important; }
