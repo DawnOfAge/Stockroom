@@ -2531,7 +2531,8 @@ function lineEditor(start, o) {
     const hits = all.filter((b) => (!cat || b.category === cat) && ws.every((w) => `${b.name} ${b.desc || ""} ${b.category || ""}`.toLowerCase().includes(w)));
     fill(res, ...hits.slice(0, 80).map((b) => h("button", { type: "button", class: "nf-pbp-item", role: "listitem", onclick: (e) => { addPb(b); paint("qty"); const t = e.currentTarget; t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 700); } },
         b.thumb ? h("img", { src: b.thumb, alt: "", loading: "lazy" }) : h("span", { class: "nf-pbp-ic" }, ico("receipt")),
-        h("span", { class: "nf-pbp-t" }, el("b", null, b.name || "(no name)"), el("small", null, [b.category, b.desc].filter(Boolean).join(" · ") || " ")),
+        h("span", { class: "nf-pbp-t" }, el("b", null, b.name || "(no name)"), h("small", {}, b.category || "", b.category && b.desc ? el("span", "nf-pbp-d", " · " + b.desc) : b.desc ? el("span", "nf-pbp-d", b.desc) : null, !b.category && !b.desc ? " " : null),
+          b.desc ? h("span", { class: "nf-pbp-more" }, h("span", {}, el("span", "nf-pbp-more-k", "Description"), el("span", null, b.desc))) : null),
         h("span", { class: "nf-pbp-p" }, el("b", null, b.price != null ? $m(b.price) : "—"), b.per && b.per !== "lump" ? el("small", null, "per " + (PERS.find((x) => x[0] === b.per) || ["", b.per])[1]) : null),
         h("span", { class: "nf-pbp-add", "aria-hidden": "true" }, ico("plus")))),
       hits.length > 80 ? el("p", "nf-muted", `${hits.length - 80} more. Keep typing to narrow it down.`) : null,
@@ -3665,6 +3666,16 @@ const CSS = `
 .nf-pbp-item.hit { background: color-mix(in srgb, #2ecc71 18%, var(--surface)); border-color: #2ecc71; }
 .nf-pbp-item img, .nf-pbp-ic { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; display: grid; place-items: center; background: var(--sunk, #eef1f4); color: var(--muted); }
 .nf-pbp-t { display: grid; min-width: 0; } .nf-pbp-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .nf-pbp-t small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+/* Desktop: hovering an item opens its full description (v110). Touch screens skip it. */
+.nf-pbp-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .2s ease .25s; }
+.nf-pbp-more > span { overflow: hidden; display: grid; gap: 2px; font-size: .84rem; line-height: 1.4; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nf-pbp-more-k { font-size: .7rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-top: 6px; }
+@media (hover: hover) and (pointer: fine) {
+  .nf-pbp-item:hover .nf-pbp-more, .nf-pbp-item:focus-visible .nf-pbp-more { grid-template-rows: 1fr; }
+  .nf-pbp-item:hover .nf-pbp-t > small, .nf-pbp-item:focus-visible .nf-pbp-t > small { white-space: normal; }
+  .nf-pbp-item:hover .nf-pbp-d, .nf-pbp-item:focus-visible .nf-pbp-d { display: none; }
+  .nf-pbp-item:hover { align-items: start; box-shadow: 0 4px 14px rgba(16,24,32,.12); }
+}
 .nf-pbp-p { display: grid; justify-items: end; font-variant-numeric: tabular-nums; } .nf-pbp-p small { color: var(--muted); font-size: .76rem; }
 .nf-pbp-add { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--accent, #f39c12); color: #fff; } .nf-pbp-add .nf-ic { width: 16px; height: 16px; }
 .nf-pbp-none { margin: 4px 0; text-align: center; }

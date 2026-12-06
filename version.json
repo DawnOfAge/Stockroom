@@ -1,9 +1,8 @@
 {
-  "version": 109,
+  "version": 110,
   "date": "2026-12-06",
   "notes": [
-    "Quote, change order and invoice lines: the price book is now a search box with a list you tap. Each item shows its name, category or description, and price per ft or each. Category chips narrow the list. Tapping an item adds it and jumps to its quantity",
-    "On phones each line is a card with labelled Qty, Per and Price per boxes, the line total and a remove button. The totals stay at the bottom of the sheet"
+    "On a computer, hovering over a price book item while adding lines opens its full description"
   ],
   "releases": [
     {
