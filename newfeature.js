@@ -1796,7 +1796,7 @@ function liveStart() {
   // Jobs and stages (step 3) fail on their own too.
   const jfail = (e) => { L.jerr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v78), then reload." : String(e && e.message || e); redraw(); };
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfJobs"), (s) => { L.jobs = new Map(s.docs.map((d) => [d.id, d.data()])); L.jOk = true; redraw(); }, jfail));
-  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfStages"), (s) => { L.stages = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.stOk = true; redraw(); }, jfail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfStages"), (s) => { L.stages = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.stOk = true; redraw(); asgSyncSoon(); }, jfail));
   // Sign-offs and warranties (step 4) fail on their own too.
   const wfail = (e) => { L.sgErr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v79), then reload." : String(e && e.message || e); redraw(); };
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfSignoffs"), (s) => { L.signoffs = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); L.sgOk = true; redraw(); }, wfail));
@@ -1808,7 +1808,7 @@ function liveStart() {
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFollowups"), (s) => { L.fu = new Map(s.docs.map((d) => [d.id, d.data()])); L.bOk.fu = true; redraw(); }, bfail));
   C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfCounters", "main"), (d) => { L.ctr = d.exists() ? d.data() : null; L.bOk.ctr = true; redraw(); }, bfail));
   // Assignments (v104) fail on their own too.
-  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfAssignments"), (s) => { L.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.aOk = true; redraw(); }, (e) => { L.aErr = aErr(e); L.aOk = true; redraw(); }));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfAssignments"), (s) => { L.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.aOk = true; redraw(); asgSyncSoon(); }, (e) => { L.aErr = aErr(e); L.aOk = true; redraw(); }));
   // Project files (v102) fail on their own too.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFiles"), (s) => { L.files = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.fOk = true; redraw(); }, (e) => { L.fErr = fErr(e); L.fOk = true; redraw(); }));
   // Locate sheets (v96) fail on their own too.
@@ -2119,8 +2119,13 @@ function liveSourceSheet(name) {
                   status open|inprog|done|cancelled, title, clientName, clientPhone, address, access, startedAt, completedAt, completedBy, completedUid, ... }
    Booking a stage also writes Job Scheduling's schedule/{date_crewId} (the time clock and Job Scheduling read it); wfStageIds on that entry says which stages it's for.
    Completing a digging stage needs a locate valid on that day: the rules check locateUntilMs. Checklists are the app's own, filled in as runs with period od-wf<stage id>. */
-const ST_STATE = { open: ["neutral", "Not booked"], booked: ["info", "Booked"], inprog: ["accent", "In progress"], done: ["ok", "Done"], cancelled: ["neutral", "Removed"] };
-const stState = (s) => s.status === "open" ? (s.date && s.crewId ? "booked" : "open") : s.status;
+const ST_STATE = { open: ["neutral", "Not booked"], booked: ["info", "Booked"], inprog: ["accent", "In progress"], done: ["ok", "Done"], cancelled: ["neutral", "Removed"], review: ["warn", "For review"], waiting: ["neutral", "Waiting on previous stage"] };
+// v112: a stage sent out is "For review" once every live assignment on it is marked done; it is completed when you approve it.
+// A stage is "waiting" (locked) while an earlier stage of the same job isn't done; it can still be booked.
+const stReview = (s) => { if (s.status === "done" || s.status === "cancelled") return false; const live = asgOf(s).filter((a) => a.status !== "cancelled"); return live.some((a) => a.status === "done") && !live.some((a) => a.status === "assigned" || a.status === "started"); };
+const stBlocker = (s) => { if (s.status === "done" || s.status === "cancelled") return null; const all = jobStagesL(s.jobNumber), i = all.findIndex((x) => x.id === s.id); return i > 0 ? all.slice(0, i).find((x) => x.status !== "done") || null : null; };
+const stLabelN = (x) => { const all = jobStagesL(x.jobNumber); return `Stage ${all.findIndex((y) => y.id === x.id) + 1}: ${x.name}`; };
+const stState = (s) => stReview(s) ? "review" : s.status === "open" ? (stBlocker(s) ? "waiting" : s.date && s.crewId ? "booked" : "open") : s.status;
 const stBadge = (s) => { const k = ST_STATE[stState(s)]; return h("span", { class: "nf-badge " + k[0] }, el("i"), k[1]); };
 const jbById = (id) => liveJobs().find((j) => j.id === id);
 const jobStagesL = (jn) => L.stages.filter((s) => s.jobNumber === String(jn) && s.status !== "cancelled").sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
@@ -2171,10 +2176,44 @@ async function bookStage(s, to) {
   await b.commit();
 }
 async function setStageStatus(s, status) {
+  if (status === "inprog") { const b0 = stBlocker(s); if (b0) throw new Error(`Waiting on ${stLabelN(b0)}. It has to be done first.`); }
   const fb = C.fb, now = Date.now(), d = status === "done" ? { status, completedAt: now, completedBy: whoAmI(), completedUid: C.uid || "" } : status === "inprog" ? { status, startedAt: now } : { status: "open", completedAt: null, completedBy: null, completedUid: null };
   await fb.updateDoc(fb.doc(C.db, "wfStages", s.id), stamp2(d));
 }
+// Approve a stage that was sent out (v112): the stage is completed, its assignments become Approved and its checklists are marked reviewed.
+async function approveStage(s) {
+  if (s.needsLocate && !stLocOk(s)) return C.toast("This stage digs and there's no valid locate for today. Record the locate on the job first.", 6000);
+  const b0 = stBlocker(s); if (b0) return C.toast(`${stLabelN(b0)} isn't done yet. Approve that one first.`, 6000);
+  const open = (s.checklistIds || []).filter((cid) => !ckDone(s, cid)).map((cid) => (((C.ckDefs ? C.ckDefs() : []) || []).find((c) => c.id === cid) || { name: "a checklist" }).name);
+  if (open.length && !confirm(`Not filled in yet: ${open.join(", ")}.\n\nApprove "${s.name}" anyway?`)) return;
+  const fb = C.fb, b = fb.writeBatch(C.db), now = Date.now(), who = whoAmI();
+  b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ status: "done", completedAt: now, completedBy: who, completedUid: C.uid || "", approvedAt: now, approvedBy: who }));
+  asgOf(s).filter((a) => a.status === "done").forEach((a) => b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "approved", approvedAt: now, approvedBy: who, reviewNote: "" })));
+  (s.checklistIds || []).forEach((cid) => ckRunsFor(s, cid).filter((r) => r.status === "complete" && !r.reviewedAt).forEach((r) => b.update(fb.doc(C.db, "checklistRuns", r.id), { reviewedAt: now, reviewedBy: who, reviewNote: "Approved with the stage" })));
+  try { await b.commit(); const all = jobStagesL(s.jobNumber), nx = all[all.findIndex((x) => x.id === s.id) + 1];
+    C.toast(nx ? `${s.name} approved. ${nx.name} is now available.` : `${s.name} approved. That was the last stage.`, 5000); } catch (e) { C.toast(aErr(e), 7000); }
+}
+function sendBackSheet(s) {
+  const done = asgOf(s).filter((a) => a.status === "done"), note = h("textarea", { rows: "3", maxlength: "1000", placeholder: "What needs fixing? They see this on their phone." });
+  C.openSheet([h("h2", { text: "Send it back" }), el("p", "note", `${done.map((a) => a.assigneeName).join(", ")} will see it as Started again, with your note.`), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      if (!note.value.trim()) return C.toast("Say what needs fixing."); ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db);
+      done.forEach((a) => b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "started", doneAt: null, reviewNote: note.value.trim().slice(0, 1000), sentBackAt: Date.now(), sentBackBy: whoAmI() })));
+      try { await b.commit(); C.closeSheet(); C.toast("Sent back"); } catch (e) { ev.currentTarget.disabled = false; C.toast(aErr(e), 7000); } } }, "Send back"))]);
+}
+function reviewPanel(s) {
+  if (!stReview(s)) return null;
+  const done = asgOf(s).filter((a) => a.status === "done"), cks = (s.checklistIds || []).map((cid) => ({ cid, c: ((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === cid), run: ckDone(s, cid) }));
+  return panel("For review", { icon: "check", cls: "nf-review", sub: "Marked done by the people you sent it to. Look over the checklists and photos, then approve it to complete the stage." },
+    h("div", { class: "nf-rv" }, ...done.map((a) => h("div", { class: "nf-rv-who" }, ico("user"), h("span", {}, el("b", null, a.assigneeName), el("small", null, `Done ${fmtW(a.doneAt)}${a.doneNote ? " · “" + a.doneNote + "”" : ""}`)))),
+      cks.length ? h("div", { class: "nf-rv-cks" }, ...cks.map((x) => h("div", { class: "nf-rv-ck" + (x.run ? " ok" : "") }, ico(x.run ? "check" : "alert"), h("span", {}, el("b", null, x.c ? x.c.name : "(checklist deleted)"), el("small", null, x.run ? `Sent by ${x.run.userName || "?"} · ${fmtW(x.run.completedAt)}${x.run.flags ? ` · ${x.run.flags} flagged` : ""}` : "Not filled in")),
+        x.run && C.openRun ? btn("View", () => C.openRun(x.run), "secondary") : null))) : el("p", "nf-muted", "No checklist on this stage."),
+      el("p", "nf-muted", "Photos are under Sent out below.")),
+    h("div", { class: "nf-form-a" }, btn("Send back", () => sendBackSheet(s), "ghost"), btn("Approve and complete", () => approveStage(s), "primary", { icon: "check" })));
+}
 async function tryComplete(s) {
+  const b0 = stBlocker(s); if (b0) return C.toast(`Waiting on ${stLabelN(b0)}. Complete that one first.`, 6000);
+  if (stReview(s)) return approveStage(s);
   if (s.needsLocate && !stLocOk(s)) return C.toast("This stage digs and there's no valid locate for today. Record the locate on the job first.", 6000);
   const open = (s.checklistIds || []).filter((cid) => !ckDone(s, cid)).map((cid) => (((C.ckDefs ? C.ckDefs() : []) || []).find((c) => c.id === cid) || { name: "a checklist" }).name);
   if (open.length && !confirm(`Not filled in yet: ${open.join(", ")}.\n\nMark "${s.name}" done anyway?`)) return;
@@ -2303,7 +2342,7 @@ function liveCrewTab(v) {
       s.needsLocate ? (bad ? callout("danger", "alert", el("p", null, "Digging stage: no valid locate. Don't dig; call the office.")) : el("p", "nf-pc-ok", "✓ Locate valid")) : null,
       cks.length ? h("div", { class: "nf-pc-cks" }, ...cks.map((x) => h("div", { class: "nf-pc-ck" + (x.run ? " ok" : "") }, ico(x.run ? "check" : "list"), el("span", null, x.c ? x.c.name : "(checklist deleted)"),
         x.run ? el("small", null, "Done") : x.c && C.openFill && s.status !== "done" ? btn("Fill in", () => C.openFill(x.cid, runKey(s)), "secondary") : null))) : null,
-      s.status === "done" ? el("p", "nf-pc-ok", `✓ Done ${fmtW(s.completedAt)}`) : h("div", { class: "nf-pc-a" }, s.status === "open" && now ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
+      s.status === "done" ? el("p", "nf-pc-ok", `✓ Done ${fmtW(s.completedAt)}`) : stBlocker(s) ? callout("info", "lock", el("p", null, `Not ready yet: waiting on ${stLabelN(stBlocker(s))}.`)) : h("div", { class: "nf-pc-a" }, s.status === "open" && now ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
         btn("Mark done", () => tryComplete(s), "primary", { icon: "check", disabled: bad })))); });
 }
 
@@ -3113,8 +3152,8 @@ function liveStagePage(v, s) {
   const cks = (s.checklistIds || []).map((cid) => ({ cid, c: ((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === cid), run: ckDone(s, cid), runs: ckRunsFor(s, cid) })), left = cks.filter((x) => !x.run).length;
   const on = s.date && s.date > t ? s.date : t, locBad = s.needsLocate && s.status !== "done" && !stLocOk(s, on);
   v.append(recHead({ type: "visits", title: s.name, eyebrow: `Stage ${n} of ${all.length} · Job ${s.jobNumber}`, badges: [stBadge(s)], sub: [j.id ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "ljob", id: j.id }) }, j.title || "Job " + s.jobNumber) : null, s.clientName ? el("span", null, s.clientName) : null, s.address ? h("span", { class: "nf-addr" }, ico("pin"), s.address) : null],
-    actions: [s.status === "open" && s.date ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
-      s.status !== "done" ? btn("Complete stage", () => tryComplete(s), "primary", { icon: "check" }) : btn("Reopen", async () => { if (!confirm(`Reopen "${s.name}"?`)) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost")],
+    actions: [s.status === "open" && s.date && !stBlocker(s) ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
+      s.status !== "done" ? (stBlocker(s) ? null : stReview(s) ? btn("Approve and complete", () => approveStage(s), "primary", { icon: "check" }) : btn("Complete stage", () => tryComplete(s), "primary", { icon: "check" })) : btn("Reopen", async () => { if (!confirm(`Reopen "${s.name}"?`)) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost")],
     kpis: [["Date", s.date ? (stDays(s).length > 1 ? `${fmtD(stDays(s)[0])} – ${fmtD(stDays(s).slice(-1)[0])}` : fmtD(s.date)) : "Not booked"], ["Crew", s.crewName || "Not assigned"], ["Checklists", cks.length ? `${cks.length - left} of ${cks.length}` : "—", cks.length ? (left ? `${left} not filled in` : "all filled in") : null, cks.length && !left ? "ok" : ""], ["Days", String(s.days || 1)]] }));
   const lc = s.needsLocate && s.status !== "done" ? (locBad ? callout("danger", "alert", el("b", null, "No valid locate for this dig"), h("p", {}, `${LOCTXT[locS(j, on)]}. It can be booked, but it can't be completed until there's a locate valid on its date. `, j.id ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "ljob", id: j.id }) }, "Open the job to add it") : null))
     : callout("info", "check", el("p", null, `Locate ${(wfJob(j).locate || {}).ticket || ""} is valid ${s.date ? "on " + fmtD(on) : "today"}${locExpiry({ settings: L.settings || { locateDays: 60 } }, wfJob(j).locate) ? `; relocate by ${fmtD(locExpiry({ settings: L.settings || { locateDays: 60 } }, wfJob(j).locate))}` : ""}.`))) : null;
@@ -3126,7 +3165,8 @@ function liveStagePage(v, s) {
     h("div", { class: "nf-form-a" }, s.date ? btn("Clear booking", async () => { if (!confirm("Take this stage off the schedule? Its Job Scheduling days are cleared too.")) return; try { await bookStage(s, null); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost") : null,
       btn("Save booking", () => { if (!date.value || !crew.value) return C.toast("Pick the day and the crew."); bookSheet(s, { date: date.value, days: Math.max(1, Math.min(30, Number(days.value) || 1)), crewId: crew.value }); }, "primary")),
     btn("Remove stage from the job", async () => { if (!confirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`)) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); ui.stack.pop(); draw(); } catch (e) { C.toast(jobErr(e)); } }, "ghost"));
-  v.append(layout([lc, chk, booking, asgPanel(s), s.date && j.id && jbById(j.id) ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent." }, h("div", { class: "nf-msg" }, el("p", null, clientMsgL(j, s))), btn("Copy", () => msgSheet({ client: s.clientName, msg: clientMsgL(j, s) }), "ghost", { icon: "msg" })) : null],
+  const wb = stBlocker(s), waitC = wb ? callout("info", "lock", el("b", null, `Waiting on ${stLabelN(wb)}`), el("p", null, "This stage opens when that one is completed or approved. You can still book it and send it out; they see it as not ready yet.")) : null;
+  v.append(layout([waitC, reviewPanel(s), lc, chk, booking, asgPanel(s), s.date && j.id && jbById(j.id) ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent." }, h("div", { class: "nf-msg" }, el("p", null, clientMsgL(j, s))), btn("Copy", () => msgSheet({ client: s.clientName, msg: clientMsgL(j, s) }), "ghost", { icon: "msg" })) : null],
     [!money5() || !jbById(s.jobId) ? null : liveTracker({ job: jbById(s.jobId) }), panel("On site", { icon: "users", sub: "What the crew sees with this stage" }, kv([["Client", s.clientName || "—"], ["Phone", s.clientPhone || "—"], ["Address", s.address || "—"], ["Access", s.access || "—"]])),
       liveActivity([{ at: s.createdAt, text: "Stage added", by: s.createdBy }, { at: s.startedAt, text: "Started" }, { at: s.completedAt, text: "Done", by: s.completedBy }])]));
 }
@@ -3351,8 +3391,8 @@ function filesPanel(c, j) {
 
 // ===== Assignments (v104): send a stage's work to a subcontractor or to the booked crew's foreman.
 // wfAssignments holds what they see; wfShares lets them open the chosen project files; wfAssignPhotos holds their photos.
-const aErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v84), then try again." : e.message || String(e));
-const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["ok", "Done"], cancelled: ["neutral", "Cancelled"] };
+const aErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v85), then try again." : e.message || String(e));
+const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["warn", "Done · for review"], approved: ["ok", "Approved"], cancelled: ["neutral", "Cancelled"] };
 const asgBadge = (a) => { const b = ASG_ST[a.status] || ["neutral", a.status]; return h("span", { class: "nf-badge " + b[0] }, el("i"), b[1]); };
 const asgOf = (s) => (L.asg || []).filter((a) => a.stageId === s.id).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || (b.createdAt || 0) - (a.createdAt || 0));
 const shareKey = (a) => a.kind === "sub" ? a.assigneeUid : "crew_" + a.crewId;
@@ -3367,6 +3407,16 @@ function asgPhotos(a) {
     C.unsubs.push(fb.onSnapshot(fb.query(fb.collection(C.db, "wfAssignPhotos"), fb.where("assignmentId", "==", a.id)), (q) => { APH.set(a.id, { ok: true, list: q.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at) }); L.redraw && L.redraw(); },
       (e) => { APH.set(a.id, { ok: true, list: [], err: aErr(e) }); L.redraw && L.redraw(); })); }
   return APH.get(a.id);
+}
+// Keep each open assignment's "not ready yet" note in step with the stages (v112). Runs after the stages or assignments change.
+let asgSyncT = null;
+function asgSyncSoon() { clearTimeout(asgSyncT); asgSyncT = setTimeout(asgSync, 900); }
+async function asgSync() {
+  if (!L || !L.aOk || !L.stOk || L.aErr || !C.fb) return;
+  const fb = C.fb, b = fb.writeBatch(C.db); let n = 0;
+  (L.asg || []).filter((a) => a.status === "assigned" || a.status === "started").forEach((a) => { const s = L.stages.find((x) => x.id === a.stageId); if (!s) return;
+    const want = stBlocker(s) ? stLabelN(stBlocker(s)) : ""; if ((a.blockedBy || "") !== want && n < 400) { b.update(fb.doc(C.db, "wfAssignments", a.id), { blockedBy: want }); n++; } });
+  if (n) try { await b.commit(); } catch (e) { console.warn(e); }
 }
 // Write the shares an assignment needs, and remove the ones no other live assignment for the same person/crew still uses.
 function asgShares(b, a, oldA) {
@@ -3399,7 +3449,7 @@ function asgSheet(s, old) {
       title: s.name || "Stage", jobTitle: j.title || s.title || "", clientName: s.clientName || j.customer || "", address: s.address || j.address || "", phone: phone.checked ? s.clientPhone || "" : "",
       date: s.date || "", days: Number(s.days) || 1, instructions: instr.value.trim().slice(0, 3000),
       files: files.filter((d) => picked.has(d.id)).map((d) => ({ id: d.id, name: d.name, kind: d.kind || "file", type: d.type || "", chunks: d.chunks, size: d.size })),
-      checklistIds: asgCkIds(s), checklists: asgCkCopies(s),
+      checklistIds: asgCkIds(s), checklists: asgCkCopies(s), blockedBy: stBlocker(s) ? stLabelN(stBlocker(s)) : "",
       status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "" }, !old);
     a.id = ref.id;
     const b = fb.writeBatch(C.db); asgShares(b, a, old); const data = Object.assign({}, a); delete data.id;
@@ -3428,14 +3478,15 @@ function asgPanel(s) {
   const list = L.aOk ? asgOf(s) : null, live = (list || []).filter((a) => a.status !== "cancelled");
   return panel("Sent out", { icon: "users", sub: "Send this stage to a subcontractor or a crew's foreman. They see it on their phone and post photos.", action: s.status === "done" ? null : btn(live.length ? "Send to another" : "Send out", () => asgSheet(s), "secondary", { icon: "plus" }) },
     !list ? el("p", "nf-muted", "Loading…") : !list.length ? empty("users", "Not sent to anyone", "Send it to a subcontractor or a crew and they'll see it under Assignments.") :
-      h("div", { class: "nf-asg-list" }, ...list.map((a) => { const ph = a.status === "cancelled" ? null : asgPhotos(a), moved = a.status !== "cancelled" && a.status !== "done" && (a.date || "") !== (s.date || ""), ckOld = a.status !== "cancelled" && a.status !== "done" && asgCkStale(s, a);
+      h("div", { class: "nf-asg-list" }, ...list.map((a) => { const ph = a.status === "cancelled" ? null : asgPhotos(a), moved = ["assigned", "started"].includes(a.status) && (a.date || "") !== (s.date || ""), ckOld = ["assigned", "started"].includes(a.status) && asgCkStale(s, a);
         return h("div", { class: "nf-asg" + (a.status === "cancelled" ? " off" : "") },
           h("div", { class: "nf-asg-h" }, h("span", {}, el("b", null, a.assigneeName), el("small", null, [a.kind === "sub" ? "Subcontractor" : "Crew", `sent ${fmtW(a.createdAt)}`, a.startedAt ? `started ${fmtW(a.startedAt)}` : "", a.doneAt ? `done ${fmtW(a.doneAt)}` : "", (a.files || []).length ? `${a.files.length} file${a.files.length === 1 ? "" : "s"}` : "", (a.checklistIds || []).length ? `checklists ${(a.checklistIds || []).filter((id) => ckDone(s, id)).length} of ${a.checklistIds.length} sent` : ""].filter(Boolean).join(" · "))), asgBadge(a)),
           moved ? callout("warn", "calendar", el("p", null, `The stage is now ${s.date ? fmtD(s.date) : "not booked"}; they still see ${a.date ? fmtD(a.date) : "no date"}.`), btn("Update it", () => asgSheet(s, a), "secondary")) : null,
           ckOld && !moved ? callout("warn", "list", el("p", null, "The stage's checklists changed since you sent this."), btn("Update it", () => asgSheet(s, a), "secondary")) : null,
-          a.doneNote ? el("p", "nf-asg-note", `“${a.doneNote}”`) : null,
+          a.doneNote ? el("p", "nf-asg-note", `“${a.doneNote}”`) : null, a.reviewNote && a.status === "started" ? el("p", "nf-asg-note", `Sent back: ${a.reviewNote}`) : null,
+          a.blockedBy && ["assigned", "started"].includes(a.status) ? el("p", "nf-muted", `They see it as not ready yet (waiting on ${a.blockedBy}).`) : null,
           ph && ph.err ? el("p", "nf-muted", ph.err) : ph && ph.list.length ? h("div", { class: "nf-asg-ph" }, ...ph.list.map((p) => h("button", { type: "button", onclick: () => asgPhotoView(p), title: p.caption || "" }, h("img", { src: p.data, alt: p.caption || "Photo", loading: "lazy" })))) : null,
-          a.status === "cancelled" ? null : h("div", { class: "nf-form-a" }, btn("Cancel", () => asgCancel(a), "ghost"), btn("Edit", () => asgSheet(s, a), "secondary"))); })));
+          a.status === "cancelled" || a.status === "approved" ? null : h("div", { class: "nf-form-a" }, btn("Cancel", () => asgCancel(a), "ghost"), btn("Edit", () => asgSheet(s, a), "secondary"))); })));
 }
 
 const CSS = `
@@ -3713,6 +3764,10 @@ const CSS = `
 .nf-frow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; } .nf-frow > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .nf-frow b { overflow-wrap: anywhere; } .nf-frow small { color: var(--muted); }
 .nf-ftile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--sunk, #eef1f4); flex: none; } .nf-ftile.k-photo { color: #2f7d4f; } .nf-ftile.k-pdf { color: #c0392b; } .nf-ftile.k-sheet { color: #2f7d4f; } .nf-ftile.k-doc { color: #2c5fa8; }
 .nf-asg-list { display: grid; gap: 10px; }
+.nf-review { border-color: color-mix(in srgb, #e0a800 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, #e0a800 14%, transparent); }
+.nf-rv { display: grid; gap: 10px; margin-bottom: 10px; } .nf-rv-who, .nf-rv-ck { display: flex; gap: 10px; align-items: center; } .nf-rv-who > span:not(.nf-ic), .nf-rv-ck > span:not(.nf-ic) { display: grid; min-width: 0; flex: 1; } .nf-rv-who > .nf-ic, .nf-rv-ck > .nf-ic { flex: none; }
+.nf-rv-who small, .nf-rv-ck small { color: var(--muted); } .nf-rv-cks { display: grid; gap: 8px; padding: 10px; border-radius: 12px; background: var(--sunk, rgba(127,127,127,.06)); }
+.nf-rv-ck .nf-ic { color: #c0392b; } .nf-rv-ck.ok .nf-ic { color: #2f7d4f; }
 .nf-asg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
 .nf-asg.off { opacity: .6; }
 .nf-asg-h { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
@@ -3795,6 +3850,7 @@ const CSS = `
 let loading = null, lastView = null;
 export function renderNewFeature(view, ctx) {
   C = ctx; lastView = view; IXL = null;
+  { const t = C.takeTarget && C.takeTarget(); if (t) { ui.mode = "live"; ui.ltab = "ljobs"; ui.stack = t.jobId && jbById(t.jobId) ? [{ type: "ljob", id: t.jobId }, { type: "lstage", id: t.id }] : [{ type: "lstage", id: t.id }]; } }
   if (!document.getElementById("nf-style")) { const st = document.createElement("style"); st.id = "nf-style"; st.textContent = CSS; document.head.append(st); }
   const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
   if (!ui.mode) { let m = null; try { m = localStorage.getItem("nf-mode"); } catch (e) { /* private mode */ } ui.mode = C.fb && m !== "sandbox" ? "live" : "sandbox"; }

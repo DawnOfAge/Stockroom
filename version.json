@@ -1,8 +1,10 @@
 {
-  "version": 111,
+  "version": 112,
   "date": "2026-12-06",
   "notes": [
-    "Admin Tools \u203a Assignments: see the Assignments screens exactly as a foreman or subcontractor sees them. Pick who to view as; open their assignments, files, photos and checklists. It's a preview: Start, Mark done and Add photos don't save anything, and checklists open as a walk-through"
+    "Stages you send out now come back to you as For review once the foreman or sub marks them done. Open the stage in Workflow to look over their checklists, notes and photos, then Approve and complete (the next stage opens) or Send back with a note",
+    "Assignments show Checklists to complete at the top. An assignment whose earlier stage isn't approved yet shows Not ready and can't be started",
+    "Admin Home lists stages waiting for your review and opens them straight in Workflow"
   ],
   "releases": [
     {

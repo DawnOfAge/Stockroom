@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 111; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 112; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8870,6 +8870,9 @@ function attentionItems() {
     const op = S.e1s.filter((f) => f.kind === "repair" && f.status === "open" && f.drive !== "no").length, dc = S.ccs.filter((c) => c.defects && !c.fixedAt && !c.unsafe).length;
     if (op || dc) a.push({ text: [op ? `${op} truck repair${op === 1 ? "" : "s"} reported` : "", dc ? `${dc} circle check${dc === 1 ? "" : "s"} with defects` : ""].filter(Boolean).join(" · "), cls: "low", go: () => { S.atTab = "trucks"; go("admintools"); } }); }
   { const need = ckNeedsMe(); if (need.length) a.push({ text: need.length === 1 ? `${need[0].c.name}: to do` : `${need.length} checklists to do`, cls: need.some((x) => x.c.force || Date.now() > x.dueAt) ? "out" : "low", go: () => (need.length === 1 ? ckOpenFill(need[0].c.id) : go("checklist")) }); }
+  if (isAdmin()) { const rv = S.asg.filter((x) => x.status === "done"), st = [...new Set(rv.map((x) => x.stageId))];
+    if (st.length === 1) a.push({ text: `For review: ${rv[0].title}${rv[0].jobNumber ? " · Job " + rv[0].jobNumber : ""} (${rv[0].assigneeName})`, cls: "out", go: () => { S.nfTarget = { id: rv[0].stageId, jobId: rv[0].jobId }; go("newfeature"); } });
+    else if (st.length) a.push({ text: `${st.length} stages sent out are ready for review`, cls: "out", go: () => { const x = rv.sort((p, q) => num(p.doneAt) - num(q.doneAt))[0]; S.nfTarget = { id: x.stageId, jobId: x.jobId }; go("newfeature"); } }); }
   if (isAdmin()) { const rv = S.ckRuns.filter(ckNeedsReview).length; if (rv) a.push({ text: `${rv} checklist${rv === 1 ? "" : "s"} with flagged answers to review`, cls: "out", go: () => go("checkadmin") }); }
   if (isStaff()) {
     const r = reorderCandidates().length; if (r) a.push({ text: `${r} item${r === 1 ? "" : "s"} to reorder`, cls: "low", go: openAdmin("orders") });
@@ -8899,7 +8902,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
     subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },
@@ -8979,10 +8982,10 @@ function asgViewers() {
 }
 function asgViewer() { const vs = asgViewers(); return vs.find((v) => v.key === S.asgAs) || vs.find((v) => v.n) || vs[0] || null; }
 const asgList = () => { if (!asgPv()) return S.asg; const v = asgViewer(); return !v ? [] : S.asg.filter((a) => v.kind === "crew" ? a.crewId === v.id : a.assigneeUid === v.id); };
-const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: ["ok", "Done"], cancelled: ["", "Cancelled"] };
+const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: ["acc", "In review"], approved: ["ok", "Approved"], cancelled: ["", "Cancelled"] };
 const asgOpen = (a) => a.status === "assigned" || a.status === "started";
 const asgDates = (a) => !a.date ? "Date to be set" : Number(a.days) > 1 && typeof schedDays === "function" ? (() => { const ks = schedDays(a.date, Number(a.days)); return `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`; })() : fmtDay(a.date);
-const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v84) before this works." : errText(e);
+const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v85) before this works." : errText(e);
 function startAsgData() {
   if (!canAsg()) return;
   const qy = isAdmin() ? col("wfAssignments") : isSub() ? fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid)) : fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId));
@@ -9029,7 +9032,8 @@ async function asgSetStatus(a, status, note) {
   const d = { status, updatedAt: Date.now(), updatedBy: S.me.name || "" };
   if (status === "started" && !a.startedAt) d.startedAt = Date.now();
   if (status === "done") { d.doneAt = Date.now(); d.doneNote = (note || "").slice(0, 2000); }
-  try { await fb.updateDoc(ref("wfAssignments", a.id), d); toast(status === "done" ? "Marked done. The office can see it." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
+  if (status === "started" && a.blockedBy) return toast(`Not ready yet: waiting on ${a.blockedBy}.`, 5000);
+  try { await fb.updateDoc(ref("wfAssignments", a.id), d); toast(status === "done" ? "Sent to the office for review." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
 }
 function asgChecklists(a) {
   return (a.checklistIds || []).map((id) => { const c = ckById(id); if (!c) return null; const runs = S.ckRuns.filter((r) => r.checklistId === id && r.period === "od-wf" + a.stageId);
@@ -9040,14 +9044,14 @@ function asgDoneSheet(a) {
   const left = asgChecklists(a).filter((x) => !x.done);
   if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
   const note = h("textarea", { rows: "4", maxlength: "2000", placeholder: "Optional: anything the office should know" });
-  openSheet([h("h2", { text: "Mark this done?" }), h("p", { class: "note", text: "Post your after photos first. The office sees this right away." }), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
+  openSheet([h("h2", { text: "Mark this done?" }), h("p", { class: "note", text: "Post your after photos first. It goes to the office for review; they approve it or send it back with a note." }), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { closeSheet(); await asgSetStatus(a, "done", note.value.trim()); } }, "Mark done"))]);
 }
 function asgRow(a) {
   const t = ASG_TAG[a.status] || ["", a.status];
   return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openAsg(a) },
     h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgDates(a)].filter(Boolean).join(" · "))),
-    el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
+    asgOpen(a) && a.blockedBy ? el("span", "tag", "Not ready") : asgOpen(a) && a.reviewNote ? el("span", "tag out", "Sent back") : el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
 }
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();
@@ -9064,7 +9068,7 @@ function renderAsg(view) {
   $("viewTitle").textContent = "Assignments";
   if (asgPv()) asgPvBar(view, true);
   if (S.asgErr) { view.append(h("p", { class: "status", text: S.asgErr })); return; }
-  const mine = asgList(), f = S.asgFilter || "open", sets = { open: mine.filter(asgOpen), done: mine.filter((x) => x.status === "done"), all: mine };
+  const mine = asgList(), f = S.asgFilter || "open", sets = { open: mine.filter(asgOpen), done: mine.filter((x) => x.status === "done" || x.status === "approved"), all: mine };
   view.append(h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
   if (!S.asgLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
@@ -9084,20 +9088,26 @@ function renderAsgOne(view, a) {
       h("div", { class: "sj-tags" }, el("span", "tag " + t[0], t[1]))),
     a.clientName ? el("div", "sj-cust", a.clientName) : null,
     a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null));
+  const ckSlot = h("div", {}); view.append(ckSlot);
   // When + what to do next
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, Number(a.days) > 1 ? `When · ${a.days} days` : "When"), el("b", null, asgDates(a)))));
   if (a.phone) when.append(h("p", { class: "note" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone)));
-  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The office sees it." }));
-  else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgDoneSheet(a) }, "Mark done"));
-  else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Done ${fmtWhen(a.doneAt)}`),
-    h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen")));
+  const blocked = asgOpen(a) && a.blockedBy;
+  if (asgOpen(a) && a.reviewNote) when.append(h("div", { class: "asg-back" }, el("b", null, "Sent back by the office"), el("p", null, a.reviewNote), el("small", null, "Fix it, update the checklist or photos if needed, then mark it done again.")));
+  if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
+  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." }));
+  else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
+  else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
+    h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
+  else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
   view.append(when);
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = asgChecklists(a);
-  if (cks.length) view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
+  if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
     h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { if (asgPv()) { const d = ckById(x.id); if (d) { S.ckFill = { preview: JSON.parse(JSON.stringify(d)), back: "asg", stage: "fill", d: null, page: null }; go("clfill"); } return; } S.ckFill = { cid: x.id, period: "od-wf" + a.stageId, back: "asg", asgId: a.id }; go("clfill"); } },
       h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.done ? `Sent ${fmtWhen(x.done.completedAt)}${x.done.userName && x.done.uid !== S.user.uid ? " by " + x.done.userName : ""}` : x.draft ? "Started, not sent yet" : "Fill in and send")),
       el("span", "tag " + (x.done ? "ok" : x.draft ? "acc" : "out"), x.done ? "Done" : x.draft ? "Draft" : "To do"), el("span", "chev", "›"))))));
+  else ckSlot.remove();
   // Instructions
   view.append(h("section", { class: "sj-card" }, el("h3", null, "Instructions"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No instructions from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
