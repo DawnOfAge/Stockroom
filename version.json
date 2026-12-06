@@ -1,9 +1,9 @@
 {
-  "version": 104,
+  "version": 105,
   "date": "2026-12-06",
   "notes": [
-    "Assignments: on a Workflow stage, Send out picks a subcontractor or a crew, adds instructions and chooses which project files they can open. The client's phone is shared only if you tick it",
-    "Subcontractors and foremen get an Assignments section: the address with a map link, the dates, your instructions and the shared files. They tap Start and Mark done and post photos, which show on the stage. Never prices, pay or billing. Needs the v83 rules"
+    "Assignments carry the stage's checklists. The subcontractor or foreman fills them in from the assignment and sends them; they show as done on the stage like any other checklist",
+    "Mark done waits until the checklists are sent. If a stage's checklists change after you send it, the stage shows Update it. Needs the v84 rules"
   ],
   "releases": [
     {

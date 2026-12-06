@@ -3298,12 +3298,17 @@ function filesPanel(c, j) {
 
 // ===== Assignments (v104): send a stage's work to a subcontractor or to the booked crew's foreman.
 // wfAssignments holds what they see; wfShares lets them open the chosen project files; wfAssignPhotos holds their photos.
-const aErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v83), then try again." : e.message || String(e));
+const aErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v84), then try again." : e.message || String(e));
 const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["ok", "Done"], cancelled: ["neutral", "Cancelled"] };
 const asgBadge = (a) => { const b = ASG_ST[a.status] || ["neutral", a.status]; return h("span", { class: "nf-badge " + b[0] }, el("i"), b[1]); };
 const asgOf = (s) => (L.asg || []).filter((a) => a.stageId === s.id).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || (b.createdAt || 0) - (a.createdAt || 0));
 const shareKey = (a) => a.kind === "sub" ? a.assigneeUid : "crew_" + a.crewId;
 const APH = new Map();
+// The stage's checklists go with the assignment: their ids (the rules check them) and a copy of each one, because subcontractors can't read the checklist library.
+const asgCkIds = (s) => ((s.checklistIds || []).filter((id) => ((C.ckDefs ? C.ckDefs() : []) || []).some((c) => c.id === id)));
+const asgCkCopies = (s) => asgCkIds(s).map((id) => { const c = JSON.parse(JSON.stringify(((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === id)));
+  ["audience", "createdAt", "createdBy", "updatedAt", "updatedBy", "active"].forEach((k) => delete c[k]); return c; });
+const asgCkStale = (s, a) => asgCkIds(s).join() !== (a.checklistIds || []).join();
 function asgPhotos(a) {
   if (!APH.has(a.id)) { APH.set(a.id, { ok: false, list: [] }); const fb = C.fb;
     C.unsubs.push(fb.onSnapshot(fb.query(fb.collection(C.db, "wfAssignPhotos"), fb.where("assignmentId", "==", a.id)), (q) => { APH.set(a.id, { ok: true, list: q.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at) }); L.redraw && L.redraw(); },
@@ -3341,6 +3346,7 @@ function asgSheet(s, old) {
       title: s.name || "Stage", jobTitle: j.title || s.title || "", clientName: s.clientName || j.customer || "", address: s.address || j.address || "", phone: phone.checked ? s.clientPhone || "" : "",
       date: s.date || "", days: Number(s.days) || 1, instructions: instr.value.trim().slice(0, 3000),
       files: files.filter((d) => picked.has(d.id)).map((d) => ({ id: d.id, name: d.name, kind: d.kind || "file", type: d.type || "", chunks: d.chunks, size: d.size })),
+      checklistIds: asgCkIds(s), checklists: asgCkCopies(s),
       status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "" }, !old);
     a.id = ref.id;
     const b = fb.writeBatch(C.db); asgShares(b, a, old); const data = Object.assign({}, a); delete data.id;
@@ -3352,6 +3358,7 @@ function asgSheet(s, old) {
     seg, who, h("div", { class: "fields" }, h("label", { class: "full" }, "Instructions", instr),
       h("label", { class: "nf-check full" }, phone, el("span", null, s.clientPhone ? `Share the client's phone (${s.clientPhone})` : "Share the client's phone (none on this stage)"))),
     el("div", "section-title", "Files they can open"), fl,
+    el("div", "section-title", "Checklists"), asgCkIds(s).length ? el("p", "nf-muted", `Goes with it: ${asgCkIds(s).map((id) => (C.ckDefs().find((c) => c.id === id) || {}).name).join(", ")}. They fill it in on their phone and it shows on this stage.`) : el("p", "nf-muted", "This stage has no checklist."),
     el("p", "nf-muted", "They see the job, address, dates, your instructions and these files. Never prices, pay or billing."),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), save)]);
 }
@@ -3368,10 +3375,11 @@ function asgPanel(s) {
   const list = L.aOk ? asgOf(s) : null, live = (list || []).filter((a) => a.status !== "cancelled");
   return panel("Sent out", { icon: "users", sub: "Send this stage to a subcontractor or a crew's foreman. They see it on their phone and post photos.", action: s.status === "done" ? null : btn(live.length ? "Send to another" : "Send out", () => asgSheet(s), "secondary", { icon: "plus" }) },
     !list ? el("p", "nf-muted", "Loading…") : !list.length ? empty("users", "Not sent to anyone", "Send it to a subcontractor or a crew and they'll see it under Assignments.") :
-      h("div", { class: "nf-asg-list" }, ...list.map((a) => { const ph = a.status === "cancelled" ? null : asgPhotos(a), moved = a.status !== "cancelled" && a.status !== "done" && (a.date || "") !== (s.date || "");
+      h("div", { class: "nf-asg-list" }, ...list.map((a) => { const ph = a.status === "cancelled" ? null : asgPhotos(a), moved = a.status !== "cancelled" && a.status !== "done" && (a.date || "") !== (s.date || ""), ckOld = a.status !== "cancelled" && a.status !== "done" && asgCkStale(s, a);
         return h("div", { class: "nf-asg" + (a.status === "cancelled" ? " off" : "") },
-          h("div", { class: "nf-asg-h" }, h("span", {}, el("b", null, a.assigneeName), el("small", null, [a.kind === "sub" ? "Subcontractor" : "Crew", `sent ${fmtW(a.createdAt)}`, a.startedAt ? `started ${fmtW(a.startedAt)}` : "", a.doneAt ? `done ${fmtW(a.doneAt)}` : "", (a.files || []).length ? `${a.files.length} file${a.files.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "))), asgBadge(a)),
+          h("div", { class: "nf-asg-h" }, h("span", {}, el("b", null, a.assigneeName), el("small", null, [a.kind === "sub" ? "Subcontractor" : "Crew", `sent ${fmtW(a.createdAt)}`, a.startedAt ? `started ${fmtW(a.startedAt)}` : "", a.doneAt ? `done ${fmtW(a.doneAt)}` : "", (a.files || []).length ? `${a.files.length} file${a.files.length === 1 ? "" : "s"}` : "", (a.checklistIds || []).length ? `checklists ${(a.checklistIds || []).filter((id) => ckDone(s, id)).length} of ${a.checklistIds.length} sent` : ""].filter(Boolean).join(" · "))), asgBadge(a)),
           moved ? callout("warn", "calendar", el("p", null, `The stage is now ${s.date ? fmtD(s.date) : "not booked"}; they still see ${a.date ? fmtD(a.date) : "no date"}.`), btn("Update it", () => asgSheet(s, a), "secondary")) : null,
+          ckOld && !moved ? callout("warn", "list", el("p", null, "The stage's checklists changed since you sent this."), btn("Update it", () => asgSheet(s, a), "secondary")) : null,
           a.doneNote ? el("p", "nf-asg-note", `“${a.doneNote}”`) : null,
           ph && ph.err ? el("p", "nf-muted", ph.err) : ph && ph.list.length ? h("div", { class: "nf-asg-ph" }, ...ph.list.map((p) => h("button", { type: "button", onclick: () => asgPhotoView(p), title: p.caption || "" }, h("img", { src: p.data, alt: p.caption || "Photo", loading: "lazy" })))) : null,
           a.status === "cancelled" ? null : h("div", { class: "nf-form-a" }, btn("Cancel", () => asgCancel(a), "ghost"), btn("Edit", () => asgSheet(s, a), "secondary"))); })));
