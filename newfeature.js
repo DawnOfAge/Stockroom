@@ -2795,9 +2795,12 @@ function liveBillingPanel(j) {
 // ---- Pipeline
 function livePipeTab(v) {
   const t = today(), jobsToBill = liveJobs().filter((j) => j.jobNumber && j.status !== "cancelled" && billable(j) && r2(jobBudget(j) - jobBilled(j)) > 0.005 && workDone(j));
+  const toBill = new Set(jobsToBill.map((j) => j.id)), activeJobs = liveJobs().filter((j) => j.jobNumber && (j.status || "open") === "open" && !toBill.has(j.id))
+    .map((j) => [j, jobStageInfo(j).next || "9"]).sort((a, b) => a[1].localeCompare(b[1]) || String(b[0].jobNumber).localeCompare(String(a[0].jobNumber), undefined, { numeric: true })).map((x) => x[0]);
   const cols = [
-    ["quotes", "Quotes", L.quotes.filter((q) => ["draft", "sent", "changes"].includes(q.status)), (q) => [q.clientName, qL(q) + (q.title ? " · " + q.title : ""), qSums(q).total, qBadge(q), () => go({ type: "lquote", id: q.id })]],
-    ["quotes", "Approved, no job yet", L.quotes.filter((q) => q.status === "approved"), (q) => [q.clientName, qL(q), q.approved.total, depositOf(q) || !q.approved.deposit.amount ? badge("approved") : badge("issued", "No deposit yet"), () => go({ type: "lquote", id: q.id })]],
+    ["quotes", "Quotes", L.quotes.filter((q) => ["draft", "sent", "changes", "approved"].includes(q.status)).sort((x, y) => (x.status === "approved" ? 0 : 1) - (y.status === "approved" ? 0 : 1) || y.number - x.number),
+      (q) => [q.clientName, qL(q) + (q.title ? " · " + q.title : ""), qSums(q).total, q.status === "approved" ? (depositOf(q) || !q.approved.deposit.amount ? badge("approved", "Approved · make the job") : badge("issued", "Approved · no deposit yet")) : qBadge(q), () => go({ type: "lquote", id: q.id })]],
+    ["jobs", "Active jobs", activeJobs, (j) => { const r = jobStageInfo(j); return [j.customer || "", `Job ${j.jobNumber}${j.title ? " · " + j.title : ""}`, jobBudget(j), h("span", { class: "nf-inline" }, h("span", { class: "nf-badge " + JKB[r.k][0] }, el("i"), JKB[r.k][1]), r.next ? el("small", null, fmtD(r.next)) : null), () => go({ type: "ljob", id: j.id })]; }],
     ["jobs", "Done, to invoice", jobsToBill, (j) => [j.customer || "", `Job ${j.jobNumber}${j.title ? " · " + j.title : ""}`, r2(jobBudget(j) - jobBilled(j)), badge("ready"), () => go({ type: "ljob", id: j.id })]],
     ["invoices", "Invoices out", L.invs.filter((i) => i.status === "draft" || (i.status === "issued" && invBal(i).due > 0)), (i) => [i.clientName, `${iL(i)} · job ${i.jobNumber}`, i.status === "draft" ? i.total : invBal(i).due, i.status === "issued" && i.dueDate < t ? badge("w_danger", "Overdue") : invBadge(i), () => go({ type: "linv", id: i.id })]]];
   ui.pipe = ui.pipe || {};
@@ -2807,6 +2810,13 @@ function livePipeTab(v) {
       ...(items.length ? items.slice(0, all ? 9999 : 12).map((x) => { const [who, title, amt, b, open] = f(x); return h("button", { class: "nf-kcard", type: "button", onclick: open }, h("div", { class: "nf-kcard-top" }, el("span", null, who), amt != null ? el("b", null, $m(amt, 0)) : null), el("b", "nf-kcard-t", title), h("div", { class: "nf-kcard-f" }, b)); })
         .concat(items.length > 12 && !all ? [h("button", { class: "nf-col-more", type: "button", onclick: () => { ui.pipe[ci] = true; draw(); } }, `Show all ${items.length}`)] : []) : [el("p", "nf-col-empty", "Nothing here")])); })));
   if (!L.quotes.length && !L.invs.length) v.append(callout("info", "info", el("p", null, "Jobs from Jobber only show under \"Done, to invoice\" once you've set what was already billed in Jobber (on the job, under Billing), so nothing billed there is counted twice.")));
+}
+// Where an open job stands, the same way the Jobs tab shows it.
+const JKB = { setup: ["warn", "Needs stages"], unbooked: ["info", "Stages to book"], locate: ["danger", "Locate issue"], booked: ["accent", "Booked"], done: ["ok", "Stages done"] };
+function jobStageInfo(j) {
+  const ss = jobStagesL(j.jobNumber), t = today(), done = ss.filter((s) => s.status === "done").length, next = ss.filter((s) => s.status !== "done" && s.date).map((s) => s.date).sort()[0];
+  const locBad = ss.some((s) => s.needsLocate && s.status !== "done" && s.date && !stLocOk(s, s.date < t ? t : s.date));
+  return { next, k: !ss.length ? "setup" : done === ss.length ? "done" : locBad ? "locate" : ss.some((s) => s.status !== "done" && !s.date) ? "unbooked" : "booked" };
 }
 const billable = (j) => !!(jobQuote(j) || jobInvs(j).length || wfJob(j).billedBefore != null);
 const workDone = (j) => j.status === "completed" || (() => { const ss = jobStagesL(j.jobNumber); return ss.length > 0 && ss.every((s) => s.status === "done"); })();

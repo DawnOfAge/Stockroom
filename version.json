@@ -1,11 +1,9 @@
 {
-  "version": 93,
+  "version": 94,
   "date": "2026-12-06",
   "notes": [
-    "Workflow (beta) step 5: quotes, change orders, invoices, payments and follow-ups, laid out like the sandbox",
-    "Quotes from the price book with versions, optional items and an on-screen approval signature with deposit; an approved quote makes the job in the Job List",
-    "Change orders on a job (signed on screen), progress or final invoices with the deposit applied once, invoice numbers given when issued, payments recorded and voidable",
-    "Pipeline and Follow-ups tabs (quotes with no answer, deposits, overdue invoices, work done not invoiced, locates, warranty callbacks). Nothing is ever sent. Needs rules v80"
+    "Workflow Pipeline: Active jobs column is back (every open Job List job, soonest booked first, with where its stages stand)",
+    "Approved quotes now sit in the Quotes column, marked Approved"
   ],
   "releases": [
     {
