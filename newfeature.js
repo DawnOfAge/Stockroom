@@ -735,7 +735,7 @@ const BADGE = { draft: ["neutral", "Draft"], sent: ["info", "Awaiting response"]
   open: ["accent", "Active"], complete: ["ok", "Completed"], closed: ["neutral", "Archived"], scheduled: ["info", "Scheduled"], confirmed: ["accent", "Confirmed"], done: ["ok", "Completed"], inprog: ["accent", "In progress"], unscheduled: ["warn", "Unscheduled"],
   issued: ["warn", "Awaiting payment"], paid: ["ok", "Paid"], invdraft: ["neutral", "Draft"], covered: ["ok", "Covered by deposit"], ready: ["warn", "Ready to invoice"], recurring: ["neutral", "Recurring"], jobber: ["neutral", "From Jobber"], codraft: ["neutral", "Awaiting approval"], merged: ["info", "Merged into job"],
   loc_missing: ["danger", "No locate"], loc_requested: ["warn", "Locate requested"], loc_expired: ["danger", "Locate expired"], loc_expiring: ["warn", "Locate expiring"], loc_valid: ["ok", "Locate valid"],
-  w_active: ["ok", "Active"], w_expired: ["neutral", "Expired"], w_claim: ["warn", "Claim open"], w_danger: ["danger", "Overdue"], transferred: ["info", "Transferred"] };
+  w_active: ["ok", "Active"], w_expired: ["neutral", "Expired"], w_claim: ["warn", "Claim open"], w_danger: ["danger", "Overdue"], w_void: ["danger", "Void"], transferred: ["info", "Transferred"] };
 const badge = (k, text) => { const b = BADGE[k] || ["neutral", k]; return h("span", { class: "nf-badge " + b[0] }, el("i"), text || b[1]); };
 const visitState = (x) => x.completedAt ? "done" : x.checklist && x.checklist.some((c) => c.done) ? "inprog" : x.confirmedAt ? "confirmed" : x.date ? "scheduled" : "unscheduled";
 const chkCount = (x) => `${(x.checklist || []).filter((c) => c.done).length} of ${(x.checklist || []).length}`;
@@ -1777,9 +1777,9 @@ function runChecks() {
    wfProperties { clientId, label, street, city, postal, access, jobNumbers[], source, createdAt, updatedAt, createdBy, updatedBy }
    Nothing in the Job List, Jobs / POs or the schedule is changed: links are kept on these records by job number. */
 let L = null, IXL = null;
-const LTABS = [["lclients", "Clients", "users"], ["ljobs", "Jobs", "brief"], ["lweek", "Crew week", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
+const LTABS = [["lclients", "Clients", "users"], ["ljobs", "Jobs", "brief"], ["lweek", "Crew week", "calendar"], ["lcrew", "Crew phone view", "phone"], ["lwarr", "Warranties", "shield"], ["lbuild", "Build from Job List", "refresh"], ["lsettings", "Settings", "gear"]];
 function liveStart() {
-  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "" }; IXL = null;
+  if (L && L.uid === C.uid && L.gen === C.unsubs) return; L = { uid: C.uid, gen: C.unsubs, clients: [], props: [], cOk: false, pOk: false, err: "", settings: null, sOk: false, extras: new Map(), xOk: false, serr: "", jobs: new Map(), stages: [], jOk: false, stOk: false, jerr: "", signoffs: new Map(), warr: new Map(), sgOk: false, wOk: false, sgErr: "" }; IXL = null;
   const fb = C.fb, redraw = () => { IXL = null; if (root && root.isConnected && ui.mode === "live") draw(); };
   const fail = (e) => { L.err = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v76), then reload." : String(e && e.message || e); redraw(); };
   // Own listeners (not the app's listen()): a refusal here must not restart the app's other feeds. Stopped with them on sign-out.
@@ -1792,6 +1792,10 @@ function liveStart() {
   const jfail = (e) => { L.jerr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v78), then reload." : String(e && e.message || e); redraw(); };
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfJobs"), (s) => { L.jobs = new Map(s.docs.map((d) => [d.id, d.data()])); L.jOk = true; redraw(); }, jfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfStages"), (s) => { L.stages = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.stOk = true; redraw(); }, jfail));
+  // Sign-offs and warranties (step 4) fail on their own too.
+  const wfail = (e) => { L.sgErr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v79), then reload." : String(e && e.message || e); redraw(); };
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfSignoffs"), (s) => { L.signoffs = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); L.sgOk = true; redraw(); }, wfail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfWarranties"), (s) => { L.warr = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); L.wOk = true; redraw(); }, wfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
 }
 // Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
@@ -1872,8 +1876,9 @@ function drawLive(body) {
   if (L.err) return body.append(callout("danger", "lock", el("b", null, "Can't read the live records"), el("p", null, L.err)));
   if (!L.cOk || !L.pOk) return body.append(empty("refresh", "Loading clients…", ""));
   const top = ui.stack[ui.stack.length - 1];
-  if (top) { const base = LTABS.find((x) => x[0] === (ui.ltab || "lclients")) || LTABS[0], lab = (r) => r.type === "ljob" ? "Job " + ((jbById(r.id) || {}).jobNumber || "") : (lget(r.id) || {}).name || "…";
+  if (top) { const base = LTABS.find((x) => x[0] === (ui.ltab || "lclients")) || LTABS[0], lab = (r) => r.type === "ljob" ? "Job " + ((jbById(r.id) || {}).jobNumber || "") : r.type === "lwarr" ? "Warranty " + ((L.warr.get(r.id) || {}).number || "") : (lget(r.id) || {}).name || "…";
     body.append(h("nav", { class: "nf-crumbs" }, h("button", { type: "button", onclick: () => { ui.stack = []; draw(); } }, base[1]), ...ui.stack.flatMap((r, i) => [ico("chev", "nf-sep"), i === ui.stack.length - 1 ? el("span", "cur", lab(r)) : h("button", { type: "button", onclick: () => { ui.stack = ui.stack.slice(0, i + 1); draw(); } }, lab(r))])));
+    if (top.type === "lwarr") { if (L.sgErr) return body.append(callout("danger", "lock", el("p", null, L.sgErr))); if (!L.wOk || !L.sgOk) return body.append(empty("refresh", "Loading…", "")); const w = L.warr.get(top.id); return w ? liveWarrantyPage(body, w) : body.append(empty("info", "Not found", "That warranty isn't here.")); }
     if (top.type === "ljob") { const j = jbById(top.id); if (!j) return body.append(empty("info", "Not found", "That job isn't in the Job List any more.")); if (L.jerr) return body.append(callout("danger", "lock", el("p", null, L.jerr))); if (!L.jOk || !L.stOk || !L.sOk) return body.append(empty("refresh", "Loading…", ""));
       if (!L.settings) return body.append(empty("gear", "Set up the settings first", "")); return liveJobPage(body, j); }
     const c = lget(top.id); if (!c) return body.append(empty("info", "Not found", "That client isn't here any more.")); if (c.mergedInto) return body.append(callout("info", "swap", h("p", {}, "This client was merged into ", h("button", { class: "nf-link", type: "button", onclick: () => { ui.stack = [{ type: "lclient", id: c.mergedInto }]; draw(); } }, (lget(c.mergedInto) || {}).name || "another client"), ".")));
@@ -1883,6 +1888,7 @@ function drawLive(body) {
   if (ui.ltab === "ljobs") return liveJobsTab(body);
   if (ui.ltab === "lweek") return liveWeekTab(body);
   if (ui.ltab === "lcrew") return liveCrewTab(body);
+  if (ui.ltab === "lwarr") return liveWarrTab(body);
   return liveClientsTab(body);
 }
 function liveClientsTab(v) {
@@ -2224,7 +2230,7 @@ function liveJobPage(v, j) {
       h("div", { class: "nf-form-a" }, plan.length ? btn(`Create ${plan.length} stage${plan.length === 1 ? "" : "s"}`, async (ev) => { ev.currentTarget.disabled = true; try { await createStages(j, plan.map((p) => p.def)); C.toast("Stages created"); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } }, "primary", { icon: "check" }) : btn("Add stage", () => addStageSheet(j), "primary", { icon: "plus" })));
   } else stagesPanel = panel("Stages", { icon: "layers", sub: "In the order they run. Book each one on a crew and day; that also fills Job Scheduling." }, h("div", { class: "nf-stlist" }, ...ss.map((s) => stageRow(s, j))));
   const linesPanel = panel("Line items", { icon: "file", sub: "From the Job List" }, lines.length ? table([{ l: "Item" }, { l: "Qty", cls: "num" }, { l: "Total", cls: "num" }], lines.map((l) => ({ cells: [cellMain(l.name, l.desc || ""), l.qty != null ? String(l.qty) : "—", l.total != null && l.total !== 1 ? $m(l.total) : "—"] })), "minmax(0,1fr) 70px 110px", { cls: "bare" }) : el("p", "nf-muted", "None on the Job List row."));
-  v.append(layout([stagesPanel, linesPanel], [liveLocatePanel(j), livePermitPanel(j), panel("For the crew", { icon: "users", sub: "Shown on their phone with each stage" }, kv([["Client", I.name || "—"], ["Phone", I.phone || "—"], ["Address", I.address || "—"], ["Access", I.access || "—"]]),
+  v.append(layout([stagesPanel, liveSignPanel(j), linesPanel], [liveLocatePanel(j), livePermitPanel(j), panel("For the crew", { icon: "users", sub: "Shown on their phone with each stage" }, kv([["Client", I.name || "—"], ["Phone", I.phone || "—"], ["Address", I.address || "—"], ["Access", I.access || "—"]]),
       I.p ? null : el("p", "nf-muted nf-foot", "Link this job to a client and property (Build from Job List) to add access notes."))]));
 }
 function stageRow(s, j) {
@@ -2348,6 +2354,161 @@ function liveCrewTab(v) {
         x.run ? el("small", null, "Done") : x.c && C.openFill && s.status !== "done" ? btn("Fill in", () => C.openFill(x.cid, runKey(s)), "secondary") : null))) : null,
       s.status === "done" ? el("p", "nf-pc-ok", `✓ Done ${fmtW(s.completedAt)}`) : h("div", { class: "nf-pc-a" }, s.status === "open" && now ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
         btn("Mark done", () => tryComplete(s), "primary", { icon: "check", disabled: bad })))); });
+}
+
+// ===== Live step 4: client sign-off, warranty certificates, claims linked to the warranty callbacks
+const CERT_TERMS = "Covers the work listed above at the property shown, from the date the work was completed. When the property is sold, transferable items move to the new owner; the others end on the transfer date.";
+const signoffOf = (j) => j && L.signoffs.get(j.id);
+const warrOf = (j) => j && L.warr.get(j.id);
+const callbacks = () => (C.callbacks ? C.callbacks() : []) || [];
+const cbFor = (jn) => callbacks().filter((x) => String(x.po || "").trim() === String(jn).trim());
+const s4Err = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v79), then try again." : e.message || String(e));
+// Warranty items for a job: its line items whose price book item has a warranty term in Settings › Line items.
+function liveWarrantyItems(j, start) {
+  return jobLines(j).filter((l) => l.qty !== 0 && l.total !== 0).map((l) => { const b = pbMatch(l.name), w = b && lextra(b.id).warranty;
+    return w && w.term && w.term !== "none" ? { name: String(l.name).slice(0, 160), term: w.term, years: w.term === "years" ? Number(w.years) || 1 : 0, transferable: !!w.transferable, ends: w.term === "years" ? addYears(start, Number(w.years) || 1) : null, endedAt: null } : null; }).filter(Boolean);
+}
+const wStateL = (w, d) => w.status === "void" ? "void" : cbFor(w.jobNumber).some((x) => x.status !== "done") ? "claim" : w.items.some((it) => itemActive(it, d || today())) ? "active" : "expired";
+
+// ---- Job page panel
+function liveSignPanel(j) {
+  const sg = signoffOf(j), w = warrOf(j), I = jobInfo(j), cbs = cbFor(j.jobNumber);
+  if (!L.sgErr && (!L.sgOk || !L.wOk)) return panel("Sign-off and warranty", { icon: "shield" }, el("p", "nf-muted", "Loading…"));
+  const signPart = L.sgErr ? callout("danger", "lock", el("p", null, L.sgErr)) : sg ? h("div", { class: "nf-sign one" }, sigBlock(sg, "Client signed off"), el("small", "nf-muted", `Taken by ${sg.by}${sg.stagesTotal ? ` · ${sg.stagesDone} of ${sg.stagesTotal} stages were done` : ""}`))
+    : h("div", { class: "nf-signoff" }, h("p", {}, el("b", null, "Client sign-off"), el("br"), el("small", "nf-muted", "The client signs on this screen when the work is done. It's kept as signed and can't be edited.")), btn("Get client sign-off", () => liveSignoffSheet(j), "secondary", { icon: "pen" }));
+  let wPart;
+  if (w) wPart = h("button", { class: "nf-who", type: "button", onclick: () => go({ type: "lwarr", id: j.id }) }, ico("shield", "t-warranties"), h("span", {}, el("b", null, `Warranty ${w.number}`), el("small", null, `${w.items.length} item${w.items.length === 1 ? "" : "s"} · from ${fmtY(w.start)} · ${w.holder}`)), wBadge(w));
+  else { const items = liveWarrantyItems(j, (sg && dayKey(sg.at)) || today());
+    wPart = h("div", {}, items.length ? h("ul", { class: "nf-rules" }, ...items.map((it) => h("li", {}, ico("check"), el("span", null, `${it.name}: ${wtyText(it).toLowerCase()}${it.transferable ? ", transferable" : ""}`)))) : el("p", "nf-muted", "None of this job's line items has a warranty term. Set terms in Settings › Line items."),
+      items.length ? h("div", { class: "nf-form-a" }, btn("Issue warranty certificate", () => issueSheet(j), sg ? "primary" : "secondary", { icon: "shield" })) : null); }
+  return panel("Sign-off and warranty", { icon: "shield", sub: "Kept with the job. Nothing is sent to the client." }, signPart, el("div", "nf-label nf-gap", "Warranty"), wPart,
+    cbs.length ? h("div", {}, el("div", "nf-label nf-gap", `Warranty callbacks on job ${j.jobNumber}`), ...cbs.map(cbRow)) : null);
+}
+const cbRow = (x) => h("button", { class: "nf-who", type: "button", onclick: () => C.openCallback && C.openCallback(x) }, ico("inbox"), h("span", {}, el("b", null, `${x.number} · ${fmtD(x.date)}`), el("small", null, x.issue || "")),
+  badge(x.status === "done" ? "done" : "w_claim", x.status === "done" ? "Completed" : "Open"));
+const wBadge = (w) => { const k = wStateL(w); return k === "void" ? h("span", { class: "nf-badge danger" }, el("i"), "Void") : badge("w_" + k); };
+
+function liveSignoffSheet(j) {
+  const I = jobInfo(j), ss = jobStagesL(j.jobNumber), open = ss.filter((s) => s.status !== "done"), lines = jobLines(j).filter((l) => l.qty !== 0);
+  const statement = `I confirm the work at ${I.address || "the property"} is complete as described below, and the site was left clean.`;
+  const f = signFields({ name: I.name && !/ (holdings|management|rentals|corp|inc|ltd)\b/i.test(I.name) ? I.name : "" });
+  C.openSheet([h("h2", { text: "Client sign-off" }), open.length ? callout("warn", "info", el("p", null, `${open.length} stage${open.length === 1 ? " isn't" : "s aren't"} marked done yet: ${open.map((s) => s.name).join(", ")}.`)) : null,
+    el("p", "note", statement), lines.length ? h("ul", { class: "nf-scope" }, ...lines.map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))) : null, ...f.nodes,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const r = f.read(); if (!r) return; const b = ev.currentTarget; b.disabled = true;
+      const doc = { jobNumber: String(j.jobNumber), jobId: j.id, name: r.name.slice(0, 160), img: r.img, statement: statement.slice(0, 1000), scope: lines.slice(0, 200).map((l) => `${l.name}${l.qty != null && l.qty !== 1 ? " × " + l.qty : ""}`.slice(0, 300)),
+        stagesDone: ss.length - open.length, stagesTotal: ss.length, at: Date.now(), by: whoAmI(), byUid: C.uid || "" };
+      try { await C.fb.setDoc(C.fb.doc(C.db, "wfSignoffs", j.id), doc); C.closeSheet(); C.toast("Sign-off saved. Nothing was sent."); } catch (e) { b.disabled = false; C.toast(s4Err(e), 6000); } } }, "Save sign-off"))]);
+}
+function issueSheet(j) {
+  const sg = signoffOf(j), I = jobInfo(j), start = h("input", { type: "date", value: (sg && dayKey(sg.at)) || today(), max: today() });
+  const holder = h("input", { type: "text", maxlength: "160", value: (sg && sg.name) || I.name || "", placeholder: "Owner's name" }), list = h("div");
+  const paint = () => { const items = liveWarrantyItems(j, start.value || today());
+    fill(list, table([{ l: "Covered work" }, { l: "Term" }, { l: "Until" }], items.map((it) => ({ cells: [cellMain(it.name, it.transferable ? "Transferable" : "Not transferable"), wtyText(it), it.term === "lifetime" ? "Lifetime" : fmtY(it.ends)] })), "minmax(0,1.6fr) 90px 110px", { cls: "bare" })); };
+  start.addEventListener("change", paint); paint();
+  C.openSheet([h("h2", { text: `Warranty for job ${j.jobNumber}` }), !sg ? callout("warn", "info", el("p", null, "There's no client sign-off on this job yet. You can still issue it (for example for work signed on paper).")) : null,
+    h("div", { class: "fields" }, h("label", {}, "Work completed on", start), h("label", {}, "Issued to", holder)), list,
+    el("p", "note", "The number, job and dates can't be changed afterwards. Terms come from Settings › Line items."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const items = liveWarrantyItems(j, start.value || today()); if (!items.length) return C.toast("No line item on this job carries a warranty.");
+      if (!holder.value.trim()) return C.toast("Enter who the warranty is issued to."); const b = ev.currentTarget; b.disabled = true;
+      const doc = { number: ("W-" + j.jobNumber).slice(0, 40), jobNumber: String(j.jobNumber), jobId: j.id, clientId: I.c ? I.c.id : null, propertyId: I.p ? I.p.id : null, clientName: I.name.slice(0, 160), address: I.address.slice(0, 200),
+        start: start.value || today(), items, holder: holder.value.trim().slice(0, 160), transfers: [], claims: [], status: "active", voidReason: "", issuedAt: Date.now(), issuedBy: whoAmI(), issuedUid: C.uid || "", updatedAt: Date.now(), updatedBy: whoAmI() };
+      try { await C.fb.setDoc(C.fb.doc(C.db, "wfWarranties", j.id), doc); C.closeSheet(); C.toast("Warranty issued. Nothing was sent."); go({ type: "lwarr", id: j.id }); } catch (e) { b.disabled = false; C.toast(s4Err(e), 6000); } } }, "Issue warranty"))]);
+}
+
+// ---- One warranty
+async function updWarr(w, patch, msg) {
+  try { await C.fb.updateDoc(C.fb.doc(C.db, "wfWarranties", w.id), Object.assign(patch, { updatedAt: Date.now(), updatedBy: whoAmI() })); if (msg) C.toast(msg); return true; } catch (e) { C.toast(s4Err(e), 6000); return false; }
+}
+function printCert(node) {
+  document.body.classList.add("nf-printing"); node.classList.add("nf-print-me");
+  const done = () => { document.body.classList.remove("nf-printing"); node.classList.remove("nf-print-me"); window.removeEventListener("afterprint", done); };
+  window.addEventListener("afterprint", done); window.print(); setTimeout(done, 1500);
+}
+function liveWarrantyPage(v, w) {
+  const j = jbById(w.jobId), d = today(), cbs = cbFor(w.jobNumber), open = cbs.filter((x) => x.status !== "done").length, active = w.items.filter((it) => itemActive(it, d)), sg = L.signoffs.get(w.jobId), isVoid = w.status === "void";
+  const blk = (l, b, s2) => h("div", {}, el("span", "nf-label", l), el("b", null, b), s2 ? el("span", null, s2) : null);
+  const cert = h("div", { class: "nf-cert" + (isVoid ? " void" : "") },
+    h("div", { class: "nf-cert-top" }, ico("shield"), el("span", "nf-label", "ProCore Foundation Repair Systems"), el("h2", null, "Certificate of warranty"), el("small", null, "No. " + w.number + (isVoid ? " · VOID" : ""))),
+    h("div", { class: "nf-doc-top" }, blk("Issued to", w.holder, w.transfers.length ? `Transferred from ${w.transfers[w.transfers.length - 1].from}` : "Original owner"), blk("Property", w.address || "—"), blk("Work completed", fmtY(w.start), "Job " + w.jobNumber)),
+    table([{ l: "Covered work" }, { l: "Term" }, { l: "Until", cls: "hide-sm" }, { l: "Transferable", cls: "hide-sm" }], w.items.map((it) => ({ cls: itemActive(it, d) ? "" : "muted",
+      cells: [cellMain(it.name, it.endedAt ? `Ended ${fmtY(it.endedAt)} at transfer (not transferable)` : !itemActive(it, d) ? "Expired" : ""), wtyText(it), it.term === "lifetime" ? "Lifetime" : fmtY(it.ends), it.transferable ? "Yes" : "No"] })), "minmax(0,1.6fr) 100px minmax(0,1fr) 110px"),
+    el("p", "nf-cert-fine", (L.settings && L.settings.certTerms) || CERT_TERMS),
+    h("div", { class: "nf-cert-sign" }, h("div", {}, el("span", "nf-sig-name", w.issuedBy), el("small", null, "ProCore · authorized signature")), h("div", {}, el("b", null, fmtY(dayKey(w.issuedAt))), el("small", null, "Date issued"))));
+  v.append(recHead({ type: "warranties", title: `Warranty ${w.number}`, badges: [wBadge(w), w.transfers.length ? badge("transferred") : null],
+    sub: [j ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "ljob", id: j.id }) }, `Job ${w.jobNumber}`) : el("span", null, `Job ${w.jobNumber}`), w.clientId && lget(w.clientId) ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: w.clientId }) }, w.clientName) : el("span", null, w.clientName), w.address ? h("span", { class: "nf-addr" }, ico("pin"), w.address) : null],
+    actions: [btn("Print or save PDF", () => printCert(cert), "secondary", { icon: "file" }), !isVoid ? btn("Transfer to new owner", () => liveTransferSheet(w), "secondary", { icon: "swap", disabled: !active.some((it) => it.transferable) }) : null,
+      !isVoid && C.newCallback ? btn("Log a claim", () => C.newCallback({ po: w.jobNumber, jobName: [w.clientName, w.address].filter(Boolean).join(" · ") }), "primary", { icon: "plus" }) : null],
+    kpis: [["Holder", w.holder], ["Started", fmtY(w.start)], ["Covered", `${active.length} of ${w.items.length} active`], ["Claims", String(cbs.length), open ? `${open} open` : null, open ? "warn" : ""]] }));
+  if (isVoid) v.append(callout("danger", "x", el("b", null, "This certificate was voided"), el("p", null, w.voidReason || "")));
+  const dec = new Map((w.claims || []).map((c) => [c.callbackId, c]));
+  const claims = panel("Claims", { icon: "inbox", sub: "Warranty callbacks on this job number (Admin Tools › Damage & warranty). Claims stay there; here you record whether each one was covered." },
+    cbs.length ? table([{ l: "Callback" }, { l: "Status" }, { l: "Warranty decision" }], cbs.map((x) => { const c = dec.get(x.id);
+      return { cells: [h("button", { class: "nf-link nf-cell", type: "button", onclick: () => C.openCallback && C.openCallback(x) }, h("span", {}, el("b", null, `${x.number} · ${fmtD(x.date)}`), el("small", null, x.issue || ""))),
+        badge(x.status === "done" ? "done" : "w_claim", x.status === "done" ? "Completed" : "Open"),
+        isVoid ? el("span", "nf-muted", c ? c.decision : "—") : h("span", { class: "nf-inline" }, c ? el("small", null, `${c.decision}${c.item ? " · " + c.item : ""}`) : el("small", "nf-muted", "Not decided"), btn(c ? "Change" : "Decide", () => claimDecisionSheet(w, x), "ghost"))] }; }), "minmax(0,1.4fr) 110px minmax(0,1.2fr)")
+      : el("p", "nf-muted", `No warranty callbacks with job number ${w.jobNumber}.`));
+  const hist = panel("Transfers", { icon: "swap" }, w.transfers.length ? h("ol", { class: "nf-feed" }, ...w.transfers.slice().reverse().map((t) => h("li", {}, el("span", null, `${t.from} → ${t.to}`), el("small", null, `${fmtY(t.date)} · by ${t.by || "?"}`)))) : el("p", "nf-muted", "Still with the original owner."));
+  const signP = panel("Client sign-off", { icon: "pen" }, sg ? sigBlock(sg, "Signed off") : el("p", "nf-muted", "No sign-off on record for this job."));
+  const meta = panel("Record", { icon: "info" }, kv([["Issued", `${fmtW(w.issuedAt)} by ${w.issuedBy}`], ["Last change", `${fmtW(w.updatedAt)} by ${w.updatedBy}`]]),
+    !isVoid ? h("div", { class: "nf-form-a" }, btn("Void certificate", () => voidSheet(w), "ghost")) : null);
+  v.append(layout([panel(null, { cls: "nf-cert-wrap" }, cert), claims], [hist, signP, meta]));
+}
+function liveTransferSheet(w) {
+  const to = h("input", { type: "text", maxlength: "160", placeholder: "New owner's name" }), date = h("input", { type: "date", value: today() }), d = today(), moves = w.items.filter((it) => itemActive(it, d));
+  C.openSheet([h("h2", { text: `Transfer warranty ${w.number}` }), el("p", "note", `From ${w.holder}. Use this when the house is sold.`), h("div", { class: "fields" }, h("label", { class: "full" }, "New owner", to), h("label", {}, "Transfer date", date)),
+    h("ul", { class: "nf-rules" }, ...moves.map((it) => h("li", { class: it.transferable ? "" : "no" }, ico(it.transferable ? "check" : "x"), el("span", null, `${it.name}: ${it.transferable ? "moves to the new owner" : "ends on the transfer date"}`)))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const n = to.value.trim(), on = date.value || today(); if (!n) return C.toast("Enter the new owner's name.");
+      const items = w.items.map((it) => (itemActive(it, on) && !it.transferable ? Object.assign({}, it, { endedAt: on }) : it));
+      if (await updWarr(w, { holder: n.slice(0, 160), items, transfers: (w.transfers || []).concat({ from: w.holder, to: n.slice(0, 160), date: on, at: Date.now(), by: whoAmI() }) }, "Transferred")) C.closeSheet(); } }, "Transfer"))]);
+}
+const DECISIONS = ["Covered under warranty", "Not covered: explained to the client", "Not a defect: no work needed", "Covered by a new quote"];
+function claimDecisionSheet(w, x) {
+  const cur = (w.claims || []).find((c) => c.callbackId === x.id) || {};
+  const dsel = h("select", {}, ...DECISIONS.map((t) => h("option", { value: t, selected: cur.decision === t }, t)));
+  const isel = h("select", {}, h("option", { value: "" }, "—"), ...w.items.map((it) => h("option", { value: it.name, selected: cur.item === it.name }, it.name)));
+  C.openSheet([h("h2", { text: `Claim ${x.number}` }), el("p", "note", x.issue || ""), h("div", { class: "fields" }, h("label", { class: "full" }, "Decision", dsel), h("label", { class: "full" }, "Warranty item", isel)),
+    el("p", "note", "The callback itself (cost, who's at fault) stays in Admin Tools and isn't changed here."),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
+      const rest = (w.claims || []).filter((c) => c.callbackId !== x.id);
+      if (await updWarr(w, { claims: rest.concat({ callbackId: x.id, number: x.number || "", decision: dsel.value, item: isel.value, at: Date.now(), by: whoAmI() }) }, "Saved")) C.closeSheet(); } }, "Save"))]);
+}
+function voidSheet(w) {
+  const why = h("textarea", { rows: "2", maxlength: "300", placeholder: "Why (e.g. issued on the wrong job)" });
+  C.openSheet([h("h2", { text: `Void warranty ${w.number}` }), el("p", "note", "The certificate stays on record marked VOID. It can't be un-voided or issued again for this job."), h("label", { class: "cl-notes" }, "Reason", why),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "danger confirm", type: "button", onclick: async () => {
+      if (!why.value.trim()) return C.toast("Enter the reason."); if (await updWarr(w, { status: "void", voidReason: why.value.trim().slice(0, 300) }, "Voided")) C.closeSheet(); } }, "Void"))]);
+}
+
+// ---- Warranties tab
+function liveWarrTab(v) {
+  if (L.sgErr) return v.append(callout("danger", "lock", el("b", null, "Can't read sign-offs and warranties"), el("p", null, L.sgErr)));
+  if (!L.wOk || !L.sgOk || !L.sOk || !L.jOk) return v.append(empty("refresh", "Loading warranties…", ""));
+  const all = [...L.warr.values()], d = today(), st = new Map(all.map((w) => [w.id, wStateL(w, d)])); ui.lwf = ui.lwf || "all"; ui.lwn = ui.lwn || 50;
+  const toIssue = [...L.signoffs.values()].filter((s) => !L.warr.has(s.jobId)).map((s) => ({ s, j: jbById(s.jobId) })).filter((x) => x.j && liveWarrantyItems(x.j, dayKey(x.s.at)).length);
+  const test = { all: (w) => st.get(w.id) !== "void", active: (w) => st.get(w.id) === "active", claim: (w) => st.get(w.id) === "claim", transferred: (w) => w.transfers.length > 0 && st.get(w.id) !== "void", expired: (w) => st.get(w.id) === "expired", void: (w) => st.get(w.id) === "void" };
+  v.append(pageHead("Warranties", `${all.length.toLocaleString("en-CA")} certificate${all.length === 1 ? "" : "s"} · issued from a job once the client signs off`, [btn("Certificate wording", () => certTermsSheet(), "secondary", { icon: "pen" })]));
+  if (toIssue.length) v.append(panel("Signed off, warranty not issued yet", { icon: "pen" }, table([{ l: "Job" }, { l: "Signed", cls: "hide-sm" }, { l: "", cls: "chev" }],
+    toIssue.map(({ s, j }) => ({ go: () => go({ type: "ljob", id: j.id }), cells: [cellMain(`${j.jobNumber}${j.title ? " · " + j.title : ""}`, s.name), fmtW(s.at), ico("chev")] })), "minmax(0,1fr) 160px 24px")));
+  const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by holder, number, job # or address", value: ui.lwq || "" })), box = h("div");
+  const filters = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All"], ["active", "Active"], ["claim", "Claim open"], ["transferred", "Transferred"], ["expired", "Expired"], ["void", "Void"]].map(([k, l]) =>
+    h("button", { type: "button", role: "tab", "aria-selected": String(ui.lwf === k), class: ui.lwf === k ? "on" : "", onclick: () => { ui.lwf = k; ui.lwn = 50; draw(); } }, l, el("span", "nf-count", all.filter(test[k]).length.toLocaleString("en-CA")))));
+  const paint = () => { const q = (ui.lwq || "").toLowerCase().trim();
+    const list = all.filter((w) => test[ui.lwf](w) && (!q || [w.number, w.holder, w.clientName, w.address, w.jobNumber].join(" ").toLowerCase().includes(q))).sort((a, b) => b.start.localeCompare(a.start) || b.issuedAt - a.issuedAt), shown = list.slice(0, ui.lwn);
+    fill(box, list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
+      shown.map((w) => ({ go: () => go({ type: "lwarr", id: w.id }), cells: [cellMain(`${w.number} · ${w.holder}`, w.address || ""), el("small", null, w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")), fmtY(w.start), h("span", { class: "nf-inline" }, wBadge(w), w.transfers.length ? badge("transferred") : null), ico("chev")] })),
+      "minmax(0,1.3fr) minmax(0,1.6fr) 130px 190px 24px") : empty("shield", all.length ? "No warranties match" : "No warranties yet", all.length ? "Try another name, number or filter." : "Open a job, get the client's sign-off, then issue the warranty."),
+      list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 50 more", () => { ui.lwn += 50; paint(); }, "secondary")) : null); };
+  search.querySelector("input").addEventListener("input", (e) => { ui.lwq = e.target.value; ui.lwn = 50; paint(); });
+  v.append(panel(null, null, h("div", { class: "nf-listbar" }, search, filters), box)); paint();
+}
+function certTermsSheet() {
+  if (!L.settings) return C.toast("Set up the settings first.");
+  const t = h("textarea", { rows: "5", maxlength: "2000" }); t.value = L.settings.certTerms || CERT_TERMS;
+  C.openSheet([h("h2", { text: "Certificate wording" }), el("p", "note", "The small print on every warranty certificate, including ones already issued."), h("label", { class: "cl-notes" }, "Wording", t),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { t.value = CERT_TERMS; } }, "Use the default"), h("button", { class: "primary", type: "button", onclick: () => { const x = t.value.trim(); C.closeSheet(); saveSettings((s) => { s.certTerms = x === CERT_TERMS ? "" : x.slice(0, 2000); }); } }, "Save"))]);
 }
 
 const CSS = `
@@ -2569,6 +2730,10 @@ const CSS = `
 .nf-form.one { grid-template-columns: 1fr; }
 /* certificate */
 .nf-cert-wrap .nf-pb { padding: 0; }
+.nf-link.nf-cell { text-align: left; text-decoration: none; } .nf-label.nf-gap { display: block; margin: 16px 0 8px; } .nf-cert.void { opacity: .6; } .nf-cert.void .nf-cert-top small { color: var(--danger, #c0392b); font-weight: 700; }
+@media print { body.nf-printing * { visibility: hidden !important; } body.nf-printing .nf-print-me, body.nf-printing .nf-print-me * { visibility: visible !important; }
+  body.nf-printing .nf-print-me { position: fixed; left: 0; top: 0; width: 100%; margin: 0; background: #fff !important; color: #000 !important; box-shadow: none; }
+  body.nf-printing .nf-print-me * { color: #000 !important; } }
 .nf-cert { margin: 14px; padding: 26px 24px 22px; border: 1px solid var(--line); outline: 3px double color-mix(in srgb, var(--ok) 45%, var(--line)); outline-offset: -9px; border-radius: 10px; display: grid; gap: 18px; background: var(--surface); }
 .nf-cert-top { display: grid; justify-items: center; text-align: center; gap: 2px; } .nf-cert-top > .nf-ic { width: 34px; height: 34px; color: var(--ok); margin-bottom: 4px; }
 .nf-cert-top h2 { margin: 2px 0 0; font-family: Georgia, "Times New Roman", serif; font-weight: 600; font-size: 1.6rem; letter-spacing: .01em; } .nf-cert-top small { color: var(--muted); font-family: var(--f-mono); font-size: .8rem; }

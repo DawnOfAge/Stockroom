@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 91; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 92; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -603,7 +603,9 @@ function renderItemList() {
 
 // ---------- item detail ----------
 function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes.flat().filter((n) => n != null && n !== false)); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
-function closeSheet() { $("sheet").hidden = true; }
+function closeSheet() { $("sheet").hidden = true; if (S.nfPending) { S.nfPending = false; if (S.view === "newfeature") render(); } }
+// Workflow screens redraw on data changes, but not under an open sheet (that would throw away what's being typed): wait for it to close.
+function nfRender() { if ($("sheet").hidden) render(); else S.nfPending = true; }
 $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) closeSheet(); });
 
 function openItemDetail(id) {
@@ -8009,7 +8011,7 @@ const schedId = (date, crewId) => `${date}_${crewId}`;
 const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
 function startSchedData() {
   listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
-    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view) || (S.view === "newfeature" && $("sheet").hidden)) render(); schedGeoFill(); });
+    (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); schedGeoFill(); });
 }
 const schedCrews = () => S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
 function schedAt(date, crewId) {
@@ -8521,7 +8523,7 @@ function startDamageData() {
     parts[part] = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     const m = new Map(); Object.values(parts).flat().forEach((x) => m.set(x.id, x)); S[key] = [...m.values()].sort((a, b) => b.createdAt - a.createdAt);
     const fresh = coll === "damageReports" && S[loadedKey] && S[key].some((x) => x.status === "new" && !before.has(x.id) && x.createdByUid !== S.user.uid); S[loadedKey] = true;
-    if (["home", "onsite", "admintools", "employees"].includes(S.view)) render(); if (coll === "damageReports") { drMaybePrompt(fresh); noticesCheck(); } }; };
+    if (["home", "onsite", "admintools", "employees"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); if (coll === "damageReports") { drMaybePrompt(fresh); noticesCheck(); } }; };
   const dr = mergeInto("damages", "drLoaded", "damageReports"), wr = mergeInto("warranties", "wrLoaded", "warranties");
   if (isAdmin()) { listen(fb.query(col("damageReports"), fb.orderBy("createdAt", "desc"), fb.limit(600)), dr("all")); listen(fb.query(col("warranties"), fb.orderBy("createdAt", "desc"), fb.limit(600)), wr("all")); return; }
   listen(fb.query(col("damageReports"), fb.where("createdByUid", "==", S.user.uid)), dr("mine"));
@@ -8644,12 +8646,12 @@ function wrRow(x) {
       el("small", null, [x.atFault ? "At fault" : "Not at fault", fmtDay(x.date), x.atFault ? whoText(x) : "", x.cost != null ? `${money(x.cost)} labour${x.hours ? " · " + x.hours + " h" : ""}` : ""].filter(Boolean).join(" · "))),
     el("span", "tag " + (x.atFault ? "out" : "acc"), x.atFault ? "At fault" : "Not at fault"), el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
 }
-function openWarrantyForm(x) {
+function openWarrantyForm(x, pre) {
   if (!isAdmin()) { openSheet([h("h2", { text: "Warranty " + x.number }), h("dl", { class: "kv" }, h("dt", { text: "Job" }), h("dd", { text: coJob(x) }), h("dt", { text: "Date" }), h("dd", { text: fmtDay(x.date) }), h("dt", { text: "Labour cost" }), h("dd", { text: x.cost != null ? money(x.cost) : "Not completed yet" })), h("p", { class: "co-text", text: x.issue }), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]); return; }
   const books = S.jobBook.slice().sort((a, b) => String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
-  const jn = h("input", { type: "text", maxlength: "80", list: "wrJobs", placeholder: "e.g. 25-310", value: x ? x.po || "" : "" });
+  const jn = h("input", { type: "text", maxlength: "80", list: "wrJobs", placeholder: "e.g. 25-310", value: x ? x.po || "" : (pre && pre.po) || "" });
   const dl = h("datalist", { id: "wrJobs" }, ...books.map((j) => h("option", { value: j.jobNumber }, [j.customer, j.address].filter(Boolean).join(" · "))));
-  const cust = h("input", { type: "text", maxlength: "120", placeholder: "Customer / address", value: x ? x.jobName || "" : "" });
+  const cust = h("input", { type: "text", maxlength: "120", placeholder: "Customer / address", value: x ? x.jobName || "" : (pre && pre.jobName) || "" });
   jn.addEventListener("change", () => { const j = books.find((b) => String(b.jobNumber) === jn.value.trim()); if (j && !cust.value) cust.value = [j.customer, j.address].filter(Boolean).join(" · "); });
   const date = h("input", { type: "date", value: x ? x.date : dayKey(), max: dayKey() });
   const issue = h("textarea", { rows: "3", maxlength: "3000", placeholder: "What the client called about, e.g. crack injected in May is leaking again at the bottom" }); issue.value = x ? x.issue || "" : "";
@@ -8867,7 +8869,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j) }))
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), callbacks: () => S.warranties || [], newCallback: (pre) => openWarrantyForm(null, pre), openCallback: (x) => openWarrantyForm(x) }))
     .catch((e) => view.replaceChildren(h("p", { class: "note", text: "Couldn't load the sandbox: " + errText(e) })));
 }
 function renderHome(view) {
