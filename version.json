@@ -1,9 +1,8 @@
 {
-  "version": 102,
+  "version": 103,
   "date": "2026-12-06",
   "notes": [
-    "Workflow clients have a Files section: add photos, PDFs and documents, each for one of the client's jobs or for the client in general. Photos are made smaller; PDFs open in the app; other files download",
-    "Each Workflow job shows its own files, with Add files set to that job. Rename, move to another project or delete from Edit. Needs the v82 rules"
+    "Background music: tap the speaker button at the top to play an original theme made for the app (dark, slow and cinematic). It loops quietly as you move around and pauses when the app is in the background. Off unless you turn it on; each phone remembers its own setting"
   ],
   "releases": [
     {

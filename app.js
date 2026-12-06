@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 102; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 103; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -725,6 +725,18 @@ $("itemCancelBtn").onclick = closeItemForm;
 $("addBtn").onclick = () => openItemForm(null);
 $("safetyBtn").onclick = () => openSafety();
 $("alertBtn").onclick = () => openAlerts();
+// Background music: an original theme (music.js), off until someone turns it on; each device remembers its own choice.
+// Phones only allow sound after a tap, so a saved "on" starts at the first tap after the app opens.
+const MUSIC_KEY = "procore.music";
+let musicMod = null;
+const musicPref = () => { try { return localStorage.getItem(MUSIC_KEY) === "on"; } catch (e) { return false; } };
+const musicLoad = () => musicMod ? Promise.resolve(musicMod) : import("./music.js").then((m) => (musicMod = m));
+function musicShow(on) { const b = $("musicBtn"); if (!b) return; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.title = on ? "Music on (tap to turn off)" : "Background music"; }
+$("musicBtn").onclick = async (e) => { e.stopPropagation(); const on = !musicPref(); try { localStorage.setItem(MUSIC_KEY, on ? "on" : "off"); } catch (err) {}
+  musicShow(on); try { const m = await musicLoad(); if (on) m.start(); else m.stop(); } catch (err) { toast("Music couldn't start on this device."); } };
+musicShow(musicPref());
+if (musicPref()) { const first = () => { document.removeEventListener("pointerdown", first, true); if (musicPref()) musicLoad().then((m) => m.start()).catch(() => {}); }; document.addEventListener("pointerdown", first, true); }
+document.addEventListener("visibilitychange", () => { if (!musicMod || !musicPref()) return; if (document.visibilityState === "hidden") musicMod.pause(); else musicMod.resume(); });
 $("homeBtn").onclick = () => go("home");
 $("itemSheet").addEventListener("click", (e) => { if (e.target === $("itemSheet")) closeItemForm(); });
 
