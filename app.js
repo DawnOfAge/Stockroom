@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 100; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 101; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -9258,7 +9258,7 @@ function tcEditSheet(p) {
       el("div", "tcx-h", "Edit this punch"));
   })() : null;
   openSheet([fresh ? h("h2", { text: "Add a punch" }) : null, info,
-    h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, field("Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
+    h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, h("label", { class: "full" }, "Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
       h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
     h("div", { class: "actions" },
       p ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,

@@ -1,7 +1,8 @@
 {
-  "version": 100,
+  "version": 101,
   "date": "2026-12-06",
   "notes": [
+    "Timesheets: when editing a punch, the date has its own line and Punched in / Punched out sit side by side under it",
     "Timesheets: tapping a punch opens a clearer card: who and which day, In / Out / Worked at a glance, job and late tags, and a timeline of what happened (punched in where, late, punched out, every change and who made it), with the edit fields below"
   ],
   "releases": [
