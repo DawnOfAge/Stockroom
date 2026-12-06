@@ -1,9 +1,8 @@
 {
-  "version": 105,
+  "version": 106,
   "date": "2026-12-06",
   "notes": [
-    "Assignments carry the stage's checklists. The subcontractor or foreman fills them in from the assignment and sends them; they show as done on the stage like any other checklist",
-    "Mark done waits until the checklists are sent. If a stage's checklists change after you send it, the stage shows Update it. Needs the v84 rules"
+    "Workflow \u203a Clients has a New quote button. New quote can also add a new client on the spot (name, phone, email, where the work is), then opens the line items. It warns if they may already be a client. Nothing is sent to the client"
   ],
   "releases": [
     {

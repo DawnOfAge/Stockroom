@@ -2514,16 +2514,31 @@ function lineEditor(start, o) {
 // ---- Quotes
 function newQuoteSheet(c0) {
   const cs = L.clients.filter((c) => !c.mergedInto).sort((a, b) => a.name.localeCompare(b.name));
-  const who = h("select", {}, h("option", { value: "" }, "Pick the client…"), ...cs.map((c) => h("option", { value: c.id, selected: c0 && c.id === c0.id }, c.name + (c.phone ? " · " + c.phone : ""))));
+  const who = h("select", {}, h("option", { value: "" }, "Pick the client…"), h("option", { value: "__new" }, "+ New client (not in the list yet)"), ...cs.map((c) => h("option", { value: c.id, selected: c0 && c.id === c0.id }, c.name + (c.phone ? " · " + c.phone : ""))));
   const prop = h("select", {}), title = h("input", { type: "text", maxlength: "160", placeholder: "e.g. Piers on the north wall" });
-  const fillProps = () => { const ps = (lix().props.get(who.value) || []); fill(prop, ...ps.map((p) => h("option", { value: p.id }, [p.label, p.street].filter(Boolean).join(" · "))), h("option", { value: "" }, ps.length ? "No property" : "No property yet (add one on the client)")); };
+  // A new client is added with the quote (v106): name, contact and where the work is.
+  const nm = h("input", { type: "text", maxlength: "160" }), phone = h("input", { type: "tel" }), email = h("input", { type: "email" }), src = lsourceSelect(""), street = h("input", { type: "text" }), city = h("input", { type: "text", value: "Ottawa" });
+  const dw = liveDupes(() => ({ name: nm.value, phone: phone.value, email: email.value, street: street.value })); [nm, phone, email, street].forEach((x) => x.addEventListener("input", dw.kick));
+  const newBox = h("div", { class: "fields", hidden: true }, el("div", "section-title full", "New client"), h("label", { class: "full" }, "Name", nm), h("label", {}, "Phone", phone), h("label", {}, "Email", email),
+    h("label", { class: "full" }, "How they heard about us", src), h("label", { class: "full" }, "Street (where the work is)", street), h("label", {}, "City", city), h("div", { class: "full" }, dw.box));
+  const propLab = h("label", { class: "full" }, "Property", prop);
+  const fillProps = () => { const isNew = who.value === "__new"; newBox.hidden = !isNew; propLab.hidden = isNew; if (isNew) { setTimeout(() => nm.focus(), 50); return; }
+    const ps = (lix().props.get(who.value) || []); fill(prop, ...ps.map((p) => h("option", { value: p.id }, [p.label, p.street].filter(Boolean).join(" · "))), h("option", { value: "" }, ps.length ? "No property" : "No property yet (add one on the client)")); };
   who.addEventListener("change", fillProps); fillProps();
-  C.openSheet([h("h2", { text: "New quote" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Client", who), h("label", { class: "full" }, "Property", prop), h("label", { class: "full" }, "Title", title)),
+  C.openSheet([h("h2", { text: "New quote" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Client", who)), newBox, h("div", { class: "fields" }, propLab, h("label", { class: "full" }, "Title", title)),
     el("p", "note", "You add the line items next. Nothing is sent to the client."),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
-      const c = lget(who.value); if (!c) return C.toast("Pick the client."); const p = (lix().props.get(c.id) || []).find((x) => x.id === prop.value), b = ev.currentTarget; b.disabled = true;
-      try { const n = await nextNumber("quote"), r = C.fb.doc(C.fb.collection(C.db, "wfQuotes"));
-        await C.fb.setDoc(r, stamp2({ number: n, clientId: c.id, propertyId: p ? p.id : null, clientName: c.name.slice(0, 160), address: p ? [p.street, p.city].filter(Boolean).join(", ").slice(0, 200) : "", title: title.value.trim().slice(0, 160) || "Quote",
+      const b = ev.currentTarget, fb = C.fb; let c, p;
+      if (who.value === "__new") {
+        if (!nm.value.trim()) return C.toast("Enter the client's name.");
+        const d = dw.list(); if (d.length && !confirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`)) return;
+        b.disabled = true; const bt = fb.writeBatch(C.db), cr = fb.doc(fb.collection(C.db, "wfClients"));
+        c = stamp({ name: nm.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: "", city: "", postal: "" }, leadSource: src.value, jobNumbers: [], source: "manual" }, true); bt.set(cr, c); c = Object.assign({ id: cr.id }, c);
+        if (street.value.trim()) { const pr = fb.doc(fb.collection(C.db, "wfProperties")); p = stamp({ clientId: cr.id, label: "", street: street.value.trim(), city: city.value.trim(), postal: "", access: "", jobNumbers: [], source: "manual" }, true); bt.set(pr, p); p = Object.assign({ id: pr.id }, p); }
+        try { await bt.commit(); } catch (e) { b.disabled = false; return C.toast(b5Err(e), 6000); }
+      } else { c = lget(who.value); if (!c) return C.toast("Pick the client."); p = (lix().props.get(c.id) || []).find((x) => x.id === prop.value); b.disabled = true; }
+      try { const n = await nextNumber("quote"), r = fb.doc(fb.collection(C.db, "wfQuotes"));
+        await fb.setDoc(r, stamp2({ number: n, clientId: c.id, propertyId: p ? p.id : null, clientName: c.name.slice(0, 160), address: p ? [p.street, p.city].filter(Boolean).join(", ").slice(0, 200) : "", title: title.value.trim().slice(0, 160) || "Quote",
           status: "draft", versions: [{ v: 1, at: Date.now(), by: whoAmI(), lines: [] }], approved: null, sentAt: null, changeNote: "", jobId: null, jobNumber: null }, true));
         C.closeSheet(); go({ type: "lquote", id: r.id }); const q = { id: r.id, number: n, versions: [{ v: 1, lines: [] }] }; setTimeout(() => editLinesSheet(qById(r.id) || q), 300);
       } catch (e) { b.disabled = false; C.toast(b5Err(e), 6000); } } }, "Create quote"))]);
@@ -2833,7 +2848,7 @@ const lowed = (c) => !money5() ? 0 : r2(L.invs.filter((i) => i.clientId === c.id
 function liveClientsTab(v) {
   const X = lix(), cs = X.clients, states = new Map(cs.map((c) => [c.id, lclientState(c)])), n = (k) => [...states.values()].filter((x) => x === k).length, un = liveJobs().filter((j) => linkable(j) && !X.linked.has(String(j.jobNumber))).length;
   v.append(pageHead("Clients", `${cs.length.toLocaleString("en-CA")} clients · ${lstore().properties.length.toLocaleString("en-CA")} properties · live records, admins only`,
-    [impBtn(), un ? btn(`Link ${un} new job${un === 1 ? "" : "s"} from the Job List`, () => { ui.ltab = "lbuild"; draw(); }, cs.length ? "secondary" : "primary", { icon: "refresh" }) : null, btn("New client", liveNewClient, "primary", { icon: "plus" })].filter(Boolean)));
+    [impBtn(), un ? btn(`Link ${un} new job${un === 1 ? "" : "s"} from the Job List`, () => { ui.ltab = "lbuild"; draw(); }, cs.length ? "secondary" : "primary", { icon: "refresh" }) : null, money5() ? btn("New quote", () => newQuoteSheet(), "secondary", { icon: "file" }) : null, btn("New client", liveNewClient, "primary", { icon: "plus" })].filter(Boolean)));
   if (!cs.length) return v.append(panel(null, null, empty("users", "No clients yet", "Build them from the Job List first.", btn("Build from Job List", () => { ui.ltab = "lbuild"; draw(); }, "primary"))));
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search by name, address, phone, email or job #", value: ui.lq || "" }));
   ui.lcf = ui.lcf || "all"; ui.lcn = ui.lcn || 50;
