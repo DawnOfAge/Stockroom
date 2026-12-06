@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 99; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 100; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -9239,17 +9239,29 @@ function tcEditSheet(p) {
   const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; };
   const lnk = (l, t) => tcMap(l) ? h("a", { href: tcMap(l), target: "_blank", rel: "noopener" }, t) : null;
   const wu = p && p.writeUpId && S.writeUps.find((w) => w.id === p.writeUpId);
-  const info = p ? h("div", { class: "tc-info" },
-    el("div", "t2", `Punched in ${fmtWhen(p.inAt)}${p.inSite ? " · " + p.inSite.label + (p.inSite.dist != null ? ` (${tcKm(p.inSite.dist)} away)` : "") : ""}${p.device ? " · " + p.device : ""}`), lnk(p.inLoc, "Punch-in location on map"),
-    p.outAt ? el("div", "t2", `Punched out ${fmtWhen(p.outAt)}${p.outDist != null ? ` · ${tcKm(p.outDist)} from where they punched in` : ""}`) : null, lnk(p.outLoc, "Punch-out location on map"),
-    p.outNote ? h("p", { class: "tc-note" }, el("b", null, "On file: "), p.outNote) : null,
-    p.late ? el("div", "t2", `Late ${p.lateMin} min · Level 1 write-up ${wu ? (wu.signedAt ? "signed " + fmtWhen(wu.signedAt) : "not signed yet") + (wu.status === "void" ? " (withdrawn)" : "") : ""}`) : null,
-    ...(p.edits || []).map((x) => el("div", "t2", `Changed ${fmtWhen(x.at)} by ${x.by}: ${x.note}`))) : null;
-  openSheet([h("h2", { text: fresh ? "Add a punch" : p.name }), info,
+  // A punch, at a glance: who and when, the three times, tags, then what happened to it in order.
+  const initials = (n) => String(n || "?").split(/\s+/).filter((w) => /\w/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+  const mapA = (l, t) => tcMap(l) ? h("a", { class: "tcx-map", href: tcMap(l), target: "_blank", rel: "noopener" }, t) : null;
+  const info = p ? (() => {
+    const wm = tcWorked(p), wuTxt = wu ? (wu.status === "void" ? "Write-up withdrawn" : wu.signedAt ? "Write-up signed" : "Write-up not signed") : "";
+    const tl = [{ at: p.inAt, k: "in", t: "Punched in", d: [p.inSite ? p.inSite.label : "", p.inSite && p.inSite.dist != null ? `${tcKm(p.inSite.dist)} away` : "", p.device || ""].filter(Boolean).join(" · "), a: mapA(p.inLoc, "Map") }]
+      .concat(p.late ? [{ at: p.inAt, k: "late", t: `Late ${p.lateMin} min`, d: wu ? `Level 1 write-up · ${wu.status === "void" ? "withdrawn" : wu.signedAt ? "signed " + fmtWhen(wu.signedAt) : "not signed yet"}` : "Level 1 write-up" }] : [])
+      .concat(p.outAt ? [{ at: p.outAt, k: "out", t: "Punched out", d: [p.outDist != null ? `${tcKm(p.outDist)} from where they punched in` : "", p.outNote ? "Their note: " + p.outNote : ""].filter(Boolean).join(" · "), a: mapA(p.outLoc, "Map") }] : [{ k: "open", t: "Still on the clock", d: "" }])
+      .concat((p.edits || []).map((x) => ({ at: x.at, k: "edit", t: `Changed by ${x.by}`, d: x.note })));
+    return h("div", { class: "tcx" },
+      h("div", { class: "tcx-head" }, el("span", "tcx-av", initials(p.name)), h("div", {}, el("h2", null, p.name), el("div", "tcx-sub", fmtDay(p.date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })))),
+      h("div", { class: "tcx-stats" }, ...[["In", tcClock(p.inAt), p.late ? "out" : ""], ["Out", p.outAt ? tcClock(p.outAt) : "Still in", p.outAt ? "" : "acc"], ["Worked", wm != null ? `${Math.floor(wm / 60)}h ${String(wm % 60).padStart(2, "0")}m` : "–", "", p.lunchMin ? `${p.lunchMin} min lunch off` : ""]].map(([l, v, c, sub]) =>
+        h("div", { class: "tcx-stat " + c }, el("span", null, l), el("b", null, v), sub ? el("small", null, sub) : null))),
+      h("div", { class: "tcx-tags" }, tcJobOf(p) ? el("span", "tag acc", "Job " + tcJobOf(p)) : null, ...tcFlags(p).map((f) => el("span", "tag " + f[0], f[1])), wuTxt ? el("span", "tag " + (wu.signedAt || wu.status === "void" ? "" : "low"), wuTxt) : null),
+      el("div", "tcx-h", "What happened"),
+      h("ol", { class: "tcx-tl" }, ...tl.map((x) => h("li", { class: "k-" + x.k }, el("i"), h("div", {}, h("div", { class: "tcx-tl-top" }, el("b", null, x.t), x.at ? el("small", null, x.k === "edit" ? fmtWhen(x.at) : tcClock(x.at)) : null), x.d ? el("p", null, x.d) : null, x.a || null)))),
+      el("div", "tcx-h", "Edit this punch"));
+  })() : null;
+  openSheet([fresh ? h("h2", { text: "Add a punch" }) : null, info,
     h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, field("Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
       h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
     h("div", { class: "actions" },
-      p ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
+      p ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const u = fresh ? S.users.find((x) => x.id === who.value) : null;
