@@ -1,10 +1,9 @@
 {
-  "version": 113,
+  "version": 114,
   "date": "2026-12-06",
   "notes": [
-    "Onsite Tools for foremen: change orders, incidents and damage reports now pick from the jobs on your crew's assignments, and each assignment has Onsite Tools buttons that file the report on that job",
-    "Workflow jobs have an Onsite reports section listing every change order, incident and damage report filed on the job",
-    "Completed damage (with its repair cost) counts against the job's profit: it shows as Damage in Job costing, the margin and the Job List costing ring"
+    "Assignments sent before a stage had checklists (or before checklists went out with assignments) now pick up the stage's checklists automatically the next time you open Workflow, so the foreman or sub sees Checklists to complete",
+    "If you change a stage's checklists after sending it out, open assignments update to match"
   ],
   "releases": [
     {

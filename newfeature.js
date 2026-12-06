@@ -3423,14 +3423,18 @@ function asgPhotos(a) {
       (e) => { APH.set(a.id, { ok: true, list: [], err: aErr(e) }); L.redraw && L.redraw(); })); }
   return APH.get(a.id);
 }
-// Keep each open assignment's "not ready yet" note in step with the stages (v112). Runs after the stages or assignments change.
+// Keep each open assignment's "not ready yet" note and its checklists in step with the stages (v112, v114). Runs after the stages or assignments change.
 let asgSyncT = null;
 function asgSyncSoon() { clearTimeout(asgSyncT); asgSyncT = setTimeout(asgSync, 900); }
 async function asgSync() {
   if (!L || !L.aOk || !L.stOk || L.aErr || !C.fb) return;
   const fb = C.fb, b = fb.writeBatch(C.db); let n = 0;
   (L.asg || []).filter((a) => a.status === "assigned" || a.status === "started").forEach((a) => { const s = L.stages.find((x) => x.id === a.stageId); if (!s) return;
-    const want = stBlocker(s) ? stLabelN(stBlocker(s)) : ""; if ((a.blockedBy || "") !== want && n < 400) { b.update(fb.doc(C.db, "wfAssignments", a.id), { blockedBy: want }); n++; } });
+    const want = stBlocker(s) ? stLabelN(stBlocker(s)) : "", d = {};
+    if ((a.blockedBy || "") !== want) d.blockedBy = want;
+    // v114: an open assignment always carries the stage's current checklists (older ones were sent without them).
+    if (C.ckLoaded && C.ckLoaded() && asgCkStale(s, a)) { d.checklistIds = asgCkIds(s); d.checklists = asgCkCopies(s); }
+    if (Object.keys(d).length && n < 400) { b.update(fb.doc(C.db, "wfAssignments", a.id), d); n++; } });
   if (n) try { await b.commit(); } catch (e) { console.warn(e); }
 }
 // Write the shares an assignment needs, and remove the ones no other live assignment for the same person/crew still uses.
@@ -3866,6 +3870,7 @@ const CSS = `
 let loading = null, lastView = null;
 export function renderNewFeature(view, ctx) {
   C = ctx; lastView = view; IXL = null;
+  asgSyncSoon();
   { const t = C.takeTarget && C.takeTarget(); if (t) { ui.mode = "live"; ui.ltab = "ljobs"; ui.stack = t.jobId && jbById(t.jobId) ? [{ type: "ljob", id: t.jobId }, { type: "lstage", id: t.id }] : [{ type: "lstage", id: t.id }]; } }
   if (!document.getElementById("nf-style")) { const st = document.createElement("style"); st.id = "nf-style"; st.textContent = CSS; document.head.append(st); }
   const mount = () => { view.replaceChildren(); root = h("div", { class: "nf" }); view.append(root); draw(); };
