@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 110; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 111; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -356,7 +356,7 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
@@ -372,6 +372,7 @@ function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
   if (S.view === "clfill" && S.ckFill && S.ckFill.preview) return "admintools";
+  if (S.view === "asg" && isAdmin()) return "admintools";
   return SECTION_OF[S.view] || "stockroom";
 }
 function atToolActive(x) {
@@ -4390,7 +4391,7 @@ function ckPreviewAgain() { const F = S.ckFill; F.d = null; F.run = null; F.stag
 function ckPreviewBar(F) {
   return h("div", { class: "ck-pvbar" }, h("span", { class: "ck-pvtxt" }, el("b", null, "Preview"), el("small", null, "You're seeing it as a crew member. Nothing is saved.")),
     F.stage !== "open" ? h("button", { class: "linkish", type: "button", onclick: ckPreviewAgain }, "Start over") : null,
-    h("button", { class: "secondary", type: "button", onclick: () => go(F.back || "cledit") }, "‹ Builder"));
+    h("button", { class: "secondary", type: "button", onclick: () => go(F.back || "cledit") }, F.back === "asg" ? "‹ Assignment" : "‹ Builder"));
 }
 function ckPreviewOpen(view, c, F) {
   const go2 = () => { F.stage = "fill"; renderCkFill($("view")); window.scrollTo(0, 0); };
@@ -4420,7 +4421,7 @@ function ckPreviewSent(view, c, F) {
     h("div", { class: "rows" }, ...r.flagList.map((f) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, f.label), el("small", null, [f.value, f.note].filter(Boolean).join(" · "))), el("span", "tag out", "Flagged"))))));
   else view.append(h("p", { class: "note", text: r.flags ? `${r.flags} flagged answer${r.flags === 1 ? "" : "s"}. None are set to alert you, so they show in Checklist Results without a pop-up.` : "Nothing was flagged, so there's no pop-up. It shows in Checklist Results." }));
   view.append(h("div", { class: "ck-mock" }, el("div", "ck-mock-k", "Their copy in Checklist Results"), ckRunDoc(r)),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: ckPreviewAgain }, "Try it again"), h("button", { class: "primary", type: "button", onclick: () => go(F.back || "cledit") }, "Back to the builder")));
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: ckPreviewAgain }, "Try it again"), h("button", { class: "primary", type: "button", onclick: () => go(F.back || "cledit") }, F.back === "asg" ? "Back to the assignment" : "Back to the builder")));
 }
 let ckSaveTimer = null;
 function renderCkFill(view) {
@@ -6280,6 +6281,7 @@ function atToolGroups() {
     ["Jobs and checklists", [
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
+      V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
       V("checkadmin", "checkadmin", "Checklist results", "Completion by person, flagged answers, downloads", rv ? ["out", `${rv} to review`] : null)]],
     ["Trucks and site", [
@@ -8965,14 +8967,25 @@ function startSubData() {
    foreman: what, where, when, instructions, the files the office chose to share, and their photos.
    ================================================================ */
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
-const canAsg = () => isSub() || isForemanA();
+const canAsg = () => isSub() || isForemanA() || isAdmin();
+// Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.
+const asgPv = () => isAdmin();
+const asgPvNo = () => { toast("Preview: nothing is saved. This is what they tap."); return true; };
+function asgViewers() {
+  const crews = S.crews.filter((c) => c.active !== false).map((c) => { const f = S.users.find((u) => u.role === "foreman" && u.crewId === c.id && u.active !== false);
+    return { key: "crew:" + c.id, label: `${c.name}${f ? " · " + f.name : ""} (foreman)`, kind: "crew", id: c.id, name: f ? f.name : c.name, n: S.asg.filter((a) => a.crewId === c.id).length }; });
+  const subs = S.users.filter((u) => u.role === "sub" && u.active !== false).map((u) => ({ key: "sub:" + u.id, label: `${u.name || u.username} (subcontractor)`, kind: "sub", id: u.id, name: u.name || u.username, n: S.asg.filter((a) => a.assigneeUid === u.id).length }));
+  return crews.concat(subs);
+}
+function asgViewer() { const vs = asgViewers(); return vs.find((v) => v.key === S.asgAs) || vs.find((v) => v.n) || vs[0] || null; }
+const asgList = () => { if (!asgPv()) return S.asg; const v = asgViewer(); return !v ? [] : S.asg.filter((a) => v.kind === "crew" ? a.crewId === v.id : a.assigneeUid === v.id); };
 const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: ["ok", "Done"], cancelled: ["", "Cancelled"] };
 const asgOpen = (a) => a.status === "assigned" || a.status === "started";
 const asgDates = (a) => !a.date ? "Date to be set" : Number(a.days) > 1 && typeof schedDays === "function" ? (() => { const ks = schedDays(a.date, Number(a.days)); return `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`; })() : fmtDay(a.date);
 const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v84) before this works." : errText(e);
 function startAsgData() {
   if (!canAsg()) return;
-  const qy = isSub() ? fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid)) : fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId));
+  const qy = isAdmin() ? col("wfAssignments") : isSub() ? fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid)) : fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId));
   S.unsubs.push(fb.onSnapshot(qy, (s) => { S.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((a) => a.status !== "cancelled")
     .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; render(); },
     (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); }));
@@ -8982,12 +8995,13 @@ function stopAsgPhotos() { if (asgPhUnsub) asgPhUnsub(); asgPhUnsub = null; S.as
 function watchAsgPhotos(a) {
   if (S.asgPhFor === a.id) return;
   stopAsgPhotos(); S.asgPhFor = a.id;
-  const qy = fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), isSub() ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
+  const qy = isAdmin() ? fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id)) : fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), isSub() ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
   asgPhUnsub = fb.onSnapshot(qy, (s) => { S.asgPh = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at); S.asgPhLoaded = true; if (S.view === "asg") render(); },
     (e) => { console.warn(e); S.asgPhLoaded = true; S.asgPhErr = asgErrText(e); if (S.view === "asg") render(); });
 }
 function openAsg(a) { S.asgId = a ? a.id : null; go("asg"); }
 async function asgAddPhotos(a, files) {
+  if (asgPv()) return asgPvNo();
   let n = 0;
   for (const f of files) {
     try { let data = await shrinkImage(f, 1600); if (data.length > 900000) data = await shrinkImage(f, 1100); if (data.length > 900000) { toast("That photo is too big to post."); continue; }
@@ -9011,6 +9025,7 @@ async function asgOpenFile(f, btn) {
   if (btn) btn.disabled = false;
 }
 async function asgSetStatus(a, status, note) {
+  if (asgPv()) return asgPvNo();
   const d = { status, updatedAt: Date.now(), updatedBy: S.me.name || "" };
   if (status === "started" && !a.startedAt) d.startedAt = Date.now();
   if (status === "done") { d.doneAt = Date.now(); d.doneNote = (note || "").slice(0, 2000); }
@@ -9021,6 +9036,7 @@ function asgChecklists(a) {
     return { id, name: c.name || "Checklist", done: runs.find((r) => r.status === "complete"), draft: runs.find((r) => r.status === "draft") }; }).filter(Boolean);
 }
 function asgDoneSheet(a) {
+  if (asgPv()) return asgPvNo();
   const left = asgChecklists(a).filter((x) => !x.done);
   if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
   const note = h("textarea", { rows: "4", maxlength: "2000", placeholder: "Optional: anything the office should know" });
@@ -9033,14 +9049,22 @@ function asgRow(a) {
     h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgDates(a)].filter(Boolean).join(" · "))),
     el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
 }
+function asgPvBar(view, pick) {
+  const vs = asgViewers(), v = asgViewer();
+  const sel = h("select", { "aria-label": "Viewing as", onchange: (e) => { S.asgAs = e.target.value; S.asgId = null; render(); } }, ...vs.map((x) => h("option", { value: x.key, selected: v && x.key === v.key }, `${x.label}${x.n ? ` · ${x.n}` : ""}`)));
+  view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; S.asgId = null; go("admintools"); } }, "‹ Admin Tools"),
+    h("section", { class: "asg-pv" }, h("div", { class: "asg-pv-t" }, el("b", null, "Preview"), el("small", null, "You're seeing exactly what they see on their phone. Buttons don't save anything.")),
+      pick ? (vs.length ? h("label", { class: "asg-pv-who" }, el("span", null, "Viewing as"), sel) : el("p", "note", "No foremen with a crew and no subcontractor accounts yet.")) : v ? el("div", "asg-pv-as", "Viewing as " + v.label) : null));
+}
 function renderAsg(view) {
   view.replaceChildren();
   const a = S.asgId && S.asg.find((x) => x.id === S.asgId);
   if (S.asgId) return renderAsgOne(view, a);
   stopAsgPhotos();
   $("viewTitle").textContent = "Assignments";
+  if (asgPv()) asgPvBar(view, true);
   if (S.asgErr) { view.append(h("p", { class: "status", text: S.asgErr })); return; }
-  const f = S.asgFilter || "open", sets = { open: S.asg.filter(asgOpen), done: S.asg.filter((x) => x.status === "done"), all: S.asg };
+  const mine = asgList(), f = S.asgFilter || "open", sets = { open: mine.filter(asgOpen), done: mine.filter((x) => x.status === "done"), all: mine };
   view.append(h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
   if (!S.asgLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
@@ -9049,6 +9073,7 @@ function renderAsg(view) {
   view.append(h("div", { class: "rows sj-list" }, ...list.map(asgRow)));
 }
 function renderAsgOne(view, a) {
+  if (asgPv()) asgPvBar(view, false);
   view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => openAsg(null) }, "‹ Assignments"));
   if (!a) { $("viewTitle").textContent = "Assignment"; view.append(h("div", { class: "empty" }, h("h2", { text: S.asgLoaded ? "This assignment isn't here any more" : "Loading…" }))); return; }
   $("viewTitle").textContent = a.title || "Assignment";
@@ -9070,7 +9095,7 @@ function renderAsgOne(view, a) {
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = asgChecklists(a);
   if (cks.length) view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
-    h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { S.ckFill = { cid: x.id, period: "od-wf" + a.stageId, back: "asg", asgId: a.id }; go("clfill"); } },
+    h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { if (asgPv()) { const d = ckById(x.id); if (d) { S.ckFill = { preview: JSON.parse(JSON.stringify(d)), back: "asg", stage: "fill", d: null, page: null }; go("clfill"); } return; } S.ckFill = { cid: x.id, period: "od-wf" + a.stageId, back: "asg", asgId: a.id }; go("clfill"); } },
       h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.done ? `Sent ${fmtWhen(x.done.completedAt)}${x.done.userName && x.done.uid !== S.user.uid ? " by " + x.done.userName : ""}` : x.draft ? "Started, not sent yet" : "Fill in and send")),
       el("span", "tag " + (x.done ? "ok" : x.draft ? "acc" : "out"), x.done ? "Done" : x.draft ? "Draft" : "To do"), el("span", "chev", "›"))))));
   // Instructions
@@ -9086,11 +9111,11 @@ function renderAsgOne(view, a) {
   const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
   file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });
   const ph = S.asgPhFor === a.id ? S.asgPh : [];
-  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), h("button", { class: "primary", type: "button", onclick: () => file.click() }, "+ Add photos")), file,
+  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), h("button", { class: "primary", type: "button", onclick: () => asgPv() ? asgPvNo() : file.click() }, "+ Add photos")), file,
     ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
       h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.data), k) }, h("img", { src: p.data, alt: "", loading: "lazy" })),
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
-      p.byUid === S.user.uid ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
+      p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : "Post photos as you work: before, during and after. The office sees them." })));
 }
 

@@ -1,8 +1,8 @@
 {
-  "version": 110,
+  "version": 111,
   "date": "2026-12-06",
   "notes": [
-    "On a computer, hovering over a price book item while adding lines opens its full description"
+    "Admin Tools \u203a Assignments: see the Assignments screens exactly as a foreman or subcontractor sees them. Pick who to view as; open their assignments, files, photos and checklists. It's a preview: Start, Mark done and Add photos don't save anything, and checklists open as a walk-through"
   ],
   "releases": [
     {
