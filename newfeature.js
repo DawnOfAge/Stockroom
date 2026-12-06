@@ -2138,7 +2138,9 @@ function jobInfo(j) {
 }
 const jobLines = (j) => (Array.isArray(j.items) && j.items.length ? j.items : C.lineItems ? C.lineItems(j) : []).map((l) => ({ name: l.name, qty: l.qty == null ? 1 : l.qty, unit: l.unit, total: l.total == null ? 1 : l.total, desc: l.desc }));
 const stamp2 = (o, isNew) => Object.assign(o, { updatedAt: Date.now(), updatedBy: whoAmI() }, isNew ? { createdAt: Date.now(), createdBy: whoAmI() } : {});
-const jobErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules, then try again." : e.message || String(e));
+const QUOTA_MSG = "Firebase's free plan has hit its daily limit. It resets at 3 a.m. Ottawa time; until then saving may fail. Check Usage in the Firebase console.";
+const quota = (e) => /resource-exhausted/.test(String(e && e.code)) || /quota exceeded/i.test(String(e && e.message || e));
+const jobErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules, then try again." : e.message || String(e));
 function stageDocFor(j, def, order) {
   const I = jobInfo(j), loc = wfJob(j).locate;
   return stamp2({ jobNumber: String(j.jobNumber), jobId: j.id, defId: def.id || "", name: String(def.name || "Stage").slice(0, 80), order, checklistIds: (def.checklistIds || []).slice(0, 10), needsLocate: !!def.needsLocate, locateUntilMs: def.needsLocate ? locUntilMs(loc) : null,
@@ -2457,7 +2459,7 @@ function certTermsSheet() {
 
 // ===== Live step 5: quotes, change orders, invoices, payments, follow-ups. Nothing is sent to clients and nothing goes to Jobber.
 const NUM0 = { quote: 1001, invoice: 1001, co: 1 };
-const b5Err = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v80), then try again." : e.message || String(e));
+const b5Err = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules (v80), then try again." : e.message || String(e));
 const qL = (q) => `Quote #${q.number}`, iL = (i) => i.number ? `Invoice #${i.number}` : "Draft invoice", coL = (c) => `Change order #${c.number}`;
 const qCur = (q) => q.versions[q.versions.length - 1];
 const qSums = (q) => q.approved || quoteSums(qCur(q).lines);
@@ -3238,7 +3240,7 @@ function locDocsBlock(j) {
 // ===== Project files (v102): files kept on a client, each one for a job (project) or for the client in general. Admins only.
 // Stored like the locate sheets: a record per file (wfFiles) and the file in pieces (wfFileParts).
 const FILE_MAX = 5 * 1024 * 1024;
-const fErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v82), then try again." : e.message || String(e));
+const fErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v82), then try again." : e.message || String(e));
 const fKind = (f) => /^image\//.test(f.type) ? "photo" : f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : /sheet|excel|csv/i.test(f.type + f.name) ? "sheet" : /word|document|rtf|\.docx?$/i.test(f.type + f.name) ? "doc" : "file";
 const FKIND = { photo: ["camera", "Photo"], pdf: ["file", "PDF"], sheet: ["list", "Spreadsheet"], doc: ["file", "Document"], file: ["file", "File"] };
 const fSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
@@ -3313,7 +3315,7 @@ function filesPanel(c, j) {
 
 // ===== Assignments (v104): send a stage's work to a subcontractor or to the booked crew's foreman.
 // wfAssignments holds what they see; wfShares lets them open the chosen project files; wfAssignPhotos holds their photos.
-const aErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v84), then try again." : e.message || String(e));
+const aErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v84), then try again." : e.message || String(e));
 const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["ok", "Done"], cancelled: ["neutral", "Cancelled"] };
 const asgBadge = (a) => { const b = ASG_ST[a.status] || ["neutral", a.status]; return h("span", { class: "nf-badge " + b[0] }, el("i"), b[1]); };
 const asgOf = (s) => (L.asg || []).filter((a) => a.stageId === s.id).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || (b.createdAt || 0) - (a.createdAt || 0));

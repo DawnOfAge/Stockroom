@@ -1,8 +1,8 @@
 {
-  "version": 106,
+  "version": 107,
   "date": "2026-12-06",
   "notes": [
-    "Workflow \u203a Clients has a New quote button. New quote can also add a new client on the spot (name, phone, email, where the work is), then opens the line items. It warns if they may already be a client. Nothing is sent to the client"
+    "When Firebase's free daily limit is reached, the app now says so (and that it resets at 3 a.m. Ottawa time) instead of a bare \"Quota exceeded\""
   ],
   "releases": [
     {

@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 106; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 107; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -53,6 +53,7 @@ function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.hi
 function level(it) { const q = num(it.qty); if (q <= 0) return "out"; if (it.min != null && it.min !== "" && q <= num(it.min)) return "low"; return "ok"; }
 function errText(e) {
   const c = (e && e.code) || "";
+  if (c.includes("resource-exhausted") || /quota exceeded/i.test((e && e.message) || "")) return "Firebase's free plan has hit its daily limit. It resets at 3 a.m. Ottawa time; until then saving may fail. Check Usage in the Firebase console.";
   if (c.includes("permission-denied")) return "You don't have permission to do that.";
   if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") || c.includes("invalid-email")) return "That username or password isn't right.";
   if (c.includes("too-many-requests")) return "Too many tries. Wait a few minutes and try again.";
