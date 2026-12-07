@@ -1,8 +1,8 @@
 {
-  "version": 116,
+  "version": 117,
   "date": "2026-12-06",
   "notes": [
-    "Restockers now have the Field Manager section on Home too, so they can write people up (not admins or themselves). Only admins can withdraw a write-up"
+    "Restockers always have Checklists on Home: the checklists given to them (to Restockers, their crew or them by name) to fill in and send. The checklist builder stays admin-only"
   ],
   "releases": [
     {

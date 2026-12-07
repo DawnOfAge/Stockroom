@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 116; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 117; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8852,7 +8852,8 @@ function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
   const cl = [];
   { const mine = ckMine(), need = mine.filter((x) => x.st !== "complete"), od = ckOnDemand();
-    if (mine.length || od.length || isAdmin()) cl.push({ key: "checklist", name: "Checklists", desc: need.length ? need.map((x) => x.c.name).slice(0, 2).join(", ") + (need.length > 2 ? "…" : "") : mine.length ? "All done for now" : od.length ? `${od.length} to fill in when needed` : "Nothing scheduled for you", go: () => go("checklist"),
+    // v117: Restockers always see their Checklists section (only the ones given to them; the builder stays admin-only).
+    if (mine.length || od.length || isStaff()) cl.push({ key: "checklist", name: "Checklists", desc: need.length ? need.map((x) => x.c.name).slice(0, 2).join(", ") + (need.length > 2 ? "…" : "") : mine.length ? "All done for now" : od.length ? `${od.length} to fill in when needed` : "Nothing scheduled for you", go: () => go("checklist"),
       tag: need.length ? ["out", `${need.length} to do`] : mine.length ? ["ok", "Done"] : null }); }
   if (isAdmin()) { const pn = S.toReqs.filter((r) => r.status === "pending").length, rv = S.ckRuns.filter(ckNeedsReview).length, bg = newReports();
     const bits = [pn ? `${pn} time-off request${pn === 1 ? "" : "s"}` : "", rv ? `${rv} checklist${rv === 1 ? "" : "s"} to review` : "", bg ? `${bg} bug report${bg === 1 ? "" : "s"}` : ""].filter(Boolean);
