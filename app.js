@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 115; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 116; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -1286,7 +1286,7 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null,
-    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true }), "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true || u.role === "staff", disabled: u.role === "staff" ? "" : null }), u.role === "staff" ? "Field manager: always on for Restockers (they can write people up from Home)" : "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
   const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
@@ -1295,7 +1295,7 @@ function openUserForm(u) {
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
-      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin"].includes(role);
+      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin", "staff"].includes(role);
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
       // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
       if (isAdmin() && role !== "sub") {
@@ -6376,7 +6376,7 @@ function renderFieldMgr(view) {
   $("viewTitle").textContent = "Field Manager"; view.replaceChildren();
   const fm = !isAdmin();
   view.append(h("section", { class: "sj-card fm-head" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")),
-    h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Tick Field manager on someone's account (Admin Tools › Accounts) to give them this section." })));
+    h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Restockers always have this section; tick Field manager on anyone else's account (Admin Tools › Accounts) to give it to them." })));
   const people = S.users.filter((u) => u.active !== false && u.id !== S.user.uid && !["admin", "sub"].includes(u.role))
     .map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length, wait: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void" && !w.signedAt).length }))
     .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
@@ -9014,7 +9014,8 @@ function startSubData() {
    ================================================================ */
 // v115: a Field manager is any team account (not a sub or labourer) an admin has ticked as one. They get the Field Manager
 // section on Home and can write people up (not admins, not themselves). Only admins can withdraw a write-up.
-const isFieldMgr = () => !!(S.me && S.me.fieldManager === true && S.me.active !== false && !["sub", "labourer"].includes(S.me.role));
+// v116: every Restocker (stockroom role) is a field manager too.
+const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || (S.me.fieldManager === true && !["sub", "labourer"].includes(S.me.role))));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
 const canAsg = () => isSub() || isForemanA() || isAdmin();
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.

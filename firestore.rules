@@ -1,4 +1,4 @@
-// stockroom-rules v86: check this line in the Firebase console to see which version is live.
+// stockroom-rules v87: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -21,8 +21,8 @@ service cloud.firestore {
     function self() { return inApp() && me().role != 'sub'; }
     function isSub() { return inApp() && me().role == 'sub'; }
     function isAdmin() { return active() && me().role == 'admin'; }
-    // v86: a field manager (ticked by an admin on their account) can write people up.
-    function isFieldMgr() { return active() && me().get('fieldManager', false) == true; }
+    // v86: a field manager (ticked by an admin on their account) can write people up. v87: every Restocker (staff) too.
+    function isFieldMgr() { return active() && (me().role == 'staff' || me().get('fieldManager', false) == true); }
     function isStaff() { return active() && me().role in ['admin', 'staff']; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
     function seenByRequester(field) { return self() && resource.data[field] == request.auth.uid
