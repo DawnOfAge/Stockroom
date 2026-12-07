@@ -12,7 +12,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 114; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 115; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -356,18 +356,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -469,7 +469,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -1285,7 +1285,8 @@ function openUserForm(u) {
     u ? null : h("label", { class: "full" }, "Starting password", h("input", { id: "u-pass", type: "text", autocomplete: "off", placeholder: "At least 6 characters" }), h("span", { class: "hint", text: "Give this to them. They can change it under their account." })),
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
-    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null);
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null,
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true }), "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
   const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
@@ -1294,6 +1295,7 @@ function openUserForm(u) {
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
+      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin"].includes(role);
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
       // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
       if (isAdmin() && role !== "sub") {
@@ -6112,8 +6114,8 @@ function startTimeOffData() {
       S.toReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
       if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); noticesCheck(); });
-  listen(isAdmin() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools"].includes(S.view)) render(); wuMaybeForce(); tcResume(); });
+  listen(isAdmin() || isFieldMgr() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
+    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools", "fieldmgr"].includes(S.view)) render(); wuMaybeForce(); tcResume(); });
 }
 // Vacation days for a person in a year: approved, waiting, and what's left.
 function vacation(uid, year) {
@@ -6370,10 +6372,25 @@ function exportTimeOff() {
   S.toReqs.forEach((r) => rows.push([r.name, ROLE_LABEL[r.role] || r.role, (r.dates || []).join(" "), r.days, r.year, r.reason, (TO_STATUS[r.status] || [, r.status])[1], new Date(r.createdAt).toLocaleString("en-CA"), r.decidedAt ? new Date(r.decidedAt).toLocaleString("en-CA") : "", r.decidedByName || "", r.decisionNote || ""]));
   shareFile(`time-off-requests-${dayKey()}.csv`, toCsv(rows), "text/csv");
 }
+function renderFieldMgr(view) {
+  $("viewTitle").textContent = "Field Manager"; view.replaceChildren();
+  const fm = !isAdmin();
+  view.append(h("section", { class: "sj-card fm-head" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")),
+    h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Tick Field manager on someone's account (Admin Tools › Accounts) to give them this section." })));
+  const people = S.users.filter((u) => u.active !== false && u.id !== S.user.uid && !["admin", "sub"].includes(u.role))
+    .map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length, wait: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void" && !w.signedAt).length }))
+    .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
+  view.append(el("div", "section-title", "The team"), people.length ? h("div", { class: "rows" }, ...people.map(({ u, lvl, n, wait }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => openPersonWriteUps(u) },
+    h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, `${ROLE_LABEL[u.role] || u.role}${u.crewId ? " · " + ((S.crews.find((c) => c.id === u.crewId) || {}).name || "") : ""} · ${n} write-up${n === 1 ? "" : "s"}${wait ? ` · ${wait} waiting for signature` : ""}`)),
+    wuBadge(lvl), el("span", "chev", "›")))) : h("p", { class: "note", text: "No one to show." }),
+    h("p", { class: "note", text: "A person's status is their highest active write-up in the last 12 months." }));
+  const mine = S.writeUps.filter((w) => w.createdByUid === S.user.uid && !w.auto).slice(0, 30);
+  if (mine.length) view.append(el("div", "section-title", "Write-ups you issued"), h("div", { class: "wu-list" }, ...mine.map((w) => wuCard(w, true))));
+}
 function openPersonWriteUps(u) {
   const list = S.writeUps.filter((w) => w.uid === u.id); const lvl = wuCurrent(u.id);
   openSheet([h("div", { class: "sds-title" }, h("h2", { text: u.name }), wuBadge(lvl)),
-    h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm(u) }, "+ New write-up for " + u.name.split(" ")[0]),
+    isAdmin() || !["admin", "sub"].includes(u.role) ? h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm(u) }, "+ New write-up for " + u.name.split(" ")[0]) : null,
     list.length ? h("div", { class: "wu-list" }, ...list.map((w) => wuCard(w, true))) : h("p", { class: "note", text: "No write-ups." }),
     h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
@@ -6394,7 +6411,7 @@ function wuCard(w, admin) {
     ...String(w.details || "").split(/\n{2,}/).slice(0, 2).map((p) => h("p", { text: p })),
     el("div", "t2", `${wuNumber(w)} · issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
     h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "View full write-up ›"),
-      admin && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
+      admin && isAdmin() && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
 }
 // The write-up as a document: used on screen, in the sign screen and for printing.
 function wuDocument(w) {
@@ -6483,7 +6500,7 @@ function showWriteUpGate(pending) {
 }
 
 function openWriteUpForm(person) {
-  const who = h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.id !== S.user.uid).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: person && person.id === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
+  const who = h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.id !== S.user.uid && (isAdmin() || !["admin", "sub"].includes(u.role))).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: person && person.id === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
   let level = 0;
   const lv = h("div", { class: "wu-pick" });
   const conseq = h("textarea", { rows: "2", maxlength: "1000" });
@@ -8793,6 +8810,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  fieldmgr: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v3H2z"/><path d="M10 7V4h4v3"/><path d="M12 15V9"/>',
   asg: '<path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
   subjobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
   subinv: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
@@ -8842,6 +8860,8 @@ function toolkitSections() {
       tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null });
     const onNow = S.punches.filter((p) => p.status === "open").length;
     cl.push({ key: "timesheets", name: "Timesheets", desc: onNow ? `${onNow} on the clock now · punches, hours and late arrivals` : "Punches, hours and late arrivals; review and fix", go: () => go("timesheets"), tag: onNow ? ["acc", `${onNow} in`] : null }); }
+  if (isFieldMgr() || isAdmin()) { const wait = S.writeUps.filter((w) => w.status !== "void" && !w.signedAt && w.createdByUid === S.user.uid).length;
+    cl.push({ key: "fieldmgr", name: "Field Manager", desc: wait ? `${wait} write-up${wait === 1 ? "" : "s"} you issued waiting for a signature` : "Write people up · see where everyone stands", go: () => go("fieldmgr"), tag: wait ? ["low", `${wait} unsigned`] : null }); }
   if (isForemanA()) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
     cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
@@ -8992,6 +9012,9 @@ function startSubData() {
    Assignments (v104). Stage work the office sends from Workflow to a subcontractor or to a crew's
    foreman: what, where, when, instructions, the files the office chose to share, and their photos.
    ================================================================ */
+// v115: a Field manager is any team account (not a sub or labourer) an admin has ticked as one. They get the Field Manager
+// section on Home and can write people up (not admins, not themselves). Only admins can withdraw a write-up.
+const isFieldMgr = () => !!(S.me && S.me.fieldManager === true && S.me.active !== false && !["sub", "labourer"].includes(S.me.role));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
 const canAsg = () => isSub() || isForemanA() || isAdmin();
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.

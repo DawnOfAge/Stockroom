@@ -1,9 +1,9 @@
 {
-  "version": 114,
+  "version": 115,
   "date": "2026-12-06",
   "notes": [
-    "Assignments sent before a stage had checklists (or before checklists went out with assignments) now pick up the stage's checklists automatically the next time you open Workflow, so the foreman or sub sees Checklists to complete",
-    "If you change a stage's checklists after sending it out, open assignments update to match"
+    "New Field Manager section on Home. Tick Field manager on someone's account (Admin Tools \u203a Accounts \u203a Edit person) and they can write people up: same write-up form, level, violations, signature. The person signs it on their phone and the office sees it right away",
+    "Field managers see everyone's standing and past write-ups, but can't write up admins or themselves, and only admins can withdraw a write-up"
   ],
   "releases": [
     {
