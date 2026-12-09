@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 125; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 126; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -3357,7 +3357,7 @@ const HELP = [
     "Tap the shield button at the top for Safety.",
     "My PPE record shows the protective equipment you've been given and when.",
     "Stockroom staff: Safety lists items that look like they need a sheet. Tap one to pick a sheet, paste a web link to the manufacturer's SDS, or mark Not needed.",
-    "Safety Data Sheets (SDS): open Safety (shield button, or Safety Data Sheets on the main screen) and search by product. Each sheet shows the main hazards, what to wear and first aid, and Open full sheet shows the complete SDS.",
+    "Safety Data Sheets (SDS): open Safety (shield button, Safety Data Sheets on the main screen, or for foremen Onsite Tools › Safety Data Sheets) and search by product. Each sheet shows the main hazards, what to wear and first aid, and Open full sheet shows the complete SDS.",
     "An item with a sheet shows Safety Data Sheet when you open it.",
     "Sheets are saved on your phone so they open without signal. If Safety says some aren't saved, tap Save all sheets on this device.",
     "Emergency: 911. Poison Centre: 1-844-764-7669 (tap to call from any sheet).",
@@ -6666,13 +6666,15 @@ function coRow(c, showWho) {
 function renderOnsite(view) {
   $("viewTitle").textContent = "Onsite Tools";
   view.replaceChildren();
-  const tile = (icon, name, desc, go) => h("button", { class: "onsite-tile", type: "button", onclick: go },
-    h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "Start ›"));
+  const tile = (icon, name, desc, go, cta) => h("button", { class: "onsite-tile", type: "button", onclick: go },
+    h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", cta || "Start ›"));
+  const isFore = S.me && S.me.role === "foreman";
   view.append(h("div", { class: "onsite-tiles" },
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
-    isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null));
+    isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null,
+    isFore ? tile("safety", "Safety Data Sheets", `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, openSafety, "Open ›") : null));   // foremen find SDS here, not on Home
   if (!isOversee() && S.insp.length) view.append(el("div", "section-title", "Jobsite inspections of your crew"), h("div", { class: "rows" }, ...S.insp.slice(0, 30).map((x) => jiRow(x, true))));
   if (isOversee()) {
     if (isFM()) view.prepend(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
@@ -9512,7 +9514,7 @@ function toolkitSections() {
     cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
-    if (!isFM()) cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
+    if (!isFM()) cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : S.me.role === "foreman" ? "Change orders, incidents, damage reports and Safety Data Sheets" : "Change orders, incidents and damage reports", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   if (!isFM()) { const myC = S.me.crewId && S.crews.find((c) => c.id === S.me.crewId), t = myC && schedAt(dayKey(), myC.id);   // Field Managers: no Job Scheduling or Leaderboards
     const wk = weekOf(dayKey()), ks = [0, 1, 2, 3, 4].map((i) => addDays(wk, i)), cr = schedCrews();
@@ -9527,7 +9529,7 @@ function toolkitSections() {
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
   if (!isFM()) cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
   return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
-    { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }];
+    S.me && S.me.role === "foreman" ? null : { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }].filter(Boolean);
 }
 const COMING_SOON = [
   { key: "timesheets", name: "Timesheets", desc: "Hours by person and job" },

@@ -1,9 +1,8 @@
 {
-  "version": 125,
+  "version": 126,
   "date": "2026-12-09",
   "notes": [
-    "Field Manager Tools \u203a Trucks: the whole fleet, the same screen as Admin Tools \u203a Trucks.",
-    "Field Managers can add and edit trucks, mark circle-check defects fixed, move E1 repairs along and mark logged maintenance reviewed. Repair costs stay admin-only."
+    "Foremen: Safety Data Sheets moved into Onsite Tools (off the Home screen). The shield button at the top still opens them."
   ],
   "releases": [
     {
