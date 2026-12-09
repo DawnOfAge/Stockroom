@@ -1,11 +1,9 @@
 {
-  "version": 124,
+  "version": 125,
   "date": "2026-12-09",
   "notes": [
-    "Admin Tools \u203a Jobsite inspection form: import a new version of the QA and safety checklist from a PDF.",
-    "The app reads the PDF into sections and questions, you check them, and Publish puts it in use for every new inspection.",
-    "Inspections already started finish on their version; saved ones show the form version they were done on.",
-    "Earlier versions can be put back in use."
+    "Field Manager Tools \u203a Trucks: the whole fleet, the same screen as Admin Tools \u203a Trucks.",
+    "Field Managers can add and edit trucks, mark circle-check defects fixed, move E1 repairs along and mark logged maintenance reviewed. Repair costs stay admin-only."
   ],
   "releases": [
     {

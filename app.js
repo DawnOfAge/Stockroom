@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 124; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 125; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -370,21 +370,21 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
-  if (S.view === "mytruck" && S.fleetTruck) return "admintools";
+  if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
   if (S.view === "clfill" && S.ckFill && S.ckFill.preview) return "admintools";
   if (S.view === "asg" && isAdmin()) return "admintools";
   if ((S.view === "checkadmin" || S.view === "onsite") && isFM()) return "fieldmgr";   // Field Managers reach these from Field Manager Tools
@@ -486,7 +486,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6322,7 +6322,7 @@ function atToolGroups() {
 }
 const AT_INLINE = { jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
-const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Restocker plus timesheets and read-only crew reports"], ["foreman", "Their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
+const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Restocker plus timesheets, crew reports, inspections and trucks"], ["foreman", "Their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
   const crews = S.crews.filter((c) => c.active !== false);
   if (!crews.some((c) => c.id === S.pvCrew)) S.pvCrew = (crews[0] || {}).id || "";
@@ -6433,6 +6433,7 @@ function renderFieldMgr(view) {
   if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
     const link = fmLink;
     view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink,
+      link("trucks", "Trucks", (() => { const d = S.ccs.filter((c) => c.defects && !c.fixedAt).length, r = e1Open().length; return d || r ? [d ? `${d} defect${d === 1 ? "" : "s"} to fix` : "", r ? `${r} open repair${r === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Every truck: circle checks, oil, defects and E1 repairs"; })(), () => go("fleet")),
       link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
       el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
       link("checkadmin", "Crew checklists", `${rv} sent in the last 7 days`, () => go("checkadmin")),
@@ -8314,8 +8315,8 @@ const E1_CATS = ["Oil change", "Tires", "Brakes", "Lights", "Engine / warning li
 const E1_DRIVE = { yes: ["ok", "Safe to drive"], care: ["low", "Drive with care"], no: ["out", "Do not drive"] };
 const E1_STATUS = { open: ["out", "Open"], progress: ["low", "Being fixed"], fixed: ["ok", "Fixed"], done: ["ok", "Done"], reviewed: ["ok", "Reviewed"] };
 function startFleetData() {
-  listen(fb.query(col("circleChecks"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.ccs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools"].includes(S.view)) render(); });
-  listen(fb.query(col("truckForms"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.e1s = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools"].includes(S.view)) render(); });
+  listen(fb.query(col("circleChecks"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.ccs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet"].includes(S.view)) render(); });
+  listen(fb.query(col("truckForms"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.e1s = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet"].includes(S.view)) render(); });
 }
 const myTrucks = () => S.trucks.filter((t) => t.assignedUid === S.user.uid && t.active !== false);
 const ccToday = (t) => S.ccs.find((c) => c.truckId === t.id && c.date === dayKey());
@@ -8344,7 +8345,7 @@ function renderMyTruck(view) {
   const t = list.find((x) => x.id === S.myTruckId) || list[0];
   $("viewTitle").textContent = S.fleetTruck ? "Truck" : list.length > 1 ? "My Trucks" : "My Truck";
   view.replaceChildren();
-  if (S.fleetTruck) view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => { S.fleetTruck = null; S.atTab = "trucks"; go("admintools"); } }, "‹ All trucks"));
+  if (S.fleetTruck) view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => { S.fleetTruck = null; if (isFM()) { go("fleet"); return; } S.atTab = "trucks"; go("admintools"); } }, "‹ All trucks"));
   if (!t) { view.append(h("div", { class: "empty" }, h("h2", { text: "No truck assigned to you" }), h("p", { text: "When the office assigns you a truck (or your crew's truck), it shows here." }))); return; }
   if (list.length > 1) view.append(h("div", { class: "chips" }, ...list.map((x) => h("button", { class: "chip", type: "button", "aria-pressed": String(x.id === t.id), onclick: () => { S.myTruckId = x.id; render(); } }, x.name))));
   watchTruckLines(t.id);
@@ -8467,7 +8468,7 @@ function mtMaint(view, t) {
 }
 function ccRow(c) {
   return h("button", { class: "row cl-hrow", type: "button", onclick: () => openCircleCheckDoc(c) },
-    h("span", { class: "sds-row-main" }, el("b", null, `${fmtDay(c.date, { weekday: "short", month: "short", day: "numeric" })} · ${c.createdByName}`), el("small", null, [S.fleetTruck || S.view === "admintools" ? c.truckName : "", c.odometer != null ? fmtKm(c.odometer) : "", c.defects ? (c.items || []).filter((i) => i.state === "defect").map((i) => i.label).join(", ") : "All OK"].filter(Boolean).join(" · "))),
+    h("span", { class: "sds-row-main" }, el("b", null, `${fmtDay(c.date, { weekday: "short", month: "short", day: "numeric" })} · ${c.createdByName}`), el("small", null, [S.fleetTruck || S.view === "admintools" || S.view === "fleet" ? c.truckName : "", c.odometer != null ? fmtKm(c.odometer) : "", c.defects ? (c.items || []).filter((i) => i.state === "defect").map((i) => i.label).join(", ") : "All OK"].filter(Boolean).join(" · "))),
     el("span", "tag " + (c.unsafe ? "out" : c.defects ? (c.fixedAt ? "ok" : "low") : "ok"), c.unsafe && !c.fixedAt ? "Not safe" : c.defects ? (c.fixedAt ? "Fixed" : `${c.defects} defect${c.defects === 1 ? "" : "s"}`) : "OK"), el("span", "chev", "›"));
 }
 function e1Row(f) {
@@ -8537,7 +8538,7 @@ function openCircleCheckDoc(c) {
     c.fixedAt ? h("div", { class: "co-decision approved" }, el("b", null, `Fixed · ${c.fixedBy} · ${fmtWhen(c.fixedAt)}`), c.fixNote ? h("p", { text: c.fixNote }) : null) : null,
     h("div", { class: "rows cc-doc" }, ...(c.items || []).map((i) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, i.label), i.note ? el("small", null, i.note) : null), el("span", "tag " + (i.state === "defect" ? "out" : i.state === "ok" ? "ok" : ""), i.state === "defect" ? "Defect" : i.state === "ok" ? "OK" : "N/A")))),
     c.photos && c.photos.length ? h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: "" })))) : null,
-    isAdmin() && c.defects && !c.fixedAt ? h("div", {}, el("div", "section-title", "Mark the defects fixed"), note, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: async () => {
+    isOversee() && c.defects && !c.fixedAt ? h("div", {}, el("div", "section-title", "Mark the defects fixed"), note, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: async () => {
       try { await fb.updateDoc(ref("circleChecks", c.id), { fixedAt: Date.now(), fixedBy: S.me.name, fixNote: note.value.trim() }); toast("Marked fixed"); closeSheet(); } catch (e) { toast(errText(e)); } } }, "Mark fixed"))) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
@@ -8603,9 +8604,15 @@ function openE1Doc(f) {
     h("p", { class: "co-text", text: f.description }),
     f.handledBy ? h("div", { class: "co-decision approved" }, el("b", null, `${st[1]} · ${f.handledBy}`), f.handledNote ? h("p", { text: f.handledNote }) : null) : null,
     f.photos && f.photos.length ? h("div", { class: "co-photos" }, ...f.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(f.photos, i); } }, h("img", { src: p, alt: "" })))) : null,
-    isAdmin() && f.kind === "repair" && f.status !== "fixed" ? h("div", {}, el("div", "section-title", "Update"), note, h("div", { class: "actions" }, f.status === "open" ? h("button", { class: "secondary", type: "button", onclick: set("progress") }, "Being fixed") : null, h("button", { class: "primary", type: "button", onclick: set("fixed") }, "Fixed"))) : null,
-    isAdmin() && f.kind === "done" && f.status === "done" ? h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: set("reviewed") }, "Mark reviewed")) : null,
+    isOversee() && f.kind === "repair" && f.status !== "fixed" ? h("div", {}, el("div", "section-title", "Update"), note, h("div", { class: "actions" }, f.status === "open" ? h("button", { class: "secondary", type: "button", onclick: set("progress") }, "Being fixed") : null, h("button", { class: "primary", type: "button", onclick: set("fixed") }, "Fixed"))) : null,
+    isOversee() && f.kind === "done" && f.status === "done" ? h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: set("reviewed") }, "Mark reviewed")) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+// Field Manager Tools › Trucks: the same fleet screen as Admin Tools › Trucks.
+function renderFleetView(view) {
+  $("viewTitle").textContent = "Trucks"; S.fleetTruck = null;
+  view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
+  renderFleet(view);
 }
 // Admin Tools › Trucks: the whole fleet at a glance.
 function renderFleet(view) {
