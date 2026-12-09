@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 128; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 129; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -6295,7 +6295,7 @@ function atToolGroups() {
       V("crews", "crews", "Crews", `${S.crews.filter((c) => c.active !== false).length} crews · foreman, truck and division`),
       T("users", "App accounts", `${S.users.filter((u) => u.active).length} people can sign in · roles, crews, passwords`),
       T("timeoff", "Time-off requests", pend ? `${pend} waiting for a decision` : "Requests and vacation days left", pend ? ["out", `${pend} new`] : null),
-      T("writeups", "Write-ups", "Written warnings and signatures"),
+      T("writeups", "Write-ups", (() => { const n = S.writeUps.filter(wuNeedsOffice).length; return n ? `${n} waiting for your signature` : "Written warnings and signatures"; })(), (() => { const n = S.writeUps.filter((w) => wuNeedsOffice(w) && w.signedAt).length; return n ? ["low", `${n} to sign`] : null; })()),
       T("activity", "User activity", "Sign-ins, devices and locations"),
       T("agreements", "Agreements", "Who has accepted the user agreement"),
       T("alerts", "Company alerts", "Post a ProCore alert everyone must read and sign", null, () => openAlerts())]],
@@ -6392,6 +6392,8 @@ function renderAdminTools(view) {
       h("button", { class: "secondary", type: "button", onclick: exportTimeOff }, "Download all requests (CSV)"));
   } else {
     view.append(h("div", { class: "emp-tools" }, h("div", { class: "cl-big" }, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")));
+    const toSign = S.writeUps.filter((w) => wuNeedsOffice(w)).sort((a, b) => (b.signedAt ? 1 : 0) - (a.signedAt ? 1 : 0) || b.createdAt - a.createdAt);
+    if (toSign.length) view.append(el("div", "section-title", `Waiting for your signature (${toSign.length})`), h("p", { class: "note", text: "Automatic write-ups from the time clock have no issuer's signature. Sign them to complete them." }), h("div", { class: "wu-list" }, ...toSign.map((w) => wuCard(w, true))));
     const people = S.users.filter((u) => u.active !== false).map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length }))
       .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
     view.append(h("div", { class: "rows" }, ...people.map(({ u, lvl, n }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => openPersonWriteUps(u) },
@@ -6467,7 +6469,9 @@ const WU_CONSEQ = {
 };
 const WU_ACK = "My signature confirms that I have received and read this write-up and that it was explained to me. It does not mean that I agree with it.";
 const wuNumber = (w) => w.number || "WU-" + String(w.id || "").slice(0, 6).toUpperCase();
-function wuSignedTag(w) { return w.status === "void" ? null : w.signedAt ? el("span", "tag ok", "Signed") : el("span", "tag low", "Waiting for signature"); }
+// Write-ups with no issuer's signature (the time clock's automatic ones) are completed by an admin signing them.
+const wuNeedsOffice = (w) => w.status !== "void" && !w.issuerSignature;
+function wuSignedTag(w) { return w.status === "void" ? null : !w.signedAt ? el("span", "tag low", "Waiting for signature") : wuNeedsOffice(w) ? el("span", "tag low", isAdmin() ? "Needs your signature" : "Waiting for the office") : el("span", "tag ok", "Signed"); }
 function wuCard(w, admin) {
   return h("div", { class: "wu-card " + WU_LEVEL[w.level].cls + (w.status === "void" ? " void" : "") },
     h("div", { class: "wu-top" }, wuBadge(w.level), w.status === "void" ? el("span", "tag", "Withdrawn") : wuSignedTag(w), el("span", "t2", fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" }))),
@@ -6475,6 +6479,7 @@ function wuCard(w, admin) {
     ...String(w.details || "").split(/\n{2,}/).slice(0, 2).map((p) => h("p", { text: p })),
     el("div", "t2", `${wuNumber(w)} · issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
     h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "View full write-up ›"),
+      admin && isAdmin() && wuNeedsOffice(w) ? h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "Sign to complete ›") : null,
       admin && isAdmin() && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
 }
 // The write-up as a document: used on screen, in the sign screen and for printing.
@@ -6492,15 +6497,29 @@ function wuDocument(w) {
     sec("Corrective action expected", w.actionPlan),
     sec("Consequences if not corrected", w.consequences),
     h("div", { class: "wd-sigs" },
-      h("div", { class: "wd-sig" }, el("div", "wd-h", "Issued by"), w.issuerSignature ? h("img", { src: w.issuerSignature, alt: "Signature of " + (w.createdByName || "issuer") }) : el("div", "wd-blank", "—"), el("div", "t2", `${w.createdByName || ""} · ${fmtWhen(w.createdAt)}`)),
+      h("div", { class: "wd-sig" }, el("div", "wd-h", "Issued by"), w.issuerSignature ? h("img", { src: w.issuerSignature, alt: "Signature of " + (w.issuerSignedBy || w.createdByName || "issuer") }) : el("div", "wd-blank", w.status === "void" ? "—" : "Not signed by the office yet"),
+        el("div", "t2", w.issuerSignedBy ? `${w.issuerSignedBy} (office) · ${fmtWhen(w.issuerSignedAt)}${w.auto ? " · issued by " + (w.createdByName || "the time clock") : ""}` : `${w.createdByName || ""} · ${fmtWhen(w.createdAt)}`)),
       h("div", { class: "wd-sig" }, el("div", "wd-h", "Employee"), w.employeeSignature ? h("img", { src: w.employeeSignature, alt: "Signature of " + w.name }) : el("div", "wd-blank", w.status === "void" ? "Withdrawn before signing" : "Not signed yet"),
         el("div", "t2", w.signedAt ? `${w.name} · ${fmtWhen(w.signedAt)}` : w.name))),
     w.signedAt ? sec("Employee comments", w.employeeComment || "No comments.") : null,
     w.signedAt ? h("p", { class: "wd-ack", text: WU_ACK }) : null);
 }
 function openWriteUpDoc(w, admin) {
+  let signBox = null;
+  if (isAdmin() && wuNeedsOffice(w)) {   // the admin signs in the "Issued by" slot to complete it
+    const pad = signaturePad(), err = h("div", { class: "error", hidden: "" });
+    signBox = h("div", { class: "wd-office" }, el("div", "section-title", "Sign to complete"),
+      h("p", { class: "note", text: w.signedAt ? `${w.name} has signed. Sign below as the office to complete this write-up.` : `${w.name} hasn't signed yet. You can sign now as the office; it's complete once both have signed.` }),
+      pad.wrap, h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => pad.clear() }, "Clear signature"), el("span", "t2", `Signing as ${S.me.name}`)), err,
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: async (e) => {
+        if (pad.isEmpty()) { err.textContent = "Sign in the box first."; err.hidden = false; return; }
+        e.currentTarget.disabled = true; const upd = { issuerSignature: pad.toDataURL(), issuerSignedBy: S.me.name, issuerSignedUid: S.user.uid, issuerSignedAt: Date.now() };
+        try { await fb.updateDoc(ref("writeUps", w.id), upd); Object.assign(w, upd); toast(w.signedAt ? "Signed. The write-up is complete." : "Signed. It's complete once they sign too."); openWriteUpDoc(w, admin); }
+        catch (x) { err.textContent = errText(x); err.hidden = false; e.currentTarget.disabled = false; } } }, "Sign to complete")));
+    requestAnimationFrame(() => requestAnimationFrame(() => pad.fit()));
+  }
   openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => admin ? openPersonWriteUps(S.users.find((u) => u.id === w.uid) || { id: w.uid, name: w.name }) : openWriteUps() }, "‹ Back"),
-    wuDocument(w),
+    wuDocument(w), signBox,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printWriteUp(w) }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 function printWriteUp(w) {

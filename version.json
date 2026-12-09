@@ -1,9 +1,9 @@
 {
-  "version": 128,
+  "version": 129,
   "date": "2026-12-09",
   "notes": [
-    "Field Manager Tools \u203a Conduct warranty: the Warranty Service Report as a step-by-step form: client and job, reason for the visit, findings and resolution, a pictures section (tag and caption each one), visit outcome and signatures.",
-    "Saved reports are in Onsite Tools \u203a Warranty and on the job; Print / Save PDF lays them out like the paper report."
+    "Admins can sign a write-up to complete it: automatic write-ups from the time clock had no issuer's signature, so they stayed incomplete after the employee signed.",
+    "Admin Tools \u203a Write-ups lists the ones waiting for your signature."
   ],
   "releases": [
     {
