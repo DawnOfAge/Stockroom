@@ -1,8 +1,9 @@
 {
-  "version": 136,
+  "version": 137,
   "date": "2026-12-09",
   "notes": [
-    "Foremen always have the My Truck button on the Home screen, even before a truck is assigned to them."
+    "Foremen: Assignments starts with a Load assignments button that brings in your crew's Jobber jobs for today. Start, then End: End adds the day's report (times, crew, checklists, photos, notes, flagged items, no prices) to the job in Jobber as a note. Jobs that run several days pick up where you left off.",
+    "Admins: Admin Tools > Jobber to connect Jobber, link each crew to its Jobber people, and pick the checklists every Jobber job gets."
   ],
   "releases": [
     {

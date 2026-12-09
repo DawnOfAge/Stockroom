@@ -1,11 +1,14 @@
 {
   "name": "stockroom-functions",
   "private": true,
-  "description": "Server side of the ProCore Toolkit: OneStepGPS truck locations.",
+  "description": "Server side of the ProCore Toolkit: OneStepGPS truck locations and the Jobber link.",
   "main": "index.js",
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "dependencies": {
     "firebase-admin": "^14.6.0",
-    "firebase-functions": "^7.4.0"
+    "firebase-functions": "^7.4.0",
+    "pdfkit": "^0.17.2"
   }
 }

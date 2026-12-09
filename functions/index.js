@@ -9,6 +9,7 @@
 //              ?action=history&device=&day=YYYY-MM-DD   the truck's drives and stops that day
 //
 // Setup (once): firebase functions:secrets:set ONESTEPGPS_KEY, then firebase deploy --only functions.
+// Jobber (see jobber.js): secrets JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET.
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onRequest } = require("firebase-functions/v2/https");
@@ -162,3 +163,10 @@ exports.osgApi = onRequest({ secrets: [OSG_KEY], timeoutSeconds: 120,
     return res.status(e.code === "nokey" || e.code === "badkey" ? 503 : 502).json({ error: String(e.message || "Couldn't reach OneStepGPS."), code: e.code || "" });
   }
 });
+
+// Jobber: foremen load today's Jobber visits as assignments; End adds the day's report as a note on the job.
+const JOBBER_ID = defineSecret("JOBBER_CLIENT_ID");
+const JOBBER_SECRET = defineSecret("JOBBER_CLIENT_SECRET");
+const jobberHandler = require("./jobber")({ db, TZ, getAuth, ID: JOBBER_ID, SECRET: JOBBER_SECRET });
+exports.jobberApi = onRequest({ secrets: [JOBBER_ID, JOBBER_SECRET], timeoutSeconds: 300, memory: "1GiB",
+  cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, jobberHandler);

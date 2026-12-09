@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One-time setup for OneStepGPS truck locations. Run it in Google Cloud Shell (shell.cloud.google.com),
+# One-time setup for the server side: OneStepGPS truck locations and the Jobber link. Run it in Google Cloud Shell (shell.cloud.google.com),
 # signed in with the Google account that owns the Firebase project:
 #
 #   git clone https://github.com/DawnOfAge/Stockroom.git && bash Stockroom/functions/setup.sh
 #
-# It installs the server code, asks you for the OneStepGPS API key (typed into a hidden prompt,
-# stored only in Google Secret Manager), deploys the two functions, can publish the Firestore
+# It installs the server code, asks you for the OneStepGPS API key and the Jobber app keys (typed
+# into hidden prompts, stored only in Google Secret Manager), deploys the functions, can publish the Firestore
 # rules if you say yes, then checks that truck locations are coming in.
 set -euo pipefail
 PROJECT=stockroom-743b4
@@ -34,6 +34,26 @@ else
   firebase functions:secrets:set ONESTEPGPS_KEY --project "$PROJECT"
 fi
 
+say "4b/6  Jobber app keys (for foremen's Load assignments)"
+echo "From the Jobber Developer Center: open your app, copy the Client ID and Client secret."
+echo "The app's Callback / Redirect URL must be exactly:"
+echo "  https://$REGION-$PROJECT.cloudfunctions.net/jobberApi/callback"
+jb_set() { # name, prompt
+  if firebase functions:secrets:access "$1" --project "$PROJECT" 2>/dev/null | grep -qv '^unset$' && ! ask "$1 is already saved. Replace it?"; then echo "Keeping $1."
+  else echo "$2 (hidden):"; firebase functions:secrets:set "$1" --project "$PROJECT"; fi
+}
+if ask "Set up the Jobber keys now?"; then
+  jb_set JOBBER_CLIENT_ID "Paste the Jobber Client ID"
+  jb_set JOBBER_CLIENT_SECRET "Paste the Jobber Client secret"
+else
+  # The deploy needs both secrets to exist; "unset" means "not set up yet" to the server.
+  tmp=$(mktemp); printf 'unset' > "$tmp"
+  for n in JOBBER_CLIENT_ID JOBBER_CLIENT_SECRET; do
+    firebase functions:secrets:access "$n" --project "$PROJECT" >/dev/null 2>&1 || firebase functions:secrets:set "$n" --data-file "$tmp" --project "$PROJECT"
+  done
+  rm -f "$tmp"; echo "Skipped. Run this script again later to add them."
+fi
+
 say "5/6  Deploy (the project must be on the Blaze plan)"
 echo "If it asks to enable Google APIs or set an image cleanup policy, answer yes."
 firebase deploy --only functions --project "$PROJECT"
@@ -46,7 +66,7 @@ else
 fi
 
 say "6/6  Check it works"
-firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi' || echo "Functions not listed yet; check the deploy output above."
+firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi|jobberApi' || echo "Functions not listed yet; check the deploy output above."
 echo "Running the first location sync now..."
 gcloud scheduler jobs run "firebase-schedule-osgSync-$REGION" --location "$REGION" --project "$PROJECT" >/dev/null 2>&1 || echo "(Couldn't start it early; it runs by itself within 5 minutes.)"
 TOKEN=$(gcloud auth print-access-token 2>/dev/null || true)

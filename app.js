@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 136; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 137; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -291,6 +291,7 @@ function startData() {
   }
   if (isAdmin()) startSubData();
   startAsgData();
+  setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
   listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); render(); });
@@ -6324,6 +6325,7 @@ function atToolGroups() {
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
+      T("jobber", "Jobber", "Connect Jobber, link crews to their Jobber people, checklists for Jobber jobs"),
       T("jiform", "Jobsite inspection form", (() => { const d = jiCurrentDef(); return `${d.version ? "Version " + d.version + " in use" : "In use"} · import a new version from a PDF`; })(), S.jiImp ? ["acc", "Not published"] : null),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
       V("checkadmin", "checkadmin", "Checklist results", "Completion by person, flagged answers, downloads", rv ? ["out", `${rv} to review`] : null)]],
@@ -6342,7 +6344,7 @@ function atToolGroups() {
     ["App", [T("roleview", "Role view", "Open Home as each role to try it out. Nothing is saved."), T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
 const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
@@ -10374,8 +10376,8 @@ function asgDoneSheet(a) {
 function asgRow(a) {
   const t = ASG_TAG[a.status] || ["", a.status];
   return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openAsg(a) },
-    h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgDates(a)].filter(Boolean).join(" · "))),
-    asgOpen(a) && a.blockedBy ? el("span", "tag", "Not ready") : asgOpen(a) && a.reviewNote ? el("span", "tag out", "Sent back") : el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
+    h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgJb(a) ? (a.carry && a.carry.day > 1 ? `Today · day ${a.carry.day}` : "Today") : asgDates(a)].filter(Boolean).join(" · "))),
+    asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : asgOpen(a) && a.blockedBy ? el("span", "tag", "Not ready") : asgOpen(a) && a.reviewNote ? el("span", "tag out", "Sent back") : el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
 }
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();
@@ -10392,7 +10394,9 @@ function renderAsg(view) {
   $("viewTitle").textContent = "Assignments";
   if (asgPv()) asgPvBar(view, true);
   if (S.asgErr) { view.append(h("p", { class: "status", text: S.asgErr })); return; }
-  const mine = asgList(), f = S.asgFilter || "open", sets = { open: mine.filter(asgOpen), done: mine.filter((x) => x.status === "done" || x.status === "approved"), all: mine };
+  if (jbGate()) { renderJbGate(view); return; }
+  if (isForemanA() && !asgPv()) view.append(jbBar());
+  const mine = asgList().filter(jbShow), f = S.asgFilter || "open", sets = { open: mine.filter(asgOpen), done: mine.filter((x) => x.status === "done" || x.status === "approved"), all: mine };
   view.append(h("div", { class: "chips" }, ...[["open", "Open"], ["done", "Done"], ["all", "All"]].map(([k, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
   if (!S.asgLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
@@ -10409,9 +10413,10 @@ function renderAsgOne(view, a) {
   const t = ASG_TAG[a.status] || ["", a.status];
   view.append(h("section", { class: "sj-head" },
     h("div", { class: "sj-head-top" }, h("div", {}, el("div", "sj-title", a.title || "Assignment"), el("div", "t2", [a.jobNumber ? "Job #" + a.jobNumber : "", a.jobTitle].filter(Boolean).join(" · "))),
-      h("div", { class: "sj-tags" }, el("span", "tag " + t[0], t[1]))),
+      h("div", { class: "sj-tags" }, asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : el("span", "tag " + t[0], t[1]))),
     a.clientName ? el("div", "sj-cust", a.clientName) : null,
     a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null));
+  if (asgJb(a)) { renderJbOne(view, a); }
   const ckSlot = h("div", {}); view.append(ckSlot);
   // When + what to do next
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, Number(a.days) > 1 ? `When · ${a.days} days` : "When"), el("b", null, asgDates(a)))));
@@ -10424,7 +10429,7 @@ function renderAsgOne(view, a) {
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
-  view.append(when);
+  if (!asgJb(a)) view.append(when);
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = asgChecklists(a);
   if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
@@ -10454,6 +10459,124 @@ function renderAsgOne(view, a) {
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
       p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : "Post photos as you work: before, during and after. The office sees them." })));
+}
+
+/* ================================================================
+   Jobber link (v137). A foreman taps Load assignments: the server reads today's Jobber visits for
+   their crew (crews/{id}.jobberUserIds) and turns them into assignments (source "jobber"). Start
+   works as before; End builds the day's PDF report and adds it as a note on the Jobber job. On a
+   job that runs several days, the next load reads that note back and carries over what's left.
+   Admin Tools › Jobber connects the account, links crews to Jobber people and picks checklists.
+   ================================================================ */
+const JB_API = EMU ? "http://127.0.0.1:5001/demo-stockroom/northamerica-northeast1/jobberApi" : "https://northamerica-northeast1-stockroom-743b4.cloudfunctions.net/jobberApi";
+const asgJb = (a) => a && a.source === "jobber";
+const jbReportUrl = (k) => `${JB_API}?action=report&k=${encodeURIComponent(k)}`;
+// Jobber jobs show on the day they're for; one started and never ended stays until it is.
+const jbShow = (a) => !asgJb(a) || a.date === dayKey() || a.status === "started";
+const jbTag = (a) => a.status === "started" ? ["acc", "Started"] : a.status === "done" || a.status === "approved" ? ["ok", a.endKind === "final" ? "Finished" : "Day ended"] : ["out", a.carry && a.carry.day > 1 ? `Day ${a.carry.day}` : "Today"];
+const jbGate = () => isForemanA() && !asgPv() && S.jbLoadedDay !== dayKey();
+async function jbCall(action, body) {
+  const tok = await S.user.getIdToken();
+  let res; try { res = await fetch(`${JB_API}?action=${action}`, { method: body ? "POST" : "GET", headers: Object.assign({ Authorization: "Bearer " + tok }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); }
+  catch (e) { throw new Error("Couldn't reach the Jobber link. Check your connection, or it may not be set up yet."); }
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(d.error || `The Jobber link had a problem (${res.status}).`), { code: d.code || "" });
+  return d;
+}
+async function jbLoad(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Loading from Jobber…"; }
+  try { const r = await jbCall("load"); S.jbLoadedDay = dayKey(); S.jbLoadedAt = Date.now(); S.jbLoadErr = null; S.jbCount = r.ids.length; S.asgFilter = "open"; }
+  catch (e) { S.jbLoadErr = e.message; }
+  render();
+}
+function renderJbGate(view) {
+  const btn = h("button", { class: "primary jb-load", type: "button", onclick: (e) => jbLoad(e.currentTarget) }, "Load assignments");
+  view.append(h("section", { class: "sj-card jb-gate" }, el("h3", null, "Today's jobs"), h("p", { class: "note", text: `Gets your crew's scheduled jobs for today (${fmtDay(dayKey())}) from Jobber.` }), btn,
+    S.jbLoadErr ? h("div", { class: "asg-back" }, el("b", null, "Couldn't load from Jobber"), el("p", null, S.jbLoadErr),
+      h("button", { class: "linkish", type: "button", onclick: () => { S.jbLoadedDay = dayKey(); S.jbLoadedAt = null; S.jbLoadErr = null; render(); } }, "Show what the office assigned instead")) : null));
+}
+function jbBar() {
+  return h("div", { class: "jb-bar" }, el("small", null, S.jbLoadedAt ? `Loaded from Jobber at ${tcClock(S.jbLoadedAt)} · ${S.jbCount || 0} job${S.jbCount === 1 ? "" : "s"} today` : "Not loaded from Jobber"),
+    h("button", { class: "linkish", type: "button", onclick: (e) => jbLoad(e.currentTarget) }, S.jbLoadedAt ? "Reload" : "Load from Jobber"));
+}
+function renderJbOne(view, a) {
+  const c = a.carry;
+  if (c) view.append(h("section", { class: "sj-card jb-carry" }, h("div", { class: "sj-sec-h" }, el("h3", null, c.final ? "Marked finished before" : `Day ${c.day}: keep going`), el("span", "tag acc", `From ${fmtDay(c.fromDate)}`)),
+    c.final ? h("p", { class: "note", text: "The last report said this job was finished. Jobber still has you scheduled today: check with the office if you're not sure." }) : null,
+    c.left ? h("div", {}, el("small", null, "What was left"), h("p", { class: "sj-scope", text: c.left })) : null,
+    c.note ? h("div", {}, el("small", null, "Notes"), h("p", { text: c.note })) : null,
+    c.crew && c.crew.length ? el("small", null, "On site last time: " + c.crew.join(", ")) : null,
+    c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
+  const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
+  if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
+  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
+  else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
+    h("button", { class: "primary sj-checkin", type: "button", onclick: () => jbEndSheet(a) }, "End"), h("p", { class: "note", text: "End puts today's report (times, crew, checklists, photos, notes, flagged items) on the job in Jobber as a note." }));
+  else when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `${a.endKind === "final" ? "Job finished" : "Day ended"} ${fmtWhen(a.doneAt)}`)),
+    h("p", { class: "note", text: a.jobberNoteId ? "Today's report is on the job in Jobber." : "Today's report was made." }),
+    a.reportKey ? h("a", { class: "secondary jb-rep", href: jbReportUrl(a.reportKey), target: "_blank", rel: "noopener" }, "View today's report (PDF)") : null);
+  view.append(when);
+}
+function jbEndSheet(a) {
+  if (asgPv()) return asgPvNo();
+  const left = asgChecklists(a).filter((x) => !x.done);
+  if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
+  const crew = S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub").sort((x, y) => (x.role === "foreman" ? -1 : 0) - (y.role === "foreman" ? -1 : 0) || (x.name || "").localeCompare(y.name || ""));
+  const punched = new Set((S.punches || []).filter((p) => p.date === a.date).map((p) => p.uid));
+  const pick = new Set(crew.filter((u) => punched.has(u.id) || u.id === S.user.uid).map((u) => u.id));
+  const who = h("div", { class: "chips jb-who" }, ...crew.map((u) => { const b = h("button", { class: "chip", type: "button", "aria-pressed": String(pick.has(u.id)), onclick: () => { pick.has(u.id) ? pick.delete(u.id) : pick.add(u.id); b.setAttribute("aria-pressed", String(pick.has(u.id))); } }, u.name || u.username); return b; }));
+  let final = false;
+  const leftBox = h("label", { class: "full" }, "What's left for next time", h("textarea", { rows: "3", maxlength: "2000", placeholder: "So the crew knows where to pick up" }));
+  const seg = h("div", { class: "seg jb-kind" }, ...[[false, "Continue next day"], [true, "Job finished"]].map(([v, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(final === v), onclick: (e) => { final = v; seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === e.currentTarget))); leftBox.hidden = final; } }, l)));
+  const note = h("textarea", { rows: "3", maxlength: "2000", placeholder: "How the day went, anything the office should know" });
+  const go_ = h("button", { class: "primary", type: "button", onclick: async () => {
+    if (!pick.size) { toast("Pick who was on site."); return; }
+    go_.disabled = true; go_.textContent = "Sending to Jobber…";
+    try { await jbCall("end", { id: a.id, final, note: note.value.trim(), left: final ? "" : leftBox.querySelector("textarea").value.trim(), present: [...pick] }); closeSheet(); toast("Today's report is on the job in Jobber.", 4000); }
+    catch (e) { toast(e.message, 6000); go_.disabled = false; go_.textContent = "End and send to Jobber"; }
+  } }, "End and send to Jobber");
+  openSheet([h("h2", { text: "End for today" }), h("p", { class: "note", text: "Post your photos first. This makes today's report and adds it to the job in Jobber. No prices are included." }),
+    el("div", "section-title", "Who was on site"), who, el("div", "section-title", "Where the job is at"), seg,
+    h("div", { class: "fields" }, leftBox, h("label", { class: "full" }, "Notes", note)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go_)]);
+}
+// Admin Tools › Jobber
+function adminJobber(box) {
+  const draw = () => {
+    box.replaceChildren();
+    const st = S.jbStatus;
+    box.append(h("section", { class: "sj-card" }, el("h3", null, "Jobber account"),
+      !st ? h("p", { class: "note", text: S.jbStatusErr || "Checking…" })
+        : !st.keys ? h("p", { class: "note", text: "The Jobber app keys aren't on the server yet. Run the setup script once (it asks for the Client ID and Client secret from the Jobber Developer Center)." })
+        : st.connected ? h("p", {}, el("span", "tag ok", "Connected"), ` by ${st.connectedBy || "an admin"} on ${fmtWhen(st.connectedAt)}`) : h("p", { class: "note", text: "Not connected. Connect it once with a Jobber admin login." }),
+      st && st.keys ? h("button", { class: st.connected ? "secondary" : "primary", type: "button", onclick: async (e) => { e.currentTarget.disabled = true; try { const r = await jbCall("connect"); location.href = r.url; } catch (x) { toast(x.message, 5000); e.currentTarget.disabled = false; } } }, st.connected ? "Connect again" : "Connect Jobber") : null,
+      h("p", { class: "note", text: "The app only reads today's visits and adds a note to the job when a foreman taps End. It never changes or deletes anything in Jobber." })));
+    // Crews
+    const crews = S.crews.filter((c) => c.active !== false), ju = S.jbUsers;
+    const crewSec = h("section", { class: "sj-card" }, el("h3", null, "Crews and their Jobber people"), h("p", { class: "note", text: "A crew gets every visit where one of its Jobber people is scheduled." }));
+    if (!ju) crewSec.append(h("button", { class: "secondary", type: "button", disabled: st && st.connected ? null : "", onclick: async (e) => { e.currentTarget.disabled = true; try { S.jbUsers = (await jbCall("users")).users; } catch (x) { toast(x.message, 5000); } draw(); } }, "Get the Jobber team list"));
+    crews.forEach((c) => { const ids = new Set(c.jobberUserIds || []);
+      crewSec.append(h("div", { class: "jb-crew" }, el("b", null, c.name),
+        ju ? h("div", { class: "chips" }, ...ju.map((u) => h("button", { class: "chip", type: "button", "aria-pressed": String(ids.has(u.id)), onclick: async () => { ids.has(u.id) ? ids.delete(u.id) : ids.add(u.id); try { await fb.updateDoc(ref("crews", c.id), { jobberUserIds: [...ids] }); } catch (x) { toast(errText(x)); } } }, u.name || u.email)))
+          : el("small", null, ids.size ? `${ids.size} Jobber ${ids.size === 1 ? "person" : "people"} linked` : "Not linked yet"))); });
+    if (!crews.length) crewSec.append(h("p", { class: "note", text: "No crews yet." }));
+    box.append(crewSec);
+    // Checklists
+    const sel = new Set((S.jbCfg && S.jbCfg.checklistIds) || []);
+    box.append(h("section", { class: "sj-card" }, el("h3", null, "Checklists on every Jobber job"), h("p", { class: "note", text: "The foreman fills these in before End. Applies to jobs loaded from now on." }),
+      h("div", { class: "chips" }, ...S.ckDefs.filter((c) => c.active !== false).map((c) => h("button", { class: "chip", type: "button", "aria-pressed": String(sel.has(c.id)), onclick: async () => { sel.has(c.id) ? sel.delete(c.id) : sel.add(c.id);
+        try { await fb.setDoc(ref("wfJobberMeta", "config"), { checklistIds: [...sel], updatedAt: Date.now(), updatedBy: S.me.name || "" }, { merge: true }); S.jbCfg = { checklistIds: [...sel] }; draw(); } catch (x) { toast(errText(x)); } } }, c.name || "Checklist")))));
+  };
+  draw();
+  if (!S.jbCfg) fb.getDoc(ref("wfJobberMeta", "config")).then((d) => { S.jbCfg = d.exists() ? d.data() : { checklistIds: [] }; draw(); }).catch(() => { S.jbCfg = { checklistIds: [] }; draw(); });
+  if (!S.jbStatusAt || Date.now() - S.jbStatusAt > 60e3) { S.jbStatusAt = Date.now(); jbCall("status").then((r) => { S.jbStatus = r; S.jbStatusErr = null; draw(); }).catch((e) => { S.jbStatusErr = e.message; draw(); }); }
+}
+// Coming back from Jobber's sign-in page.
+function jbReturn() {
+  const q = new URLSearchParams(location.search), r = q.get("jobber"); if (!r) return;
+  q.delete("jobber"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash);
+  toast(r === "connected" ? "Jobber is connected." : "Jobber wasn't connected. Try again from Admin Tools › Jobber.", 5000);
+  if (r === "connected" && isAdmin()) { S.jbStatus = null; S.jbStatusAt = 0; S.atTab = "jobber"; go("admintools"); }
 }
 
 /* ================================================================

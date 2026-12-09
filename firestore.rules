@@ -1,4 +1,4 @@
-// stockroom-rules v94: check this line in the Firebase console to see which version is live.
+// stockroom-rules v95: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -418,7 +418,9 @@ service cloud.firestore {
       allow update: if (isAdmin() && request.resource.data.kind in ['sub', 'crew'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string && request.resource.data.files is list && request.resource.data.files.size() <= 30)
         || (isMyAsg(resource.data) && resource.data.status in ['assigned', 'started', 'done'] && resource.data.get('blockedBy', '') == ''
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'doneNote', 'updatedAt', 'updatedBy'])
-            && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000)));
+            && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000))
+            // v95: a job loaded from Jobber is only Started from the app; End goes through the server, which adds the Jobber note.
+            && (resource.data.get('source', '') != 'jobber' || (resource.data.status == 'assigned' && request.resource.data.status == 'started')));
     }
     // A file shared through an assignment: id is <uid>_<fileId> for a subcontractor, crew_<crewId>_<fileId> for a crew.
     match /wfShares/{id} {
@@ -523,6 +525,15 @@ service cloud.firestore {
     match /wfGpsDevices/{id} { allow read: if isAdmin() || isFM(); allow write: if false; }
     match /wfGpsMeta/{id} { allow read: if isAdmin() || isFM(); allow write: if false; }
     match /wfGpsGeo/{id} { allow read, write: if false; }
+    // v95 Jobber link. Tokens and report snapshots are server-only. Admins read the link's status and
+    // choose the checklists every Jobber job gets.
+    match /wfJobberAuth/{id} { allow read, write: if false; }
+    match /wfJobberReports/{id} { allow read, write: if false; }
+    match /wfJobberMeta/{id} {
+      allow read: if isAdmin();
+      allow write: if isAdmin() && id == 'config' && request.resource.data.keys().hasOnly(['checklistIds', 'updatedAt', 'updatedBy'])
+        && request.resource.data.checklistIds is list && request.resource.data.checklistIds.size() <= 20;
+    }
     match /circleChecks/{id} {
       allow read: if active();
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && !('fixedAt' in request.resource.data)
