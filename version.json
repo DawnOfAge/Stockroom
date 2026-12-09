@@ -1,8 +1,8 @@
 {
-  "version": 119,
+  "version": 120,
   "date": "2026-12-09",
   "notes": [
-    "New in Admin Tools: Role view. Tap a role (Restocker, Field Manager, Foreman, Labourer, Subcontractor) to open Home the way they see it and try it out. Nothing is saved while you're in it. Tap Back to admin at the top to come back"
+    "Field Managers no longer see Job Scheduling or Leaderboards"
   ],
   "releases": [
     {
