@@ -978,6 +978,13 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .ft-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; } .ft-sum .ir-stat.out b { color: var(--out); }
 .ft-row { align-items: flex-start; } .ft-thumb { width: 64px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; background: var(--sunk); }
 .ft-thumb.none { display: grid; place-items: center; color: var(--muted); } .ft-thumb.none svg { width: 26px; height: 26px; }
+/* see-through truck and tool pictures: show the whole cut-out on the card, no grey box behind it */
+.tool-thumb[src^="data:image/png"], .tool-thumb[src^="data:image/webp"],
+.detail-photo[src^="data:image/png"], .detail-photo[src^="data:image/webp"],
+.mt-photo[src^="data:image/png"], .mt-photo[src^="data:image/webp"],
+.ft-thumb[src^="data:image/png"], .ft-thumb[src^="data:image/webp"],
+.tf-photo img[src^="data:image/png"], .tf-photo img[src^="data:image/webp"],
+.emp-photo.sq img[src^="data:image/png"], .emp-photo.sq img[src^="data:image/webp"] { object-fit: contain; background: transparent; }
 .ft-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 
 /* Damage & warranty (v49) */

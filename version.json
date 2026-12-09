@@ -1,8 +1,8 @@
 {
-  "version": 131,
+  "version": 132,
   "date": "2026-12-09",
   "notes": [
-    "Truck photos: Add photo / Change photo right on the truck's page and on each truck in Admin Tools \u203a Trucks (admins, office staff and Field Managers)."
+    "Truck and tool pictures can now have a see-through background. Upload a PNG or WebP cut-out (background already removed) and it stays transparent instead of turning into a white or black box; regular photos work the same as before."
   ],
   "releases": [
     {

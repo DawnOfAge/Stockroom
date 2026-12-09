@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 131; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 132; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -681,15 +681,30 @@ function showPhoto(src) {
   $("photoBtn").textContent = formPhoto ? "Change photo" : "Add photo";
   $("photoRm").hidden = !formPhoto;
 }
-function shrinkImage(file, max) {
+// keepAlpha: for truck and tool pictures. A PNG/WebP/GIF with see-through parts stays see-through
+// (saved as WebP, or PNG where the browser can't make WebP); everything else is saved as JPEG as before.
+function hasSeeThrough(g, c) {
+  try { const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 250) return true; } catch (e) {}
+  return false;
+}
+function shrinkImage(file, max, keepAlpha) {
   return new Promise((res, rej) => {
     const url = URL.createObjectURL(file); const img = new Image();
     img.onload = () => {
-      const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
-      const c = document.createElement("canvas");
-      c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); res(c.toDataURL("image/jpeg", 0.75));
+      const draw = (m) => {
+        const scale = Math.min(1, m / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const g = c.getContext("2d"); g.drawImage(img, 0, 0, c.width, c.height); return { c, g };
+      };
+      let { c, g } = draw(max), out = null;
+      if (keepAlpha && /^image\/(png|webp|gif|avif)$/i.test(file.type || "") && hasSeeThrough(g, c)) {
+        const enc = (cv) => { const w = cv.toDataURL("image/webp", 0.85); return w.startsWith("data:image/webp") ? w : cv.toDataURL("image/png"); };
+        out = enc(c);
+        for (let m = Math.round(max * 0.75); out.length > 700000 && m >= 240; m = Math.round(m * 0.75)) out = enc(draw(m).c);
+        if (out.length > 700000) out = null; // still too big to store: fall back to a normal photo
+      }
+      URL.revokeObjectURL(url); res(out || c.toDataURL("image/jpeg", 0.75));
     };
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("bad image")); };
     img.src = url;
@@ -1807,7 +1822,7 @@ function openTruckForm(t) {
   let photo = t ? t.photo || null : null;
   const pimg = h("div", { class: "tf-photo" }); const pfile = h("input", { type: "file", accept: "image/*", hidden: "" });
   const drawP = () => pimg.replaceChildren(photo ? h("img", { src: photo, alt: "" }) : el("span", "t2", "No photo"), h("button", { class: "secondary", type: "button", onclick: () => pfile.click() }, photo ? "Change photo" : "Add photo"), photo ? h("button", { class: "linkish", type: "button", onclick: () => { photo = null; drawP(); } }, "Remove") : null);
-  pfile.addEventListener("change", async () => { const f = pfile.files && pfile.files[0]; pfile.value = ""; if (!f) return; try { photo = await shrinkImage(f, 800); drawP(); } catch (e) { toast("Couldn't read that photo."); } });
+  pfile.addEventListener("change", async () => { const f = pfile.files && pfile.files[0]; pfile.value = ""; if (!f) return; try { photo = await shrinkImage(f, 800, true); drawP(); } catch (e) { toast("Couldn't read that photo."); } });
   drawP();
   const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   const who = h("select", {}, h("option", { value: "" }, "Not assigned"), ...people.map((u) => h("option", { value: u.id, selected: t && t.assignedUid === u.id }, u.name)));
@@ -3171,7 +3186,7 @@ function openPhotoMode(which) {
   file.addEventListener("change", async () => {
     const fl = file.files && file.files[0]; file.value = ""; if (!fl || !cur) return;
     try {
-      const photo = await shrinkImage(fl, 600);
+      const photo = await shrinkImage(fl, 600, cur.kind === "tool");
       const r = cur.kind === "item" ? ref("items", cur.id) : fb.doc(db, "tools", cur.id);
       fb.updateDoc(r, { photo, photoSource: null, updatedAt: Date.now() }).catch((e) => toast(errText(e)));
       const x = cur.kind === "item" ? itemById(cur.id) : S.tools.find((y) => y.id === cur.id); if (x) x.photo = photo; // show progress right away
@@ -3244,7 +3259,7 @@ function openToolForm(t, preset) {
   const tpBtn = h("button", { class: "secondary", type: "button" });
   const showTP = () => { tpv.replaceChildren(tphoto ? h("img", { src: tphoto, alt: "" }) : el("span", null, "No photo")); tpBtn.textContent = tphoto ? "Change photo" : "Add photo"; };
   const tpFile = h("input", { type: "file", accept: "image/*", hidden: "" });
-  tpFile.addEventListener("change", async () => { const fl = tpFile.files && tpFile.files[0]; tpFile.value = ""; if (!fl) return; try { tphoto = await shrinkImage(fl, 600); showTP(); } catch (x) { toast("Couldn't read that photo."); } });
+  tpFile.addEventListener("change", async () => { const fl = tpFile.files && tpFile.files[0]; tpFile.value = ""; if (!fl) return; try { tphoto = await shrinkImage(fl, 600, true); showTP(); } catch (x) { toast("Couldn't read that photo."); } });
   tpBtn.onclick = () => tpFile.click(); showTP();
   let home = null;
   if (!t) {
@@ -8373,7 +8388,7 @@ function bumpOdo(b, t, km) { if (km != null && (t.odometer == null || km > num(t
 const canTruckPhoto = () => isStaff();
 function truckSetPhoto(t) {
   pickFile("image/*", async (f) => {
-    let photo; try { photo = await shrinkImage(f, 800); } catch (e) { toast("Couldn't read that photo."); return; }
+    let photo; try { photo = await shrinkImage(f, 800, true); } catch (e) { toast("Couldn't read that photo."); return; }
     try { await fb.updateDoc(ref("trucks", t.id), { photo, photoAt: Date.now(), photoBy: S.me.name }); t.photo = photo; toast("Truck photo saved."); render(); }
     catch (e) { toast(errText(e)); }
   });
