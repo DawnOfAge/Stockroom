@@ -12,9 +12,9 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 117; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 118; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Restocker", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -80,7 +80,11 @@ const S = {
   editing: null, unsubs: [], clConfig: undefined, clPeriod: 30, ckDefs: [], ckRuns: [], ckLoaded: false, ckRunsLoaded: false, ckFill: null, ckEdit: null, ckFilter: "all",
   jobBook: [], jbLoaded: false, jbMeta: null, cos: [], cosLoaded: false, coFilter: "open", incidents: [], irLoaded: false, sched: [], schedLoaded: false, ccs: [], e1s: [], damages: [], warranties: [], drLoaded: false, wrLoaded: false, fleetTruck: null, myTruckId: null, schedOld: {}, schedWeek: null, irFilter: "open", onsiteTab: "co", noticeKnown: null, toReqs: [], writeUps: [], toLoaded: false, atTab: "timeoff", lb: {}, lbMonth: null, lbLoaded: false, employeesLoaded: false, punches: [], punchLoaded: false, tc: null, tcOld: {}, pb: [], pbLoaded: false, pbFilter: "all", pbQ: "", tcWeek: null, tcWho: "", alerts: [], alertSigns: [], alertsLoaded: false, alertSignsLoaded: false, employees: [], hr: null, empId: null, empQ: "", empFilter: "active", empTab: "jobs", crewFilter: "all",
 };
-const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff");
+const isStaff = () => S.me && (S.me.role === "admin" || S.me.role === "staff" || S.me.role === "fieldmgr");
+// v118: the Field Manager role. Everything a Restocker has, plus write-ups, timesheets (see and fix punches, no pay) and
+// read-only views of every onsite report and every crew checklist. No prices, pay, job costing or billing.
+const isFM = () => !!(S.me && S.me.role === "fieldmgr" && S.me.active !== false);
+const isOversee = () => isAdmin() || isFM();
 const isAdmin = () => S.me && S.me.role === "admin";
 const isSub = () => !!(S.me && S.me.role === "sub");
 const isLab = () => !!(S.me && S.me.role === "labourer");   // Labourer: sees only their own profile (time off, write-ups, PPE, damage) for now
@@ -356,7 +360,7 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
@@ -373,6 +377,7 @@ function curSection() {
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
   if (S.view === "clfill" && S.ckFill && S.ckFill.preview) return "admintools";
   if (S.view === "asg" && isAdmin()) return "admintools";
+  if (S.view === "checkadmin" && isFM()) return "fieldmgr";
   return SECTION_OF[S.view] || "stockroom";
 }
 function atToolActive(x) {
@@ -1230,7 +1235,7 @@ async function shareFile(filename, text, type) {
 // ---------- people ----------
 function adminUsers(box) {
   box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openUserForm(null) }, "Add person")));
-  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["foreman", "Foremen"], ["sub", "Subcontractors"]];
+  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["fieldmgr", "Field Managers"], ["foreman", "Foremen"], ["sub", "Subcontractors"]];
   for (const [role, label] of groups) {
     const list = S.users.filter((u) => u.role === role).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
     if (!list.length) continue;
@@ -1286,8 +1291,8 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null,
-    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true || u.role === "staff", disabled: u.role === "staff" ? "" : null }), u.role === "staff" ? "Field manager: always on for Restockers (they can write people up from Home)" : "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
-  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true || ["staff", "fieldmgr"].includes(u.role), disabled: ["staff", "fieldmgr"].includes(u.role) ? "" : null }), ["staff", "fieldmgr"].includes(u.role) ? `Write-ups: always on for ${ROLE_LABEL[u.role]}s (from Field Manager on Home)` : "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
+  const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity, write people up. Field Manager: everything a Restocker has, plus timesheets (see and fix punches) and read-only views of every crew checklist and onsite report; no prices or pay. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
     err.hidden = true;
@@ -1295,7 +1300,7 @@ function openUserForm(u) {
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
-      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin", "staff"].includes(role);
+      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin", "staff", "fieldmgr"].includes(role);
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
       // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
       if (isAdmin() && role !== "sub") {
@@ -4196,7 +4201,7 @@ const ckActive = () => S.ckDefs.filter((c) => c.active !== false);
 function startChecklistData() {
   listen(col("checklists"), (s) => { S.ckDefs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.ckLoaded = true; ckMaybeMigrate(); if (!["cledit"].includes(S.view)) render(); clMaybePrompt(); });
   const since = addDays(dayKey(), -150);
-  listen(isAdmin() ? fb.query(col("checklistRuns"), fb.where("date", ">=", since)) : fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)),
+  listen(isOversee() ? fb.query(col("checklistRuns"), fb.where("date", ">=", since)) : fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)),
     (s) => { const before = new Set(S.ckRuns.filter(ckNeedsReview).map((r) => r.id));
       S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
       const fresh = S.ckRunsLoaded && S.ckRuns.some((r) => ckNeedsReview(r) && !before.has(r.id) && r.uid !== S.user.uid); S.ckRunsLoaded = true;
@@ -4757,7 +4762,8 @@ function ckStats(u, days, cids) {
 function renderCheckAdmin(view) {
   $("viewTitle").textContent = "Checklist Results";
   view.replaceChildren();
-  view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => { S.atTab = "checklists"; go("admintools"); } }, "Checklist builder")));
+  if (isAdmin()) view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => { S.atTab = "checklists"; go("admintools"); } }, "Checklist builder")));
+  else view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager"), h("p", { class: "note", text: "Every checklist the team sends. Read-only: only the office marks flagged answers reviewed or changes checklists." }));
   const defs = S.ckDefs;
   if (!defs.length) { view.append(h("div", { class: "empty" }, h("h2", { text: "No checklists yet" }), h("p", { text: "Build your first checklist in the checklist builder." }))); return; }
   const fsel = S.ckFilter && ckById(S.ckFilter) ? S.ckFilter : "all"; const cids = fsel === "all" ? null : [fsel];
@@ -4931,7 +4937,7 @@ function renderCkEditor(view) {
   const settings = h("details", { class: "ck-settings", open: E.settingsOpen !== false ? "" : null },
     h("summary", {}, el("b", null, "Settings"), el("span", "t2", `${ckFreqText(c)} · ${ckAudienceText(c)} · ${CK_LAYOUTS[c.layout || "list"][0]}`)),
     el("div", "section-title", "Who fills it in"), el("div", "t2", "Roles"),
-    chipSet([["foreman", "Foremen"], ["staff", "Restockers"], ["admin", "Admins"]], (k) => c.audience.roles.includes(k), (k) => { c.audience.roles = tog(c.audience.roles, k); }),
+    chipSet([["foreman", "Foremen"], ["staff", "Restockers"], ["fieldmgr", "Field Managers"], ["admin", "Admins"]], (k) => c.audience.roles.includes(k), (k) => { c.audience.roles = tog(c.audience.roles, k); }),
     S.crews.filter((x) => x.active !== false).length ? h("div", {}, el("div", "t2", "Crews (everyone on the crew)"), chipSet(S.crews.filter((x) => x.active !== false).map((x) => [x.id, x.name]), (k) => (c.audience.crewIds || []).includes(k), (k) => { c.audience.crewIds = tog(c.audience.crewIds || [], k); })) : null,
     showPpl ? h("div", {}, el("div", "t2", "Specific people"), chipSet(people.map((u) => [u.id, u.name]), (k) => (c.audience.uids || []).includes(k), (k) => { c.audience.uids = tog(c.audience.uids || [], k); }))
       : h("button", { class: "linkish", type: "button", onclick: () => { E.showPeople = true; rerender(); } }, "+ Pick specific people"),
@@ -6377,6 +6383,12 @@ function renderFieldMgr(view) {
   const fm = !isAdmin();
   view.append(h("section", { class: "sj-card fm-head" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")),
     h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Restockers always have this section; tick Field manager on anyone else's account (Admin Tools › Accounts) to give it to them." })));
+  if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
+    const link = (icon, name, desc, fn) => h("button", { class: "section-row", type: "button", onclick: fn }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "›"));
+    view.append(el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
+      link("checkadmin", "Crew checklists", `${rv} sent in the last 7 days`, () => go("checkadmin")),
+      link("onsite", "Onsite reports", os ? `${os} open change orders, damage and incidents` : "Change orders, damage and incidents", () => go("onsite")),
+      link("timesheets", "Timesheets", "Who's on the clock, hours and late arrivals; fix punches", () => go("timesheets")))); }
   const people = S.users.filter((u) => u.active !== false && u.id !== S.user.uid && !["admin", "sub"].includes(u.role))
     .map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length, wait: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void" && !w.signedAt).length }))
     .sort((a, b) => b.lvl - a.lvl || b.n - a.n || (a.u.name || "").localeCompare(b.u.name || ""));
@@ -6588,7 +6600,7 @@ function osFormFor(a, kind) { S.osPre = a.id; try { (kind === "co" ? openChangeO
 const CO_STATUS = { new: ["out", "New"], review: ["low", "In review"], approved: ["ok", "Approved"], declined: ["", "Declined"] };
 const CO_AWARE = { yes: "Yes, they know", no: "No, not yet", unsure: "Not sure" };
 function startOnsiteData() {
-  listen(isAdmin() ? fb.query(col("changeOrders"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("changeOrders"), fb.where("createdByUid", "==", S.user.uid)),
+  listen(isOversee() ? fb.query(col("changeOrders"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("changeOrders"), fb.where("createdByUid", "==", S.user.uid)),
     (s) => { const before = new Set(S.cos.filter((c) => c.status === "new").map((c) => c.id));
       S.cos = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.cosLoaded && S.cos.some((c) => c.status === "new" && !before.has(c.id) && c.createdByUid !== S.user.uid); S.cosLoaded = true;
@@ -6611,7 +6623,8 @@ function renderOnsite(view) {
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm)));
-  if (isAdmin()) {
+  if (isOversee()) {
+    if (isFM()) view.append(h("p", { class: "note", text: "You can read every report the crews send. Only the office can answer, complete or close them." }));
     const tab = ["ir", "dr"].includes(S.onsiteTab) ? S.onsiteTab : "co";
     const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
     view.append(h("div", { class: "seg onsite-tabs" },
@@ -6623,7 +6636,7 @@ function renderOnsite(view) {
       [["open", "To complete"], ["done", "Completed"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.drFilter = k; render(); } }, l)));
       const list = S.damages.filter((x) => f === "all" || (f === "open" ? x.status !== "done" : x.status === "done"));
       view.append(el("div", "section-title", "Damage reports"), seg, list.length ? h("div", { class: "rows" }, ...list.map((x) => drRow(x, true))) : h("p", { class: "note", text: "Nothing here." }),
-        h("button", { class: "linkish", type: "button", onclick: () => { S.atTab = "damage"; go("admintools"); } }, "Monthly costs and warranty callbacks › Admin Tools"));
+        isAdmin() ? h("button", { class: "linkish", type: "button", onclick: () => { S.atTab = "damage"; go("admintools"); } }, "Monthly costs and warranty callbacks › Admin Tools") : null);
     } else
     if (tab === "co") {
       const f = S.coFilter || "open";
@@ -6786,7 +6799,7 @@ const irWsib = (r) => r.kind === "injury" && (r.treatment === "medical" || r.tre
 const irWhere = (r) => [r.po, r.jobName].filter(Boolean).join(" · ") || r.location || "No place given";
 const irWhen = (r) => fmtDay(r.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + (r.time ? " · " + r.time : "");
 function startIncidentData() {
-  listen(isAdmin() ? fb.query(col("incidents"), fb.orderBy("createdAt", "desc"), fb.limit(400)) : fb.query(col("incidents"), fb.where("createdByUid", "==", S.user.uid)),
+  listen(isOversee() ? fb.query(col("incidents"), fb.orderBy("createdAt", "desc"), fb.limit(400)) : fb.query(col("incidents"), fb.where("createdByUid", "==", S.user.uid)),
     (s) => { const before = new Set(S.incidents.filter((r) => r.status === "new").map((r) => r.id));
       S.incidents = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt);
       const fresh = S.irLoaded && S.incidents.some((r) => r.status === "new" && !before.has(r.id) && r.createdByUid !== S.user.uid); S.irLoaded = true;
@@ -8591,6 +8604,7 @@ function startDamageData() {
     if (["home", "onsite", "admintools", "employees"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); if (coll === "damageReports") { drMaybePrompt(fresh); noticesCheck(); } }; };
   const dr = mergeInto("damages", "drLoaded", "damageReports"), wr = mergeInto("warranties", "wrLoaded", "warranties");
   if (isAdmin()) { listen(fb.query(col("damageReports"), fb.orderBy("createdAt", "desc"), fb.limit(600)), dr("all")); listen(fb.query(col("warranties"), fb.orderBy("createdAt", "desc"), fb.limit(600)), wr("all")); return; }
+  if (isFM()) { listen(fb.query(col("damageReports"), fb.orderBy("createdAt", "desc"), fb.limit(600)), dr("all")); listen(fb.query(col("warranties"), fb.where("blameUids", "array-contains", S.user.uid)), wr("blamed")); return; }
   listen(fb.query(col("damageReports"), fb.where("createdByUid", "==", S.user.uid)), dr("mine"));
   listen(fb.query(col("damageReports"), fb.where("blameUids", "array-contains", S.user.uid)), dr("blamed"));
   listen(fb.query(col("warranties"), fb.where("blameUids", "array-contains", S.user.uid)), wr("blamed"));
@@ -8608,7 +8622,7 @@ function drRow(x, showWho) {
   return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openDamageReport(x) },
     x.photos && x.photos[0] ? h("img", { class: "tool-thumb", src: x.photos[0], alt: "" }) : null,
     h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${coJob(x)}`),
-      el("small", null, [showWho ? "By " + x.createdByName : "", fmtWhen(x.createdAt), "Caused by " + whoText(x), x.cost != null ? money(x.cost) : ""].filter(Boolean).join(" · "))),
+      el("small", null, [showWho ? "By " + x.createdByName : "", fmtWhen(x.createdAt), "Caused by " + whoText(x), x.cost != null && isAdmin() ? money(x.cost) : ""].filter(Boolean).join(" · "))),
     el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
 }
 function drDetail(x) {
@@ -8677,7 +8691,7 @@ function openDamageReport(x) {
     catch (e) { toast(errText(e)); btn.disabled = false; }
   };
   openSheet([h("div", { class: "sds-title" }, h("h2", { text: "Damage " + x.number }), el("span", "tag " + (isAdmin() && x.status === "new" ? "low" : st[0]), isAdmin() && x.status === "new" ? "Being repaired" : st[1])),
-    x.status === "done" ? h("div", { class: "co-decision approved" }, el("b", null, `Repaired · ${money(x.cost)} · ${x.completedBy} · ${fmtWhen(x.completedAt)}`), x.repairNote ? h("p", { text: x.repairNote }) : null,
+    x.status === "done" ? h("div", { class: "co-decision approved" }, el("b", null, `Repaired · ${isAdmin() ? money(x.cost) + " · " : ""}${x.completedBy} · ${fmtWhen(x.completedAt)}`), x.repairNote ? h("p", { text: x.repairNote }) : null,
       (x.blameUids || []).length > 1 ? h("p", { class: "t2", text: `Split between ${x.blameUids.length} people: ${money(num(x.cost) / x.blameUids.length)} each.` }) : null) : null,
     ...drDetail(x),
     isAdmin() ? h("div", { class: "ir-admin" }, el("div", "section-title", x.status === "done" ? "Change the cost or who caused it" : "Complete once it's repaired"),
@@ -8861,6 +8875,9 @@ function toolkitSections() {
       tag: pn + rv + bg ? ["out", `${pn + rv + bg} to do`] : null });
     const onNow = S.punches.filter((p) => p.status === "open").length;
     cl.push({ key: "timesheets", name: "Timesheets", desc: onNow ? `${onNow} on the clock now · punches, hours and late arrivals` : "Punches, hours and late arrivals; review and fix", go: () => go("timesheets"), tag: onNow ? ["acc", `${onNow} in`] : null }); }
+  if (isFM()) { const onNow = S.punches.filter((p) => p.status === "open").length, late = S.punches.filter((p) => p.date === dayKey() && p.late).length;
+    cl.push({ key: "timesheets", name: "Timesheets", desc: [onNow ? `${onNow} on the clock now` : "Nobody on the clock", late ? `${late} late today` : ""].filter(Boolean).join(" · ") + " · see and fix punches", go: () => go("timesheets"),
+      tag: late ? ["out", `${late} late`] : onNow ? ["acc", `${onNow} in`] : null }); }
   if (isFieldMgr() || isAdmin()) { const wait = S.writeUps.filter((w) => w.status !== "void" && !w.signedAt && w.createdByUid === S.user.uid).length;
     cl.push({ key: "fieldmgr", name: "Field Manager", desc: wait ? `${wait} write-up${wait === 1 ? "" : "s"} you issued waiting for a signature` : "Write people up · see where everyone stands", go: () => go("fieldmgr"), tag: wait ? ["low", `${wait} unsigned`] : null }); }
   if (isForemanA()) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
@@ -8982,7 +8999,7 @@ function renderHome(view) {
     h("span", { class: "sr-icon ic-" + sct.key }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
     sct.tag ? el("span", "tag " + sct.tag[0], sct.tag[1]) : el("span", "sr-go", "Open ›")));
-  for (const sct of COMING_SOON.filter((x) => !(x.key === "timesheets" && isAdmin()))) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
+  for (const sct of COMING_SOON.filter((x) => !(x.key === "timesheets" && isOversee()))) list.append(h("div", { class: "section-row disabled", "aria-disabled": "true" },
     h("span", { class: "sr-icon" }, homeIcon(sct.key)),
     h("span", { class: "sr-text" }, el("span", "sr-name", sct.name), el("span", "sr-desc", sct.desc)),
     el("span", "tag acc", "Coming soon")));
@@ -9016,7 +9033,7 @@ function startSubData() {
 // v115: a Field manager is any team account (not a sub or labourer) an admin has ticked as one. They get the Field Manager
 // section on Home and can write people up (not admins, not themselves). Only admins can withdraw a write-up.
 // v116: every Restocker (stockroom role) is a field manager too.
-const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || (S.me.fieldManager === true && !["sub", "labourer"].includes(S.me.role))));
+const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer"].includes(S.me.role))));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
 const canAsg = () => isSub() || isForemanA() || isAdmin();
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.
@@ -9214,7 +9231,7 @@ function startPunchData() {
   const docs = (s) => s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   S.punchStart = Date.now(); setTimeout(() => { if (!S.punchLoaded && S.view === "home" && $("sheet").hidden) render(); }, 12000);
   listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; });
-  listen(isAdmin() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
+  listen(isOversee() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
       if (["home", "timesheets", "employees"].includes(S.view) && $("sheet").hidden) render();
@@ -9466,8 +9483,8 @@ function adminTimeClock(view) {
   if (tot.size) view.append(el("div", "section-title", "Hours this week"), h("div", { class: "rows" }, ...[...tot.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) =>
     h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, t.name), el("small", null, [`${t.days.size} day${t.days.size === 1 ? "" : "s"}`, t.late ? `${t.late} late` : "", t.flags ? `${t.flags} out time entered by them` : ""].filter(Boolean).join(" · "))), el("span", "tc-hrs", tcDur(t.min))))));
   view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => tcEditSheet(null) }, "+ Add punch"),
-    h("button", { class: "secondary", type: "button", onclick: pickTimesheetImport }, "Import from Jobber"),
-    h("button", { class: "secondary", type: "button", onclick: () => tcExport(inWeek, wk) }, "Download (CSV)"), h("button", { class: "secondary", type: "button", onclick: tcSettingsSheet }, "Settings")),
+    isAdmin() ? h("button", { class: "secondary", type: "button", onclick: pickTimesheetImport }, "Import from Jobber") : null,
+    h("button", { class: "secondary", type: "button", onclick: () => tcExport(inWeek, wk) }, "Download (CSV)"), isAdmin() ? h("button", { class: "secondary", type: "button", onclick: tcSettingsSheet }, "Settings") : null),
     h("p", { class: "note", text: `Hours have lunch taken off (${TC_LUNCH} min on days of ${TC_LUNCH_AFTER / 60} hours or more). Start time ${fmtTime(tcSet().start)}; punch-in within ${tcSet().radius} m of the shop or the crew's scheduled job.` }));
 }
 function tcEditSheet(p) {
@@ -9506,7 +9523,7 @@ function tcEditSheet(p) {
     h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, h("label", { class: "full" }, "Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
       h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
     h("div", { class: "actions" },
-      p ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
+      p && isAdmin() ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const u = fresh ? S.users.find((x) => x.id === who.value) : null;

@@ -1,8 +1,9 @@
 {
-  "version": 117,
+  "version": 118,
   "date": "2026-12-06",
   "notes": [
-    "Restockers always have Checklists on Home: the checklists given to them (to Restockers, their crew or them by name) to fill in and send. The checklist builder stays admin-only"
+    "New role: Field Manager (Admin Tools \u203a Accounts \u203a Edit person \u203a Role). Everything a Restocker has, plus Timesheets (who's on the clock, late arrivals, add and fix punches, no pay) and read-only views of every crew checklist and every change order, damage and incident report. Write-ups from the Field Manager section. No prices, pay, job costing or billing",
+    "Checklists can be given to Field Managers in the builder"
   ],
   "releases": [
     {

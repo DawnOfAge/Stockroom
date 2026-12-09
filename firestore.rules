@@ -1,4 +1,4 @@
-// stockroom-rules v87: check this line in the Firebase console to see which version is live.
+// stockroom-rules v88: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -22,8 +22,11 @@ service cloud.firestore {
     function isSub() { return inApp() && me().role == 'sub'; }
     function isAdmin() { return active() && me().role == 'admin'; }
     // v86: a field manager (ticked by an admin on their account) can write people up. v87: every Restocker (staff) too.
-    function isFieldMgr() { return active() && (me().role == 'staff' || me().get('fieldManager', false) == true); }
-    function isStaff() { return active() && me().role in ['admin', 'staff']; }
+    function isFieldMgr() { return active() && (me().role in ['staff', 'fieldmgr'] || me().get('fieldManager', false) == true); }
+    // v88: the Field Manager role has everything a Restocker has, sees every onsite report and crew checklist (read-only)
+    // and every punch, and can add or fix punches. No pay, prices or billing.
+    function isFM() { return active() && me().role == 'fieldmgr'; }
+    function isStaff() { return active() && me().role in ['admin', 'staff', 'fieldmgr']; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
     function seenByRequester(field) { return self() && resource.data[field] == request.auth.uid
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requesterSeenAt']) && request.resource.data.requesterSeenAt is int; }
@@ -467,7 +470,7 @@ service cloud.firestore {
     }
     // Change order requests from site: anyone sends their own (status new); admins see all and decide.
     match /changeOrders/{id} {
-      allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
+      allow read: if isAdmin() || isFM() || (active() && resource.data.createdByUid == request.auth.uid);
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
@@ -475,7 +478,7 @@ service cloud.firestore {
     // Damage reports: anyone reports (status new, no cost); the reporter and the people named can read it;
     // admins complete it with the cost. The reporter can only mark the office's answer as seen.
     match /damageReports/{id} {
-      allow read: if isAdmin() || (self() && (resource.data.createdByUid == request.auth.uid || request.auth.uid in resource.data.blameUids));
+      allow read: if isAdmin() || isFM() || (self() && (resource.data.createdByUid == request.auth.uid || request.auth.uid in resource.data.blameUids));
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new'
         && !('cost' in request.resource.data) && request.resource.data.blameUids is list;
       allow update: if isAdmin() || seenByRequester('createdByUid');
@@ -521,7 +524,7 @@ service cloud.firestore {
     }
 
     match /incidents/{id} {
-      allow read: if isAdmin() || (active() && resource.data.createdByUid == request.auth.uid);
+      allow read: if isAdmin() || isFM() || (active() && resource.data.createdByUid == request.auth.uid);
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'new';
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
@@ -546,12 +549,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /punches/{id} {
-      allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
-      allow create: if isAdmin() || (self() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'open'
+      allow read: if isAdmin() || isFM() || (self() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin() || isFM() || (self() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'open'
         && request.resource.data.inServer == request.time && request.resource.data.inAt is int
         && request.resource.data.inAt <= request.time.toMillis() + 300000 && request.resource.data.inAt >= request.time.toMillis() - 43200000
         && request.resource.data.keys().hasOnly(['uid', 'name', 'role', 'crewId', 'date', 'inAt', 'inServer', 'inLoc', 'inSite', 'status', 'late', 'lateMin', 'writeUpId', 'device', 'createdAt']));
-      allow update: if isAdmin() || (self() && resource.data.uid == request.auth.uid && resource.data.status == 'open' && request.resource.data.status == 'closed'
+      allow update: if isAdmin() || isFM() || (self() && resource.data.uid == request.auth.uid && resource.data.status == 'open' && request.resource.data.status == 'closed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'outAt', 'outServer', 'outLoc', 'outDist', 'outManual', 'outNote', 'outEnteredAt', 'lunchMin', 'workedMin', 'updatedAt'])
         && request.resource.data.outServer == request.time && request.resource.data.outAt is int
         && request.resource.data.outAt > resource.data.inAt && request.resource.data.outAt <= request.time.toMillis() + 300000
@@ -636,7 +639,7 @@ service cloud.firestore {
       && d.checklistId in get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data.checklistIds
       && !('reviewedAt' in d); }
     match /checklistRuns/{id} {
-      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid) || (isSub() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || isFM() || (active() && resource.data.uid == request.auth.uid) || (isSub() && resource.data.uid == request.auth.uid);
       allow create: if isAdmin() || (active() && request.resource.data.uid == request.auth.uid
         && id == request.resource.data.checklistId + '__' + request.auth.uid + '__' + request.resource.data.period
         && exists(/databases/$(database)/documents/checklists/$(request.resource.data.checklistId))
