@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 120; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 121; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -386,7 +386,7 @@ function curSection() {
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
   if (S.view === "clfill" && S.ckFill && S.ckFill.preview) return "admintools";
   if (S.view === "asg" && isAdmin()) return "admintools";
-  if (S.view === "checkadmin" && isFM()) return "fieldmgr";
+  if ((S.view === "checkadmin" || S.view === "onsite") && isFM()) return "fieldmgr";   // Field Managers reach these from Field Manager Tools
   return SECTION_OF[S.view] || "stockroom";
 }
 function atToolActive(x) {
@@ -1301,7 +1301,7 @@ function openUserForm(u) {
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null,
-    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true || ["staff", "fieldmgr"].includes(u.role), disabled: ["staff", "fieldmgr"].includes(u.role) ? "" : null }), ["staff", "fieldmgr"].includes(u.role) ? `Write-ups: always on for ${ROLE_LABEL[u.role]}s (from Field Manager on Home)` : "Field manager: can write people up (not admins), from the Field Manager section on Home") : null);
+    u && !self ? h("label", { class: "check full" }, h("input", { id: "u-fm", type: "checkbox", checked: u.fieldManager === true || ["staff", "fieldmgr"].includes(u.role), disabled: ["staff", "fieldmgr"].includes(u.role) ? "" : null }), ["staff", "fieldmgr"].includes(u.role) ? `Write-ups: always on for ${ROLE_LABEL[u.role]}s (from Field Manager Tools on Home)` : "Field manager: can write people up (not admins), from Field Manager Tools on Home") : null);
   const roleHelp = h("p", { class: "note", text: "Admin: everything. Restocker: manage items, check out for anyone, see activity, write people up. Field Manager: everything a Restocker has, plus timesheets (see and fix punches) and read-only views of every crew checklist and onsite report; no prices or pay. Foreman: take materials and sign for them. Labourer: only their own profile (time off, write-ups, PPE, damage); their labour cost counts in the foreman's labour %. Subcontractor: sees only their own jobs and invoices, nothing else." });
   const save = h("button", { class: "primary", type: "button" }, u ? "Save" : "Add person");
   save.onclick = async () => {
@@ -4773,7 +4773,7 @@ function renderCheckAdmin(view) {
   $("viewTitle").textContent = "Checklist Results";
   view.replaceChildren();
   if (isAdmin()) view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => { S.atTab = "checklists"; go("admintools"); } }, "Checklist builder")));
-  else view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager"), h("p", { class: "note", text: "Every checklist the team sends. Read-only: only the office marks flagged answers reviewed or changes checklists." }));
+  else view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"), h("p", { class: "note", text: "Every checklist the team sends. Read-only: only the office marks flagged answers reviewed or changes checklists." }));
   const defs = S.ckDefs;
   if (!defs.length) { view.append(h("div", { class: "empty" }, h("h2", { text: "No checklists yet" }), h("p", { text: "Build your first checklist in the checklist builder." }))); return; }
   const fsel = S.ckFilter && ckById(S.ckFilter) ? S.ckFilter : "all"; const cids = fsel === "all" ? null : [fsel];
@@ -6419,15 +6419,16 @@ function exportTimeOff() {
   shareFile(`time-off-requests-${dayKey()}.csv`, toCsv(rows), "text/csv");
 }
 function renderFieldMgr(view) {
-  $("viewTitle").textContent = "Field Manager"; view.replaceChildren();
+  $("viewTitle").textContent = "Field Manager Tools"; view.replaceChildren();
   const fm = !isAdmin();
   view.append(h("section", { class: "sj-card fm-head" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")),
     h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Restockers always have this section; tick Field manager on anyone else's account (Admin Tools › Accounts) to give it to them." })));
   if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
     const link = (icon, name, desc, fn) => h("button", { class: "section-row", type: "button", onclick: fn }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "›"));
-    view.append(el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
+    view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" },
+      link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
+      el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
       link("checkadmin", "Crew checklists", `${rv} sent in the last 7 days`, () => go("checkadmin")),
-      link("onsite", "Onsite reports", os ? `${os} open change orders, damage and incidents` : "Change orders, damage and incidents", () => go("onsite")),
       link("timesheets", "Timesheets", "Who's on the clock, hours and late arrivals; fix punches", () => go("timesheets")))); }
   const people = S.users.filter((u) => u.active !== false && u.id !== S.user.uid && !["admin", "sub"].includes(u.role))
     .map((u) => ({ u, lvl: wuCurrent(u.id), n: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").length, wait: S.writeUps.filter((w) => w.uid === u.id && w.status !== "void" && !w.signedAt).length }))
@@ -6664,6 +6665,7 @@ function renderOnsite(view) {
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm)));
   if (isOversee()) {
+    if (isFM()) view.prepend(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
     if (isFM()) view.append(h("p", { class: "note", text: "You can read every report the crews send. Only the office can answer, complete or close them." }));
     const tab = ["ir", "dr"].includes(S.onsiteTab) ? S.onsiteTab : "co";
     const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
@@ -8919,12 +8921,12 @@ function toolkitSections() {
     cl.push({ key: "timesheets", name: "Timesheets", desc: [onNow ? `${onNow} on the clock now` : "Nobody on the clock", late ? `${late} late today` : ""].filter(Boolean).join(" · ") + " · see and fix punches", go: () => go("timesheets"),
       tag: late ? ["out", `${late} late`] : onNow ? ["acc", `${onNow} in`] : null }); }
   if (isFieldMgr() || isAdmin()) { const wait = S.writeUps.filter((w) => w.status !== "void" && !w.signedAt && w.createdByUid === S.user.uid).length;
-    cl.push({ key: "fieldmgr", name: "Field Manager", desc: wait ? `${wait} write-up${wait === 1 ? "" : "s"} you issued waiting for a signature` : "Write people up · see where everyone stands", go: () => go("fieldmgr"), tag: wait ? ["low", `${wait} unsigned`] : null }); }
+    cl.push({ key: "fieldmgr", name: "Field Manager Tools", desc: wait ? `${wait} write-up${wait === 1 ? "" : "s"} you issued waiting for a signature` : "Write people up · see where everyone stands", go: () => go("fieldmgr"), tag: wait ? ["low", `${wait} unsigned`] : null }); }
   if (isForemanA()) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
     cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
-    cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
+    if (!isFM()) cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : "Change orders, incidents and damage reports", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   if (!isFM()) { const myC = S.me.crewId && S.crews.find((c) => c.id === S.me.crewId), t = myC && schedAt(dayKey(), myC.id);   // Field Managers: no Job Scheduling or Leaderboards
     const wk = weekOf(dayKey()), ks = [0, 1, 2, 3, 4].map((i) => addDays(wk, i)), cr = schedCrews();

@@ -1,8 +1,9 @@
 {
-  "version": 120,
+  "version": 121,
   "date": "2026-12-09",
   "notes": [
-    "Field Managers no longer see Job Scheduling or Leaderboards"
+    "The Field Manager section is now called Field Manager Tools",
+    "Field Managers open Onsite Tools from Field Manager Tools instead of Home"
   ],
   "releases": [
     {
