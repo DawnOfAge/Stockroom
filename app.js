@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 132; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 133; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -1819,6 +1819,9 @@ function openTruckForm(t) {
   const plate = h("input", { value: t ? t.plate || "" : "", maxlength: "20", autocapitalize: "characters", placeholder: "Plate or unit #" });
   const code = h("input", { value: t ? t.code || "" : "", maxlength: "20", autocapitalize: "characters", placeholder: "e.g. V12" });
   const vehicle = h("input", { value: t ? t.vehicle || "" : "", maxlength: "60", placeholder: "e.g. 2021 Ford F-250" });
+  const plateProv = h("select", {}, ...Object.entries(CC_PROV).map(([k, l]) => h("option", { value: k, selected: ccProv(t) === k }, l)));
+  const kg = (v) => h("input", { type: "number", inputmode: "numeric", min: "0", step: "1", placeholder: "kg", value: v != null && v !== "" ? v : "" });
+  const gvwr = kg(t ? t.gvwr : null), rgw = kg(t ? t.rgw : null);
   let photo = t ? t.photo || null : null;
   const pimg = h("div", { class: "tf-photo" }); const pfile = h("input", { type: "file", accept: "image/*", hidden: "" });
   const drawP = () => pimg.replaceChildren(photo ? h("img", { src: photo, alt: "" }) : el("span", "t2", "No photo"), h("button", { class: "secondary", type: "button", onclick: () => pfile.click() }, photo ? "Change photo" : "Add photo"), photo ? h("button", { class: "linkish", type: "button", onclick: () => { photo = null; drawP(); } }, "Remove") : null);
@@ -1834,7 +1837,7 @@ function openTruckForm(t) {
     err.hidden = true;
     if (!name.value.trim()) { err.textContent = "Give the truck a name."; err.hidden = false; return; }
     const u = userById(who.value);
-    const data = { name: name.value.trim(), plate: plate.value.trim(), code: code.value.trim(), vehicle: vehicle.value.trim(), photo, assignedUid: u ? u.id : "", assignedName: u ? u.name : "", notes: notes.value.trim(), active: active.checked, updatedAt: Date.now() };
+    const data = { name: name.value.trim(), plate: plate.value.trim(), plateProv: plateProv.value, gvwr: optNum(gvwr.value), rgw: optNum(rgw.value), code: code.value.trim(), vehicle: vehicle.value.trim(), photo, assignedUid: u ? u.id : "", assignedName: u ? u.name : "", notes: notes.value.trim(), active: active.checked, updatedAt: Date.now() };
     const r = t ? fb.doc(db, "trucks", t.id) : fb.doc(col("trucks"));
     if (t) fb.updateDoc(r, data).catch((e) => toast(errText(e)));
     else fb.setDoc(r, Object.assign({ createdAt: Date.now() }, data)).catch((e) => toast(errText(e)));
@@ -1849,6 +1852,9 @@ function openTruckForm(t) {
   openSheet([h("h2", { text: t ? "Truck settings" : "Add truck" }),
     h("div", { class: "fields" },
       h("label", {}, "Name", name), h("label", {}, "Plate / unit #", plate), h("label", {}, "Truck code", code), h("label", {}, "Year, make & model", vehicle),
+      h("label", {}, "Plate province", plateProv), h("label", {}, "GVWR (kg)", gvwr, h("span", { class: "hint", text: "On the sticker in the driver's door." })),
+      h("label", {}, "Registered gross weight (kg)", rgw, h("span", { class: "hint", text: "On the ownership, if different." })),
+      h("p", { class: "note full", text: "Over 4,500 kg, the daily circle check is required by law in Ontario and Québec. The plate and province fill in on every circle check." }),
       h("div", { class: "full" }, el("div", "section-title", "Photo"), pimg, pfile),
       h("label", { class: "full" }, "Assigned to", who, h("span", { class: "hint", text: "They see this truck, and materials they check out load onto it." })),
       h("label", { class: "full" }, "Copy loadout from", copyFrom, h("span", { class: "hint", text: "Copies the list of what to carry and how many, with nothing on the truck yet. Tool IDs and serials aren't copied." })),
@@ -6454,7 +6460,7 @@ function renderFieldMgr(view) {
     const link = fmLink;
     view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink, wsLink,
       link("e1", "E1 maintenance form", "Report a truck repair or log maintenance done", openE1Pick),
-      link("trucks", "Trucks", (() => { const d = S.ccs.filter((c) => c.defects && !c.fixedAt).length, r = e1Open().length; return d || r ? [d ? `${d} defect${d === 1 ? "" : "s"} to fix` : "", r ? `${r} open repair${r === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Every truck: circle checks, oil, defects and E1 repairs"; })(), () => go("fleet")),
+      link("trucks", "Trucks", (() => { const d = S.ccs.filter(ccNeedsFix).length, r = e1Open().length; return d || r ? [d ? `${d} defect${d === 1 ? "" : "s"} to fix` : "", r ? `${r} open repair${r === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Every truck: circle checks, oil, defects and E1 repairs"; })(), () => go("fleet")),
       link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
       el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
       link("checkadmin", "Crew checklists", `${rv} sent in the last 7 days`, () => go("checkadmin")),
@@ -8344,22 +8350,52 @@ function openSchedSlot(date, crew) {
    maintenance forms (truckForms/{id}): a repair that's needed, or
    maintenance that was done. Admins review both.
    ================================================================ */
-const CC_ITEMS = [
-  ["lights", "Lights & signals", "Headlights, brake lights, turn signals, hazards"],
-  ["tires", "Tires & wheels", "Pressure, cuts or bulges, lug nuts"],
-  ["brakes", "Brakes & parking brake", "Pedal feel, parking brake holds"],
-  ["steering", "Steering", "No play, no pulling"],
-  ["glass", "Windshield, windows & mirrors", "No cracks in view, mirrors set"],
-  ["wipers", "Wipers & washer fluid", ""],
-  ["horn", "Horn", ""],
-  ["fluids", "Fluids & leaks", "Oil, coolant, nothing dripping under the truck"],
-  ["belts", "Seat belts", ""],
-  ["body", "Body, doors & tailgate", "New damage, doors close and lock"],
-  ["fire", "Fire extinguisher", "Charged and secured"],
-  ["firstaid", "First aid kit", "Stocked"],
-  ["trailer", "Trailer & hitch", "Pin, chains, lights, if towing", true],
-  ["load", "Load secured", "Tools and materials strapped or stowed"],
+// Daily inspection (circle check). The list follows Ontario's Schedule 1 (O. Reg. 199/07, daily inspection of
+// trucks); Québec's ronde de sécurité list is built on the same national standard (NSC 13, Schedule 1).
+// [key, system, what to look at, minor defects, major defects, can be N/A]
+const CC_SYS = [
+  ["air", "Air brake system", "Air build-up, leaks, pushrod stroke, low-air warning", ["Audible air leak", "Slow air pressure build-up"], ["Pushrod stroke past the adjustment limit", "Air loss rate over the limit", "Tractor protection system not working", "Low-air warning not working or on", "Service, parking or emergency brake not working"], true],
+  ["cab", "Cab", "Doors open and close", ["A door won't open"], ["A cab or sleeper door won't close securely"]],
+  ["cargo", "Cargo securement", "Load, straps, tool boxes, covers", ["Load cover loose or not right"], ["Load not secured", "Required strap, tie-down or cover missing, broken or worn"]],
+  ["coupling", "Coupling devices", "Hitch, pin, safety chains (if towing)", ["Hitch or mount has a loose or missing fastener"], ["Hitch not secure or moves more than allowed", "Coupler or lock damaged or won't lock", "Safety chain or cable wrong, damaged or missing"], true],
+  ["dg", "Dangerous goods", "Only if carrying dangerous goods", [], ["Dangerous goods rules not met"], true],
+  ["controls", "Driver controls", "Accelerator, clutch, gauges, warning lights", [], ["Accelerator, clutch, gauge, warning or instrument not working properly"]],
+  ["seat", "Driver seat & seat belts", "Seat holds its position, belts work", [], ["Seat damaged or won't stay in position", "Seat belt missing, loose or not working"]],
+  ["ebrake", "Electric brake system", "Trailer electric brakes (if towing)", ["Loose or insecure wiring or connection"], ["Breakaway device not working", "Electric brake not working"], true],
+  ["emerg", "Emergency equipment & safety devices", "Fire extinguisher, warning triangles, first aid kit", ["Emergency equipment missing, damaged or defective"], []],
+  ["exhaust", "Exhaust system", "", ["Exhaust leak"], ["Exhaust leak getting into the cab"]],
+  ["frame", "Frame & cargo body", "", ["Damaged frame or box"], ["Frame member visibly shifted, cracked, collapsing or sagging"]],
+  ["fuel", "Fuel system", "Tank, cap, leaks", ["Fuel cap missing"], ["Fuel tank not secure", "Fuel dripping"]],
+  ["general", "General", "Anything else that looks unsafe", [], ["Serious damage or wear that could affect safe driving"]],
+  ["glass", "Glass & mirrors", "", ["Required mirror or window cracked, broken, missing or out of adjustment, blocking the view", "Mirror or glass mount broken or damaged"], []],
+  ["heater", "Heater & defroster", "", ["Heater or defroster control not working"], ["Defroster won't keep the windshield clear (when needed)"]],
+  ["horn", "Horn", "", ["Horn not working"], []],
+  ["hyd", "Hydraulic brake system", "Pedal, fluid, parking brake, warning light", ["Brake fluid below the minimum mark"], ["Parking brake not working", "Power brake assist not working", "Brake fluid leak", "Pedal fades or goes too far down", "Brake warning light on (other than ABS)", "Brake fluid reservoir under ¼ full"], true],
+  ["lamps", "Lamps & reflectors", "Headlights, tail, brake, turn signals, hazards, reflectors", ["A required lamp not working", "A required reflector missing or partly missing"], ["Both low-beam headlights out", "Both rear tail lights out", "A rear turn signal out", "Both rear brake lights out"]],
+  ["steering", "Steering", "", ["More play in the steering wheel than normal"], ["Steering wheel loose or not responding normally", "Steering play over the limit"]],
+  ["susp", "Suspension", "Springs, air bags, U-bolts", ["Air leak in the air suspension", "One broken spring leaf", "Suspension fastener loose, missing or broken"], ["Air bag damaged, deflated or loosely mounted", "Main spring leaf cracked or broken, or more than one leaf broken", "Spring or suspension part missing, shifted or touching another part", "Loose U-bolt"]],
+  ["tires", "Tires", "Pressure, tread, cuts, bulges", ["Tread or sidewall damaged", "Slow leak (can't hear it)"], ["Flat tire", "Leak you can hear or feel", "Tread worn past the limit", "Tire touching another tire or part of the truck", "Tire marked “not for highway use”", "Cords showing in the tread or sidewall"]],
+  ["wheels", "Wheels, hubs & fasteners", "Lug nuts, rims, hub seals", ["Hub oil below minimum (sight glass)", "Leaking wheel seal"], ["Lug nut loose, missing or not working", "Wheel, rim or part cracked, broken or damaged", "Signs a wheel, hub or bearing is about to fail"]],
+  ["wipers", "Windshield wipers & washer", "", ["Wiper or washer control not working", "Wiper blade damaged or missing, or won't clear the view"], ["Driver-side wiper or washer won't clear the view (when needed)"]],
 ];
+const CC_OPERATOR = "ProCore Foundation Repair Systems";
+const CC_STATEMENT = "I inspected this vehicle as required by Schedule 1 of O. Reg. 199/07 (Ontario) and the Highway Safety Code (Québec), and this report is accurate.";
+const CC_STATEMENT_FR = "J'ai fait la ronde de sécurité de ce véhicule selon l'annexe 1 du Règl. de l'Ont. 199/07 et le Code de la sécurité routière du Québec, et ce rapport est exact.";
+const CC_COUNTER = "I reviewed this report and the defects in it before driving.";
+const CC_PROV = { ON: "Ontario", QC: "Québec", other: "Other" };
+const CC_SEV = { ok: ["ok", "OK", "OK"], minor: ["low", "Minor", "Mineure"], major: ["out", "Major", "Majeure"], na: ["", "N/A", "S.O."], defect: ["out", "Defect", "Défectuosité"] };
+const CC_VALID = 24 * 3600e3;
+const ccProv = (t) => (t && t.plateProv) || "ON";
+// true = the law requires the daily inspection (over 4,500 kg), false = under, null = weight not entered yet.
+function ccLaw(t) { const g = num(t.gvwr), r = num(t.rgw); if (!g && !r) return null; return g >= 4500 || r > 4500; }
+const ccValidUntil = (c) => (c.createdAt || 0) + CC_VALID;
+const ccCurrent = (t) => S.ccs.find((c) => c.truckId === t.id && ccValidUntil(c) > Date.now());
+// Open defects: everything until the office marks them fixed; a defect found on the road after that is open again.
+const ccNeedsFix = (c) => !!(c.defects && !c.fixedAt) || (c.enroute || []).some((e) => c.fixedAt && e.at > c.fixedAt);
+const ccUnsafeOpen = (c) => !!(c.unsafe && !c.fixedAt) || (c.enroute || []).some((e) => e.sev === "major" && c.fixedAt && e.at > c.fixedAt);
+const ccDefectList = (c) => (c.items || []).filter((i) => ["defect", "minor", "major"].includes(i.state));
+// Who still has to countersign: the named driver, when someone else did the check.
+const ccNeedsMySign = (c) => !!(S.user && c.driverUid === S.user.uid && c.createdByUid !== S.user.uid && !(c.countersigns || []).some((x) => x.uid === S.user.uid));
 const E1_CATS = ["Oil change", "Tires", "Brakes", "Lights", "Engine / warning light", "Battery", "Body / glass", "Other"];
 const E1_DRIVE = { yes: ["ok", "Safe to drive"], care: ["low", "Drive with care"], no: ["out", "Do not drive"] };
 const E1_STATUS = { open: ["out", "Open"], progress: ["low", "Being fixed"], fixed: ["ok", "Fixed"], done: ["ok", "Done"], reviewed: ["ok", "Reviewed"] };
@@ -8395,6 +8431,20 @@ function truckSetPhoto(t) {
 }
 function truckPhotoEl(t, cls) { return t.photo ? h("img", { class: cls, src: t.photo, alt: t.name }) : h("div", { class: cls + " none" }, truckIcon()); }
 
+// The circle check buttons on My Truck: do one, or open the one that's still valid (24 h), and the officer screen.
+function ccButtons(t) {
+  const cur = ccCurrent(t), need = cur && ccNeedsMySign(cur);
+  const until = cur ? new Date(ccValidUntil(cur)).toLocaleString("en-CA", { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const sub = cur ? [need ? "Needs your countersignature" : "", `By ${cur.createdByName}`, ccUnsafeOpen(cur) ? "NOT SAFE: major defect" : cur.defects ? `${cur.defects} defect${cur.defects === 1 ? "" : "s"}` : "", "valid until " + until].filter(Boolean).join(" · ") : "Not done · good for 24 hours once signed";
+  return [h("button", { class: "mt-btn" + ((!cur && isWorkday()) || need ? " due" : ""), type: "button", onclick: () => cur ? openCircleCheckDoc(cur) : openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"), el("small", null, sub))),
+    cur ? h("button", { class: "mt-btn", type: "button", onclick: () => openCcOfficer(cur) }, el("span", "mt-btn-ic", "ID"), h("span", {}, el("b", null, "Show to an officer"), el("small", null, "Today's inspection report, full screen"))) : null].filter(Boolean);
+}
+function ccLawNote(t) {
+  const law = ccLaw(t);
+  if (law === true) return el("p", "note cc-law", "Daily inspection is required by law for this truck (over 4,500 kg).");
+  if (law === false) return el("p", "note cc-law", "This truck is under 4,500 kg: the circle check is company policy, not a legal requirement.");
+  return isStaff() ? h("p", { class: "note cc-law" }, "Add this truck's weight (GVWR) to see if the law requires the daily inspection. ", h("button", { class: "linkish", type: "button", onclick: () => openTruckForm(t) }, "Edit truck")) : null;
+}
 // My Truck: the whole truck in one place. Tabs: Truck (photo and info), Inventory (what's on it,
 // laid out like the Stockroom), Tools, and Maintenance (E1 forms, service, history, circle checks).
 const MT_TABS = [["truck", "Truck"], ["inventory", "Inventory"], ["tools", "Tools"], ["maint", "Maintenance"]];
@@ -8428,15 +8478,15 @@ function renderMyTruck(view) {
     h("div", { class: "mt-head" }, h("div", {}, el("div", "mt-name", t.name), t.vehicle ? el("div", "t2", t.vehicle) : null),
       t.code ? h("div", { class: "mt-code" }, el("small", null, "Truck code"), el("b", null, t.code)) : null),
     h("div", { class: "mt-stats" },
-      h("div", { class: "mt-plate" }, el("small", null, "ONTARIO"), el("b", null, t.plate || "—")),
+      h("div", { class: "mt-plate" }, el("small", null, (CC_PROV[ccProv(t)] || "Ontario").toUpperCase()), el("b", null, t.plate || "—")),
       h("button", { class: "mt-odo", type: "button", onclick: () => openOdoForm(t) }, el("small", null, "Odometer"), el("b", null, t.odometer != null ? fmtKm(t.odometer) : "Not set"), el("span", "t2", "Tap to update"))),
     h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), o.known ? el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`) : null),
       o.known ? h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` })) : null)), mtSide));
   mtSide.append(h("div", { class: "mt-actions" },
     h("button", { class: "mt-btn", type: "button", onclick: () => openFuelForm(t, null) }, el("span", "mt-btn-ic", "⛽"), h("span", {}, el("b", null, "Log a fill-up"), el("small", null, "Litres, cost and odometer"))),
-    h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"),
-      el("small", null, cc ? `Done today by ${cc.createdByName}${cc.defects ? ` · ${cc.defects} defect${cc.defects === 1 ? "" : "s"}` : ""}` : "Not done today"))),
+    ...ccButtons(t),
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "E1 maintenance form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance")))));
+  mtSide.append(ccLawNote(t) || "");
   const loaded = S.truckLinesFor === t.id && S.truckLinesLoaded;
   const tile = (k, ic, title, sub, warn) => h("button", { class: "mt-sum" + (warn ? " warn" : ""), type: "button", onclick: () => { S.mtTab = k; render(); window.scrollTo(0, 0); } }, el("span", "mt-sum-ic", ic), h("span", {}, el("b", null, title), el("small", null, sub)), el("span", "chev", "›"));
   mtSide.append(h("div", { class: "mt-sums" },
@@ -8509,7 +8559,7 @@ function mtMaint(view, t) {
   view.append(h("div", { class: "mt-actions" },
     h("button", { class: "mt-btn", type: "button", onclick: () => openE1Form(t) }, el("span", "mt-btn-ic", "E1"), h("span", {}, el("b", null, "Fill in an E1 form"), el("small", null, open.length ? `${open.length} repair${open.length === 1 ? "" : "s"} open` : "Report a repair or log maintenance done"))),
     h("button", { class: "mt-btn", type: "button", onclick: () => openFuelForm(t, null) }, el("span", "mt-btn-ic", "⛽"), h("span", {}, el("b", null, "Log a fill-up"), el("small", null, "Litres, cost and odometer"))),
-    h("button", { class: "mt-btn" + (!cc && isWorkday() ? " due" : ""), type: "button", onclick: () => openCircleCheck(t) }, el("span", "mt-btn-ic", "✓"), h("span", {}, el("b", null, "Circle check"), el("small", null, cc ? `Done today by ${cc.createdByName}` : "Not done today")))));
+    ...ccButtons(t)));
   if (o.known) view.append(h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`)), h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` }))));
   if (open.length) view.append(el("div", "section-title", `Open repairs (${open.length})`), h("div", { class: "rows" }, ...open.map(e1Row)));
   const st = (t.service || []).filter((x) => !/oil/i.test(x.name || "")).map((x) => ({ x, s: taskState(x, t.odometer) })).filter((y) => y.s !== "ok");
@@ -8526,9 +8576,11 @@ function mtMaint(view, t) {
   if (isStaff()) view.append(h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => openTruckService(t.id) }, "Service schedule"), h("button", { class: "secondary", type: "button", onclick: () => openTruckForm(t) }, "Truck settings")));
 }
 function ccRow(c) {
+  const defs = ccDefectList(c).map((i) => i.label).concat((c.enroute || []).map((e) => e.label + " (on the road)"));
+  const need = ccNeedsMySign(c), bad = ccUnsafeOpen(c), open = ccNeedsFix(c);
   return h("button", { class: "row cl-hrow", type: "button", onclick: () => openCircleCheckDoc(c) },
-    h("span", { class: "sds-row-main" }, el("b", null, `${fmtDay(c.date, { weekday: "short", month: "short", day: "numeric" })} · ${c.createdByName}`), el("small", null, [S.fleetTruck || S.view === "admintools" || S.view === "fleet" ? c.truckName : "", c.odometer != null ? fmtKm(c.odometer) : "", c.defects ? (c.items || []).filter((i) => i.state === "defect").map((i) => i.label).join(", ") : "All OK"].filter(Boolean).join(" · "))),
-    el("span", "tag " + (c.unsafe ? "out" : c.defects ? (c.fixedAt ? "ok" : "low") : "ok"), c.unsafe && !c.fixedAt ? "Not safe" : c.defects ? (c.fixedAt ? "Fixed" : `${c.defects} defect${c.defects === 1 ? "" : "s"}`) : "OK"), el("span", "chev", "›"));
+    h("span", { class: "sds-row-main" }, el("b", null, `${c.date ? fmtDay(c.date, { weekday: "short", month: "short", day: "numeric" }) : fmtWhen(c.createdAt)} · ${c.createdByName || ""}`), el("small", null, [S.fleetTruck || S.view === "admintools" || S.view === "fleet" ? c.truckName : "", c.odometer != null ? fmtKm(c.odometer) : "", c.location || "", defs.length ? defs.join(", ") : "All OK"].filter(Boolean).join(" · "))),
+    el("span", "tag " + (need ? "low" : bad ? "out" : c.defects ? (open ? "low" : "ok") : "ok"), need ? "Countersign" : bad ? "Not safe" : c.defects ? (open ? `${c.defects} defect${c.defects === 1 ? "" : "s"}` : "Fixed") : "OK"), el("span", "chev", "›"));
 }
 function e1Row(f) {
   const st = E1_STATUS[f.status] || ["", f.status];
@@ -8555,51 +8607,203 @@ function photoPicker(max) {
   file.addEventListener("change", async () => { const fs = [...(file.files || [])]; file.value = ""; for (const f of fs) { if (photos.length >= max) break; try { photos.push(await shrinkImage(f, 900)); } catch (e) { toast("Couldn't read a photo."); } } draw(); });
   draw(); return { photos, nodes: [pv, file] };
 }
+// Circle check form: everything known about the truck is filled in; the driver checks each system, signs, done.
 function openCircleCheck(t) {
-  const st = {}; const notes = {};
+  const st = {}, notes = {}; let geo = null;
+  const plate = h("input", { value: t.plate || "", maxlength: "20", autocapitalize: "characters", placeholder: "Plate or unit #" });
+  const prov = h("select", {}, ...Object.entries(CC_PROV).map(([k, l]) => h("option", { value: k, selected: ccProv(t) === k }, l)));
+  const loc = h("input", { maxlength: "120", placeholder: "City, town or highway", value: prefs.get("ccLoc", "") });
+  const locBtn = h("button", { class: "linkish cc-locbtn", type: "button" }, "📍 Use my location");
+  const findLoc = async (manual) => {
+    locBtn.textContent = "Finding…"; const p = await getLocation(9000);
+    if (p && p.lat != null) { const a = await reverseGeocode(p.lat, p.lng); geo = { lat: p.lat, lng: p.lng }; if (a) { const parts = a.split(", "); loc.value = parts.length > 2 ? parts.slice(-2).join(", ") : a; } else if (manual) toast("Found you, but couldn't look up the town. Type it in."); }
+    else if (manual) toast(p && p.denied ? "Location is turned off for this app. Type the town instead." : "Couldn't find your location. Type the town instead.");
+    locBtn.textContent = "📍 Use my location";
+  };
+  locBtn.onclick = () => findLoc(true);
+  (async () => { try { const s = await navigator.permissions.query({ name: "geolocation" }); if (s.state === "granted") findLoc(false); } catch (e) {} })();
+  const odo = odoInput(t);
+  const drivers = S.users.filter((u) => u.active && !["sub", "labourer"].includes(u.role) && u.id !== S.user.uid).sort((a, b) => (b.id === t.assignedUid) - (a.id === t.assignedUid) || (a.name || "").localeCompare(b.name || ""));
+  const driver = h("select", {}, h("option", { value: "" }, "Me"), ...drivers.map((u) => h("option", { value: u.id }, u.name + (u.id === t.assignedUid ? " (assigned)" : ""))));
+  const drvNote = h("p", { class: "note", hidden: "", text: "They'll be asked to review this report and countersign before they drive." });
+  driver.onchange = () => { drvNote.hidden = !driver.value; };
   const box = h("div", { class: "cc-list" });
-  const draw = () => box.replaceChildren(...CC_ITEMS.map(([k, label, hint, na]) => {
-    const n = h("input", { type: "text", maxlength: "200", placeholder: "What's wrong?", value: notes[k] || "" }); n.addEventListener("input", () => { notes[k] = n.value; });
-    const b = (v, l) => h("button", { type: "button", class: "cc-b " + v, "aria-pressed": String(st[k] === v), onclick: () => { st[k] = v; draw(); } }, l);
-    return h("div", { class: "cc-item" + (st[k] === "defect" ? " bad" : "") }, h("div", { class: "cc-top" }, h("div", { class: "cc-l" }, el("b", null, label), hint ? el("small", null, hint) : null),
-      h("div", { class: "cc-bs" }, b("ok", "OK"), b("defect", "Defect"), na ? b("na", "N/A") : null)), st[k] === "defect" ? n : null);
-  }));
+  const banner = h("div", { class: "ir-wsib", hidden: "" }, el("b", null, "Major defect: do not drive this truck until it's fixed. The office is told right away."));
+  const draw = () => {
+    box.replaceChildren(...CC_SYS.map(([k, label, hint, minors, majors, na]) => {
+      const s = st[k], bad = s === "minor" || s === "major";
+      const n = h("input", { type: "text", maxlength: "200", placeholder: "What's wrong? (tap one above or type)", value: notes[k] || "" }); n.addEventListener("input", () => { notes[k] = n.value; });
+      const b = (v, l) => h("button", { type: "button", class: "cc-b " + v, "aria-pressed": String(s === v), onclick: () => { st[k] = v; draw(); } }, l);
+      const picks = bad ? (s === "minor" ? minors : majors) : [];
+      return h("div", { class: "cc-item" + (s === "major" ? " bad" : s === "minor" ? " warn" : ""), "data-k": k },
+        h("div", { class: "cc-top" }, h("div", { class: "cc-l" }, el("b", null, label), hint ? el("small", null, hint) : null),
+          h("div", { class: "cc-bs" }, b("ok", "OK"), minors.length ? b("minor", "Minor") : null, majors.length ? b("major", "Major") : null, na ? b("na", "N/A") : null)),
+        picks.length ? h("div", { class: "chips wrap cc-picks" }, ...picks.map((p) => h("button", { class: "chip", type: "button", "aria-pressed": String(notes[k] === p), onclick: () => { notes[k] = p; draw(); } }, p))) : null,
+        bad ? n : null);
+    }));
+    banner.hidden = !CC_SYS.some(([k]) => st[k] === "major");
+  };
   draw();
-  const odo = odoInput(t); const unsafe = h("input", { type: "checkbox" }); const pp = photoPicker(4);
+  const pp = photoPicker(4); const sp = signaturePad(); const agree = h("input", { type: "checkbox" });
   const err = h("div", { class: "error", hidden: "" });
-  openSheet([h("h2", { text: `Circle check · ${t.name}` }), h("p", { class: "note", text: "Walk around the truck before you drive. Mark each item, then sign off." }),
-    h("label", { class: "cl-notes" }, "Odometer (km)", odo),
-    h("button", { class: "secondary cc-all", type: "button", onclick: () => { CC_ITEMS.forEach(([k, , , na]) => { if (!st[k]) st[k] = na ? "na" : "ok"; }); draw(); } }, "Mark the rest OK"),
-    box,
+  const f = (l, v) => h("div", { class: "cc-hf" }, el("small", null, l), el("b", null, v || "—"));
+  openSheet([h("h2", { text: `Circle check · ${t.name}` }),
+    h("p", { class: "note", text: "Walk around the truck before you drive. Filled in from the truck's details; fix anything that's wrong." }),
+    h("div", { class: "cc-head" }, f("Operator", CC_OPERATOR), f("Truck", [t.name, t.code, t.vehicle].filter(Boolean).join(" · ")), f("Date & time", new Date().toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })), f("Inspected by", S.me.name)),
+    h("div", { class: "fields" }, h("label", {}, "Plate", plate), h("label", {}, "Province", prov),
+      h("label", {}, "Odometer (km)", odo), h("label", {}, "Location", loc, locBtn),
+      h("label", { class: "full" }, "Who's driving today?", driver, drvNote)),
+    h("div", { class: "cc-legend" }, el("span", null, "Minor: the truck can go; tell the office so it gets fixed soon. "), el("b", null, "Major: do not drive."), " ",
+      h("button", { class: "linkish", type: "button", onclick: () => openCcDefectList() }, "What counts as minor or major?")),
+    h("button", { class: "secondary cc-all", type: "button", onclick: () => { CC_SYS.forEach(([k, , , , , na]) => { if (!st[k]) st[k] = "ok"; }); draw(); } }, "Mark the rest OK"),
+    box, banner,
     el("div", "section-title", "Photos of any defect (optional)"), ...pp.nodes,
-    h("label", { class: "check cc-unsafe" }, unsafe, el("span", null, "Not safe to drive (major defect). The office is told right away.")),
+    el("div", "section-title", "Sign off"),
+    h("label", { class: "check cc-agree" }, agree, el("span", null, CC_STATEMENT)), sp.wrap,
     err,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
-      const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+      const fail = (m, k) => { err.textContent = m; err.hidden = false; const it = k && box.querySelector(`[data-k="${k}"]`); (it || err).scrollIntoView({ block: "center" }); };
+      const btn = ev.currentTarget;
+      if (!plate.value.trim()) return fail("Enter the plate number.");
       const km = optNum(odo.value); if (km == null) return fail("Enter the odometer reading.");
-      const miss = CC_ITEMS.filter(([k]) => !st[k]); if (miss.length) return fail(`Check every item (${miss.length} left: ${miss.slice(0, 3).map((m) => m[1]).join(", ")}${miss.length > 3 ? "…" : ""}).`);
-      const bad = CC_ITEMS.filter(([k]) => st[k] === "defect" && !(notes[k] || "").trim()); if (bad.length) return fail(`Say what's wrong with: ${bad.map((m) => m[1]).join(", ")}.`);
-      const btn = ev.currentTarget; btn.disabled = true;
-      const items = CC_ITEMS.map(([k, label]) => ({ key: k, label, state: st[k], note: st[k] === "defect" ? notes[k].trim() : "" }));
-      const defects = items.filter((i) => i.state === "defect").length;
-      const b = fb.writeBatch(db); const r = newRef("circleChecks");
-      b.set(r, { truckId: t.id, truckName: t.name, date: dayKey(), odometer: km, items, defects, unsafe: unsafe.checked, photos: pp.photos, createdAt: Date.now(), createdByUid: S.user.uid, createdByName: S.me.name });
+      if (t.odometer != null && km < num(t.odometer) && !btn.dataset.lowOk) { btn.dataset.lowOk = "1"; return fail(`That's lower than the last reading (${fmtKm(t.odometer)}). Check it, then tap Sign off again to keep it.`); }
+      if (!loc.value.trim()) return fail("Enter where the truck is (city, town or highway).");
+      const miss = CC_SYS.filter(([k]) => !st[k]); if (miss.length) return fail(`Check every item (${miss.length} left: ${miss.slice(0, 3).map((m) => m[1]).join(", ")}${miss.length > 3 ? "…" : ""}).`, miss[0][0]);
+      const bad = CC_SYS.filter(([k]) => (st[k] === "minor" || st[k] === "major") && !(notes[k] || "").trim()); if (bad.length) return fail(`Say what's wrong with: ${bad.map((m) => m[1]).join(", ")}.`, bad[0][0]);
+      if (!agree.checked) return fail("Tick the statement to confirm the inspection.");
+      if (sp.isEmpty()) return fail("Sign in the box.");
+      btn.disabled = true;
+      const items = CC_SYS.map(([k, label]) => ({ key: k, label, state: st[k], note: st[k] === "minor" || st[k] === "major" ? notes[k].trim() : "" }));
+      const majors = items.filter((i) => i.state === "major").length, minors = items.filter((i) => i.state === "minor").length;
+      const dr = driver.value ? userById(driver.value) : S.me;
+      const data = { v: 2, truckId: t.id, truckName: t.name, truckCode: t.code || "", vehicle: t.vehicle || "", plate: plate.value.trim().toUpperCase(), plateProv: prov.value, operator: CC_OPERATOR,
+        location: loc.value.trim(), date: dayKey(), odometer: km, items, defects: majors + minors, majors, minors, unsafe: majors > 0, photos: pp.photos,
+        statement: CC_STATEMENT, inspectorSig: sp.toDataURL(), driverUid: driver.value ? driver.value : S.user.uid, driverName: dr ? dr.name : S.me.name,
+        createdAt: Date.now(), createdByUid: S.user.uid, createdByName: S.me.name };
+      if (geo) data.geo = geo;
+      prefs.set("ccLoc", data.location);
+      const b = fb.writeBatch(db); const r = newRef("circleChecks"); b.set(r, data);
       bumpOdo(b, t, km);
-      try { await b.commit(); toast(defects ? `Circle check saved with ${defects} defect${defects === 1 ? "" : "s"}. The office will see it.` : "Circle check done. Drive safe."); closeSheet(); render(); }
+      if (isStaff() && (data.plate !== (t.plate || "") || data.plateProv !== ccProv(t))) b.update(ref("trucks", t.id), { plate: data.plate, plateProv: data.plateProv });
+      try { await b.commit(); toast(majors ? "Saved. Major defect: don't drive it. The office has been told." : minors ? `Circle check saved with ${minors} minor defect${minors === 1 ? "" : "s"}. The office will see it.` : "Circle check done. Drive safe."); closeSheet(); render(); }
       catch (e) { fail(errText(e)); btn.disabled = false; }
     } }, "Sign off"))]);
+  requestAnimationFrame(() => sp.fit());
+}
+// The report, laid out like the paper form (English / French), for the screen, the officer and printing.
+function ccDocument(c) {
+  const f = (en, fr, v, wide) => h("div", { class: "ws-f" + (wide ? " w" : "") }, el("small", null, `${en} / ${fr}`), el("div", null, v || "—"));
+  const until = ccValidUntil(c), live = until > Date.now();
+  const when = (ms) => new Date(ms).toLocaleString("en-CA", { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const sev = (s) => CC_SEV[s] || ["", s, s];
+  return h("div", { class: "wd ws-doc cc-doc2" },
+    h("div", { class: "ws-top" }, h("div", {}, el("div", "ws-brand", "PROCORE"), el("div", "ws-brand2", "FOUNDATION REPAIR SYSTEMS")),
+      h("div", { class: "ws-title" }, el("b", null, "DAILY VEHICLE INSPECTION REPORT"), el("small", null, "Rapport de ronde de sécurité"))),
+    h("div", { class: "cc-valid " + (live ? "ok" : "old") }, live ? `Valid until ${when(until)} · Valide jusqu'à cette heure` : `Expired ${when(until)} · Expiré`),
+    h("div", { class: "ws-grid" },
+      f("Operator", "Exploitant", c.operator || CC_OPERATOR, true),
+      f("Plate", "Plaque", c.plate ? `${c.plate} (${c.plateProv || "ON"})` : ""), f("Unit", "Unité", [c.truckName, c.truckCode, c.vehicle].filter(Boolean).join(" · ")),
+      f("Date & time", "Date et heure", when(c.createdAt)), f("Location", "Lieu", c.location),
+      f("Odometer", "Odomètre", c.odometer != null ? fmtKm(c.odometer) : ""), f("Inspected by", "Effectuée par", c.createdByName),
+      c.driverName && c.driverUid !== c.createdByUid ? f("Driver", "Conducteur", c.driverName) : null),
+    h("table", { class: "cc-tbl" }, h("thead", {}, h("tr", {}, h("th", {}, "System", h("br"), "Système"), h("th", {}, "Result", h("br"), "Résultat"), h("th", {}, "Defect", h("br"), "Défectuosité"))),
+      h("tbody", {}, ...(c.items || []).map((i) => h("tr", { class: i.state === "major" || i.state === "defect" ? "bad" : i.state === "minor" ? "warn" : "" },
+        h("td", { text: i.label }), h("td", {}, el("span", "tag " + sev(i.state)[0], sev(i.state)[1])), h("td", { text: i.note || "" }))))),
+    !ccDefectList(c).length && !(c.enroute || []).length ? h("p", { class: "ji-line" }, el("b", null, "No defects found. / Aucune défectuosité constatée.")) : null,
+    (c.enroute || []).length ? h("div", {}, el("div", "section-title", "Found on the road / Constatées en cours de route"),
+      h("table", { class: "cc-tbl" }, h("tbody", {}, ...c.enroute.map((e) => h("tr", { class: e.sev === "major" ? "bad" : "warn" }, h("td", { text: `${e.label} · ${when(e.at)} · ${e.name}${e.location ? " · " + e.location : ""}` }), h("td", {}, el("span", "tag " + sev(e.sev)[0], sev(e.sev)[1])), h("td", { text: e.note })))))) : null,
+    c.fixedAt ? h("p", { class: "ji-line" }, el("b", null, `Repaired / Réparé: ${when(c.fixedAt)} · ${c.fixedBy}`), c.fixNote ? " · " + c.fixNote : "") : null,
+    h("div", { class: "ws-signs cc-signs" },
+      h("div", {}, el("small", null, "Inspector's statement & signature / Déclaration et signature"), h("p", { class: "cc-stmt" }, c.statement || ""), c.inspectorSig ? h("img", { src: c.inspectorSig, alt: "Inspector's signature" }) : null, el("div", null, `${c.createdByName} · ${when(c.createdAt)}`)),
+      ...(c.countersigns || []).map((x) => h("div", {}, el("small", null, "Driver countersignature / Contresignature du conducteur"), h("p", { class: "cc-stmt" }, CC_COUNTER), x.sig ? h("img", { src: x.sig, alt: x.name + "'s signature" }) : null, el("div", null, `${x.name} · ${when(x.at)}`)))),
+    el("div", "ws-foot", "Daily inspection under O. Reg. 199/07 Schedule 1 (Ontario) and the Highway Safety Code (Québec). Electronic record kept by the operator for at least 6 months."));
 }
 function openCircleCheckDoc(c) {
+  const t = S.trucks.find((x) => x.id === c.truckId);
+  const live = ccValidUntil(c) > Date.now();
   const note = h("textarea", { rows: "2", maxlength: "500", placeholder: "What was done (e.g. replaced the left brake light)" });
+  const canRoad = live && t && (c.createdByUid === S.user.uid || c.driverUid === S.user.uid || t.assignedUid === S.user.uid || isStaff() || isFM());
   openSheet([h("h2", { text: `Circle check · ${c.truckName}` }),
-    h("dl", { class: "kv" }, h("dt", { text: "Date" }), h("dd", { text: fmtDay(c.date, { weekday: "long", month: "long", day: "numeric" }) }), h("dt", { text: "By" }), h("dd", { text: `${c.createdByName} · ${fmtWhen(c.createdAt)}` }), h("dt", { text: "Odometer" }), h("dd", { text: c.odometer != null ? fmtKm(c.odometer) : "—" })),
-    c.unsafe ? h("div", { class: "ir-wsib" + (c.fixedAt ? " done" : "") }, el("b", null, c.fixedAt ? "Was marked not safe to drive · fixed" : "Marked NOT SAFE TO DRIVE")) : null,
-    c.fixedAt ? h("div", { class: "co-decision approved" }, el("b", null, `Fixed · ${c.fixedBy} · ${fmtWhen(c.fixedAt)}`), c.fixNote ? h("p", { text: c.fixNote }) : null) : null,
-    h("div", { class: "rows cc-doc" }, ...(c.items || []).map((i) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, i.label), i.note ? el("small", null, i.note) : null), el("span", "tag " + (i.state === "defect" ? "out" : i.state === "ok" ? "ok" : ""), i.state === "defect" ? "Defect" : i.state === "ok" ? "OK" : "N/A")))),
+    ccUnsafeOpen(c) ? h("div", { class: "ir-wsib" }, el("b", null, "NOT SAFE TO DRIVE: major defect")) : null,
+    ccNeedsMySign(c) ? h("div", { class: "co-decision" }, el("b", null, `${c.createdByName} did this check and named you as the driver. Review it, then countersign before you drive.`),
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: () => openCcCountersign(c) }, "Review & countersign"))) : null,
+    ccDocument(c),
     c.photos && c.photos.length ? h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: "" })))) : null,
-    isOversee() && c.defects && !c.fixedAt ? h("div", {}, el("div", "section-title", "Mark the defects fixed"), note, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: async () => {
+    isOversee() && ccNeedsFix(c) ? h("div", {}, el("div", "section-title", "Mark the defects fixed"), note, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: async () => {
       try { await fb.updateDoc(ref("circleChecks", c.id), { fixedAt: Date.now(), fixedBy: S.me.name, fixNote: note.value.trim() }); toast("Marked fixed"); closeSheet(); } catch (e) { toast(errText(e)); } } }, "Mark fixed"))) : null,
+    h("div", { class: "btn-row cc-docbtns" },
+      live ? h("button", { class: "secondary", type: "button", onclick: () => openCcOfficer(c) }, "Show to an officer") : null,
+      canRoad ? h("button", { class: "secondary", type: "button", onclick: () => openCcEnroute(c) }, "Report a defect found on the road") : null,
+      h("button", { class: "secondary", type: "button", onclick: () => printNode(`Circle check ${c.truckName} ${c.date}`, ccDocument(c), ".cc-doc2 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / PDF"),
+      h("button", { class: "linkish", type: "button", onclick: () => openCcDefectList() }, "Defect list"),
+      t && canCircleCheck(t) ? h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); setTimeout(() => openCircleCheck(t), 250); } }, "Do a new circle check") : null),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+const canCircleCheck = () => !!(S.me && !["sub", "labourer"].includes(S.me.role));
+function openCcCountersign(c) {
+  const sp = signaturePad(); const err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: "Countersign the circle check" }), ccDocument(c),
+    el("div", "section-title", "Your countersignature"), h("p", { class: "cc-stmt" }, CC_COUNTER), sp.wrap, err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => openCircleCheckDoc(c) }, "Back"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      if (sp.isEmpty()) { err.textContent = "Sign in the box."; err.hidden = false; return; }
+      ev.currentTarget.disabled = true;
+      const list = [...(c.countersigns || []), { uid: S.user.uid, name: S.me.name, at: Date.now(), sig: sp.toDataURL() }];
+      try { await fb.updateDoc(ref("circleChecks", c.id), { countersigns: list }); c.countersigns = list; toast("Countersigned. Drive safe."); closeSheet(); render(); }
+      catch (e) { err.textContent = errText(e); err.hidden = false; ev.currentTarget.disabled = false; }
+    } }, "Countersign"))]);
+  requestAnimationFrame(() => sp.fit());
+}
+// A defect found while driving goes on the same day's report (the report itself never changes).
+function openCcEnroute(c) {
+  let sev = "", note = "";
+  const sys = h("select", {}, h("option", { value: "" }, "Pick the system…"), ...CC_SYS.map(([k, l]) => h("option", { value: k }, l)));
+  const picks = h("div", { class: "chips wrap cc-picks" }); const txt = h("input", { type: "text", maxlength: "200", placeholder: "What's wrong?" }); txt.addEventListener("input", () => { note = txt.value; });
+  const sb = h("div", { class: "cc-bs" }); const loc = h("input", { maxlength: "120", placeholder: "Where are you? (town or highway)", value: prefs.get("ccLoc", "") });
+  const err = h("div", { class: "error", hidden: "" });
+  const draw = () => {
+    const s = CC_SYS.find(([k]) => k === sys.value);
+    sb.replaceChildren(...[["minor", "Minor"], ["major", "Major"]].map(([v, l]) => h("button", { type: "button", class: "cc-b " + v, "aria-pressed": String(sev === v), onclick: () => { sev = v; draw(); } }, l)));
+    picks.replaceChildren(...(s && sev ? (sev === "minor" ? s[3] : s[4]) : []).map((p) => h("button", { class: "chip", type: "button", "aria-pressed": String(note === p), onclick: () => { note = p; txt.value = p; draw(); } }, p)));
+  };
+  sys.onchange = draw; draw();
+  openSheet([h("h2", { text: "Defect found on the road" }), h("p", { class: "note", text: `Adds it to ${c.truckName}'s circle check from ${fmtWhen(c.createdAt)}. A major defect means stop driving and call the office.` }),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "System", sys), h("div", { class: "full" }, el("div", "section-title", "How bad?"), sb), h("div", { class: "full" }, picks), h("label", { class: "full" }, "What's wrong", txt), h("label", { class: "full" }, "Location", loc)),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      const s = CC_SYS.find(([k]) => k === sys.value);
+      const fail = (m) => { err.textContent = m; err.hidden = false; };
+      if (!s) return fail("Pick the system."); if (!sev) return fail("Pick Minor or Major."); if (!note.trim()) return fail("Say what's wrong.");
+      ev.currentTarget.disabled = true;
+      const e = { uid: S.user.uid, name: S.me.name, at: Date.now(), key: s[0], label: s[1], sev, note: note.trim(), location: loc.value.trim() };
+      const list = [...(c.enroute || []), e];
+      try { await fb.updateDoc(ref("circleChecks", c.id), { enroute: list, defects: num(c.defects) + 1, unsafe: !!c.unsafe || sev === "major" }); toast(sev === "major" ? "Saved. Stop driving; the office has been told." : "Saved. The office will see it."); closeSheet(); render(); }
+      catch (x) { fail(errText(x)); ev.currentTarget.disabled = false; }
+    } }, "Save"))]);
+}
+// Roadside: the current report, full screen and readable without signal (it's already on the phone).
+function openCcOfficer(c) {
+  closeSheet();
+  const close = () => { box.remove(); document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  const box = h("div", { class: "cc-officer", role: "dialog", "aria-label": "Inspection report for an officer" },
+    h("div", { class: "cc-off-bar" }, el("b", null, "Inspection report · Rapport de ronde"), h("button", { class: "secondary", type: "button", onclick: close }, "Close")),
+    h("div", { class: "cc-off-body" }, ccDocument(c),
+      h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`Circle check ${c.truckName} ${c.date}`, ccDocument(c), ".cc-doc2 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / send PDF"),
+        h("button", { class: "secondary", type: "button", onclick: () => openCcDefectList(true) }, "Defect list / Liste des défectuosités"))));
+  document.body.append(box); document.addEventListener("keydown", esc);
+}
+// The list of minor and major defects (Québec requires it to be available in the vehicle).
+function openCcDefectList(overlay) {
+  const body = [h("h2", { text: "Defect list · Liste des défectuosités" }),
+    h("p", { class: "note", text: "Based on Ontario's Schedule 1 (O. Reg. 199/07) and the national standard Québec's list follows. Minor: report it, the truck can go. Major: do not drive until fixed." }),
+    ...CC_SYS.map(([, label, hint, minors, majors]) => h("div", { class: "cc-dl" }, el("b", null, label), hint ? el("small", null, hint) : null,
+      minors.length ? h("div", {}, el("span", "tag low", "Minor"), h("ul", {}, ...minors.map((m) => h("li", { text: m })))) : null,
+      majors.length ? h("div", {}, el("span", "tag out", "Major"), h("ul", {}, ...majors.map((m) => h("li", { text: m })))) : null)),
+    h("p", { class: "note" }, "Official lists: ", h("a", { href: "https://www.ontario.ca/laws/regulation/070199", target: "_blank", rel: "noopener" }, "Ontario O. Reg. 199/07"), " · ",
+      h("a", { href: "https://saaq.gouv.qc.ca/blob/saaq/documents/publications/tableaux-nouvelles-defectuosites-mineures-majeures.pdf", target: "_blank", rel: "noopener" }, "SAAQ minor & major defects (Québec)"))];
+  if (!overlay) { openSheet([...body, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]); return; }
+  const box = h("div", { class: "cc-officer cc-dlist", role: "dialog", "aria-label": "Defect list" },
+    h("div", { class: "cc-off-bar" }, el("b", null, "Defect list"), h("button", { class: "secondary", type: "button", onclick: () => box.remove() }, "Back")), h("div", { class: "cc-off-body" }, ...body));
+  document.body.append(box);
 }
 // E1 from Onsite Tools / Field Manager Tools: pick the truck first (foremen see the trucks assigned to them).
 function openE1Pick() {
@@ -8689,7 +8893,7 @@ function renderFleetView(view) {
 // Admin Tools › Trucks: the whole fleet at a glance.
 function renderFleet(view) {
   const trucks = S.trucks.filter((t) => t.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
-  const ccN = trucks.filter((t) => ccToday(t)).length, openR = e1Open(), badCc = S.ccs.filter((c) => c.defects && !c.fixedAt), toReview = S.e1s.filter((f) => f.kind === "done" && f.status === "done");
+  const ccN = trucks.filter((t) => ccToday(t)).length, openR = e1Open(), badCc = S.ccs.filter(ccNeedsFix), toReview = S.e1s.filter((f) => f.kind === "done" && f.status === "done");
   view.append(h("div", { class: "ft-sum" }, ...[[trucks.length, "Trucks"], [`${ccN}/${trucks.length}`, "Circle checks today"], [badCc.length, "Defects to fix", badCc.length ? "out" : ""], [openR.length, "Open repairs", openR.length ? "out" : ""]]
     .map(([v, l, c]) => h("div", { class: "ir-stat " + (c || "") }, el("b", null, String(v)), el("span", null, l)))),
     h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => openTruckForm(null) }, "Add truck"), h("button", { class: "secondary", type: "button", onclick: exportFleet }, "Download fleet list (CSV)")));
@@ -9879,9 +10083,9 @@ function attentionItems() {
     if (isWorkday() && !ccToday(t)) a.push({ text: `${t.name}: circle check not done today`, cls: "low", go: () => { S.fleetTruck = null; S.myTruckId = t.id; go("mytruck"); openCircleCheck(t); } });
     const o = oilStatus(t); if (o.known && o.left <= 0) a.push({ text: `${t.name}: oil change overdue by ${fmtKm(-o.left)}`, cls: "out", go: () => { S.fleetTruck = null; S.myTruckId = t.id; go("mytruck"); } });
   }
-  if (isAdmin()) { const ns = S.e1s.filter((f) => f.kind === "repair" && f.status === "open" && f.drive === "no").concat(S.ccs.filter((c) => c.unsafe && !c.fixedAt));
+  if (isAdmin()) { const ns = S.e1s.filter((f) => f.kind === "repair" && f.status === "open" && f.drive === "no").concat(S.ccs.filter(ccUnsafeOpen));
     ns.forEach((x) => a.push({ text: `${x.truckName}: NOT SAFE TO DRIVE (${x.number ? "E1 " + x.category : "circle check"}, ${x.createdByName})`, cls: "out", go: () => (x.number ? openE1Doc(x) : openCircleCheckDoc(x)) }));
-    const op = S.e1s.filter((f) => f.kind === "repair" && f.status === "open" && f.drive !== "no").length, dc = S.ccs.filter((c) => c.defects && !c.fixedAt && !c.unsafe).length;
+    const op = S.e1s.filter((f) => f.kind === "repair" && f.status === "open" && f.drive !== "no").length, dc = S.ccs.filter((c) => ccNeedsFix(c) && !ccUnsafeOpen(c)).length;
     if (op || dc) a.push({ text: [op ? `${op} truck repair${op === 1 ? "" : "s"} reported` : "", dc ? `${dc} circle check${dc === 1 ? "" : "s"} with defects` : ""].filter(Boolean).join(" · "), cls: "low", go: () => { S.atTab = "trucks"; go("admintools"); } }); }
   { const need = ckNeedsMe(); if (need.length) a.push({ text: need.length === 1 ? `${need[0].c.name}: to do` : `${need.length} checklists to do`, cls: need.some((x) => x.c.force || Date.now() > x.dueAt) ? "out" : "low", go: () => (need.length === 1 ? ckOpenFill(need[0].c.id) : go("checklist")) }); }
   if (isAdmin()) { const rv = S.asg.filter((x) => x.status === "done"), st = [...new Set(rv.map((x) => x.stageId))];

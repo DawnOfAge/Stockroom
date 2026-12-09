@@ -1,4 +1,4 @@
-// stockroom-rules v92: check this line in the Firebase console to see which version is live.
+// stockroom-rules v93: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -521,10 +521,24 @@ service cloud.firestore {
     // the fleet's history; admins review (mark fixed / reviewed). Never deleted.
     match /circleChecks/{id} {
       allow read: if active();
-      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && !('fixedAt' in request.resource.data);
-      // Field Managers can mark the defects fixed, nothing else.
-      allow update: if isAdmin() || (isFM() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fixedAt', 'fixedBy', 'fixNote']));
+      allow create: if active() && request.resource.data.createdByUid == request.auth.uid && !('fixedAt' in request.resource.data)
+        && !('countersigns' in request.resource.data) && !('enroute' in request.resource.data);
+      // A signed report never changes (legal record, kept at least 6 months). The only additions:
+      // the office marks the defects fixed; the named driver countersigns; a defect found on the road
+      // is added. Lists only grow at the end, by the signed-in person; nothing earlier can change.
+      allow update: if (isAdmin() || isFM()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fixedAt', 'fixedBy', 'fixNote'])
+        || (active() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['countersigns']) && ccAppended('countersigns'))
+        || (active() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enroute', 'defects', 'unsafe']) && ccAppended('enroute')
+            && request.resource.data.defects == resource.data.get('defects', 0) + 1
+            && request.resource.data.enroute[request.resource.data.enroute.size() - 1].sev in ['minor', 'major']
+            && request.resource.data.unsafe == (resource.data.get('unsafe', false) || request.resource.data.enroute[request.resource.data.enroute.size() - 1].sev == 'major'));
       allow delete: if false;
+    }
+    function ccAppended(k) {
+      let was = resource.data.get(k, []);
+      let now = request.resource.data[k];
+      return now is list && now.size() == was.size() + 1 && (was.size() == 0 || now[0:was.size()] == was)
+        && now[was.size()].uid == request.auth.uid && now[was.size()].at is int;
     }
     match /truckForms/{id} {
       allow read: if active();
