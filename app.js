@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 122; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 123; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8757,180 +8757,340 @@ function openDamageReport(x) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 /* ================================================================
-   Jobsite inspection (v122). A Field Manager (or an admin) picks the
-   job, day, time, the foreman on site and the labourers with him, goes
-   through a fixed Pass / Fail / N/A list, and the foreman signs on the
-   inspector's phone. It's saved as onsite documentation (not a
-   checklist) in wfInspections: Onsite Tools › Inspections, on the job,
-   and the foreman named on it can read it. Print / Save PDF.
+   Jobsite inspection (v122, v123: built on ProCore's "Field Manager
+   Jobsite QA and Safety Compliance Checklist", v1.0, effective
+   Jan 14, 2026). A Field Manager (or an admin) fills in the site visit
+   information (job, day, time in, foreman, labourers, project type...),
+   goes through the safety and quality sections (Pass / Fail / N/A, a
+   whole "if applicable" section can be marked not on this job), lists
+   deficiencies and corrective actions, and both the Field Manager and
+   the foreman sign on the inspector's phone. Saved as onsite
+   documentation in wfInspections: Onsite Tools › Inspections, on the
+   job, and the foreman named on it can read it. Print / Save PDF.
    ================================================================ */
+const JI_FORM = { form: "qa1", title: "Field Manager Jobsite QA and Safety Compliance Checklist", sub: "Exterior excavation waterproofing • structural repairs • interior systems • radon • sump • injections • stitches",
+  eff: "Effective Date: January 14, 2026 | Version: 1.0", intro: "Use this checklist on every site visit. Mark items, document issues, assign corrective actions, and take photos for any medium/high severity findings." };
+// Sections 2–13. opt: the whole section (or sub-section) can be marked "not on this job".
 const JI_SECTIONS = [
-  ["ppe", "PPE", [
-    ["hat", "Hard hats worn by everyone on site"], ["boots", "CSA safety boots worn"], ["vis", "High-visibility vests or shirts worn"],
-    ["eyes", "Eye protection worn when cutting, drilling or grinding"], ["gloves", "Gloves worn for the task"], ["ears", "Hearing protection worn near loud equipment"],
-    ["fall", "Fall protection used where anyone works 3 m (10 ft) or higher"]]],
-  ["site", "Site setup and housekeeping", [
-    ["fence", "Work area fenced, barricaded or taped off"], ["signs", "Signs posted (danger, hard hat area, open excavation)"], ["walk", "Walkways and access clear of tripping hazards"],
-    ["material", "Materials stored neatly and secured"], ["waste", "Garbage and debris contained (bin or pile)"], ["property", "Client's property protected (lawn, landscaping, driveway, walls)"],
-    ["park", "Trucks and equipment parked safely, not blocking neighbours"]]],
-  ["dig", "Excavation and trenching", [
-    ["locates", "Utility locates on site and still valid"], ["marks", "Locate marks visible and respected; hand-dug near lines"], ["shore", "Over 1.2 m (4 ft) deep: sloped, benched or shored"],
-    ["spoil", "Spoil pile at least 1 m (3 ft) back from the edge"], ["ladder", "Ladder or safe way in and out of the excavation"], ["edge", "Edges protected so no one can fall in"],
-    ["water", "Water controlled (pumped, no pooling at the foundation)"]]],
-  ["equip", "Equipment and tools", [
-    ["circle", "Machines circle-checked today"], ["guards", "Guards in place on tools and machines"], ["cords", "Cords and plugs in good shape; GFCI used outdoors"],
-    ["ladders", "Ladders in good shape and set up properly"], ["fuel", "Fuel and chemicals stored in approved, labelled containers"], ["operator", "Only trained people running equipment"]]],
-  ["safety", "Safety and paperwork", [
-    ["firstaid", "First aid kit on site and stocked"], ["fire", "Fire extinguisher on site and charged"], ["emerg", "Emergency contacts and nearest hospital known"],
-    ["hazard", "Today's hazard assessment / tailgate talk done"], ["sds", "SDS available for products on site"], ["permit", "Building permit posted or on hand (when needed)"]]],
-  ["work", "Work quality", [
-    ["scope", "Work matches the job scope and drawings"], ["spec", "Installation to spec (piers, membrane, drainage, crack repair)"], ["photos", "Progress photos being taken"],
-    ["client", "Client kept informed; no open complaints"], ["schedule", "Job on schedule"]]],
-  ["crew", "Crew", [
-    ["ontime", "Crew on site on time"], ["conduct", "Professional conduct and appearance"], ["cleanup", "Site left clean at breaks and end of day"]]],
+  { id: "s2", n: 2, title: "Jobsite Protocol and Housekeeping", kind: "Safety", subs: [[null, false, ["Site signage posted (company and required warnings).", "Work area clearly defined (cones, tape, fencing, or barriers).", "Walkways clear; trip hazards controlled.",
+    "Materials staged neatly; heavy items stable and secured.", "Tools organized; cords and hoses managed.", "Waste removed; bin or designated pile in place.", "Mud and debris controlled (protect driveway and finished areas).",
+    "Customer property protected (plywood, poly, tarps as needed).", "End-of-day plan visible (what gets secured before leaving)."]]] },
+  { id: "s3", n: 3, title: "Safety Compliance - General", kind: "Safety", subs: [["PPE and Worker Readiness", false, ["CSA safety boots worn.", "Hard hats worn where required (overhead hazards, excavation zones).", "Eye protection used.", "Gloves appropriate to task.",
+    "Hearing protection used when required.", "High-visibility used as needed (traffic, equipment, multi-trade).", "Respiratory protection available and used where required (dust, silica, mold).", "Workers fit for duty; no impairment concerns.",
+    "First aid kit present and accessible.", "Fire extinguisher present (as applicable)."]],
+    ["Daily Safety Controls", false, [["Toolbox talk completed today (topic recorded).", "Toolbox talk topic"], "Hazard assessment completed and communicated.", "Emergency plan known (address and nearest hospital).",
+      "Incident reporting understood (near-miss, property damage, injury).", "Weather plan communicated (heat, cold, thunderstorms)."]]] },
+  { id: "s4", n: 4, title: "Excavation and Trench Safety (if applicable)", kind: "Safety", opt: true, subs: [[null, false, ["Utilities located and marked; locate documentation on site.", "Safe access and egress provided (ladder within reach; stable).",
+    "Spoil pile set back from edge (no surcharge at lip).", "Excavation edges protected from cave-in hazards.", "Barricades or guarding around open excavation.", "No one working under suspended loads or buckets.",
+    "Equipment kept at safe distance; operator communication clear.", "Water accumulation controlled (pump plan; no undermining).", "Soil conditions assessed; changing conditions addressed.",
+    "Shoring, benching, or sloping used as required by depth and conditions.", "Underground services exposed safely (hand dig where required)."]]],
+    triggers: ["Unprotected excavation or trench collapse risk.", "No safe ladder access or egress.", "Spoil or equipment too close to excavation edge.", "Uncontrolled water undermining wall or footing.", "Workers in trench without required protection."] },
+  { id: "s5", n: 5, title: "Concrete Cutting, Drilling, and Silica Controls (if applicable)", kind: "Safety", opt: true, subs: [[null, false, ["Cutting plan communicated (where, why, how).", "Dust control used (wet cutting, HEPA vacuum, shrouds).",
+    "Proper respirators available and used when required.", "Exclusion zone set for bystanders and customer.", "Rebar or embedded hazards checked (scan if needed).", "Slurry and waste managed and cleaned up."]]] },
+  { id: "s6", n: 6, title: "Structural Work Safety (underpinning, piers, wall repairs)", kind: "Safety", opt: true, subs: [[null, false, ["Engineer drawings on site and being followed (if applicable).", "Temporary support or shoring installed as specified.",
+    "No undermining beyond allowed sequence; pin/section sequence followed.", "Loads controlled; no unplanned removal of structural elements.", "Formwork braced; rebar placement safe and correct.", "Concrete handling and curing plan in place.",
+    "Fall hazards controlled near openings and edges."]]] },
+  { id: "s7", n: 7, title: "Interior Work Safety (encapsulation, interior water control, radon, sump)", kind: "Safety", opt: true, subs: [[null, false, ["Work area isolated (dust or mold containment as required).", "Ventilation set up (fans or negative air if needed).",
+    "Electrical safety: GFCI used; cords protected.", "Confined or low-clearance hazards addressed (safe access and lighting).", "Slip hazards controlled (wet floors; discharge hoses secured)."]]] },
+  { id: "s8", n: 8, title: "Quality - General Standards", kind: "Quality", subs: [[null, false, ["Work matches scope and drawing/spec (as applicable).", "Materials on site match spec and approved type.", "Workmanship clean (no rushed or unfinished transitions).",
+    "Measurements verified (depths, elevations, slopes).", "Photo documentation captured (before, during, after).", "Customer communication professional and documented (if needed)."]]], concerns: true },
+  { id: "s9", n: 9, title: "Exterior Waterproofing Quality (if applicable)", kind: "Quality", opt: true, subs: [
+    ["Surface Prep", false, ["Wall exposed to required depth and limits.", "Wall cleaned (soil and debris removed).", "Cracks/voids addressed per system (patch/repair as required).", "Protrusions removed or ground flush where required."]],
+    ["Membrane / Coating / System Install", false, ["Primer used where required and within cure window.", "Membrane thickness/coverage consistent.", "Seams/overlaps correct; terminations sealed.", "Details completed (corners, penetrations, transitions).",
+      "Protection board or dimple mat installed correctly.", "Fasteners/adhesives per spec; punctures sealed."]],
+    ["Drainage / Discharge", false, ["Drain pipe sloped properly; cleanouts where required.", "Filter fabric/stone envelope installed correctly.", "Connection points correct (sump, outlet, tie-in per scope).", "Water management plan in place (downspouts away; grading plan)."]],
+    ["Backfill / Final Grade", false, ["Backfill material appropriate (no large debris against membrane).", "Compaction done in lifts where required.", "Final grade slopes away from foundation.", "Site restored per scope (concrete/asphalt/landscape)."]]] },
+  { id: "s10", n: 10, title: "Structural Repair Quality (underpinning, piers, stitching)", kind: "Quality", opt: true, subs: [
+    ["Underpinning / Footing Pins (if applicable)", true, ["Sequence followed; pin spacing matches plan.", "Excavation under footing controlled; no over-excavation.", "Bearing surface prepared properly.", "Rebar placement correct (size/spacing/cover).",
+      "Concrete placed/finished properly; cure protected.", "Final elevations documented if required."]],
+    ["Piers (if applicable)", true, ["Pier layout matches plan.", "Brackets installed correctly and fastened as required.", "Lift procedure documented (if lift involved).", "Final readings recorded (levels/measurements as required)."]],
+    ["Stitches / Crack Repair (if applicable)", true, ["Stitch spacing and embedment correct.", "Slots/cuts clean; epoxy/resin mixed and applied correctly.", "Hardware seated properly; finish clean and sealed."]]] },
+  { id: "s11", n: 11, title: "Injection Quality (if applicable)", kind: "Quality", opt: true, subs: [[null, false, ["Crack prepared (clean/dry as required).", "Ports placed correctly; spacing consistent.", "Proper product used (PU/epoxy per scope).",
+    "Injection performed bottom-up; flow observed and documented.", "Surface sealed and finished cleanly.", "Leak retest performed where feasible."]]] },
+  { id: "s12", n: 12, title: "Interior Systems Quality (water control, encapsulation, sump, radon)", kind: "Quality", opt: true, subs: [
+    ["Interior Water Control", true, ["Channel/drain installed to plan; slope maintained.", "Wall/floor interface properly sealed/managed.", "Discharge route correct; no trip hazards left behind.", "Test run completed (water test if feasible)."]],
+    ["Encapsulation", true, ["Ground prepped; sharp objects removed.", "Vapor barrier overlaps sealed/taped.", "Piers/posts wrapped correctly.", "Terminations sealed to walls; fasteners sealed.", "Vent/dehumidification plan in place if required."]],
+    ["Sump Pit Install", true, ["Pit size/depth correct; liner seated level.", "Stone bed installed; inlet connections sealed.", "Check valve installed correctly.", "Discharge line slope and termination correct.", "Pump tested; alarm tested if installed."]],
+    ["Radon Fan Install", true, ["Piping routed cleanly and supported.", "Seals at slab penetration airtight.", "Fan orientation correct; electrical safe and compliant.", "Condensate management considered.", "Labels installed (radon system).",
+      "Post-install test requirements communicated."]]] },
+  { id: "s13", n: 13, title: "Documentation and Admin (protects quality and bonus system)", kind: "Quality", subs: [[null, false, ["Daily logs complete (who/what/where).", "Photos captured at key milestones.",
+    "Change order items identified and reported same day.", "Time coded correctly: Base / CO / Pending CO / Delay.", "Delay codes used when applicable (INS/CUST/MAT/ENG/UTIL/WX/HOLD).", "Materials/receipts documented if required.",
+    "Customer sign-offs obtained where required."]]] },
 ];
-const JI_ITEMS = JI_SECTIONS.flatMap(([sid, sname, items]) => items.map(([id, label]) => ({ id: sid + "." + id, section: sname, label })));
+// Flattened: every item with a stable id (section, sub-section letter, number).
+JI_SECTIONS.forEach((s) => { s.subs = s.subs.map(([title, opt, items], si) => ({ id: s.id + String.fromCharCode(97 + si), title, opt, items: items.map((it, i) => { const [label, ask] = Array.isArray(it) ? it : [it]; return { id: s.id + String.fromCharCode(97 + si) + "." + (i + 1), label, ask }; }) })); });
+const JI_ITEMS = JI_SECTIONS.flatMap((s) => s.subs.flatMap((b) => b.items.map((it) => Object.assign({ sec: s, subT: b.title, sub: b }, it))));
+const JI_STEPS = [["setup", "1. Site visit"], ["safety", "2. Safety"], ["quality", "3. Quality"], ["defs", "4. Deficiencies"], ["sign", "5. Sign-off"]];
 const JI_V = { pass: ["ok", "Pass"], fail: ["defect", "Fail"], na: ["na", "N/A"] };
-const jiKey = () => "jiDraft." + (S.user ? S.user.uid : "");
+const JI_SEV = { L: "Low", M: "Medium", H: "High" };
+const JI_PTYPES = ["Exterior excavation waterproofing", "Structural repair (underpinning / footing pins)", "Piers", "Stitches / crack repair", "Crack injection", "Interior water control", "Encapsulation", "Sump pit", "Radon fan", "Other"];
+const JI_PHASES = ["Excavation", "Surface prep", "Install", "Backfill / final grade", "Restoration", "Interior work", "Final / closeout"];
+const jiKey = () => "jiDraft2." + (S.user ? S.user.uid : "");
 function jiSave() { try { localStorage.setItem("stockroom." + jiKey(), JSON.stringify(S.ji)); } catch (e) { toast("This device is out of room for the draft. Remove a photo or two."); } }
 function jiLoad() { try { const v = localStorage.getItem("stockroom." + jiKey()); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
 const jiDraft = () => S.ji || jiLoad();
+const jiNow = () => { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 function jiStart() {
-  S.ji = jiLoad() || { step: "setup", jobId: "", jobOther: "", date: dayKey(), time: new Date().toTimeString().slice(0, 5), foremanUid: "", labUids: [], extra: [], answers: {}, notes: "", photos: [], startedAt: Date.now() };
+  S.ji = jiLoad() || { step: "setup", max: 0, jobId: "", jobOther: "", date: dayKey(), timeIn: jiNow(), timeOut: "", projectType: "", workPhase: "", foremanUid: "", labUids: [], extra: [], crewSize: "", pm: "", customerOnsite: "", weather: "",
+    answers: {}, na: {}, triggers: {}, concerns: "", concernsNote: "", defs: [], stopWork: "", stopWorkNote: "", rating: 0, customerNotified: "", notes: "", photos: [], startedAt: Date.now() };
   go("inspect");
 }
 function jiDiscard() { if (!confirm("Throw away this inspection? Nothing has been saved yet.")) return; S.ji = null; prefs.del(jiKey()); go(isFM() ? "fieldmgr" : "onsite"); }
 const jiForemen = () => S.users.filter((u) => u.role === "foreman" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 const jiLabourers = () => S.users.filter((u) => u.role === "labourer" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 const jiJobLabel = (x) => { const n = String(x.po || x.jobNumber || ""), nm = String(x.jobName || ""); return (n && !nm.startsWith(n) ? [n, nm] : [nm || n]).filter(Boolean).join(" · ") || "Job"; };
-const jiWhen = (x, opts) => [x.date ? fmtDay(x.date, opts) : "", x.time || ""].filter(Boolean).join(" · ");
-const jiCount = (ans) => { const c = { pass: 0, fail: 0, na: 0 }; Object.values(ans || {}).forEach((a) => { if (a && c[a.v] != null) c[a.v]++; }); return c; };
-async function jiPhoto(onDone) {
+const jiWhen = (x, opts) => [x.date ? fmtDay(x.date, opts) : "", x.timeIn || x.time || ""].filter(Boolean).join(" · ");
+const jiIsNA = (D, it) => !!(D.na[it.sec.id] || D.na[it.sub.id]);
+const jiVal = (D, it) => (jiIsNA(D, it) ? "na" : (D.answers[it.id] || {}).v);
+const jiCount = (D) => { const c = { pass: 0, fail: 0, na: 0 }; JI_ITEMS.forEach((it) => { const v = jiVal(D, it); if (c[v] != null) c[v]++; }); return c; };
+function jiPhoto(onDone) {
   const f = h("input", { type: "file", accept: "image/*" });
   f.addEventListener("change", async () => { const file = f.files && f.files[0]; if (!file) return; try { onDone(await shrinkImage(file, 900)); } catch (e) { toast("Couldn't read that photo."); } });
   f.click();
 }
+// Failed items become deficiency rows (kept in step with the answers); rows added by hand stay.
+function jiSyncDefs(D) {
+  const fm = S.users.find((u) => u.id === D.foremanUid), failed = JI_ITEMS.filter((it) => jiVal(D, it) === "fail");
+  D.defs = D.defs.filter((r) => r.manual || failed.some((it) => it.id === r.key));
+  failed.forEach((it) => { const a = D.answers[it.id] || {}, r = D.defs.find((x) => x.key === it.id), issue = `${it.label.replace(/\.$/, "")}: ${(a.note || "").trim()}`;
+    if (r) { if (!r.edited) r.issue = issue; if (a.photo && !r.photo) r.photo = a.photo; return; }
+    D.defs.push({ key: it.id, issue, type: it.sec.kind, sev: "", action: "", owner: fm ? fm.name : "", due: "", photo: a.photo || "" }); });
+}
+const jiChips = (opts, cur, set) => h("div", { class: "co-aware" }, ...opts.map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(cur === k), onclick: () => set(k) }, l)));
+const jiInput = (attrs, val, set) => { const i = h(attrs.tag || "input", Object.assign({ class: attrs.tag === "textarea" ? "ji-notes" : "ji-in" }, attrs, { tag: null })); i.value = val || ""; i.addEventListener("input", () => set(i.value)); return i; };
 function renderInspect(view) {
   const D = S.ji = jiDraft();
-  if (!D) { go(isFM() ? "fieldmgr" : "onsite"); return; }
+  if (!D || !D.answers) { S.ji = null; go(isFM() ? "fieldmgr" : "onsite"); return; }
   $("viewTitle").textContent = "Jobsite inspection";
-  const keep = window.scrollY, redraw = (top) => { jiSave(); renderInspect(view); window.scrollTo(0, top ? 0 : keep); };
+  const keep = window.scrollY, save = () => jiSave(), redraw = (top) => { jiSave(); renderInspect(view); window.scrollTo(0, top ? 0 : keep); };
+  const stepI = JI_STEPS.findIndex(([k]) => k === D.step), goStep = (k) => { D.step = k; D.max = Math.max(D.max || 0, JI_STEPS.findIndex(([x]) => x === k)); if (k === "defs") jiSyncDefs(D); redraw(true); };
   view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => { jiSave(); go(isFM() ? "fieldmgr" : "onsite"); } }, isFM() ? "‹ Field Manager Tools" : "‹ Onsite Tools"));
-  const steps = [["setup", "1. Job and crew"], ["check", "2. Inspection"], ["sign", "3. Sign-off"]];
-  view.append(h("div", { class: "ji-steps" }, ...steps.map(([k, l]) => el("span", "ji-step" + (D.step === k ? " on" : ""), l))));
+  view.append(h("div", { class: "ji-steps" }, ...JI_STEPS.map(([k, l], i) => h("button", { type: "button", class: "ji-step" + (D.step === k ? " on" : ""), disabled: i > (D.max || 0) ? "" : null, onclick: () => goStep(k) }, l))));
   const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
   const jobs = osJobs(); const job = jobs.find((x) => x.id === D.jobId);
   const fm = S.users.find((u) => u.id === D.foremanUid);
   const crewNames = () => jiLabourers().filter((u) => D.labUids.includes(u.id)).map((u) => u.name).concat(D.extra);
+  const nav = (back, next, label, check) => h("div", { class: "actions" }, back ? h("button", { class: "secondary", type: "button", onclick: () => goStep(back) }, "‹ Back") : h("button", { class: "linkish danger-link", type: "button", onclick: jiDiscard }, "Discard"),
+    h("button", { class: "primary", type: "button", onclick: (ev) => { const m = check(ev); if (m) return fail(m); if (next) goStep(next); } }, label));
   if (D.step === "setup") {
-    const jobSel = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other", selected: D.jobId === "__other" ? "" : null }, "Not listed: type the job number"));
-    const other = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", value: D.jobOther || "", hidden: D.jobId === "__other" ? null : "" });
-    jobSel.addEventListener("change", () => { D.jobId = jobSel.value; other.hidden = D.jobId !== "__other"; jiSave(); }); other.addEventListener("input", () => { D.jobOther = other.value; jiSave(); });
-    const date = h("input", { type: "date", value: D.date, max: dayKey() }); date.addEventListener("change", () => { D.date = date.value; jiSave(); });
-    const time = h("input", { type: "time", value: D.time }); time.addEventListener("change", () => { D.time = time.value; jiSave(); });
+    view.append(h("div", { class: "ji-form-h" }, el("b", null, JI_FORM.title), el("small", null, JI_FORM.intro)));
+    const jobSel = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other", selected: D.jobId === "__other" ? "" : null }, "Not listed: type the address / job number"));
+    const other = jiInput({ type: "text", maxlength: "120", placeholder: "Address / job number", hidden: D.jobId === "__other" ? null : "" }, D.jobOther, (v) => { D.jobOther = v; save(); });
+    jobSel.addEventListener("change", () => { D.jobId = jobSel.value; other.hidden = D.jobId !== "__other"; save(); });
+    const date = h("input", { type: "date", value: D.date, max: dayKey() }); date.addEventListener("change", () => { D.date = date.value; save(); });
+    const tin = h("input", { type: "time", value: D.timeIn }); tin.addEventListener("change", () => { D.timeIn = tin.value; save(); });
+    const dl = (id, list) => h("datalist", { id }, ...list.map((x) => h("option", { value: x })));
+    const ptype = jiInput({ type: "text", maxlength: "80", list: "ji-ptypes", placeholder: "e.g. Exterior excavation waterproofing" }, D.projectType, (v) => { D.projectType = v; save(); });
+    const phase = jiInput({ type: "text", maxlength: "60", list: "ji-phases", placeholder: "e.g. Excavation" }, D.workPhase, (v) => { D.workPhase = v; save(); });
     const fmSel = h("select", {}, h("option", { value: "" }, "Choose the foreman"), ...jiForemen().map((u) => h("option", { value: u.id, selected: u.id === D.foremanUid ? "" : null }, u.name + (u.crewId ? " · " + ((S.crews.find((c) => c.id === u.crewId) || {}).name || "") : ""))));
     fmSel.addEventListener("change", () => { D.foremanUid = fmSel.value; const f = S.users.find((u) => u.id === D.foremanUid);   // their crew's labourers are ticked for you
-      if (f && f.crewId) D.labUids = jiLabourers().filter((u) => u.crewId === f.crewId).map((u) => u.id); redraw(); });
+      if (f && f.crewId) D.labUids = jiLabourers().filter((u) => u.crewId === f.crewId).map((u) => u.id); D.crewSize = ""; redraw(); });
     const labs = jiLabourers();
-    const chips = h("div", { class: "co-aware dr-people" }, ...labs.map((u) => h("button", { type: "button", class: "chip", "aria-pressed": String(D.labUids.includes(u.id)), onclick: () => { D.labUids = D.labUids.includes(u.id) ? D.labUids.filter((x) => x !== u.id) : D.labUids.concat(u.id); redraw(); } }, u.name)),
-      ...D.extra.map((n, i) => h("button", { type: "button", class: "chip", "aria-pressed": "true", title: "Remove", onclick: () => { D.extra.splice(i, 1); redraw(); } }, n + " ×")));
-    const add = h("input", { type: "text", maxlength: "60", placeholder: "Someone not listed? Type their name" });
-    const addBtn = h("button", { class: "secondary", type: "button", onclick: () => { const n = add.value.trim(); if (!n) return; D.extra.push(n); redraw(); } }, "Add");
+    const chips = h("div", { class: "co-aware dr-people" }, ...labs.map((u) => h("button", { type: "button", class: "chip", "aria-pressed": String(D.labUids.includes(u.id)), onclick: () => { D.labUids = D.labUids.includes(u.id) ? D.labUids.filter((x) => x !== u.id) : D.labUids.concat(u.id); D.crewSize = ""; redraw(); } }, u.name)),
+      ...D.extra.map((n, i) => h("button", { type: "button", class: "chip", "aria-pressed": "true", title: "Remove", onclick: () => { D.extra.splice(i, 1); D.crewSize = ""; redraw(); } }, n + " ×")));
+    const add = h("input", { type: "text", class: "ji-in", maxlength: "60", placeholder: "Someone not listed? Type their name" });
+    const addBtn = h("button", { class: "secondary", type: "button", onclick: () => { const n = add.value.trim(); if (!n) return; D.extra.push(n); D.crewSize = ""; redraw(); } }, "Add");
     add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addBtn.click(); } });
-    view.append(h("section", { class: "sj-card" }, el("h3", null, "Job and crew"),
-      h("label", { class: "cl-notes" }, "Job number", jobSel, other),
-      h("div", { class: "fields" }, h("label", {}, "Day", date), h("label", {}, "Time", time)),
-      h("label", { class: "cl-notes" }, "Foreman on site", fmSel),
+    const autoSize = (D.foremanUid ? 1 : 0) + crewNames().length;
+    const size = jiInput({ type: "number", inputmode: "numeric", min: "1", max: "40", placeholder: String(autoSize || "") }, D.crewSize || (autoSize ? String(autoSize) : ""), (v) => { D.crewSize = v; save(); });
+    const pm = jiInput({ type: "text", maxlength: "60", placeholder: "Project manager" }, D.pm, (v) => { D.pm = v; save(); });
+    const wx = jiInput({ type: "text", maxlength: "100", placeholder: "e.g. Sunny, 4°C · wet clay" }, D.weather, (v) => { D.weather = v; save(); });
+    view.append(h("section", { class: "sj-card" }, el("h3", null, "1. Site Visit Information"),
+      h("div", { class: "fields" }, h("label", {}, "Date", date), h("label", {}, "Time in", tin)),
+      h("label", { class: "cl-notes" }, "Address / job number", jobSel, other),
+      h("div", { class: "fields" }, h("label", {}, "Project type", ptype), h("label", {}, "Work phase", phase)), dl("ji-ptypes", JI_PTYPES), dl("ji-phases", JI_PHASES),
+      h("label", { class: "cl-notes" }, "Foreman", fmSel),
       el("div", "section-title", "Labourers with him"), labs.length || D.extra.length ? chips : h("p", { class: "note", text: "No labourers have accounts yet. Type their names below." }),
-      h("div", { class: "ji-add" }, add, addBtn)),
-      err,
-      h("div", { class: "actions" }, h("button", { class: "linkish danger-link", type: "button", onclick: jiDiscard }, "Discard"), h("button", { class: "primary", type: "button", onclick: () => {
-        if (!jobs.some((x) => x.id === D.jobId) && !(D.jobId === "__other" && (D.jobOther || "").trim())) return fail("Choose the job (or type the job number).");
-        if (!D.date) return fail("Choose the day."); if (!D.time) return fail("Enter the time.");
-        if (!D.foremanUid) return fail("Choose the foreman on site.");
-        D.step = "check"; redraw(true);
-      } }, "Start inspection ›")));
+      h("div", { class: "ji-add" }, add, addBtn),
+      h("div", { class: "fields" }, h("label", {}, "Crew size", size), h("label", {}, "PM", pm)),
+      el("div", "section-title", "Customer onsite"), jiChips([["yes", "Yes"], ["no", "No"]], D.customerOnsite, (k) => { D.customerOnsite = k; redraw(); }),
+      h("label", { class: "cl-notes" }, "Weather / ground", wx)),
+      err, nav(null, "safety", "Start inspection ›", () => {
+        if (!jobs.some((x) => x.id === D.jobId) && !(D.jobId === "__other" && (D.jobOther || "").trim())) return "Choose the job (or type the address / job number).";
+        if (!D.date) return "Choose the date."; if (!D.timeIn) return "Enter the time in.";
+        if (!(D.projectType || "").trim()) return "Enter the project type."; if (!(D.workPhase || "").trim()) return "Enter the work phase.";
+        if (!D.foremanUid) return "Choose the foreman."; if (!D.customerOnsite) return "Say whether the customer is onsite.";
+      }));
     return;
   }
-  const head = h("section", { class: "sj-card ji-head" }, h("div", { class: "ji-head-t" }, el("b", null, D.jobId === "__other" ? D.jobOther : job ? (job.po ? `${job.po} · ${job.name}` : job.name) : "Job"),
-      h("button", { class: "linkish", type: "button", onclick: () => { D.step = "setup"; redraw(true); } }, "Change")),
-    el("small", null, `${fmtDay(D.date, { weekday: "short", month: "short", day: "numeric" })} · ${D.time} · Foreman: ${fm ? fm.name : "?"}${crewNames().length ? " · with " + crewNames().join(", ") : ""}`));
-  view.append(head);
-  const c = jiCount(D.answers), done = c.pass + c.fail + c.na;
-  if (D.step === "check") {
-    view.append(h("div", { class: "ji-prog" }, el("span", null, `${done} of ${JI_ITEMS.length} checked`), c.fail ? el("span", "tag out", `${c.fail} failed`) : null, h("div", { class: "ji-bar" }, h("i", { style: `width:${Math.round(done / JI_ITEMS.length * 100)}%` }))));
-    JI_SECTIONS.forEach(([sid, sname, items]) => {
-      view.append(el("div", "section-title", sname), h("div", { class: "cc-list" }, ...items.map(([iid, label]) => { const id = sid + "." + iid, a = D.answers[id] || {};
-        const b = (v) => h("button", { type: "button", class: "cc-b " + JI_V[v][0], "aria-pressed": String(a.v === v), onclick: () => { D.answers[id] = Object.assign({}, a, { v }); redraw(); } }, JI_V[v][1]);
-        const note = h("input", { type: "text", maxlength: "300", placeholder: "What's wrong, and what was done about it?", value: a.note || "" }); note.addEventListener("input", () => { D.answers[id] = Object.assign({}, D.answers[id], { note: note.value }); jiSave(); });
-        return h("div", { class: "cc-item" + (a.v === "fail" ? " bad" : ""), "data-id": id }, h("div", { class: "cc-top" }, h("div", { class: "cc-l" }, el("b", null, label)), h("div", { class: "cc-bs" }, b("pass"), b("fail"), b("na"))),
-          a.v === "fail" ? h("div", { class: "ji-fail" }, note, a.photo ? h("div", { class: "co-photos edit" }, h("div", { class: "co-ph" }, h("img", { src: a.photo, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { delete D.answers[id].photo; redraw(); } }, "×")))
-            : h("button", { class: "secondary ji-ph", type: "button", onclick: () => jiPhoto((p) => { D.answers[id] = Object.assign({}, D.answers[id], { photo: p }); redraw(); }) }, "+ Photo")) : null);
-      })));
+  view.append(h("section", { class: "sj-card ji-head" }, h("div", { class: "ji-head-t" }, el("b", null, D.jobId === "__other" ? D.jobOther : job ? (job.po ? `${job.po} · ${job.name}` : job.name) : "Job"),
+      h("button", { class: "linkish", type: "button", onclick: () => goStep("setup") }, "Change")),
+    el("small", null, `${fmtDay(D.date, { weekday: "short", month: "short", day: "numeric" })} · in ${D.timeIn} · ${D.projectType} · ${D.workPhase} · Foreman: ${fm ? fm.name : "?"}${crewNames().length ? " · with " + crewNames().join(", ") : ""}`)));
+  const c = jiCount(D);
+  const sectionsFor = (kind) => JI_SECTIONS.filter((s) => s.kind === kind);
+  const checkSections = (kind) => {
+    const its = JI_ITEMS.filter((it) => it.sec.kind === kind), miss = its.find((it) => !jiVal(D, it));
+    if (miss) { const n = view.querySelector(`[data-id="${miss.id}"]`); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("ji-miss"); } const left = its.filter((it) => !jiVal(D, it)).length; return `${left} item${left === 1 ? "" : "s"} still to check. Mark each one Pass, Fail or N/A, or mark a section that isn't on this job.`; }
+    const nn = its.find((it) => jiVal(D, it) === "fail" && !((D.answers[it.id] || {}).note || "").trim());
+    if (nn) { const n = view.querySelector(`[data-id="${nn.id}"] input`); if (n) n.focus(); return `Say what's wrong with "${nn.label}"`; }
+    const tt = its.find((it) => it.ask && jiVal(D, it) === "pass" && !((D.answers[it.id] || {}).topic || "").trim());
+    if (tt) { const n = view.querySelector(`[data-id="${tt.id}"] input`); if (n) n.focus(); return `Record the ${tt.ask.toLowerCase()}.`; }
+  };
+  if (D.step === "safety" || D.step === "quality") {
+    const kind = D.step === "safety" ? "Safety" : "Quality", its = JI_ITEMS.filter((it) => it.sec.kind === kind), done = its.filter((it) => jiVal(D, it)).length, nf = its.filter((it) => jiVal(D, it) === "fail").length;
+    view.append(h("div", { class: "ji-prog" }, el("span", null, `${kind === "Quality" ? "Quality assurance" : "Safety"}: ${done} of ${its.length} checked`), nf ? el("span", "tag out", `${nf} failed`) : null, h("div", { class: "ji-bar" }, h("i", { style: `width:${Math.round(done / its.length * 100)}%` }))));
+    const naBtn = (key, on) => h("button", { class: "linkish ji-na-btn", type: "button", onclick: () => { if (on) delete D.na[key]; else D.na[key] = true; redraw(); } }, on ? "Undo: it's on this job" : "Not on this job");
+    sectionsFor(kind).forEach((s) => {
+      const card = h("section", { class: "ji-sec" + (D.na[s.id] ? " off" : "") }, h("div", { class: "ji-sec-h" }, el("h3", null, `${s.n}. ${s.title}`), s.opt ? naBtn(s.id, !!D.na[s.id]) : null));
+      view.append(card);
+      if (D.na[s.id]) { card.append(h("p", { class: "note", text: "Marked not applicable to this visit." })); return; }
+      s.subs.forEach((b) => {
+        if (b.title) card.append(h("div", { class: "ji-sub-h" }, el("h4", null, b.title), b.opt ? naBtn(b.id, !!D.na[b.id]) : null));
+        if (D.na[b.id]) { card.append(h("p", { class: "note", text: "Not applicable to this visit." })); return; }
+        card.append(h("div", { class: "cc-list" }, ...b.items.map((it) => { const a = D.answers[it.id] || {};
+          const btn = (v) => h("button", { type: "button", class: "cc-b " + JI_V[v][0], "aria-pressed": String(a.v === v), onclick: () => { D.answers[it.id] = Object.assign({}, a, { v }); redraw(); } }, JI_V[v][1]);
+          const note = jiInput({ type: "text", maxlength: "300", placeholder: "What's wrong, and what was done about it?" }, a.note, (v) => { D.answers[it.id] = Object.assign({}, D.answers[it.id], { note: v }); save(); });
+          const topic = it.ask ? jiInput({ type: "text", maxlength: "120", placeholder: it.ask }, a.topic, (v) => { D.answers[it.id] = Object.assign({}, D.answers[it.id], { topic: v }); save(); }) : null;
+          return h("div", { class: "cc-item" + (a.v === "fail" ? " bad" : ""), "data-id": it.id }, h("div", { class: "cc-top" }, h("div", { class: "cc-l" }, el("b", null, it.label)), h("div", { class: "cc-bs" }, btn("pass"), btn("fail"), btn("na"))),
+            it.ask && a.v === "pass" ? topic : null,
+            a.v === "fail" ? h("div", { class: "ji-fail" }, note, a.photo ? h("div", { class: "co-photos edit" }, h("div", { class: "co-ph" }, h("img", { src: a.photo, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { delete D.answers[it.id].photo; redraw(); } }, "×")))
+              : h("button", { class: "secondary ji-ph", type: "button", onclick: () => jiPhoto((p) => { D.answers[it.id] = Object.assign({}, D.answers[it.id], { photo: p }); redraw(); }) }, "+ Photo")) : null);
+        })));
+      });
+      if (s.triggers) card.append(h("div", { class: "ji-trig" }, el("h4", null, "Stop-Work Triggers (check if found):"), ...s.triggers.map((t, i) => { const k = s.id + ".t" + (i + 1), cb = h("input", { type: "checkbox", checked: D.triggers[k] ? "" : null });
+        cb.addEventListener("change", () => { if (cb.checked) D.triggers[k] = true; else delete D.triggers[k]; redraw(); }); return h("label", { class: "check full" + (D.triggers[k] ? " ji-trig-on" : "") }, cb, el("span", null, t)); })));
+      if (s.concerns) card.append(el("h4", null, "Quality Concerns Found?"), jiChips([["yes", "Yes"], ["no", "No"]], D.concerns, (k) => { D.concerns = k; redraw(); }),
+        D.concerns === "yes" ? jiInput({ type: "text", maxlength: "300", placeholder: "If yes: what" }, D.concernsNote, (v) => { D.concernsNote = v; save(); }) : null);
     });
-    const notes = h("textarea", { class: "ji-notes", rows: "3", maxlength: "3000", placeholder: "Anything else you saw, talked about with the crew, or want the office to know" }); notes.value = D.notes || ""; notes.addEventListener("input", () => { D.notes = notes.value; jiSave(); });
-    view.append(el("div", "section-title", "Notes"), notes, el("div", "section-title", "Site photos (optional)"),
-      h("div", { class: "co-photos edit" }, ...D.photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×"))),
-        D.photos.length < 6 ? h("button", { type: "button", class: "co-add", onclick: () => jiPhoto((p) => { D.photos.push(p); redraw(); }) }, h("span", { text: "+" }), el("small", null, "Add photo")) : null),
-      err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { D.step = "setup"; redraw(true); } }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: () => {
-        const miss = JI_ITEMS.find((it) => !(D.answers[it.id] || {}).v);
-        if (miss) { const n = view.querySelector(`[data-id="${miss.id}"]`); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("ji-miss"); } return fail(`${JI_ITEMS.length - done} item${JI_ITEMS.length - done === 1 ? "" : "s"} still to check. Mark each one Pass, Fail or N/A.`); }
-        const nn = JI_ITEMS.find((it) => D.answers[it.id].v === "fail" && !(D.answers[it.id].note || "").trim());
-        if (nn) { const n = view.querySelector(`[data-id="${nn.id}"] input`); if (n) n.focus(); return fail(`Say what's wrong with "${nn.label}".`); }
-        D.step = "sign"; redraw(true);
-      } }, "Continue to sign-off ›")));
+    view.append(err, nav(kind === "Safety" ? "setup" : "safety", kind === "Safety" ? "quality" : "defs", kind === "Safety" ? "Continue to quality ›" : "Continue to deficiencies ›", () => {
+      const m = checkSections(kind); if (m) return m;
+      if (kind === "Quality" && !D.concerns) return "Answer Quality Concerns Found? (section 8).";
+      if (kind === "Quality" && D.concerns === "yes" && !(D.concernsNote || "").trim()) return "Say what the quality concerns are.";
+    }));
     return;
   }
-  // Sign-off: the foreman signs on this phone.
-  const failed = JI_ITEMS.filter((it) => (D.answers[it.id] || {}).v === "fail");
-  const pad = signaturePad(); const who = h("input", { type: "text", maxlength: "80", value: D.signName || (fm ? fm.name : "") }); who.addEventListener("input", () => { D.signName = who.value; jiSave(); });
+  const trig = JI_SECTIONS.flatMap((s) => (s.triggers || []).map((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id] ? t : null)).filter(Boolean);
+  if (D.step === "defs") {
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "14. Deficiencies and Corrective Actions"),
+      h("p", { class: "note", text: "Every failed item is listed here. Set its severity, the action required, who owns it and when it's due. Medium and high severity need a photo." }),
+      ...(D.defs.length ? D.defs.map((r, i) => {
+        const iss = jiInput({ tag: "textarea", rows: "2", maxlength: "400" }, r.issue, (v) => { r.issue = v; r.edited = true; save(); });
+        const act = jiInput({ type: "text", maxlength: "300", placeholder: "Action required" }, r.action, (v) => { r.action = v; save(); });
+        const own = jiInput({ type: "text", maxlength: "60", placeholder: "Owner" }, r.owner, (v) => { r.owner = v; save(); });
+        const due = h("input", { type: "date", class: "ji-in", value: r.due || "" }); due.addEventListener("change", () => { r.due = due.value; save(); });
+        return h("div", { class: "ji-def" + (r.sev === "H" ? " h" : ""), "data-def": String(i) }, h("div", { class: "ji-def-h" }, el("b", null, `Deficiency ${i + 1}`), r.manual ? h("button", { class: "linkish danger-link", type: "button", onclick: () => { D.defs.splice(i, 1); redraw(); } }, "Remove") : el("small", null, "From a failed item")),
+          h("label", { class: "cl-notes" }, "Issue", iss),
+          el("div", "t2", "Safety / Quality"), jiChips([["Safety", "Safety"], ["Quality", "Quality"]], r.type, (k) => { r.type = k; redraw(); }),
+          el("div", "t2", "Severity"), jiChips(Object.entries(JI_SEV).map(([k, l]) => [k, l]), r.sev, (k) => { r.sev = k; redraw(); }),
+          h("label", { class: "cl-notes" }, "Action required", act), h("div", { class: "fields" }, h("label", {}, "Owner", own), h("label", {}, "Due", due)),
+          r.photo ? h("div", { class: "co-photos edit" }, h("div", { class: "co-ph" }, h("img", { src: r.photo, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { r.photo = ""; redraw(); } }, "×")))
+            : h("button", { class: "secondary ji-ph", type: "button", onclick: () => jiPhoto((p) => { r.photo = p; redraw(); }) }, "+ Photo"));
+      }) : [h("p", { class: "note", text: "No failed items. Add a deficiency if you saw something the checklist doesn't cover." })]),
+      h("button", { class: "secondary", type: "button", onclick: () => { D.defs.push({ key: "m" + Date.now(), manual: true, issue: "", type: "Safety", sev: "", action: "", owner: fm ? fm.name : "", due: "", photo: "" }); redraw(); } }, "+ Add deficiency")),
+      h("section", { class: "ji-sec" }, el("h4", null, "Stop-Work Issued?"), trig.length ? h("p", { class: "ji-warn", text: `Stop-work trigger${trig.length === 1 ? "" : "s"} found: ${trig.join(" ")}` }) : null,
+        jiChips([["yes", "Yes"], ["no", "No"]], D.stopWork, (k) => { D.stopWork = k; redraw(); }),
+        D.stopWork === "yes" ? jiInput({ type: "text", maxlength: "400", placeholder: "If yes, describe" }, D.stopWorkNote, (v) => { D.stopWorkNote = v; save(); }) : null),
+      err, nav("quality", "sign", "Continue to sign-off ›", () => {
+        for (let i = 0; i < D.defs.length; i++) { const r = D.defs[i], at = () => { const n = view.querySelector(`[data-def="${i}"]`); if (n) n.scrollIntoView({ block: "center" }); };
+          if (!(r.issue || "").trim()) { at(); return `Describe deficiency ${i + 1}.`; } if (!r.sev) { at(); return `Set the severity of deficiency ${i + 1}.`; }
+          if (!(r.action || "").trim()) { at(); return `Say what action is required for deficiency ${i + 1}.`; } if (!(r.owner || "").trim()) { at(); return `Say who owns deficiency ${i + 1}.`; }
+          if ((r.sev === "M" || r.sev === "H") && !r.photo) { at(); return `Deficiency ${i + 1} is ${JI_SEV[r.sev].toLowerCase()} severity: add a photo.`; } }
+        if (!D.stopWork) return "Answer Stop-Work Issued?"; if (D.stopWork === "yes" && !(D.stopWorkNote || "").trim()) return "Describe the stop-work.";
+      }));
+    return;
+  }
+  // 15. Sign-off: the Field Manager and the foreman sign on this phone.
+  const tout = h("input", { type: "time", value: D.timeOut || jiNow() }); if (!D.timeOut) D.timeOut = tout.value; tout.addEventListener("change", () => { D.timeOut = tout.value; save(); });
+  const notes = jiInput({ tag: "textarea", rows: "3", maxlength: "3000", placeholder: "Anything else you saw, talked about with the crew, or want the office to know" }, D.notes, (v) => { D.notes = v; save(); });
+  const fmPad = signaturePad(), fPad = signaturePad();
+  const fName = jiInput({ type: "text", maxlength: "80" }, D.signName != null ? D.signName : (fm ? fm.name : ""), (v) => { D.signName = v; save(); });
   view.append(h("div", { class: "ji-sum" }, ...[["pass", "Passed"], ["fail", "Failed"], ["na", "N/A"]].map(([k, l]) => h("div", { class: "ji-sum-" + k }, el("b", null, String(c[k])), el("span", null, l)))),
-    failed.length ? h("div", {}, el("div", "section-title", "Failed items"), h("div", { class: "rows" }, ...failed.map((it) => h("div", { class: "row ji-frow" }, h("span", { class: "sds-row-main" }, el("b", null, it.label), el("small", null, `${it.section} · ${D.answers[it.id].note}`)))))) : h("p", { class: "note", text: "Everything passed or didn't apply." }),
-    h("section", { class: "sj-card" }, el("h3", null, "Foreman sign-off"), h("p", { class: "note", text: `Hand the phone to ${fm ? fm.name.split(" ")[0] : "the foreman"}. By signing, they confirm they went through this inspection with you${failed.length ? " and will fix the failed items" : ""}.` }),
-      h("label", { class: "cl-notes" }, "Foreman's name", who), pad.wrap, h("button", { class: "linkish", type: "button", onclick: () => pad.clear() }, "Clear signature")),
-    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { D.step = "check"; redraw(true); } }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
-      if (!who.value.trim()) return fail("Type the foreman's name.");
-      if (pad.isEmpty()) return fail("The foreman needs to sign.");
-      const items = JI_ITEMS.map((it) => { const a = D.answers[it.id]; return Object.assign({ id: it.id, section: it.section, label: it.label, v: a.v }, a.v === "fail" ? { note: (a.note || "").trim() } : {}, a.v === "fail" && a.photo ? { photo: a.photo } : {}); });
-      const sig = pad.toDataURL(), size = JSON.stringify(items).length + D.photos.reduce((n, p) => n + p.length, 0) + sig.length;
-      if (size > 900000) return fail("The photos are too big together. Remove one or two and try again.");
-      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Saving…";
-      const j = jobs.find((x) => x.id === D.jobId), r = newRef("wfInspections"), now = Date.now(), f = S.users.find((u) => u.id === D.foremanUid) || {}, crew = S.crews.find((x) => x.id === f.crewId);
-      const labs = jiLabourers().filter((u) => D.labUids.includes(u.id));
-      try {
-        await fb.setDoc(r, { number: "JI-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
-          jobId: j ? j.id : "", jobName: j ? j.name : (D.jobOther || "").trim(), po: j ? j.po || "" : ((D.jobOther || "").trim().match(/^#?\s*(\d{3,})/) || [])[1] || "", ...osExtra(j),
-          date: D.date, time: D.time, foremanUid: D.foremanUid, foremanName: f.name || "", crewId: f.crewId || "", crewName: crew ? crew.name : "",
-          labourerUids: labs.map((u) => u.id), labourers: labs.map((u) => u.name).concat(D.extra),
-          items, passN: c.pass, failN: c.fail, naN: c.na, summary: c.fail ? `${c.fail} failed · ${c.pass} passed` : `All ${c.pass} passed`, notes: (D.notes || "").trim(), photos: D.photos,
-          foremanSig: sig, foremanSignedName: who.value.trim(), signedAt: now, status: "complete", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
-        S.ji = null; prefs.del(jiKey()); toast("Inspection saved."); S.onsiteTab = "ji"; go("onsite");
-      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Save inspection"; }
-    } }, "Save inspection")));
-  requestAnimationFrame(() => pad.fit());
+    h("p", { class: "note", text: `${D.defs.length} deficienc${D.defs.length === 1 ? "y" : "ies"} · stop-work ${D.stopWork === "yes" ? "issued" : "not issued"}${D.concerns === "yes" ? " · quality concerns found" : ""}` }),
+    h("section", { class: "ji-sec" }, el("h3", null, "Visit wrap-up"),
+      h("div", { class: "fields" }, h("label", {}, "Time out", tout)),
+      el("div", "section-title", "Overall site rating"), jiChips([1, 2, 3, 4, 5].map((n) => [n, String(n)]), D.rating, (k) => { D.rating = k; redraw(); }),
+      el("div", "section-title", "Customer notified of key issues"), jiChips([["yes", "Yes"], ["no", "No"], ["na", "N/A"]], D.customerNotified, (k) => { D.customerNotified = k; redraw(); }),
+      h("label", { class: "cl-notes" }, "Notes", notes), el("div", "section-title", "Site photos (optional)"),
+      h("div", { class: "co-photos edit" }, ...D.photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×"))),
+        D.photos.length < 6 ? h("button", { type: "button", class: "co-add", onclick: () => jiPhoto((p) => { D.photos.push(p); redraw(); }) }, h("span", { text: "+" }), el("small", null, "Add photo")) : null)),
+    h("section", { class: "ji-sec" }, el("h3", null, "15. Sign-Off"),
+      el("h4", null, `Field Manager: ${S.me.name}`), fmPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => fmPad.clear() }, "Clear"),
+      el("h4", null, "Foreman"), h("p", { class: "note", text: `Hand the phone to ${fm ? fm.name.split(" ")[0] : "the foreman"}. By signing, they confirm they went through this inspection${D.defs.length ? " and the corrective actions" : ""} with you.` }),
+      h("label", { class: "cl-notes" }, "Foreman name", fName), fPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => fPad.clear() }, "Clear")),
+    err, nav("defs", null, "Save inspection", (ev) => {
+      if (!D.timeOut) return "Enter the time out."; if (!D.rating) return "Give the site an overall rating (1 to 5)."; if (!D.customerNotified) return "Say whether the customer was notified of key issues.";
+      if (fmPad.isEmpty()) return "Sign as the Field Manager."; if (!fName.value.trim()) return "Type the foreman's name."; if (fPad.isEmpty()) return "The foreman needs to sign.";
+      jiSubmit(D, ev.currentTarget, fmPad.toDataURL(), fPad.toDataURL(), fName.value.trim(), fail);
+    }));
+  requestAnimationFrame(() => { fmPad.fit(); fPad.fit(); });
 }
-// The finished inspection, as a document (shown in a sheet and printed).
+async function jiSubmit(D, btn, fmSig, fSig, fName, fail) {
+  const c = jiCount(D), jobs = osJobs(), j = jobs.find((x) => x.id === D.jobId), f = S.users.find((u) => u.id === D.foremanUid) || {}, crew = S.crews.find((x) => x.id === f.crewId);
+  const items = JI_ITEMS.map((it) => { const a = D.answers[it.id] || {}, v = jiVal(D, it);
+    return Object.assign({ id: it.id, sec: it.sec.id, section: `${it.sec.n}. ${it.sec.title}`, label: it.label, v }, it.subT ? { sub: it.subT } : {}, v === "fail" ? { note: (a.note || "").trim() } : {}, v === "fail" && a.photo ? { photo: a.photo } : {}, it.ask && v === "pass" ? { topic: (a.topic || "").trim() } : {}); });
+  const defs = D.defs.map((r) => Object.assign({ issue: r.issue.trim(), type: r.type, sev: r.sev, action: r.action.trim(), owner: r.owner.trim(), due: r.due || "" }, r.photo ? { photo: r.photo } : {}));
+  const triggers = JI_SECTIONS.flatMap((s) => (s.triggers || []).map((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id] ? t : null)).filter(Boolean);
+  // A photo on a failed item that also became a deficiency is kept once (on the deficiency).
+  const defPhotos = new Set(defs.map((r) => r.photo).filter(Boolean)); items.forEach((it) => { if (it.photo && defPhotos.has(it.photo)) delete it.photo; });
+  const size = JSON.stringify({ items, defs }).length + D.photos.reduce((n, p) => n + p.length, 0) + fmSig.length + fSig.length;
+  if (size > 950000) return fail("The photos are too big together. Remove one or two and try again.");
+  btn.disabled = true; btn.textContent = "Saving…";
+  const r = newRef("wfInspections"), now = Date.now(), typed = (D.jobOther || "").trim();
+  try {
+    await fb.setDoc(r, { form: JI_FORM.form, number: "JI-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+      jobId: j ? j.id : "", jobName: j ? j.name : typed, po: j ? j.po || "" : (typed.match(/^#?\s*(\d{3,})/) || [])[1] || "", ...osExtra(j),
+      date: D.date, time: D.timeIn, timeIn: D.timeIn, timeOut: D.timeOut, projectType: D.projectType.trim(), workPhase: D.workPhase.trim(), pm: (D.pm || "").trim(), customerOnsite: D.customerOnsite, weather: (D.weather || "").trim(),
+      foremanUid: D.foremanUid, foremanName: f.name || "", crewId: f.crewId || "", crewName: crew ? crew.name : "", crewSize: Number(D.crewSize) || (1 + D.labUids.length + D.extra.length),
+      labourerUids: D.labUids, labourers: jiLabourers().filter((u) => D.labUids.includes(u.id)).map((u) => u.name).concat(D.extra),
+      items, naSections: JI_SECTIONS.flatMap((s) => (D.na[s.id] ? [`${s.n}. ${s.title}`] : s.subs.filter((b) => D.na[b.id]).map((b) => `${s.n}. ${b.title}`))), triggers,
+      qualityConcerns: D.concerns, qualityNote: (D.concernsNote || "").trim(), deficiencies: defs, stopWork: D.stopWork, stopWorkNote: (D.stopWorkNote || "").trim(),
+      rating: D.rating, customerNotified: D.customerNotified, notes: (D.notes || "").trim(), photos: D.photos,
+      passN: c.pass, failN: c.fail, naN: c.na, defN: defs.length, summary: c.fail ? `${c.fail} failed · ${c.pass} passed` : `All ${c.pass} passed`,
+      fmSig, fmName: S.me.name, foremanSig: fSig, foremanSignedName: fName, signedAt: now, status: "complete", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+    S.ji = null; prefs.del(jiKey()); toast("Inspection saved."); S.onsiteTab = "ji"; go("onsite");
+  } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Save inspection"; }
+}
+// The finished inspection laid out like the paper form (shown in a sheet and printed).
+const JI_YN = { yes: "Yes", no: "No", na: "N/A" };
 function jiDocument(x) {
-  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
-  add("Job", jiJobLabel(x) + (x.address ? " · " + x.address : "")); add("Day and time", jiWhen(x, { weekday: "long", month: "long", day: "numeric", year: "numeric" }));
-  add("Inspected by", x.createdByName); add("Foreman", `${x.foremanName}${x.crewName ? " · " + x.crewName : ""}`); add("Labourers", (x.labourers || []).join(", ") || "None listed");
-  const failed = (x.items || []).filter((i) => i.v === "fail"), secs = [...new Set((x.items || []).map((i) => i.section))];
-  return h("div", { class: "wd ji-doc" }, h("div", { class: "ji-doc-h" }, h("div", {}, el("div", "ji-doc-k", "ProCore Foundation Repair · Jobsite inspection"), h("h2", { text: x.number })), el("span", "tag " + (x.failN ? "out" : "ok"), x.summary || "")), kv,
+  const cell = (k, v) => [h("th", { text: k }), h("td", { text: v || "—" })];
+  const ph = (list, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(list, i); } }, h("img", { src: list[i], alt: "" }));
+  const groups = []; (x.items || []).forEach((i) => { let g = groups.find((g) => g.t === i.section); if (!g) groups.push(g = { t: i.section, items: [] }); g.items.push(i); });
+  const qa = x.form === JI_FORM.form;
+  return h("div", { class: "wd ji-doc" },
+    h("div", { class: "ji-doc-top" }, h("img", { src: "brand/procore-logo-dark.png", alt: "ProCore Foundation Repair Systems", class: "ji-doc-logo" }),
+      h("h2", { text: qa ? JI_FORM.title : "Jobsite inspection" }), qa ? el("div", "ji-doc-sub", JI_FORM.sub) : null, qa ? el("div", "ji-doc-sub", JI_FORM.eff) : null,
+      h("div", { class: "ji-doc-num" }, el("b", null, x.number), el("span", "tag " + (x.failN ? "out" : "ok"), x.summary || ""))),
+    el("h3", null, "1. Site Visit Information"),
+    h("table", { class: "ji-info" }, h("tbody", {},
+      h("tr", {}, ...cell("Date", x.date ? fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }) : ""), ...cell("Time in", x.timeIn || x.time), ...cell("Time out", x.timeOut)),
+      h("tr", {}, ...cell("Address / job number", jiJobLabel(x) + (x.address ? " · " + x.address : "")), ...cell("Project type", x.projectType), ...cell("Work phase", x.workPhase)),
+      h("tr", {}, ...cell("Foreman", x.foremanName + (x.crewName ? " · " + x.crewName : "")), ...cell("Crew size", x.crewSize ? String(x.crewSize) : ""), ...cell("PM", x.pm)),
+      h("tr", {}, ...cell("Customer onsite", JI_YN[x.customerOnsite]), ...cell("Weather / ground", x.weather), ...cell("Stop work issues", JI_YN[x.stopWork])))),
+    h("p", { class: "ji-line" }, el("b", null, "Labourers: "), (x.labourers || []).join(", ") || "None listed"),
+    h("p", { class: "ji-line" }, el("b", null, "Inspected by: "), x.createdByName || ""),
+    x.rating ? h("p", { class: "ji-line" }, el("b", null, "Overall Site Rating: "), ...[1, 2, 3, 4, 5].map((n) => el("span", "ji-rate" + (n === x.rating ? " on" : ""), String(n)))) : null,
+    x.notes ? h("p", { class: "ji-line" }, el("b", null, "Notes: "), x.notes) : null,
     h("div", { class: "ji-sum" }, ...[["pass", "Passed", x.passN], ["fail", "Failed", x.failN], ["na", "N/A", x.naN]].map(([k, l, n]) => h("div", { class: "ji-sum-" + k }, el("b", null, String(n || 0)), el("span", null, l)))),
-    failed.length ? h("div", {}, el("div", "section-title", "Failed items"), ...failed.map((i) => h("div", { class: "ji-fitem" }, el("b", null, i.label), el("small", null, i.section), h("p", { text: i.note || "" }),
-      i.photo ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer([i.photo], 0); } }, h("img", { class: "ji-fimg", src: i.photo, alt: "" })) : null))) : null,
-    ...secs.map((s) => h("div", {}, el("div", "section-title", s), h("table", { class: "ji-tab" }, h("tbody", {}, ...(x.items || []).filter((i) => i.section === s).map((i) => h("tr", { class: "jr-" + i.v }, h("td", { text: i.label }), h("td", { class: "ji-v", text: (JI_V[i.v] || ["", i.v])[1] }))))))),
-    x.notes ? h("div", {}, el("div", "section-title", "Notes"), h("p", { class: "co-text", text: x.notes })) : null,
-    x.photos && x.photos.length ? h("div", {}, el("div", "section-title", `Site photos (${x.photos.length})`), h("div", { class: "co-photos" }, ...x.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(x.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null,
-    h("div", { class: "ji-sig" }, el("div", "section-title", "Foreman sign-off"), h("img", { src: x.foremanSig, alt: "Foreman's signature" }), el("div", "t2", `${x.foremanSignedName || ""}${x.signedAt ? " · signed " + fmtWhen(x.signedAt) : ""}`)));
+    ...groups.map((g) => { const allNA = g.items.every((i) => i.v === "na"), subs = [];
+      g.items.forEach((i) => { let s = subs.find((s) => s.t === (i.sub || "")); if (!s) subs.push(s = { t: i.sub || "", items: [] }); s.items.push(i); });
+      return h("div", { class: "ji-dsec" }, el("h3", null, g.t),
+        allNA ? h("p", { class: "ji-muted", text: "Not applicable to this visit." }) : h("div", {}, ...subs.map((s) => h("div", {}, s.t ? el("h4", null, s.t) : null,
+          s.items.every((i) => i.v === "na") && s.t ? h("p", { class: "ji-muted", text: "Not applicable to this visit." }) :
+          h("table", { class: "ji-tab" }, h("tbody", {}, ...s.items.map((i) => h("tr", { class: "jr-" + i.v }, h("td", {}, el("span", null, i.label), i.topic ? el("small", null, "Topic: " + i.topic) : null, i.note ? el("small", "ji-fnote", i.note) : null,
+            i.photo ? h("div", { class: "co-photos" }, ph([i.photo], 0)) : null), h("td", { class: "ji-v", text: (JI_V[i.v] || ["", i.v])[1] })))))))),
+        (g.t || "").startsWith("4.") && qa ? h("div", { class: "ji-trig" }, el("h4", null, "Stop-Work Triggers found:"), h("p", { text: (x.triggers || []).length ? x.triggers.join(" ") : "None." })) : null,
+        (g.t || "").startsWith("8.") && qa ? h("p", { class: "ji-line" }, el("b", null, "Quality Concerns Found? "), JI_YN[x.qualityConcerns] || "—", x.qualityNote ? " · " + x.qualityNote : "") : null);
+    }),
+    qa ? el("h3", null, "14. Deficiencies and Corrective Actions") : null,
+    qa ? ((x.deficiencies || []).length ? h("div", { class: "ji-deftab-w" }, h("table", { class: "ji-deftab" }, h("thead", {}, h("tr", {}, ...["Issue", "Safety / Quality", "Severity", "Action Required", "Owner", "Due"].map((t) => h("th", { text: t })))),
+      h("tbody", {}, ...x.deficiencies.map((r) => h("tr", { class: r.sev === "H" ? "sev-h" : "" }, h("td", {}, el("span", null, r.issue), r.photo ? h("div", { class: "co-photos" }, ph([r.photo], 0)) : null), h("td", { text: r.type }), h("td", { text: JI_SEV[r.sev] || r.sev }), h("td", { text: r.action }), h("td", { text: r.owner }), h("td", { text: r.due ? fmtDay(r.due, { month: "short", day: "numeric" }) : "" }))))))
+      : h("p", { class: "ji-muted", text: "No deficiencies." })) : null,
+    qa ? h("p", { class: "ji-line" }, el("b", null, "Stop-Work Issued? "), JI_YN[x.stopWork] || "—", x.stopWorkNote ? " · " + x.stopWorkNote : "") : null,
+    x.photos && x.photos.length ? h("div", {}, el("h3", null, `Site photos (${x.photos.length})`), h("div", { class: "co-photos" }, ...x.photos.map((p, i) => ph(x.photos, i)))) : null,
+    el("h3", null, qa ? "15. Sign-Off" : "Sign-off"),
+    h("table", { class: "ji-info ji-signs" }, h("tbody", {},
+      x.fmSig ? h("tr", {}, ...cell("Field Manager name", x.fmName), h("th", { text: "Signature" }), h("td", {}, h("img", { src: x.fmSig, alt: "Field Manager's signature" }))) : null,
+      h("tr", {}, ...cell("Foreman name", x.foremanSignedName), h("th", { text: "Signature" }), h("td", {}, h("img", { src: x.foremanSig, alt: "Foreman's signature" }))),
+      h("tr", {}, ...cell("Customer notified of key issues", JI_YN[x.customerNotified]), ...cell("Date", x.signedAt ? fmtWhen(x.signedAt) : "")))));
 }
 function openInspection(x) {
-  openSheet([jiDocument(x), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${jiJobLabel(x)}`, jiDocument(x)) }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+  openSheet([jiDocument(x), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${jiJobLabel(x)}`, jiDocument(x), "body{padding-left:34px} body::before{content:\"\";position:fixed;left:0;top:0;bottom:0;width:14px;background:#f7941e;-webkit-print-color-adjust:exact;print-color-adjust:exact} .ji-doc a{pointer-events:none} .ji-doc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
-function printNode(title, node) {
+function printNode(title, node, extraCss) {
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${String(title).replace(/[<>&"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";")}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
-    body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .wd{box-shadow:none;border:0} @page{margin:16mm}</style></head><body>${node.outerHTML}</body></html>`;
+    body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .wd{box-shadow:none;border:0} @page{margin:16mm} ${extraCss || ""}</style></head><body class="printing">${node.outerHTML}</body></html>`;
   const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
   setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Couldn't open printing on this device."); } setTimeout(() => f.remove(), 60e3); }, 600);

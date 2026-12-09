@@ -1139,8 +1139,28 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 /* Jobsite inspection */
 .ji-steps { display: flex; gap: 6px; margin: 6px 0 12px; flex-wrap: wrap; }
 .ji-step { font-size: .78rem; font-weight: 700; color: var(--muted); background: var(--sunk); border-radius: 999px; padding: 5px 10px; }
+button.ji-step { border: 0; font: inherit; font-size: .78rem; cursor: pointer; } button.ji-step:disabled { opacity: .55; cursor: default; }
 .ji-step.on { background: var(--accent); color: var(--accent-fg); }
-.ji-add input, .ji-fail input, textarea.ji-notes { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; box-sizing: border-box; font-family: inherit; }
+.ji-form-h { display: grid; gap: 4px; margin: 0 0 12px; } .ji-form-h small { color: var(--muted); }
+.ji-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; display: grid; gap: 10px; }
+.ji-sec > *, .ji-sec .cc-l { min-width: 0; } .ji-sec .cc-l, .ji-sec h3, .ji-sec h4, .ji-def textarea { overflow-wrap: anywhere; } .ji-sec.off { background: var(--sunk); } .ji-sec h3 { margin: 0; font-size: 1.02rem; } .ji-sec h4 { margin: 6px 0 0; font-size: .92rem; }
+.ji-sec-h, .ji-sub-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .ji-na-btn { flex: none; font-size: .85rem; }
+.ji-trig { display: grid; gap: 6px; border-top: 1px dashed var(--line); padding-top: 10px; } .ji-trig-on { color: var(--out); font-weight: 700; }
+.ji-def { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 8px; } .ji-def.h { border-color: var(--out); }
+.ji-def-h { display: flex; justify-content: space-between; align-items: baseline; } .ji-def-h small { color: var(--muted); } .ji-def .t2 { margin-bottom: -4px; }
+.ji-warn { color: var(--out); font-weight: 700; margin: 0; }
+.ji-doc-top { display: grid; justify-items: center; text-align: center; gap: 4px; } .ji-doc-logo { width: 170px; height: auto; } .ji-doc-top h2 { margin: 6px 0 0; font-size: 1.25rem; }
+.ji-doc-sub { color: var(--muted); font-size: .8rem; } .ji-doc-num { display: flex; gap: 10px; align-items: center; margin-top: 6px; flex-wrap: wrap; justify-content: center; }
+.ji-doc h3 { margin: 14px 0 4px; font-size: 1.02rem; } .ji-doc h4 { margin: 8px 0 2px; font-size: .9rem; }
+.ji-info { width: 100%; border-collapse: collapse; font-size: .82rem; table-layout: fixed; } .ji-info th, .ji-info td { border: 1px solid var(--line); padding: 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.ji-info th { background: var(--sunk); font-weight: 700; text-transform: none; letter-spacing: 0; font-size: .78rem; color: var(--fg); width: 15%; white-space: normal; overflow-wrap: normal; } .ji-info td { width: 18.3%; white-space: normal; } .ji-info tr:last-child th, .ji-info tr:last-child td { border-bottom: 1px solid var(--line); }
+.ji-doc tr, .ji-doc .ji-sum, .ji-doc .ji-signs { break-inside: avoid; } .ji-doc h3, .ji-doc h4 { break-after: avoid; } .ji-signs img { max-width: 100%; height: 60px; object-fit: contain; background: #fff; }
+.ji-line { margin: 4px 0; font-size: .9rem; } .ji-rate { display: inline-block; min-width: 22px; text-align: center; border-radius: 50%; margin-right: 4px; } .ji-rate.on { border: 2px solid var(--accent); font-weight: 800; }
+.ji-muted { color: var(--muted); font-style: italic; margin: 2px 0; } .ji-tab td small { display: block; color: var(--muted); } .ji-tab td small.ji-fnote { color: var(--out); font-weight: 600; }
+.ji-deftab-w { overflow-x: auto; } .ji-deftab { width: 100%; border-collapse: collapse; font-size: .8rem; } .ji-deftab th { background: #222; color: #fff; padding: 6px; text-align: left; } .ji-deftab td { border: 1px solid var(--line); padding: 6px; vertical-align: top; } .ji-deftab tr.sev-h td { background: var(--out-soft); }
+.ji-doc .co-photos img { width: 84px; height: 64px; object-fit: cover; }
+@media (max-width: 560px) { .ji-info, .ji-info tbody, .ji-info tr { display: block; } .ji-info tr { display: grid; grid-template-columns: 38% 62%; } .ji-info th, .ji-info td { border-width: 0 0 1px; } }
+.ji-in, .ji-add input, .ji-fail input, textarea.ji-notes { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; box-sizing: border-box; font-family: inherit; }
 .ji-add { display: flex; gap: 8px; margin-top: 8px; } .ji-add input { flex: 1; min-width: 0; }
 .ji-head { display: grid; gap: 4px; } .ji-head-t { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .ji-head small { color: var(--muted); }
 .ji-prog { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 6px; font-weight: 700; font-size: .9rem; }

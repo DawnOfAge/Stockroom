@@ -1,10 +1,9 @@
 {
-  "version": 122,
+  "version": 123,
   "date": "2026-12-09",
   "notes": [
-    "New: Jobsite inspection, in Field Manager Tools and Onsite Tools (Field Managers and admins). Pick the job, day, time, the foreman on site and the labourers with him, go through the Pass / Fail / N/A list (a note on anything that fails, with an optional photo), and the foreman signs on your phone",
-    "Saved inspections are in Onsite Tools \u203a Inspections, on the job's Onsite reports, and the foreman named on one can read it. Print / Save PDF from any inspection",
-    "Needs the latest rules (v89) published"
+    "Jobsite inspection now follows ProCore's Field Manager Jobsite QA and Safety Compliance Checklist (v1.0): site visit information, sections 2 to 13 (Pass / Fail / N/A, with \"Not on this job\" for sections that don't apply), stop-work triggers, quality concerns, the deficiencies and corrective actions table, stop-work, site rating, and Field Manager and foreman signatures",
+    "Print / Save PDF lays it out like the paper form"
   ],
   "releases": [
     {
