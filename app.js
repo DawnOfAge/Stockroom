@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 135; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 136; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -10148,7 +10148,9 @@ function toolkitSections() {
     const filled = ks.reduce((n, k) => n + cr.filter((c) => schedAt(k, c.id)).length, 0);
     cl.push({ key: "schedule", name: "Job Scheduling", desc: t ? `Today: ${schedLabel(t)}${t.address ? " · " + t.address : ""}` : myC ? "Nothing scheduled for your crew today" : isAdmin() ? `This week: ${filled} of ${ks.length * cr.length} crew-days filled` : "Which crew is on which job, by day",
       go: () => { S.schedWeek = null; go("schedule"); }, tag: t ? ["acc", "Today"] : null }); }
-  { const mt = myTrucks();
+  { const fore = S.me && S.me.role === "foreman";
+    let mt = myTrucks(); if (fore) mt = mt.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })).slice(0, 1);   // foremen: their one truck, as in My Truck
+    if (fore && !mt.length) cl.push({ key: "mytruck", name: "My Truck", desc: "No truck assigned to you yet", go: () => { S.fleetTruck = null; go("mytruck"); }, tag: null });
     if (mt.length) { const t = mt[0], o = oilStatus(t), need = mt.some((x) => !ccToday(x)) && isWorkday();
       cl.push({ key: "mytruck", name: mt.length > 1 ? "My Trucks" : "My Truck", desc: [t.name + (t.plate ? " · " + t.plate : ""), t.odometer != null ? fmtKm(t.odometer) : "", o.known ? oilText(o) : ""].filter(Boolean).join(" · "),
         go: () => { S.fleetTruck = null; go("mytruck"); }, tag: need ? ["out", "Circle check"] : o.known && o.left <= 0 ? ["out", "Oil overdue"] : null }); } }

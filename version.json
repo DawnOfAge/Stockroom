@@ -1,9 +1,8 @@
 {
-  "version": 135,
+  "version": 136,
   "date": "2026-12-09",
   "notes": [
-    "Trucks are connected to OneStepGPS: each truck's Location card (admins and Field Managers) shows the street address, when it was last seen, and whether it's driving or parked, with Open in Maps and Refresh. View history shows a day's drives and stops with addresses.",
-    "Link each truck to its tracker in the truck's Location card (Link GPS tracker); trackers with the same plate or name are suggested."
+    "Foremen always have the My Truck button on the Home screen, even before a truck is assigned to them."
   ],
   "releases": [
     {
