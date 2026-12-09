@@ -1,7 +1,13 @@
-import * as fb from "./vendor/firebase.js";
+import * as fbRaw from "./vendor/firebase.js";
 import { firebaseConfig } from "./config.js";
 import { SDS_LIBRARY } from "./sds/library.js";
 import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
+// Role view (Admin Tools): while an admin previews another role, nothing is saved. Every write goes through here.
+let pvToastAt = 0;
+const pvBlock = () => { if (Date.now() - pvToastAt > 2500) { pvToastAt = Date.now(); toast("Role view: nothing is saved while you're trying out a role."); } return Promise.reject(Object.assign(new Error("Role view: nothing is saved."), { code: "role-view" })); };
+const pvWrap = (fn) => (...a) => (S.rolePv ? pvBlock() : fn(...a));
+const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: pvWrap(fbRaw.updateDoc), addDoc: pvWrap(fbRaw.addDoc), deleteDoc: pvWrap(fbRaw.deleteDoc),
+  writeBatch: (...a) => { const b = fbRaw.writeBatch(...a), c = b.commit.bind(b); b.commit = () => (S.rolePv ? pvBlock() : c()); return b; } });
 
 /* ================================================================
    Stockroom: shared inventory with sign-in, activity log,
@@ -12,7 +18,7 @@ import { TOOL_MANUALS, MANUAL_RULES } from "./manuals/library.js";
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 118; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 119; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -53,6 +59,7 @@ function toast(msg, ms = 2600) { const t = $("toast"); t.textContent = msg; t.hi
 function level(it) { const q = num(it.qty); if (q <= 0) return "out"; if (it.min != null && it.min !== "" && q <= num(it.min)) return "low"; return "ok"; }
 function errText(e) {
   const c = (e && e.code) || "";
+  if (c === "role-view") return "Role view: nothing is saved.";
   if (c.includes("resource-exhausted") || /quota exceeded/i.test((e && e.message) || "")) return "Firebase's free plan has hit its daily limit. It resets at 3 a.m. Ottawa time; until then saving may fail. Check Usage in the Firebase console.";
   if (c.includes("permission-denied")) return "You don't have permission to do that.";
   if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") || c.includes("invalid-email")) return "That username or password isn't right.";
@@ -249,6 +256,8 @@ function onAuth(user) {
     }
     const me = Object.assign({ id: snap.id }, snap.data());
     if (!me.active) { stopData(); S.me = null; gateMessage("Account turned off", "Your admin has turned off this account. Talk to them if you need access.", true); return; }
+    if (S.rolePv && me.role === "admin") { S.realMe = me; return; }   // trying out a role: keep the preview, remember the real profile
+    if (S.rolePv) { S.rolePv = null; S.realMe = null; S.me = null; }
     if (S.me && !$("app").hidden && JSON.stringify(S.me) === JSON.stringify(me)) return;
     const roleChanged = !S.me || S.me.role !== me.role;
     if (roleChanged) feedRetries = 0;
@@ -462,6 +471,7 @@ function render() {
     return;
   }
   lastView = S.view;
+  rolePvBar();
   document.body.classList.toggle("on-home", S.view === "home");
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
   document.body.dataset.view = S.view;
@@ -6304,10 +6314,40 @@ function atToolGroups() {
     ["Subcontractors", [
       T("subjobs", "Subcontractor jobs", (() => { const o = S.subJobs.filter(sjOpen).length; return o ? `${o} open · assign work to subcontractors` : "Assign work to subcontractors"; })(), (() => { const n = S.subJobs.filter((j) => sjLate(j)).length; return n ? ["out", `${n} not checked in`] : null; })()),
       T("subinv", "Subcontractor invoices", (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? `${n} waiting for review` : "Review, approve and mark paid"; })(), (() => { const n = S.subInv.filter((i) => i.status === "submitted").length; return n ? ["out", `${n} to review`] : null; })())]],
-    ["App", [T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
+    ["App", [T("roleview", "Role view", "Open Home as each role to try it out. Nothing is saved."), T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+// Role view: the admin sees the app exactly as another role would, then comes back.
+const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Restocker plus timesheets and read-only crew reports"], ["foreman", "Their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
+function adminRoleView(box) {
+  const crews = S.crews.filter((c) => c.active !== false);
+  if (!crews.some((c) => c.id === S.pvCrew)) S.pvCrew = (crews[0] || {}).id || "";
+  const pick = h("select", { "aria-label": "Crew", onchange: () => { S.pvCrew = pick.value; } }, ...crews.map((c) => h("option", { value: c.id, selected: c.id === S.pvCrew ? "" : null }, c.name)));
+  box.append(h("p", { class: "note", text: "Tap a role to open Home the way they see it. Look around and try the buttons: nothing you do is saved. Tap \"Back to admin\" at the top to come back." }),
+    h("div", { class: "rows" }, ...PV_ROLES.map(([r, d]) => h("button", { class: "row cl-hrow", type: "button", onclick: () => rolePvStart(r) },
+      h("span", { class: "sds-row-main" }, el("b", null, ROLE_LABEL[r]), el("small", null, d)), el("span", "chev", "›")))),
+    crews.length ? h("label", { class: "pv-crew" }, "Foremen and labourers see this crew's work", pick) : null,
+    h("p", { class: "note", text: "Lists that belong to one person (their checklists, punches, time off) show as yours, so they'll mostly be empty." }));
+}
+function rolePvStart(role) {
+  if (!isAdmin()) return;
+  S.realMe = S.me; S.rolePv = role;
+  S.me = Object.assign({}, S.realMe, { role, fieldManager: false, crewId: ["foreman", "labourer"].includes(role) ? (S.pvCrew || "") : "" });
+  S.view = "home"; startData(); render(); window.scrollTo(0, 0);
+}
+function rolePvStop() {
+  if (!S.rolePv) return;
+  S.me = S.realMe; S.realMe = null; S.rolePv = null; closeSheet();
+  startData(); S.atTab = "roleview"; S.view = "admintools"; render(); window.scrollTo(0, 0);
+}
+function rolePvBar() {
+  let bar = $("rolePvBar");
+  if (!S.rolePv) { if (bar) bar.remove(); document.body.classList.remove("role-pv"); return; }
+  if (!bar) { bar = h("div", { id: "rolePvBar", class: "role-pv-bar", role: "status" }); document.body.prepend(bar); }
+  document.body.classList.add("role-pv");
+  bar.replaceChildren(h("span", null, "Viewing as ", el("b", null, ROLE_LABEL[S.rolePv]), el("small", null, " · nothing is saved")), h("button", { type: "button", onclick: rolePvStop }, "‹ Back to admin"));
+}
 function renderAdminTools(view) {
   view.replaceChildren();
   const groups = atToolGroups(), all = groups.flatMap((g) => g[1]);

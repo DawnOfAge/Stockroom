@@ -1,9 +1,8 @@
 {
-  "version": 118,
-  "date": "2026-12-06",
+  "version": 119,
+  "date": "2026-12-09",
   "notes": [
-    "New role: Field Manager (Admin Tools \u203a Accounts \u203a Edit person \u203a Role). Everything a Restocker has, plus Timesheets (who's on the clock, late arrivals, add and fix punches, no pay) and read-only views of every crew checklist and every change order, damage and incident report. Write-ups from the Field Manager section. No prices, pay, job costing or billing",
-    "Checklists can be given to Field Managers in the builder"
+    "New in Admin Tools: Role view. Tap a role (Restocker, Field Manager, Foreman, Labourer, Subcontractor) to open Home the way they see it and try it out. Nothing is saved while you're in it. Tap Back to admin at the top to come back"
   ],
   "releases": [
     {
