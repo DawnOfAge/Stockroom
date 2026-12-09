@@ -1,9 +1,11 @@
 {
-  "version": 123,
+  "version": 124,
   "date": "2026-12-09",
   "notes": [
-    "Jobsite inspection now follows ProCore's Field Manager Jobsite QA and Safety Compliance Checklist (v1.0): site visit information, sections 2 to 13 (Pass / Fail / N/A, with \"Not on this job\" for sections that don't apply), stop-work triggers, quality concerns, the deficiencies and corrective actions table, stop-work, site rating, and Field Manager and foreman signatures",
-    "Print / Save PDF lays it out like the paper form"
+    "Admin Tools \u203a Jobsite inspection form: import a new version of the QA and safety checklist from a PDF.",
+    "The app reads the PDF into sections and questions, you check them, and Publish puts it in use for every new inspection.",
+    "Inspections already started finish on their version; saved ones show the form version they were done on.",
+    "Earlier versions can be put back in use."
   ],
   "releases": [
     {

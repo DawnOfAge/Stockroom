@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 123; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 124; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -267,7 +267,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -370,18 +370,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -394,6 +394,7 @@ function atToolActive(x) {
   if (x.key === "joblist" && S.view === "jobview") return true;
   if (["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(x.key)) return S.view === x.key;
   if (x.key === "subjobs") return (S.view === "admintools" && S.atTab === "subjobs") || S.view === "subjob";
+  if (x.key === "jiform") return (S.view === "admintools" && S.atTab === "jiform") || S.view === "jiform";
   if (x.key === "checklists") return (S.view === "admintools" && S.atTab === "checklists") || S.view === "cledit" || (S.view === "clfill" && S.ckFill && S.ckFill.preview);
   if (x.key === "trucks") return (S.view === "admintools" && S.atTab === "trucks") || (S.view === "mytruck" && !!S.fleetTruck);
   return S.view === "admintools" && S.atTab === x.key;
@@ -463,7 +464,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "jiform") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -485,7 +486,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6301,6 +6302,7 @@ function atToolGroups() {
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
+      T("jiform", "Jobsite inspection form", (() => { const d = jiCurrentDef(); return `${d.version ? "Version " + d.version + " in use" : "In use"} · import a new version from a PDF`; })(), S.jiImp ? ["acc", "Not published"] : null),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
       V("checkadmin", "checkadmin", "Checklist results", "Completion by person, flagged answers, downloads", rv ? ["out", `${rv} to review`] : null)]],
     ["Trucks and site", [
@@ -6318,7 +6320,7 @@ function atToolGroups() {
     ["App", [T("roleview", "Role view", "Open Home as each role to try it out. Nothing is saved."), T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
 const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Restocker plus timesheets and read-only crew reports"], ["foreman", "Their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
@@ -8817,9 +8819,29 @@ const JI_SECTIONS = [
     "Change order items identified and reported same day.", "Time coded correctly: Base / CO / Pending CO / Delay.", "Delay codes used when applicable (INS/CUST/MAT/ENG/UTIL/WX/HOLD).", "Materials/receipts documented if required.",
     "Customer sign-offs obtained where required."]]] },
 ];
-// Flattened: every item with a stable id (section, sub-section letter, number).
-JI_SECTIONS.forEach((s) => { s.subs = s.subs.map(([title, opt, items], si) => ({ id: s.id + String.fromCharCode(97 + si), title, opt, items: items.map((it, i) => { const [label, ask] = Array.isArray(it) ? it : [it]; return { id: s.id + String.fromCharCode(97 + si) + "." + (i + 1), label, ask }; }) })); });
-const JI_ITEMS = JI_SECTIONS.flatMap((s) => s.subs.flatMap((b) => b.items.map((it) => Object.assign({ sec: s, subT: b.title, sub: b }, it))));
+// The built-in form (v1.0) in the same shape an imported PDF becomes. Admins can publish newer
+// versions (Admin Tools › Jobsite inspection form); the newest one is used for new inspections and
+// each draft keeps its own copy, so a new version never breaks an inspection already under way.
+const JI_BUILTIN = { title: JI_FORM.title, sub: JI_FORM.sub, eff: JI_FORM.eff, version: "1.0", intro: JI_FORM.intro, nums: { site: 1, defs: 14, sign: 15 },
+  sections: JI_SECTIONS.map((s) => ({ n: s.n, title: s.title, kind: s.kind, opt: !!s.opt, triggers: s.triggers || [], concerns: !!s.concerns,
+    subs: s.subs.map(([title, opt, items]) => ({ title: title || "", opt: !!opt, items: items.map((it) => (Array.isArray(it) ? { label: it[0], ask: it[1] } : { label: it })) })) })) };
+// A form definition with stable ids: section "s<number>", sub-section letter, item number.
+const jiBuilt = new WeakMap();
+function jiBuild(def) {
+  if (jiBuilt.has(def)) return jiBuilt.get(def);
+  const sections = (def.sections || []).map((s) => { const id = "s" + s.n;
+    return { id, n: s.n, title: s.title, kind: s.kind === "Quality" ? "Quality" : "Safety", opt: !!s.opt, triggers: (s.triggers || []).length ? s.triggers : null, concerns: !!s.concerns,
+      subs: (s.subs || []).map((b, si) => { const bid = id + String.fromCharCode(97 + si); return { id: bid, title: b.title || null, opt: !!b.opt, items: (b.items || []).map((it, i) => ({ id: bid + "." + (i + 1), label: it.label, ask: it.ask || undefined })) }; }) }; });
+  const F = { def, nums: Object.assign({ site: 1, defs: 14, sign: 15 }, def.nums), sections, items: sections.flatMap((s) => s.subs.flatMap((b) => b.items.map((it) => Object.assign({ sec: s, subT: b.title, sub: b }, it)))) };
+  jiBuilt.set(def, F); return F;
+}
+// The form in use for new inspections: the newest published version (cached for offline), else the built-in one.
+function jiCurrentDef() {
+  const f = (S.jiForms || [])[0]; if (f && f.def) return f.def;
+  try { const c = JSON.parse(localStorage.getItem("stockroom.jiFormCache") || "null"); if (c && c.sections) return c; } catch (e) { /* no cache */ }
+  return JI_BUILTIN;
+}
+const jiF = (D) => jiBuild((D && D.form) || JI_BUILTIN);
 const JI_STEPS = [["setup", "1. Site visit"], ["safety", "2. Safety"], ["quality", "3. Quality"], ["defs", "4. Deficiencies"], ["sign", "5. Sign-off"]];
 const JI_V = { pass: ["ok", "Pass"], fail: ["defect", "Fail"], na: ["na", "N/A"] };
 const JI_SEV = { L: "Low", M: "Medium", H: "High" };
@@ -8832,7 +8854,8 @@ const jiDraft = () => S.ji || jiLoad();
 const jiNow = () => { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
 function jiStart() {
   S.ji = jiLoad() || { step: "setup", max: 0, jobId: "", jobOther: "", date: dayKey(), timeIn: jiNow(), timeOut: "", projectType: "", workPhase: "", foremanUid: "", labUids: [], extra: [], crewSize: "", pm: "", customerOnsite: "", weather: "",
-    answers: {}, na: {}, triggers: {}, concerns: "", concernsNote: "", defs: [], stopWork: "", stopWorkNote: "", rating: 0, customerNotified: "", notes: "", photos: [], startedAt: Date.now() };
+    answers: {}, na: {}, triggers: {}, concerns: "", concernsNote: "", defs: [], stopWork: "", stopWorkNote: "", rating: 0, customerNotified: "", notes: "", photos: [], startedAt: Date.now(),
+    form: JSON.parse(JSON.stringify(jiCurrentDef())) };
   go("inspect");
 }
 function jiDiscard() { if (!confirm("Throw away this inspection? Nothing has been saved yet.")) return; S.ji = null; prefs.del(jiKey()); go(isFM() ? "fieldmgr" : "onsite"); }
@@ -8842,7 +8865,7 @@ const jiJobLabel = (x) => { const n = String(x.po || x.jobNumber || ""), nm = St
 const jiWhen = (x, opts) => [x.date ? fmtDay(x.date, opts) : "", x.timeIn || x.time || ""].filter(Boolean).join(" · ");
 const jiIsNA = (D, it) => !!(D.na[it.sec.id] || D.na[it.sub.id]);
 const jiVal = (D, it) => (jiIsNA(D, it) ? "na" : (D.answers[it.id] || {}).v);
-const jiCount = (D) => { const c = { pass: 0, fail: 0, na: 0 }; JI_ITEMS.forEach((it) => { const v = jiVal(D, it); if (c[v] != null) c[v]++; }); return c; };
+const jiCount = (D) => { const c = { pass: 0, fail: 0, na: 0 }; jiF(D).items.forEach((it) => { const v = jiVal(D, it); if (c[v] != null) c[v]++; }); return c; };
 function jiPhoto(onDone) {
   const f = h("input", { type: "file", accept: "image/*" });
   f.addEventListener("change", async () => { const file = f.files && f.files[0]; if (!file) return; try { onDone(await shrinkImage(file, 900)); } catch (e) { toast("Couldn't read that photo."); } });
@@ -8850,7 +8873,7 @@ function jiPhoto(onDone) {
 }
 // Failed items become deficiency rows (kept in step with the answers); rows added by hand stay.
 function jiSyncDefs(D) {
-  const fm = S.users.find((u) => u.id === D.foremanUid), failed = JI_ITEMS.filter((it) => jiVal(D, it) === "fail");
+  const fm = S.users.find((u) => u.id === D.foremanUid), failed = jiF(D).items.filter((it) => jiVal(D, it) === "fail");
   D.defs = D.defs.filter((r) => r.manual || failed.some((it) => it.id === r.key));
   failed.forEach((it) => { const a = D.answers[it.id] || {}, r = D.defs.find((x) => x.key === it.id), issue = `${it.label.replace(/\.$/, "")}: ${(a.note || "").trim()}`;
     if (r) { if (!r.edited) r.issue = issue; if (a.photo && !r.photo) r.photo = a.photo; return; }
@@ -8862,6 +8885,7 @@ function renderInspect(view) {
   const D = S.ji = jiDraft();
   if (!D || !D.answers) { S.ji = null; go(isFM() ? "fieldmgr" : "onsite"); return; }
   $("viewTitle").textContent = "Jobsite inspection";
+  const F = jiF(D), N = F.nums;
   const keep = window.scrollY, save = () => jiSave(), redraw = (top) => { jiSave(); renderInspect(view); window.scrollTo(0, top ? 0 : keep); };
   const stepI = JI_STEPS.findIndex(([k]) => k === D.step), goStep = (k) => { D.step = k; D.max = Math.max(D.max || 0, JI_STEPS.findIndex(([x]) => x === k)); if (k === "defs") jiSyncDefs(D); redraw(true); };
   view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => { jiSave(); go(isFM() ? "fieldmgr" : "onsite"); } }, isFM() ? "‹ Field Manager Tools" : "‹ Onsite Tools"));
@@ -8873,7 +8897,7 @@ function renderInspect(view) {
   const nav = (back, next, label, check) => h("div", { class: "actions" }, back ? h("button", { class: "secondary", type: "button", onclick: () => goStep(back) }, "‹ Back") : h("button", { class: "linkish danger-link", type: "button", onclick: jiDiscard }, "Discard"),
     h("button", { class: "primary", type: "button", onclick: (ev) => { const m = check(ev); if (m) return fail(m); if (next) goStep(next); } }, label));
   if (D.step === "setup") {
-    view.append(h("div", { class: "ji-form-h" }, el("b", null, JI_FORM.title), el("small", null, JI_FORM.intro)));
+    view.append(h("div", { class: "ji-form-h" }, el("b", null, F.def.title), el("small", null, F.def.intro), F.def.version ? el("small", null, "Form version " + F.def.version) : null));
     const jobSel = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other", selected: D.jobId === "__other" ? "" : null }, "Not listed: type the address / job number"));
     const other = jiInput({ type: "text", maxlength: "120", placeholder: "Address / job number", hidden: D.jobId === "__other" ? null : "" }, D.jobOther, (v) => { D.jobOther = v; save(); });
     jobSel.addEventListener("change", () => { D.jobId = jobSel.value; other.hidden = D.jobId !== "__other"; save(); });
@@ -8895,7 +8919,7 @@ function renderInspect(view) {
     const size = jiInput({ type: "number", inputmode: "numeric", min: "1", max: "40", placeholder: String(autoSize || "") }, D.crewSize || (autoSize ? String(autoSize) : ""), (v) => { D.crewSize = v; save(); });
     const pm = jiInput({ type: "text", maxlength: "60", placeholder: "Project manager" }, D.pm, (v) => { D.pm = v; save(); });
     const wx = jiInput({ type: "text", maxlength: "100", placeholder: "e.g. Sunny, 4°C · wet clay" }, D.weather, (v) => { D.weather = v; save(); });
-    view.append(h("section", { class: "sj-card" }, el("h3", null, "1. Site Visit Information"),
+    view.append(h("section", { class: "sj-card" }, el("h3", null, `${N.site}. Site Visit Information`),
       h("div", { class: "fields" }, h("label", {}, "Date", date), h("label", {}, "Time in", tin)),
       h("label", { class: "cl-notes" }, "Address / job number", jobSel, other),
       h("div", { class: "fields" }, h("label", {}, "Project type", ptype), h("label", {}, "Work phase", phase)), dl("ji-ptypes", JI_PTYPES), dl("ji-phases", JI_PHASES),
@@ -8917,18 +8941,18 @@ function renderInspect(view) {
       h("button", { class: "linkish", type: "button", onclick: () => goStep("setup") }, "Change")),
     el("small", null, `${fmtDay(D.date, { weekday: "short", month: "short", day: "numeric" })} · in ${D.timeIn} · ${D.projectType} · ${D.workPhase} · Foreman: ${fm ? fm.name : "?"}${crewNames().length ? " · with " + crewNames().join(", ") : ""}`)));
   const c = jiCount(D);
-  const sectionsFor = (kind) => JI_SECTIONS.filter((s) => s.kind === kind);
+  const sectionsFor = (kind) => F.sections.filter((s) => s.kind === kind), conSec = F.sections.find((s) => s.concerns);
   const checkSections = (kind) => {
-    const its = JI_ITEMS.filter((it) => it.sec.kind === kind), miss = its.find((it) => !jiVal(D, it));
+    const its = F.items.filter((it) => it.sec.kind === kind), miss = its.find((it) => !jiVal(D, it));
     if (miss) { const n = view.querySelector(`[data-id="${miss.id}"]`); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("ji-miss"); } const left = its.filter((it) => !jiVal(D, it)).length; return `${left} item${left === 1 ? "" : "s"} still to check. Mark each one Pass, Fail or N/A, or mark a section that isn't on this job.`; }
     const nn = its.find((it) => jiVal(D, it) === "fail" && !((D.answers[it.id] || {}).note || "").trim());
     if (nn) { const n = view.querySelector(`[data-id="${nn.id}"] input`); if (n) n.focus(); return `Say what's wrong with "${nn.label}"`; }
     const tt = its.find((it) => it.ask && jiVal(D, it) === "pass" && !((D.answers[it.id] || {}).topic || "").trim());
-    if (tt) { const n = view.querySelector(`[data-id="${tt.id}"] input`); if (n) n.focus(); return `Record the ${tt.ask.toLowerCase()}.`; }
+    if (tt) { const n = view.querySelector(`[data-id="${tt.id}"] input`); if (n) n.focus(); return /topic$/i.test(tt.ask) ? `Record the ${tt.ask.toLowerCase()}.` : `Fill in "${tt.ask}" for: ${tt.label}`; }
   };
   if (D.step === "safety" || D.step === "quality") {
-    const kind = D.step === "safety" ? "Safety" : "Quality", its = JI_ITEMS.filter((it) => it.sec.kind === kind), done = its.filter((it) => jiVal(D, it)).length, nf = its.filter((it) => jiVal(D, it) === "fail").length;
-    view.append(h("div", { class: "ji-prog" }, el("span", null, `${kind === "Quality" ? "Quality assurance" : "Safety"}: ${done} of ${its.length} checked`), nf ? el("span", "tag out", `${nf} failed`) : null, h("div", { class: "ji-bar" }, h("i", { style: `width:${Math.round(done / its.length * 100)}%` }))));
+    const kind = D.step === "safety" ? "Safety" : "Quality", its = F.items.filter((it) => it.sec.kind === kind), done = its.filter((it) => jiVal(D, it)).length, nf = its.filter((it) => jiVal(D, it) === "fail").length;
+    view.append(h("div", { class: "ji-prog" }, el("span", null, `${kind === "Quality" ? "Quality assurance" : "Safety"}: ${done} of ${its.length} checked`), nf ? el("span", "tag out", `${nf} failed`) : null, h("div", { class: "ji-bar" }, h("i", { style: `width:${its.length ? Math.round(done / its.length * 100) : 100}%` }))));
     const naBtn = (key, on) => h("button", { class: "linkish ji-na-btn", type: "button", onclick: () => { if (on) delete D.na[key]; else D.na[key] = true; redraw(); } }, on ? "Undo: it's on this job" : "Not on this job");
     sectionsFor(kind).forEach((s) => {
       const card = h("section", { class: "ji-sec" + (D.na[s.id] ? " off" : "") }, h("div", { class: "ji-sec-h" }, el("h3", null, `${s.n}. ${s.title}`), s.opt ? naBtn(s.id, !!D.na[s.id]) : null));
@@ -8954,14 +8978,14 @@ function renderInspect(view) {
     });
     view.append(err, nav(kind === "Safety" ? "setup" : "safety", kind === "Safety" ? "quality" : "defs", kind === "Safety" ? "Continue to quality ›" : "Continue to deficiencies ›", () => {
       const m = checkSections(kind); if (m) return m;
-      if (kind === "Quality" && !D.concerns) return "Answer Quality Concerns Found? (section 8).";
-      if (kind === "Quality" && D.concerns === "yes" && !(D.concernsNote || "").trim()) return "Say what the quality concerns are.";
+      if (kind === "Quality" && conSec && !D.na[conSec.id] && !D.concerns) return `Answer Quality Concerns Found? (section ${conSec.n}).`;
+      if (kind === "Quality" && conSec && !D.na[conSec.id] && D.concerns === "yes" && !(D.concernsNote || "").trim()) return "Say what the quality concerns are.";
     }));
     return;
   }
-  const trig = JI_SECTIONS.flatMap((s) => (s.triggers || []).map((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id] ? t : null)).filter(Boolean);
+  const trig = F.sections.flatMap((s) => (s.triggers || []).map((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id] ? t : null)).filter(Boolean);
   if (D.step === "defs") {
-    view.append(h("section", { class: "ji-sec" }, el("h3", null, "14. Deficiencies and Corrective Actions"),
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, `${N.defs}. Deficiencies and Corrective Actions`),
       h("p", { class: "note", text: "Every failed item is listed here. Set its severity, the action required, who owns it and when it's due. Medium and high severity need a photo." }),
       ...(D.defs.length ? D.defs.map((r, i) => {
         const iss = jiInput({ tag: "textarea", rows: "2", maxlength: "400" }, r.issue, (v) => { r.issue = v; r.edited = true; save(); });
@@ -9003,7 +9027,7 @@ function renderInspect(view) {
       h("label", { class: "cl-notes" }, "Notes", notes), el("div", "section-title", "Site photos (optional)"),
       h("div", { class: "co-photos edit" }, ...D.photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×"))),
         D.photos.length < 6 ? h("button", { type: "button", class: "co-add", onclick: () => jiPhoto((p) => { D.photos.push(p); redraw(); }) }, h("span", { text: "+" }), el("small", null, "Add photo")) : null)),
-    h("section", { class: "ji-sec" }, el("h3", null, "15. Sign-Off"),
+    h("section", { class: "ji-sec" }, el("h3", null, `${N.sign}. Sign-Off`),
       el("h4", null, `Field Manager: ${S.me.name}`), fmPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => fmPad.clear() }, "Clear"),
       el("h4", null, "Foreman"), h("p", { class: "note", text: `Hand the phone to ${fm ? fm.name.split(" ")[0] : "the foreman"}. By signing, they confirm they went through this inspection${D.defs.length ? " and the corrective actions" : ""} with you.` }),
       h("label", { class: "cl-notes" }, "Foreman name", fName), fPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => fPad.clear() }, "Clear")),
@@ -9015,11 +9039,12 @@ function renderInspect(view) {
   requestAnimationFrame(() => { fmPad.fit(); fPad.fit(); });
 }
 async function jiSubmit(D, btn, fmSig, fSig, fName, fail) {
-  const c = jiCount(D), jobs = osJobs(), j = jobs.find((x) => x.id === D.jobId), f = S.users.find((u) => u.id === D.foremanUid) || {}, crew = S.crews.find((x) => x.id === f.crewId);
-  const items = JI_ITEMS.map((it) => { const a = D.answers[it.id] || {}, v = jiVal(D, it);
+  const F = jiF(D), c = jiCount(D), jobs = osJobs(), j = jobs.find((x) => x.id === D.jobId), f = S.users.find((u) => u.id === D.foremanUid) || {}, crew = S.crews.find((x) => x.id === f.crewId);
+  const items = F.items.map((it) => { const a = D.answers[it.id] || {}, v = jiVal(D, it);
     return Object.assign({ id: it.id, sec: it.sec.id, section: `${it.sec.n}. ${it.sec.title}`, label: it.label, v }, it.subT ? { sub: it.subT } : {}, v === "fail" ? { note: (a.note || "").trim() } : {}, v === "fail" && a.photo ? { photo: a.photo } : {}, it.ask && v === "pass" ? { topic: (a.topic || "").trim() } : {}); });
   const defs = D.defs.map((r) => Object.assign({ issue: r.issue.trim(), type: r.type, sev: r.sev, action: r.action.trim(), owner: r.owner.trim(), due: r.due || "" }, r.photo ? { photo: r.photo } : {}));
-  const triggers = JI_SECTIONS.flatMap((s) => (s.triggers || []).map((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id] ? t : null)).filter(Boolean);
+  const trigGroups = F.sections.filter((s) => s.triggers).map((s) => ({ at: `${s.n}. ${s.title}`, found: s.triggers.filter((t, i) => D.triggers[s.id + ".t" + (i + 1)] && !D.na[s.id]) }));
+  const triggers = trigGroups.flatMap((g) => g.found), conSec = F.sections.find((s) => s.concerns);
   // A photo on a failed item that also became a deficiency is kept once (on the deficiency).
   const defPhotos = new Set(defs.map((r) => r.photo).filter(Boolean)); items.forEach((it) => { if (it.photo && defPhotos.has(it.photo)) delete it.photo; });
   const size = JSON.stringify({ items, defs }).length + D.photos.reduce((n, p) => n + p.length, 0) + fmSig.length + fSig.length;
@@ -9027,13 +9052,13 @@ async function jiSubmit(D, btn, fmSig, fSig, fName, fail) {
   btn.disabled = true; btn.textContent = "Saving…";
   const r = newRef("wfInspections"), now = Date.now(), typed = (D.jobOther || "").trim();
   try {
-    await fb.setDoc(r, { form: JI_FORM.form, number: "JI-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+    await fb.setDoc(r, { form: JI_FORM.form, formTitle: F.def.title || "", formSub: F.def.sub || "", formEff: F.def.eff || "", formVersion: F.def.version || "", formNums: F.nums, number: "JI-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
       jobId: j ? j.id : "", jobName: j ? j.name : typed, po: j ? j.po || "" : (typed.match(/^#?\s*(\d{3,})/) || [])[1] || "", ...osExtra(j),
       date: D.date, time: D.timeIn, timeIn: D.timeIn, timeOut: D.timeOut, projectType: D.projectType.trim(), workPhase: D.workPhase.trim(), pm: (D.pm || "").trim(), customerOnsite: D.customerOnsite, weather: (D.weather || "").trim(),
       foremanUid: D.foremanUid, foremanName: f.name || "", crewId: f.crewId || "", crewName: crew ? crew.name : "", crewSize: Number(D.crewSize) || (1 + D.labUids.length + D.extra.length),
       labourerUids: D.labUids, labourers: jiLabourers().filter((u) => D.labUids.includes(u.id)).map((u) => u.name).concat(D.extra),
-      items, naSections: JI_SECTIONS.flatMap((s) => (D.na[s.id] ? [`${s.n}. ${s.title}`] : s.subs.filter((b) => D.na[b.id]).map((b) => `${s.n}. ${b.title}`))), triggers,
-      qualityConcerns: D.concerns, qualityNote: (D.concernsNote || "").trim(), deficiencies: defs, stopWork: D.stopWork, stopWorkNote: (D.stopWorkNote || "").trim(),
+      items, naSections: F.sections.flatMap((s) => (D.na[s.id] ? [`${s.n}. ${s.title}`] : s.subs.filter((b) => D.na[b.id]).map((b) => `${s.n}. ${b.title}`))), triggers, trigGroups, concernAt: conSec ? `${conSec.n}. ${conSec.title}` : "",
+      qualityConcerns: conSec && !D.na[conSec.id] ? D.concerns : "", qualityNote: (D.concernsNote || "").trim(), deficiencies: defs, stopWork: D.stopWork, stopWorkNote: (D.stopWorkNote || "").trim(),
       rating: D.rating, customerNotified: D.customerNotified, notes: (D.notes || "").trim(), photos: D.photos,
       passN: c.pass, failN: c.fail, naN: c.na, defN: defs.length, summary: c.fail ? `${c.fail} failed · ${c.pass} passed` : `All ${c.pass} passed`,
       fmSig, fmName: S.me.name, foremanSig: fSig, foremanSignedName: fName, signedAt: now, status: "complete", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
@@ -9046,12 +9071,16 @@ function jiDocument(x) {
   const cell = (k, v) => [h("th", { text: k }), h("td", { text: v || "—" })];
   const ph = (list, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(list, i); } }, h("img", { src: list[i], alt: "" }));
   const groups = []; (x.items || []).forEach((i) => { let g = groups.find((g) => g.t === i.section); if (!g) groups.push(g = { t: i.section, items: [] }); g.items.push(i); });
-  const qa = x.form === JI_FORM.form;
+  const qa = x.form === JI_FORM.form, N = Object.assign({ site: 1, defs: 14, sign: 15 }, x.formNums);
+  const title = x.formTitle || JI_FORM.title, sub = x.formTitle ? x.formSub : JI_FORM.sub, eff = x.formTitle ? x.formEff || (x.formVersion ? "Version: " + x.formVersion : "") : JI_FORM.eff;
+  // Stop-work triggers and quality concerns print under the section they belong to (older inspections: 4 and 8).
+  const trigFor = (t) => (x.trigGroups ? (x.trigGroups.find((g) => g.at === t) || {}).found : (t || "").startsWith("4.") ? x.triggers || [] : null);
+  const conHere = (t) => (x.trigGroups ? !!x.concernAt && t === x.concernAt : (t || "").startsWith("8."));
   return h("div", { class: "wd ji-doc" },
     h("div", { class: "ji-doc-top" }, h("img", { src: "brand/procore-logo-dark.png", alt: "ProCore Foundation Repair Systems", class: "ji-doc-logo" }),
-      h("h2", { text: qa ? JI_FORM.title : "Jobsite inspection" }), qa ? el("div", "ji-doc-sub", JI_FORM.sub) : null, qa ? el("div", "ji-doc-sub", JI_FORM.eff) : null,
+      h("h2", { text: qa ? title : "Jobsite inspection" }), qa && sub ? el("div", "ji-doc-sub", sub) : null, qa && eff ? el("div", "ji-doc-sub", eff) : null,
       h("div", { class: "ji-doc-num" }, el("b", null, x.number), el("span", "tag " + (x.failN ? "out" : "ok"), x.summary || ""))),
-    el("h3", null, "1. Site Visit Information"),
+    el("h3", null, qa ? `${N.site}. Site Visit Information` : "Site Visit Information"),
     h("table", { class: "ji-info" }, h("tbody", {},
       h("tr", {}, ...cell("Date", x.date ? fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }) : ""), ...cell("Time in", x.timeIn || x.time), ...cell("Time out", x.timeOut)),
       h("tr", {}, ...cell("Address / job number", jiJobLabel(x) + (x.address ? " · " + x.address : "")), ...cell("Project type", x.projectType), ...cell("Work phase", x.workPhase)),
@@ -9069,16 +9098,16 @@ function jiDocument(x) {
           s.items.every((i) => i.v === "na") && s.t ? h("p", { class: "ji-muted", text: "Not applicable to this visit." }) :
           h("table", { class: "ji-tab" }, h("tbody", {}, ...s.items.map((i) => h("tr", { class: "jr-" + i.v }, h("td", {}, el("span", null, i.label), i.topic ? el("small", null, "Topic: " + i.topic) : null, i.note ? el("small", "ji-fnote", i.note) : null,
             i.photo ? h("div", { class: "co-photos" }, ph([i.photo], 0)) : null), h("td", { class: "ji-v", text: (JI_V[i.v] || ["", i.v])[1] })))))))),
-        (g.t || "").startsWith("4.") && qa ? h("div", { class: "ji-trig" }, el("h4", null, "Stop-Work Triggers found:"), h("p", { text: (x.triggers || []).length ? x.triggers.join(" ") : "None." })) : null,
-        (g.t || "").startsWith("8.") && qa ? h("p", { class: "ji-line" }, el("b", null, "Quality Concerns Found? "), JI_YN[x.qualityConcerns] || "—", x.qualityNote ? " · " + x.qualityNote : "") : null);
+        qa && trigFor(g.t) && !allNA ? h("div", { class: "ji-trig" }, el("h4", null, "Stop-Work Triggers found:"), h("p", { text: trigFor(g.t).length ? trigFor(g.t).join(" ") : "None." })) : null,
+        qa && conHere(g.t) && !allNA ? h("p", { class: "ji-line" }, el("b", null, "Quality Concerns Found? "), JI_YN[x.qualityConcerns] || "—", x.qualityNote ? " · " + x.qualityNote : "") : null);
     }),
-    qa ? el("h3", null, "14. Deficiencies and Corrective Actions") : null,
+    qa ? el("h3", null, `${N.defs}. Deficiencies and Corrective Actions`) : null,
     qa ? ((x.deficiencies || []).length ? h("div", { class: "ji-deftab-w" }, h("table", { class: "ji-deftab" }, h("thead", {}, h("tr", {}, ...["Issue", "Safety / Quality", "Severity", "Action Required", "Owner", "Due"].map((t) => h("th", { text: t })))),
       h("tbody", {}, ...x.deficiencies.map((r) => h("tr", { class: r.sev === "H" ? "sev-h" : "" }, h("td", {}, el("span", null, r.issue), r.photo ? h("div", { class: "co-photos" }, ph([r.photo], 0)) : null), h("td", { text: r.type }), h("td", { text: JI_SEV[r.sev] || r.sev }), h("td", { text: r.action }), h("td", { text: r.owner }), h("td", { text: r.due ? fmtDay(r.due, { month: "short", day: "numeric" }) : "" }))))))
       : h("p", { class: "ji-muted", text: "No deficiencies." })) : null,
     qa ? h("p", { class: "ji-line" }, el("b", null, "Stop-Work Issued? "), JI_YN[x.stopWork] || "—", x.stopWorkNote ? " · " + x.stopWorkNote : "") : null,
     x.photos && x.photos.length ? h("div", {}, el("h3", null, `Site photos (${x.photos.length})`), h("div", { class: "co-photos" }, ...x.photos.map((p, i) => ph(x.photos, i)))) : null,
-    el("h3", null, qa ? "15. Sign-Off" : "Sign-off"),
+    el("h3", null, qa ? `${N.sign}. Sign-Off` : "Sign-off"),
     h("table", { class: "ji-info ji-signs" }, h("tbody", {},
       x.fmSig ? h("tr", {}, ...cell("Field Manager name", x.fmName), h("th", { text: "Signature" }), h("td", {}, h("img", { src: x.fmSig, alt: "Field Manager's signature" }))) : null,
       h("tr", {}, ...cell("Foreman name", x.foremanSignedName), h("th", { text: "Signature" }), h("td", {}, h("img", { src: x.foremanSig, alt: "Foreman's signature" }))),
@@ -9102,11 +9131,194 @@ function jiRow(x, showBy) {
     el("span", "tag " + (x.failN ? "out" : "ok"), x.failN ? `${x.failN} failed` : "All passed"), el("span", "chev", "›"));
 }
 function startInspectionData() {
+  if (isOversee()) S.unsubs.push(fb.onSnapshot(fb.query(col("wfForms"), fb.orderBy("publishedAt", "desc"), fb.limit(40)), (s) => {
+    S.jiForms = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((f) => f.kind === "inspection" && f.def && Array.isArray(f.def.sections)); S.jiFormsLoaded = true; S.jiFormsErr = null;
+    try { if (S.jiForms[0]) localStorage.setItem("stockroom.jiFormCache", JSON.stringify(S.jiForms[0].def)); else localStorage.removeItem("stockroom.jiFormCache"); } catch (e) { /* no room: the live copy is still used */ }
+    if (S.view === "admintools" && S.atTab === "jiform") render(); },
+    (e) => { console.warn(e); S.jiFormsLoaded = true; S.jiFormsErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v90) before new form versions can be saved or used." : errText(e); if (S.view === "admintools" && S.atTab === "jiform") render(); }));
   if (!isOversee() && !(S.me && S.me.role === "foreman")) return;
   const qy = isOversee() ? fb.query(col("wfInspections"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("wfInspections"), fb.where("foremanUid", "==", S.user.uid));
   S.unsubs.push(fb.onSnapshot(qy, (s) => { S.insp = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.inspLoaded = true; S.inspErr = null;
     if (["onsite", "fieldmgr", "home"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); },
     (e) => { console.warn(e); S.inspLoaded = true; S.inspErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v89) before inspections show here." : errText(e); if (S.view === "onsite") render(); }));
+}
+/* ================================================================
+   Jobsite inspection form versions (Admin Tools › Jobsite inspection form).
+   An admin uploads a new version of the paper checklist as a PDF; the app
+   reads its text (pdf.js), turns the numbered sections, sub-headings and
+   indented lines into the checklist, shows it for review and correction,
+   and on Publish every new inspection uses it. Each version is its own
+   doc in wfForms (never edited); the newest one is in use, and an older
+   one can be put back by publishing it again.
+   ================================================================ */
+const jiDefCount = (def) => { const its = (def.sections || []).flatMap((s) => (s.subs || []).flatMap((b) => (b.items || []).map(() => s.kind))); return { secs: (def.sections || []).length, items: its.length, safety: its.filter((k) => k !== "Quality").length, quality: its.filter((k) => k === "Quality").length }; };
+const jiCanon = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+async function jiParsePdf(file) {
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const lines = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const pg = await doc.getPage(p), tc = await pg.getTextContent(), ph = pg.getViewport({ scale: 1 }).height, rows = [];
+    tc.items.forEach((t) => { if (!t.str || !t.str.trim()) return; const x = t.transform[4], y = t.transform[5], hh = Math.round((t.height || Math.abs(t.transform[3]) || 0) * 10) / 10;
+      let r = rows.find((r) => Math.abs(r.y - y) < 2.5); if (!r) rows.push(r = { y, parts: [] }); r.parts.push({ x, s: t.str, h: hh, w: t.width || 0 }); });
+    rows.sort((a, b) => b.y - a.y).forEach((r) => { r.parts.sort((a, b) => a.x - b.x); let text = "", end = null;
+      r.parts.forEach((q) => { if (text && end != null && q.x - end > 1 && !/\s$/.test(text) && !/^\s/.test(q.s)) text += " "; text += q.s; end = q.x + q.w; });
+      text = text.replace(/\s+/g, " ").trim();
+      if (r.y < ph * 0.07 && /^(page\s*)?\d+(\s*(of|\/)\s*\d+)?$/i.test(text)) return;   // page numbers
+      lines.push({ page: p, x: r.parts[0].x, h: Math.max(...r.parts.map((q) => q.h)), text }); });
+  }
+  if (!lines.length) throw new Error("This PDF has no text in it (it may be a scanned picture). Export the checklist from Word or Google Docs as a PDF and try again.");
+  // The body text size is the most common size of the longer lines; headings are bigger.
+  const tally = {}; lines.filter((l) => l.text.length > 15).forEach((l) => { tally[l.h] = (tally[l.h] || 0) + 1; });
+  const body = Number(Object.entries(tally).sort((a, b) => b[1] - a[1])[0][0]), big = Math.max(...lines.map((l) => l.h));
+  const isSec = (l) => l.h > body + 0.8 && /^\d{1,2}[.)]\s+\S/.test(l.text);
+  const first = lines.findIndex(isSec);
+  if (first < 0) throw new Error("Couldn't find any numbered sections (like \"2. Jobsite Protocol and Housekeeping\") in this PDF.");
+  const margin = Math.min(...lines.filter(isSec).map((l) => l.x));
+  const def = { title: "", sub: "", eff: "", version: "", intro: "", nums: { site: 1, defs: 14, sign: 15 }, sections: [] }, skipped = [];
+  const head = lines.slice(0, first), intro = [];
+  head.forEach((l) => { if (l.h >= big - 0.5) def.title = (def.title + " " + l.text).trim(); else if (/•/.test(l.text)) def.sub = l.text; else if (/effective|version/i.test(l.text)) def.eff = l.text; else intro.push(l.text); });
+  def.intro = intro.join(" "); def.version = ((def.eff.match(/version\s*:?\s*([\w.-]+)/i) || [])[1] || "");
+  let kind = "Safety", sec = null, sub = null, mode = "skip", last = null;
+  const wraps = (prev, t) => prev != null && /^[a-z(&/-]/.test(t) && !/[.?!:]$/.test(prev);
+  lines.slice(first).forEach((l) => {
+    const t = l.text, m = isSec(l) && t.match(/^(\d{1,2})[.)]\s+(.+)$/);
+    if (m) { const n = Number(m[1]), title = m[2].trim();
+      if (/site visit/i.test(title)) { def.nums.site = n; mode = "skip"; return; }
+      if (/deficienc/i.test(title)) { def.nums.defs = n; mode = "skip"; return; }
+      if (/sign[\s-]?off/i.test(title)) { def.nums.sign = n; mode = "skip"; return; }
+      if (/^quality\b/i.test(title)) kind = "Quality";
+      sec = { n, title, kind, opt: /if applicable/i.test(title), subs: [], triggers: [], concerns: false }; def.sections.push(sec); sub = null; last = null; mode = "items"; return; }
+    if (l.h > body + 0.8 && t === t.toUpperCase() && /[A-Z]{4}/.test(t)) { if (/QUALITY/.test(t)) kind = "Quality"; else if (/SAFETY/.test(t)) kind = "Safety"; return; }   // a part heading like QUALITY ASSURANCE
+    if (mode === "skip") return;
+    if (/stop[\s-]?work triggers?/i.test(t)) { mode = "trig"; last = null; return; }
+    if (/quality concerns found/i.test(t)) { sec.concerns = true; mode = "after"; return; }
+    if (/\[\s*\]/.test(t) || /^_+$/.test(t.replace(/\s/g, ""))) return;   // tick boxes and blank lines to write on
+    const indented = l.x > margin + 6;
+    if (!indented && l.h > body + 0.4) { sub = { title: t, opt: /if applicable/i.test(t), items: [] }; sec.subs.push(sub); last = null; mode = "items"; return; }
+    if (indented && mode === "trig") { const k = sec.triggers.length - 1; if (k >= 0 && wraps(sec.triggers[k], t)) sec.triggers[k] += " " + t; else sec.triggers.push(t); return; }
+    if (indented && mode === "items") { if (last && wraps(last.label, t)) { last.label += " " + t; return; }
+      if (!sub) { sub = { title: "", opt: false, items: [] }; sec.subs.push(sub); } last = { label: t }; sub.items.push(last); return; }
+    skipped.push(`Page ${l.page}: ${t}`);
+  });
+  def.sections.forEach((s) => { s.subs = s.subs.filter((b) => b.items.length); });
+  // Keep the choices made on the version in use where the wording is the same:
+  // which sections can be marked "not on this job", and the extra question on an item.
+  const cur = jiCurrentDef(), curSec = new Map(cur.sections.map((s) => [jiCanon(s.title), s])), curAsk = new Map();
+  cur.sections.forEach((s) => s.subs.forEach((b) => b.items.forEach((it) => { if (it.ask) curAsk.set(jiCanon(it.label), it.ask); })));
+  def.sections.forEach((s) => { const o = curSec.get(jiCanon(s.title));
+    if (o) { s.opt = s.opt || !!o.opt; s.subs.forEach((b) => { const ob = o.subs.find((x) => jiCanon(x.title) === jiCanon(b.title)); if (ob && ob.opt) b.opt = true; }); }
+    s.subs.forEach((b) => b.items.forEach((it) => { const a = curAsk.get(jiCanon(it.label)) || ((it.label.match(/\((\w[\w ]*?) recorded\)/i) || [])[1]); if (a) it.ask = a.charAt(0).toUpperCase() + a.slice(1); })); });
+  return { def, skipped };
+}
+// What changed against the version in use (shown before publishing).
+function jiDiff(a, b) {
+  const labels = (d) => new Set(d.sections.flatMap((s) => s.subs.flatMap((x) => x.items.map((it) => jiCanon(it.label)))));
+  const la = labels(a), lb = labels(b), raw = new Map(b.sections.flatMap((s) => s.subs.flatMap((x) => x.items.map((it) => [jiCanon(it.label), it.label])))), rawA = new Map(a.sections.flatMap((s) => s.subs.flatMap((x) => x.items.map((it) => [jiCanon(it.label), it.label]))));
+  return { added: [...lb].filter((k) => !la.has(k)).map((k) => raw.get(k)), removed: [...la].filter((k) => !lb.has(k)).map((k) => rawA.get(k)) };
+}
+function jiValidate(def) {
+  if (!(def.title || "").trim()) return "Give the form a title.";
+  if (!def.sections.length) return "The form needs at least one section.";
+  const seen = new Set(), fixed = [def.nums.site, def.nums.defs, def.nums.sign];
+  for (const s of def.sections) {
+    const n = Number(s.n); if (!Number.isInteger(n) || n < 1 || n > 99) return `"${s.title || "A section"}" needs a section number.`;
+    if (seen.has(n)) return `Two sections are numbered ${n}.`; if (fixed.includes(n)) return `Section ${n} is used by Site Visit Information, Deficiencies or Sign-Off. Give "${s.title}" another number.`; seen.add(n);
+    if (!(s.title || "").trim()) return `Section ${n} needs a title.`;
+    if (!s.subs.some((b) => b.items.length)) return `Section ${n} has no questions.`;
+    const e = s.subs.find((b) => !b.items.length); if (e) return `"${e.title || "A sub-heading"}" in section ${n} has no questions. Add some or remove it.`;
+  }
+  if (jiDefCount(def).items > 400) return "That's more than 400 questions. Split the form or trim it.";
+  if (JSON.stringify(def).length > 200000) return "The form is too long to save.";
+}
+async function jiPublish(def, source, btn) {
+  const d = JSON.parse(JSON.stringify(def)); d.sections.forEach((s) => { s.n = Number(s.n); s.subs.forEach((b) => b.items.forEach((it) => { if (!it.ask) delete it.ask; })); });
+  if (btn) { btn.disabled = true; btn.textContent = "Publishing…"; }
+  try {
+    await fb.addDoc(col("wfForms"), { kind: "inspection", def: d, title: d.title, version: d.version || "", source: source || "", publishedAt: Date.now(), serverAt: fb.serverTimestamp(), publishedBy: S.user.uid, publishedByName: S.me.name });
+    toast(`Form ${d.version ? "version " + d.version + " " : ""}published. New inspections use it now.`); return true;
+  } catch (e) { toast(errText(e)); if (btn) { btn.disabled = false; btn.textContent = "Publish"; } return false; }
+}
+function jiImportPdf() {
+  pickFile("application/pdf,.pdf", async (f) => {
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") return toast("Choose a PDF file.");
+    if (f.size > 15e6) return toast("That PDF is too big (over 15 MB).");
+    toast("Reading the PDF…");
+    try { const r = await jiParsePdf(f); S.jiImp = { def: r.def, skipped: r.skipped, file: f.name, dirty: true }; go("jiform"); window.scrollTo(0, 0); }
+    catch (e) { console.warn(e); toast(e && e.message === "viewer" ? "Couldn't load the PDF reader. Check the connection and try again." : (e && e.message) || "Couldn't read that PDF."); }
+  });
+}
+// Admin Tools › Jobsite inspection form: the version in use, import, history.
+function adminJiForm(box) {
+  const list = S.jiForms || [], cur = jiCurrentDef(), c = jiDefCount(cur), inUse = list[0];
+  if (S.jiFormsErr) box.append(h("p", { class: "error", text: S.jiFormsErr }));
+  const preview = h("div", { hidden: "" }, jiDefView(cur));
+  box.append(...[h("p", { class: "note", text: "Upload a new version of the paper checklist as a PDF. The app reads it into questions, you check them, and once you publish, every new inspection uses it. Inspections already started finish on the version they began with, and saved ones keep theirs." }),
+    h("section", { class: "sj-card" }, el("div", "section-title", "In use now"),
+      el("b", null, cur.title), el("small", "ji-fv", [cur.version ? "Version " + cur.version : "", cur.eff && !/version/i.test(cur.eff) ? cur.eff : (cur.eff || "").split("|")[0].trim()].filter(Boolean).join(" · ")),
+      h("p", { class: "note", text: `${c.secs} sections · ${c.items} questions (${c.safety} safety, ${c.quality} quality)` + (inUse ? ` · published ${fmtWhen(inUse.publishedAt)} by ${inUse.publishedByName || "admin"}` : " · built into the app") }),
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: (e) => { preview.hidden = !preview.hidden; e.currentTarget.textContent = preview.hidden ? "See the questions" : "Hide the questions"; } }, "See the questions"),
+        h("button", { class: "primary", type: "button", onclick: jiImportPdf }, "Import new version (PDF)")), preview),
+    S.jiImp ? h("button", { class: "row cl-hrow", type: "button", onclick: () => go("jiform") }, h("span", { class: "sds-row-main" }, el("b", null, "Unfinished import: " + (S.jiImp.def.title || S.jiImp.file)), el("small", null, "Not published yet. Tap to keep checking it.")), el("span", "chev", "›")) : null,
+    el("div", "section-title", "Earlier versions"),
+    list.length ? h("div", { class: "rows" }, ...list.map((f, i) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${f.title}${f.version ? " · v" + f.version : ""}`),
+        el("small", null, `${i === 0 ? "In use · " : ""}Published ${fmtWhen(f.publishedAt)} by ${f.publishedByName || "admin"}${f.source ? " · " + f.source : ""}`)),
+      i === 0 ? el("span", "tag ok", "In use") : h("button", { class: "secondary", type: "button", onclick: (e) => { if (confirm(`Put "${f.title}${f.version ? " v" + f.version : ""}" back in use? New inspections will use it.`)) jiPublish(f.def, "Put back: published " + fmtDay(dayKey(new Date(f.publishedAt)), { month: "short", day: "numeric", year: "numeric" }), e.currentTarget); } }, "Use again"))),
+      h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${JI_BUILTIN.title} · v${JI_BUILTIN.version}`), el("small", null, "Built into the app")),
+        h("button", { class: "secondary", type: "button", onclick: (e) => { if (confirm("Put the built-in version 1.0 back in use? New inspections will use it.")) jiPublish(JI_BUILTIN, "Put back: built-in v1.0", e.currentTarget); } }, "Use again")))
+      : h("p", { class: "note", text: "None yet. The built-in version 1.0 is in use." })].filter(Boolean));
+}
+// A read-only list of a form's questions.
+function jiDefView(def) {
+  return h("div", { class: "ji-defview" }, ...def.sections.map((s) => h("div", { class: "ji-dv-s" }, el("b", null, `${s.n}. ${s.title}`), el("small", null, [s.kind, s.opt ? "can be marked not on this job" : ""].filter(Boolean).join(" · ")),
+    ...s.subs.map((b) => h("div", {}, b.title ? el("i", null, b.title + (b.opt ? " · can be marked not on this job" : "")) : null, h("ul", {}, ...b.items.map((it) => h("li", {}, el("span", null, it.label), it.ask ? el("small", null, " · asks: " + it.ask) : null))))),
+    s.triggers && s.triggers.length ? h("div", {}, el("i", null, "Stop-work triggers"), h("ul", {}, ...s.triggers.map((t) => h("li", { text: t })))) : null,
+    s.concerns ? el("small", null, "Ends with: Quality Concerns Found?") : null)));
+}
+// The review screen for an imported (not yet published) form. View: jiform.
+const jiLines = (b) => b.items.map((it) => it.label + (it.ask ? " >> " + it.ask : "")).join("\n");
+const jiFromLines = (t) => t.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const [label, ask] = l.split(/\s*>>\s*/); return ask ? { label: label.trim(), ask: ask.trim() } : { label: label.trim() }; }).filter((it) => it.label);
+function renderJiForm(view) {
+  const I = S.jiImp; if (!I) { S.atTab = "jiform"; go("admintools"); return; }
+  const def = I.def, keep = window.scrollY, redraw = () => { renderJiForm(view); window.scrollTo(0, keep); }, dirty = () => { I.dirty = true; };
+  $("viewTitle").textContent = "Check the new form";
+  const inp = (obj, key, attrs) => { const i = h(attrs && attrs.tag || "input", Object.assign({ class: attrs && attrs.tag === "textarea" ? "ji-notes" : "ji-in", type: attrs && attrs.tag ? null : "text" }, attrs || {}, { tag: null })); i.value = obj[key] == null ? "" : obj[key]; i.addEventListener("input", () => { obj[key] = attrs && attrs.type === "number" ? i.value : i.value; dirty(); }); return i; };
+  const chk = (obj, key, label) => { const cb = h("input", { type: "checkbox", checked: obj[key] ? "" : null }); cb.addEventListener("change", () => { obj[key] = cb.checked; dirty(); }); return h("label", { class: "check full" }, cb, el("span", null, label)); };
+  const cnt = jiDefCount(def), diff = jiDiff(jiCurrentDef(), def), err = h("div", { class: "error", hidden: "" });
+  view.replaceChildren(...[h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = "jiform"; go("admintools"); } }, "‹ Jobsite inspection form"),
+    h("p", { class: "note", text: `Read from ${I.file}. Check every section against the paper: fix any wording, move a line that landed in the wrong place, then publish. Nothing changes for anyone until you publish.` }),
+    h("div", { class: "ji-sum" }, h("div", {}, el("b", null, String(cnt.secs)), el("span", null, "Sections")), h("div", {}, el("b", null, String(cnt.safety)), el("span", null, "Safety")), h("div", {}, el("b", null, String(cnt.quality)), el("span", null, "Quality"))),
+    diff.added.length || diff.removed.length ? h("details", { class: "ji-diff" }, h("summary", {}, `Compared with the version in use: ${diff.added.length} new question${diff.added.length === 1 ? "" : "s"}, ${diff.removed.length} gone`),
+      diff.added.length ? h("div", {}, el("b", null, "New"), h("ul", {}, ...diff.added.map((t) => h("li", { text: t })))) : null, diff.removed.length ? h("div", {}, el("b", null, "No longer on the form"), h("ul", {}, ...diff.removed.map((t) => h("li", { text: t })))) : null)
+      : h("p", { class: "note", text: "Same questions as the version in use." }),
+    I.skipped.length ? h("details", { class: "ji-diff" }, h("summary", {}, `${I.skipped.length} line${I.skipped.length === 1 ? "" : "s"} the app didn't use`), h("p", { class: "note", text: "Check none of these should be questions. If one should, type it into the right section below." }), h("ul", {}, ...I.skipped.map((t) => h("li", { text: t })))) : null,
+    h("section", { class: "ji-sec" }, el("h3", null, "Form heading"),
+      h("label", { class: "cl-notes" }, "Title", inp(def, "title", { maxlength: "160" })), h("label", { class: "cl-notes" }, "Subtitle", inp(def, "sub", { maxlength: "300" })),
+      (() => { const ver = inp(def, "version", { maxlength: "20" }), eff = inp(def, "eff", { maxlength: "120" });   // the version in the effective-date line follows the version box
+        ver.addEventListener("input", () => { if (/version\s*:?\s*[\w.-]+/i.test(def.eff || "") && ver.value.trim()) { def.eff = def.eff.replace(/(version\s*:?\s*)[\w.-]+/i, "$1" + ver.value.trim()); eff.value = def.eff; } });
+        return h("div", { class: "fields" }, h("label", {}, "Version", ver), h("label", {}, "Effective date line", eff)); })(),
+      h("label", { class: "cl-notes" }, "Instructions at the top", inp(def, "intro", { tag: "textarea", rows: "2", maxlength: "600" })),
+      h("p", { class: "note", text: `The app fills in Site Visit Information (section ${def.nums.site}), Deficiencies (${def.nums.defs}) and Sign-Off (${def.nums.sign}) itself.` })),
+    ...def.sections.map((s, si) => h("section", { class: "ji-sec ji-edit" },
+      h("div", { class: "ji-ed-h" }, h("input", { class: "ji-in ji-num", type: "number", min: "1", max: "99", value: s.n, "aria-label": "Section number", oninput: (e) => { s.n = e.target.value; dirty(); } }), inp(s, "title", { maxlength: "160", "aria-label": "Section title" })),
+      jiChips([["Safety", "Safety"], ["Quality", "Quality"]], s.kind, (k) => { s.kind = k; dirty(); redraw(); }), chk(s, "opt", "Can be marked \"not on this job\""),
+      ...s.subs.map((b, bi) => h("div", { class: "ji-ed-sub" }, h("div", { class: "ji-ed-h" }, inp(b, "title", { maxlength: "160", placeholder: "No sub-heading", "aria-label": "Sub-heading" }),
+          h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (b.items.length && !confirm(`Remove "${b.title || "these questions"}" and its ${b.items.length} questions?`)) return; s.subs.splice(bi, 1); dirty(); redraw(); } }, "Remove")),
+        b.title ? chk(b, "opt", "This part can be marked \"not on this job\"") : null,
+        (() => { const ta = h("textarea", { class: "ji-notes", rows: String(Math.min(14, Math.max(3, b.items.length + 1))), "aria-label": "Questions, one per line" }); ta.value = jiLines(b); ta.addEventListener("input", () => { b.items = jiFromLines(ta.value); dirty(); }); return ta; })())),
+      h("button", { class: "secondary", type: "button", onclick: () => { s.subs.push({ title: "", opt: false, items: [] }); dirty(); redraw(); } }, "+ Sub-heading"),
+      h("label", { class: "cl-notes" }, "Stop-work triggers (one per line, leave empty if none)", (() => { const ta = h("textarea", { class: "ji-notes", rows: String(Math.max(2, (s.triggers || []).length + 1)) }); ta.value = (s.triggers || []).join("\n"); ta.addEventListener("input", () => { s.triggers = ta.value.split("\n").map((l) => l.trim()).filter(Boolean); dirty(); }); return ta; })()),
+      chk(s, "concerns", "End this section with \"Quality Concerns Found?\""),
+      h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (!confirm(`Remove section ${s.n}. ${s.title}?`)) return; def.sections.splice(si, 1); dirty(); redraw(); } }, "Remove section"))),
+    h("button", { class: "secondary", type: "button", onclick: () => { const n = Math.max(0, ...def.sections.map((s) => Number(s.n) || 0), def.nums.site) + 1; def.sections.push({ n: n === def.nums.defs || n === def.nums.sign ? Math.max(def.nums.defs, def.nums.sign) + 1 : n, title: "", kind: "Quality", opt: false, subs: [{ title: "", opt: false, items: [] }], triggers: [], concerns: false }); dirty(); redraw(); } }, "+ Add section"),
+    h("p", { class: "note", text: "Questions go one per line. To have the inspector type something when an item passes (like the toolbox talk topic), end the line with >> and what to ask, e.g. \"Toolbox talk completed today. >> Toolbox talk topic\"." }),
+    err,
+    h("div", { class: "actions" }, h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (!confirm("Throw away this import? Nothing was published.")) return; S.jiImp = null; S.atTab = "jiform"; go("admintools"); } }, "Discard"),
+      h("button", { class: "primary", type: "button", onclick: async (e) => {
+        def.sections.sort((a, b) => Number(a.n) - Number(b.n));
+        const m = jiValidate(def); if (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); return; }
+        const c2 = jiDefCount(def); if (!confirm(`Publish "${def.title}"${def.version ? " version " + def.version : ""}? ${c2.secs} sections, ${c2.items} questions. Every new inspection will use it.`)) return;
+        if (await jiPublish(def, I.file, e.currentTarget)) { S.jiImp = null; S.atTab = "jiform"; go("admintools"); window.scrollTo(0, 0); } } }, "Publish"))].filter(Boolean));
 }
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
