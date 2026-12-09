@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 121; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 122; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -267,7 +267,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -304,6 +304,7 @@ function startData() {
   startTimeOffData();
   startPunchData();
   startOnsiteData();
+  startInspectionData();
   startIncidentData();
   startSchedData();
   startFleetData();
@@ -369,18 +370,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return "admintools";
@@ -462,7 +463,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -484,7 +485,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6423,9 +6424,13 @@ function renderFieldMgr(view) {
   const fm = !isAdmin();
   view.append(h("section", { class: "sj-card fm-head" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Write-ups"), h("button", { class: "primary", type: "button", onclick: () => openWriteUpForm() }, "+ New write-up")),
     h("p", { class: "note", text: fm ? "Write someone up for safety, attendance, conduct or work quality. They sign it on their phone the next time they open the app, and the office sees it right away. Only the office can withdraw one." : "What a field manager sees. Restockers always have this section; tick Field manager on anyone else's account (Admin Tools › Accounts) to give it to them." })));
+  const fmLink = (icon, name, desc, fn) => h("button", { class: "section-row", type: "button", onclick: fn }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "›"));
+  const jiMonth = S.insp.filter((x) => x.createdByUid === S.user.uid && (x.date || "").slice(0, 7) === dayKey().slice(0, 7)).length;
+  const jiLink = isOversee() ? fmLink("inspect", "Jobsite inspection", jiDraft() ? "One in progress · tap to carry on" : `${jiMonth} done by you this month · start a new one`, jiStart) : null;
+  if (isAdmin()) view.append(el("div", "section-title", "Jobsite inspection"), h("div", { class: "sections" }, jiLink));
   if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
-    const link = (icon, name, desc, fn) => h("button", { class: "section-row", type: "button", onclick: fn }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "›"));
-    view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" },
+    const link = fmLink;
+    view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink,
       link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
       el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
       link("checkadmin", "Crew checklists", `${rv} sent in the last 7 days`, () => go("checkadmin")),
@@ -6636,7 +6641,7 @@ function osExtra(j) {
 const osNoAsg = () => osAsgMode() && !osJobs().length ? h("p", { class: "note", text: "You can only report on a job your crew is assigned to, and there are none right now. For anything else, call the office." }) : null;
 // Reports on one Job List / Workflow job.
 const onsiteOnJob = (j, list) => (list || []).filter((x) => (x.wfJobId && x.wfJobId === j.id) || (!x.wfJobId && x.po && String(x.po).trim() === String(j.jobNumber)));
-function onsiteOpen(kind, x) { if (kind === "co") openChangeOrder(x); else if (kind === "dr") openDamageReport(x); else openIncident(x); }
+function onsiteOpen(kind, x) { if (kind === "ji") openInspection(x); else if (kind === "co") openChangeOrder(x); else if (kind === "dr") openDamageReport(x); else openIncident(x); }
 function osFormFor(a, kind) { S.osPre = a.id; try { (kind === "co" ? openChangeOrderForm : kind === "dr" ? openDamageForm : openIncidentForm)(); } finally { S.osPre = null; } }
 const CO_STATUS = { new: ["out", "New"], review: ["low", "In review"], approved: ["ok", "Approved"], declined: ["", "Declined"] };
 const CO_AWARE = { yes: "Yes, they know", no: "No, not yet", unsure: "Not sure" };
@@ -6663,16 +6668,25 @@ function renderOnsite(view) {
   view.append(h("div", { class: "onsite-tiles" },
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
-    tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm)));
+    tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
+    isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null));
+  if (!isOversee() && S.insp.length) view.append(el("div", "section-title", "Jobsite inspections of your crew"), h("div", { class: "rows" }, ...S.insp.slice(0, 30).map((x) => jiRow(x, true))));
   if (isOversee()) {
     if (isFM()) view.prepend(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
     if (isFM()) view.append(h("p", { class: "note", text: "You can read every report the crews send. Only the office can answer, complete or close them." }));
-    const tab = ["ir", "dr"].includes(S.onsiteTab) ? S.onsiteTab : "co";
+    const tab = ["ir", "dr", "ji"].includes(S.onsiteTab) ? S.onsiteTab : "co";
     const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
     view.append(h("div", { class: "seg onsite-tabs" },
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "co"), onclick: () => { S.onsiteTab = "co"; render(); } }, `Change orders${nCo ? ` (${nCo})` : ""}`),
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`),
-      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "dr"), onclick: () => { S.onsiteTab = "dr"; render(); } }, `Damage${nDr ? ` (${nDr})` : ""}`)));
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "dr"), onclick: () => { S.onsiteTab = "dr"; render(); } }, `Damage${nDr ? ` (${nDr})` : ""}`),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ji"), onclick: () => { S.onsiteTab = "ji"; render(); } }, "Inspections")));
+    if (tab === "ji") {
+      const f = S.jiFilter || "all"; const seg = h("div", { class: "seg" });
+      [["all", "All"], ["fail", "With failed items"], ["mine", "Mine"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.jiFilter = k; render(); } }, l)));
+      const list = S.insp.filter((x) => f === "all" || (f === "fail" ? x.failN > 0 : x.createdByUid === S.user.uid));
+      view.append(el("div", "section-title", "Jobsite inspections"), seg, S.inspErr ? h("p", { class: "note", text: S.inspErr }) : !S.inspLoaded ? h("p", { class: "note", text: "Loading…" }) : list.length ? h("div", { class: "rows" }, ...list.map((x) => jiRow(x, true))) : h("p", { class: "note", text: "Nothing here." }));
+    } else
     if (tab === "dr") {
       const f = S.drFilter || "open"; const seg = h("div", { class: "seg" });
       [["open", "To complete"], ["done", "Completed"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.drFilter = k; render(); } }, l)));
@@ -8742,6 +8756,198 @@ function openDamageReport(x) {
       h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: complete }, x.status === "done" ? "Save" : "Complete"))) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
+/* ================================================================
+   Jobsite inspection (v122). A Field Manager (or an admin) picks the
+   job, day, time, the foreman on site and the labourers with him, goes
+   through a fixed Pass / Fail / N/A list, and the foreman signs on the
+   inspector's phone. It's saved as onsite documentation (not a
+   checklist) in wfInspections: Onsite Tools › Inspections, on the job,
+   and the foreman named on it can read it. Print / Save PDF.
+   ================================================================ */
+const JI_SECTIONS = [
+  ["ppe", "PPE", [
+    ["hat", "Hard hats worn by everyone on site"], ["boots", "CSA safety boots worn"], ["vis", "High-visibility vests or shirts worn"],
+    ["eyes", "Eye protection worn when cutting, drilling or grinding"], ["gloves", "Gloves worn for the task"], ["ears", "Hearing protection worn near loud equipment"],
+    ["fall", "Fall protection used where anyone works 3 m (10 ft) or higher"]]],
+  ["site", "Site setup and housekeeping", [
+    ["fence", "Work area fenced, barricaded or taped off"], ["signs", "Signs posted (danger, hard hat area, open excavation)"], ["walk", "Walkways and access clear of tripping hazards"],
+    ["material", "Materials stored neatly and secured"], ["waste", "Garbage and debris contained (bin or pile)"], ["property", "Client's property protected (lawn, landscaping, driveway, walls)"],
+    ["park", "Trucks and equipment parked safely, not blocking neighbours"]]],
+  ["dig", "Excavation and trenching", [
+    ["locates", "Utility locates on site and still valid"], ["marks", "Locate marks visible and respected; hand-dug near lines"], ["shore", "Over 1.2 m (4 ft) deep: sloped, benched or shored"],
+    ["spoil", "Spoil pile at least 1 m (3 ft) back from the edge"], ["ladder", "Ladder or safe way in and out of the excavation"], ["edge", "Edges protected so no one can fall in"],
+    ["water", "Water controlled (pumped, no pooling at the foundation)"]]],
+  ["equip", "Equipment and tools", [
+    ["circle", "Machines circle-checked today"], ["guards", "Guards in place on tools and machines"], ["cords", "Cords and plugs in good shape; GFCI used outdoors"],
+    ["ladders", "Ladders in good shape and set up properly"], ["fuel", "Fuel and chemicals stored in approved, labelled containers"], ["operator", "Only trained people running equipment"]]],
+  ["safety", "Safety and paperwork", [
+    ["firstaid", "First aid kit on site and stocked"], ["fire", "Fire extinguisher on site and charged"], ["emerg", "Emergency contacts and nearest hospital known"],
+    ["hazard", "Today's hazard assessment / tailgate talk done"], ["sds", "SDS available for products on site"], ["permit", "Building permit posted or on hand (when needed)"]]],
+  ["work", "Work quality", [
+    ["scope", "Work matches the job scope and drawings"], ["spec", "Installation to spec (piers, membrane, drainage, crack repair)"], ["photos", "Progress photos being taken"],
+    ["client", "Client kept informed; no open complaints"], ["schedule", "Job on schedule"]]],
+  ["crew", "Crew", [
+    ["ontime", "Crew on site on time"], ["conduct", "Professional conduct and appearance"], ["cleanup", "Site left clean at breaks and end of day"]]],
+];
+const JI_ITEMS = JI_SECTIONS.flatMap(([sid, sname, items]) => items.map(([id, label]) => ({ id: sid + "." + id, section: sname, label })));
+const JI_V = { pass: ["ok", "Pass"], fail: ["defect", "Fail"], na: ["na", "N/A"] };
+const jiKey = () => "jiDraft." + (S.user ? S.user.uid : "");
+function jiSave() { try { localStorage.setItem("stockroom." + jiKey(), JSON.stringify(S.ji)); } catch (e) { toast("This device is out of room for the draft. Remove a photo or two."); } }
+function jiLoad() { try { const v = localStorage.getItem("stockroom." + jiKey()); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+const jiDraft = () => S.ji || jiLoad();
+function jiStart() {
+  S.ji = jiLoad() || { step: "setup", jobId: "", jobOther: "", date: dayKey(), time: new Date().toTimeString().slice(0, 5), foremanUid: "", labUids: [], extra: [], answers: {}, notes: "", photos: [], startedAt: Date.now() };
+  go("inspect");
+}
+function jiDiscard() { if (!confirm("Throw away this inspection? Nothing has been saved yet.")) return; S.ji = null; prefs.del(jiKey()); go(isFM() ? "fieldmgr" : "onsite"); }
+const jiForemen = () => S.users.filter((u) => u.role === "foreman" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+const jiLabourers = () => S.users.filter((u) => u.role === "labourer" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+const jiJobLabel = (x) => { const n = String(x.po || x.jobNumber || ""), nm = String(x.jobName || ""); return (n && !nm.startsWith(n) ? [n, nm] : [nm || n]).filter(Boolean).join(" · ") || "Job"; };
+const jiWhen = (x, opts) => [x.date ? fmtDay(x.date, opts) : "", x.time || ""].filter(Boolean).join(" · ");
+const jiCount = (ans) => { const c = { pass: 0, fail: 0, na: 0 }; Object.values(ans || {}).forEach((a) => { if (a && c[a.v] != null) c[a.v]++; }); return c; };
+async function jiPhoto(onDone) {
+  const f = h("input", { type: "file", accept: "image/*" });
+  f.addEventListener("change", async () => { const file = f.files && f.files[0]; if (!file) return; try { onDone(await shrinkImage(file, 900)); } catch (e) { toast("Couldn't read that photo."); } });
+  f.click();
+}
+function renderInspect(view) {
+  const D = S.ji = jiDraft();
+  if (!D) { go(isFM() ? "fieldmgr" : "onsite"); return; }
+  $("viewTitle").textContent = "Jobsite inspection";
+  const keep = window.scrollY, redraw = (top) => { jiSave(); renderInspect(view); window.scrollTo(0, top ? 0 : keep); };
+  view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => { jiSave(); go(isFM() ? "fieldmgr" : "onsite"); } }, isFM() ? "‹ Field Manager Tools" : "‹ Onsite Tools"));
+  const steps = [["setup", "1. Job and crew"], ["check", "2. Inspection"], ["sign", "3. Sign-off"]];
+  view.append(h("div", { class: "ji-steps" }, ...steps.map(([k, l]) => el("span", "ji-step" + (D.step === k ? " on" : ""), l))));
+  const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+  const jobs = osJobs(); const job = jobs.find((x) => x.id === D.jobId);
+  const fm = S.users.find((u) => u.id === D.foremanUid);
+  const crewNames = () => jiLabourers().filter((u) => D.labUids.includes(u.id)).map((u) => u.name).concat(D.extra);
+  if (D.step === "setup") {
+    const jobSel = h("select", {}, h("option", { value: "" }, "Choose the job"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__other", selected: D.jobId === "__other" ? "" : null }, "Not listed: type the job number"));
+    const other = h("input", { type: "text", maxlength: "80", placeholder: "Job number / address", value: D.jobOther || "", hidden: D.jobId === "__other" ? null : "" });
+    jobSel.addEventListener("change", () => { D.jobId = jobSel.value; other.hidden = D.jobId !== "__other"; jiSave(); }); other.addEventListener("input", () => { D.jobOther = other.value; jiSave(); });
+    const date = h("input", { type: "date", value: D.date, max: dayKey() }); date.addEventListener("change", () => { D.date = date.value; jiSave(); });
+    const time = h("input", { type: "time", value: D.time }); time.addEventListener("change", () => { D.time = time.value; jiSave(); });
+    const fmSel = h("select", {}, h("option", { value: "" }, "Choose the foreman"), ...jiForemen().map((u) => h("option", { value: u.id, selected: u.id === D.foremanUid ? "" : null }, u.name + (u.crewId ? " · " + ((S.crews.find((c) => c.id === u.crewId) || {}).name || "") : ""))));
+    fmSel.addEventListener("change", () => { D.foremanUid = fmSel.value; const f = S.users.find((u) => u.id === D.foremanUid);   // their crew's labourers are ticked for you
+      if (f && f.crewId) D.labUids = jiLabourers().filter((u) => u.crewId === f.crewId).map((u) => u.id); redraw(); });
+    const labs = jiLabourers();
+    const chips = h("div", { class: "co-aware dr-people" }, ...labs.map((u) => h("button", { type: "button", class: "chip", "aria-pressed": String(D.labUids.includes(u.id)), onclick: () => { D.labUids = D.labUids.includes(u.id) ? D.labUids.filter((x) => x !== u.id) : D.labUids.concat(u.id); redraw(); } }, u.name)),
+      ...D.extra.map((n, i) => h("button", { type: "button", class: "chip", "aria-pressed": "true", title: "Remove", onclick: () => { D.extra.splice(i, 1); redraw(); } }, n + " ×")));
+    const add = h("input", { type: "text", maxlength: "60", placeholder: "Someone not listed? Type their name" });
+    const addBtn = h("button", { class: "secondary", type: "button", onclick: () => { const n = add.value.trim(); if (!n) return; D.extra.push(n); redraw(); } }, "Add");
+    add.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addBtn.click(); } });
+    view.append(h("section", { class: "sj-card" }, el("h3", null, "Job and crew"),
+      h("label", { class: "cl-notes" }, "Job number", jobSel, other),
+      h("div", { class: "fields" }, h("label", {}, "Day", date), h("label", {}, "Time", time)),
+      h("label", { class: "cl-notes" }, "Foreman on site", fmSel),
+      el("div", "section-title", "Labourers with him"), labs.length || D.extra.length ? chips : h("p", { class: "note", text: "No labourers have accounts yet. Type their names below." }),
+      h("div", { class: "ji-add" }, add, addBtn)),
+      err,
+      h("div", { class: "actions" }, h("button", { class: "linkish danger-link", type: "button", onclick: jiDiscard }, "Discard"), h("button", { class: "primary", type: "button", onclick: () => {
+        if (!jobs.some((x) => x.id === D.jobId) && !(D.jobId === "__other" && (D.jobOther || "").trim())) return fail("Choose the job (or type the job number).");
+        if (!D.date) return fail("Choose the day."); if (!D.time) return fail("Enter the time.");
+        if (!D.foremanUid) return fail("Choose the foreman on site.");
+        D.step = "check"; redraw(true);
+      } }, "Start inspection ›")));
+    return;
+  }
+  const head = h("section", { class: "sj-card ji-head" }, h("div", { class: "ji-head-t" }, el("b", null, D.jobId === "__other" ? D.jobOther : job ? (job.po ? `${job.po} · ${job.name}` : job.name) : "Job"),
+      h("button", { class: "linkish", type: "button", onclick: () => { D.step = "setup"; redraw(true); } }, "Change")),
+    el("small", null, `${fmtDay(D.date, { weekday: "short", month: "short", day: "numeric" })} · ${D.time} · Foreman: ${fm ? fm.name : "?"}${crewNames().length ? " · with " + crewNames().join(", ") : ""}`));
+  view.append(head);
+  const c = jiCount(D.answers), done = c.pass + c.fail + c.na;
+  if (D.step === "check") {
+    view.append(h("div", { class: "ji-prog" }, el("span", null, `${done} of ${JI_ITEMS.length} checked`), c.fail ? el("span", "tag out", `${c.fail} failed`) : null, h("div", { class: "ji-bar" }, h("i", { style: `width:${Math.round(done / JI_ITEMS.length * 100)}%` }))));
+    JI_SECTIONS.forEach(([sid, sname, items]) => {
+      view.append(el("div", "section-title", sname), h("div", { class: "cc-list" }, ...items.map(([iid, label]) => { const id = sid + "." + iid, a = D.answers[id] || {};
+        const b = (v) => h("button", { type: "button", class: "cc-b " + JI_V[v][0], "aria-pressed": String(a.v === v), onclick: () => { D.answers[id] = Object.assign({}, a, { v }); redraw(); } }, JI_V[v][1]);
+        const note = h("input", { type: "text", maxlength: "300", placeholder: "What's wrong, and what was done about it?", value: a.note || "" }); note.addEventListener("input", () => { D.answers[id] = Object.assign({}, D.answers[id], { note: note.value }); jiSave(); });
+        return h("div", { class: "cc-item" + (a.v === "fail" ? " bad" : ""), "data-id": id }, h("div", { class: "cc-top" }, h("div", { class: "cc-l" }, el("b", null, label)), h("div", { class: "cc-bs" }, b("pass"), b("fail"), b("na"))),
+          a.v === "fail" ? h("div", { class: "ji-fail" }, note, a.photo ? h("div", { class: "co-photos edit" }, h("div", { class: "co-ph" }, h("img", { src: a.photo, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { delete D.answers[id].photo; redraw(); } }, "×")))
+            : h("button", { class: "secondary ji-ph", type: "button", onclick: () => jiPhoto((p) => { D.answers[id] = Object.assign({}, D.answers[id], { photo: p }); redraw(); }) }, "+ Photo")) : null);
+      })));
+    });
+    const notes = h("textarea", { class: "ji-notes", rows: "3", maxlength: "3000", placeholder: "Anything else you saw, talked about with the crew, or want the office to know" }); notes.value = D.notes || ""; notes.addEventListener("input", () => { D.notes = notes.value; jiSave(); });
+    view.append(el("div", "section-title", "Notes"), notes, el("div", "section-title", "Site photos (optional)"),
+      h("div", { class: "co-photos edit" }, ...D.photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×"))),
+        D.photos.length < 6 ? h("button", { type: "button", class: "co-add", onclick: () => jiPhoto((p) => { D.photos.push(p); redraw(); }) }, h("span", { text: "+" }), el("small", null, "Add photo")) : null),
+      err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { D.step = "setup"; redraw(true); } }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: () => {
+        const miss = JI_ITEMS.find((it) => !(D.answers[it.id] || {}).v);
+        if (miss) { const n = view.querySelector(`[data-id="${miss.id}"]`); if (n) { n.scrollIntoView({ block: "center" }); n.classList.add("ji-miss"); } return fail(`${JI_ITEMS.length - done} item${JI_ITEMS.length - done === 1 ? "" : "s"} still to check. Mark each one Pass, Fail or N/A.`); }
+        const nn = JI_ITEMS.find((it) => D.answers[it.id].v === "fail" && !(D.answers[it.id].note || "").trim());
+        if (nn) { const n = view.querySelector(`[data-id="${nn.id}"] input`); if (n) n.focus(); return fail(`Say what's wrong with "${nn.label}".`); }
+        D.step = "sign"; redraw(true);
+      } }, "Continue to sign-off ›")));
+    return;
+  }
+  // Sign-off: the foreman signs on this phone.
+  const failed = JI_ITEMS.filter((it) => (D.answers[it.id] || {}).v === "fail");
+  const pad = signaturePad(); const who = h("input", { type: "text", maxlength: "80", value: D.signName || (fm ? fm.name : "") }); who.addEventListener("input", () => { D.signName = who.value; jiSave(); });
+  view.append(h("div", { class: "ji-sum" }, ...[["pass", "Passed"], ["fail", "Failed"], ["na", "N/A"]].map(([k, l]) => h("div", { class: "ji-sum-" + k }, el("b", null, String(c[k])), el("span", null, l)))),
+    failed.length ? h("div", {}, el("div", "section-title", "Failed items"), h("div", { class: "rows" }, ...failed.map((it) => h("div", { class: "row ji-frow" }, h("span", { class: "sds-row-main" }, el("b", null, it.label), el("small", null, `${it.section} · ${D.answers[it.id].note}`)))))) : h("p", { class: "note", text: "Everything passed or didn't apply." }),
+    h("section", { class: "sj-card" }, el("h3", null, "Foreman sign-off"), h("p", { class: "note", text: `Hand the phone to ${fm ? fm.name.split(" ")[0] : "the foreman"}. By signing, they confirm they went through this inspection with you${failed.length ? " and will fix the failed items" : ""}.` }),
+      h("label", { class: "cl-notes" }, "Foreman's name", who), pad.wrap, h("button", { class: "linkish", type: "button", onclick: () => pad.clear() }, "Clear signature")),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => { D.step = "check"; redraw(true); } }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
+      if (!who.value.trim()) return fail("Type the foreman's name.");
+      if (pad.isEmpty()) return fail("The foreman needs to sign.");
+      const items = JI_ITEMS.map((it) => { const a = D.answers[it.id]; return Object.assign({ id: it.id, section: it.section, label: it.label, v: a.v }, a.v === "fail" ? { note: (a.note || "").trim() } : {}, a.v === "fail" && a.photo ? { photo: a.photo } : {}); });
+      const sig = pad.toDataURL(), size = JSON.stringify(items).length + D.photos.reduce((n, p) => n + p.length, 0) + sig.length;
+      if (size > 900000) return fail("The photos are too big together. Remove one or two and try again.");
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Saving…";
+      const j = jobs.find((x) => x.id === D.jobId), r = newRef("wfInspections"), now = Date.now(), f = S.users.find((u) => u.id === D.foremanUid) || {}, crew = S.crews.find((x) => x.id === f.crewId);
+      const labs = jiLabourers().filter((u) => D.labUids.includes(u.id));
+      try {
+        await fb.setDoc(r, { number: "JI-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+          jobId: j ? j.id : "", jobName: j ? j.name : (D.jobOther || "").trim(), po: j ? j.po || "" : ((D.jobOther || "").trim().match(/^#?\s*(\d{3,})/) || [])[1] || "", ...osExtra(j),
+          date: D.date, time: D.time, foremanUid: D.foremanUid, foremanName: f.name || "", crewId: f.crewId || "", crewName: crew ? crew.name : "",
+          labourerUids: labs.map((u) => u.id), labourers: labs.map((u) => u.name).concat(D.extra),
+          items, passN: c.pass, failN: c.fail, naN: c.na, summary: c.fail ? `${c.fail} failed · ${c.pass} passed` : `All ${c.pass} passed`, notes: (D.notes || "").trim(), photos: D.photos,
+          foremanSig: sig, foremanSignedName: who.value.trim(), signedAt: now, status: "complete", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+        S.ji = null; prefs.del(jiKey()); toast("Inspection saved."); S.onsiteTab = "ji"; go("onsite");
+      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Save inspection"; }
+    } }, "Save inspection")));
+  requestAnimationFrame(() => pad.fit());
+}
+// The finished inspection, as a document (shown in a sheet and printed).
+function jiDocument(x) {
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v) kv.append(h("dt", { text: k }), h("dd", { text: v })); };
+  add("Job", jiJobLabel(x) + (x.address ? " · " + x.address : "")); add("Day and time", jiWhen(x, { weekday: "long", month: "long", day: "numeric", year: "numeric" }));
+  add("Inspected by", x.createdByName); add("Foreman", `${x.foremanName}${x.crewName ? " · " + x.crewName : ""}`); add("Labourers", (x.labourers || []).join(", ") || "None listed");
+  const failed = (x.items || []).filter((i) => i.v === "fail"), secs = [...new Set((x.items || []).map((i) => i.section))];
+  return h("div", { class: "wd ji-doc" }, h("div", { class: "ji-doc-h" }, h("div", {}, el("div", "ji-doc-k", "ProCore Foundation Repair · Jobsite inspection"), h("h2", { text: x.number })), el("span", "tag " + (x.failN ? "out" : "ok"), x.summary || "")), kv,
+    h("div", { class: "ji-sum" }, ...[["pass", "Passed", x.passN], ["fail", "Failed", x.failN], ["na", "N/A", x.naN]].map(([k, l, n]) => h("div", { class: "ji-sum-" + k }, el("b", null, String(n || 0)), el("span", null, l)))),
+    failed.length ? h("div", {}, el("div", "section-title", "Failed items"), ...failed.map((i) => h("div", { class: "ji-fitem" }, el("b", null, i.label), el("small", null, i.section), h("p", { text: i.note || "" }),
+      i.photo ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer([i.photo], 0); } }, h("img", { class: "ji-fimg", src: i.photo, alt: "" })) : null))) : null,
+    ...secs.map((s) => h("div", {}, el("div", "section-title", s), h("table", { class: "ji-tab" }, h("tbody", {}, ...(x.items || []).filter((i) => i.section === s).map((i) => h("tr", { class: "jr-" + i.v }, h("td", { text: i.label }), h("td", { class: "ji-v", text: (JI_V[i.v] || ["", i.v])[1] }))))))),
+    x.notes ? h("div", {}, el("div", "section-title", "Notes"), h("p", { class: "co-text", text: x.notes })) : null,
+    x.photos && x.photos.length ? h("div", {}, el("div", "section-title", `Site photos (${x.photos.length})`), h("div", { class: "co-photos" }, ...x.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(x.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null,
+    h("div", { class: "ji-sig" }, el("div", "section-title", "Foreman sign-off"), h("img", { src: x.foremanSig, alt: "Foreman's signature" }), el("div", "t2", `${x.foremanSignedName || ""}${x.signedAt ? " · signed " + fmtWhen(x.signedAt) : ""}`)));
+}
+function openInspection(x) {
+  openSheet([jiDocument(x), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${jiJobLabel(x)}`, jiDocument(x)) }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function printNode(title, node) {
+  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${String(title).replace(/[<>&"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";")}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
+    body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .wd{box-shadow:none;border:0} @page{margin:16mm}</style></head><body>${node.outerHTML}</body></html>`;
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
+  setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast("Couldn't open printing on this device."); } setTimeout(() => f.remove(), 60e3); }, 600);
+}
+function jiRow(x, showBy) {
+  return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openInspection(x) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${jiJobLabel(x)}`),
+      el("small", null, [jiWhen(x, { month: "short", day: "numeric" }), "Foreman " + (x.foremanName || ""), showBy ? "By " + x.createdByName : ""].filter(Boolean).join(" · "))),
+    el("span", "tag " + (x.failN ? "out" : "ok"), x.failN ? `${x.failN} failed` : "All passed"), el("span", "chev", "›"));
+}
+function startInspectionData() {
+  if (!isOversee() && !(S.me && S.me.role === "foreman")) return;
+  const qy = isOversee() ? fb.query(col("wfInspections"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("wfInspections"), fb.where("foremanUid", "==", S.user.uid));
+  S.unsubs.push(fb.onSnapshot(qy, (s) => { S.insp = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.inspLoaded = true; S.inspErr = null;
+    if (["onsite", "fieldmgr", "home"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); },
+    (e) => { console.warn(e); S.inspLoaded = true; S.inspErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v89) before inspections show here." : errText(e); if (S.view === "onsite") render(); }));
+}
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -8866,6 +9072,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  inspect: '<path d="M9 3.5h6v3H9z"/><path d="M15 5h3.5v15.5h-13V5H9"/><circle cx="11.5" cy="13" r="2.8"/><path d="m13.6 15.1 2.6 2.6"/>',
   fieldmgr: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v3H2z"/><path d="M10 7V4h4v3"/><path d="M12 15V9"/>',
   asg: '<path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
   subjobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
@@ -9005,7 +9212,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, ji: S.insp, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
     subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },

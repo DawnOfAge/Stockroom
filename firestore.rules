@@ -1,4 +1,4 @@
-// stockroom-rules v88: check this line in the Firebase console to see which version is live.
+// stockroom-rules v89: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -483,6 +483,16 @@ service cloud.firestore {
         && !('cost' in request.resource.data) && request.resource.data.blameUids is list;
       allow update: if isAdmin() || seenByRequester('createdByUid');
       allow delete: if false;
+    }
+    // Jobsite inspections (v89): Field Managers and admins file them, finished and signed by the foreman on
+    // the inspector's phone. Everyone who oversees reads them; the foreman named on one reads it. A record: never edited.
+    match /wfInspections/{id} {
+      allow read: if isAdmin() || isFM() || (active() && resource.data.foremanUid == request.auth.uid);
+      allow create: if (isAdmin() || isFM()) && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.status == 'complete' && request.resource.data.items is list
+        && request.resource.data.foremanUid is string && request.resource.data.foremanSig is string;
+      allow update: if false;
+      allow delete: if isAdmin();
     }
     // Warranty callbacks: admins only; the people it's attributed to can read theirs.
     match /warranties/{id} {

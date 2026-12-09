@@ -1,9 +1,10 @@
 {
-  "version": 121,
+  "version": 122,
   "date": "2026-12-09",
   "notes": [
-    "The Field Manager section is now called Field Manager Tools",
-    "Field Managers open Onsite Tools from Field Manager Tools instead of Home"
+    "New: Jobsite inspection, in Field Manager Tools and Onsite Tools (Field Managers and admins). Pick the job, day, time, the foreman on site and the labourers with him, go through the Pass / Fail / N/A list (a note on anything that fails, with an optional photo), and the foreman signs on your phone",
+    "Saved inspections are in Onsite Tools \u203a Inspections, on the job's Onsite reports, and the foreman named on one can read it. Print / Save PDF from any inspection",
+    "Needs the latest rules (v89) published"
   ],
   "releases": [
     {

@@ -1136,6 +1136,27 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .at-tile { display: flex; align-items: center; gap: 10px; text-align: left; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); min-height: 68px; }
 .at-tile small { display: block; color: var(--muted); font-size: .82rem; margin-top: 2px; }
 .at-back { display: inline-block; margin: 8px 0 4px; font-weight: 600; }
+/* Jobsite inspection */
+.ji-steps { display: flex; gap: 6px; margin: 6px 0 12px; flex-wrap: wrap; }
+.ji-step { font-size: .78rem; font-weight: 700; color: var(--muted); background: var(--sunk); border-radius: 999px; padding: 5px 10px; }
+.ji-step.on { background: var(--accent); color: var(--accent-fg); }
+.ji-add input, .ji-fail input, textarea.ji-notes { padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); width: 100%; box-sizing: border-box; font-family: inherit; }
+.ji-add { display: flex; gap: 8px; margin-top: 8px; } .ji-add input { flex: 1; min-width: 0; }
+.ji-head { display: grid; gap: 4px; } .ji-head-t { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; } .ji-head small { color: var(--muted); }
+.ji-prog { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 6px; font-weight: 700; font-size: .9rem; }
+.ji-bar { flex-basis: 100%; height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; } .ji-bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.ji-fail { display: grid; gap: 8px; } .ji-ph { justify-self: start; padding: 8px 12px; }
+.cc-item.ji-miss { outline: 2px solid var(--accent); }
+.ji-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0; }
+.ji-sum > div { border-radius: 12px; padding: 10px; text-align: center; background: var(--sunk); display: grid; } .ji-sum b { font-size: 1.5rem; } .ji-sum span { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.ji-sum .ji-sum-pass { background: var(--ok-soft); } .ji-sum .ji-sum-fail { background: var(--out-soft); }
+.ji-doc { padding: 0; } .ji-doc-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; } .ji-doc-h h2 { margin: 2px 0 0; }
+.ji-doc-k { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ji-fitem { border: 1px solid var(--out); background: var(--out-soft); border-radius: 12px; padding: 10px; display: grid; gap: 2px; margin-bottom: 8px; } .ji-fitem small { color: var(--muted); } .ji-fitem p { margin: 4px 0 0; }
+.ji-fimg { width: 120px; height: 90px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
+.ji-tab { width: 100%; border-collapse: collapse; font-size: .9rem; } .ji-tab td { padding: 7px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ji-tab .ji-v { width: 64px; text-align: right; font-weight: 800; } .jr-pass .ji-v { color: var(--ok); } .jr-fail .ji-v { color: var(--out); } .jr-na .ji-v { color: var(--muted); } .jr-fail td { background: var(--out-soft); }
+.ji-sig img { max-width: 300px; width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; display: block; }
 /* Role view: an admin trying out another role */
 .role-pv-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 10px; box-sizing: border-box; min-height: calc(env(safe-area-inset-top) + 46px); padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); background: #17212b; color: #fff; font-size: .9rem; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .role-pv-bar small { color: #b9c4cc; }
