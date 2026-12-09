@@ -1,8 +1,8 @@
 {
-  "version": 130,
+  "version": 131,
   "date": "2026-12-09",
   "notes": [
-    "E1 maintenance form in Onsite Tools (foremen and Field Managers) and in Field Manager Tools: pick the truck, then report a repair or log maintenance done."
+    "Truck photos: Add photo / Change photo right on the truck's page and on each truck in Admin Tools \u203a Trucks (admins, office staff and Field Managers)."
   ],
   "releases": [
     {

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 130; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 131; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8369,6 +8369,15 @@ function oilStatus(t) {
 const oilText = (o) => !o.known ? (o.lastKm == null ? "No oil change on record" : "Record the odometer") : o.left <= 0 ? `Oil change overdue by ${fmtKm(-o.left)}` : `Oil change in ${fmtKm(o.left)}`;
 // Update the truck's odometer if this reading is higher (drivers may do this).
 function bumpOdo(b, t, km) { if (km != null && (t.odometer == null || km > num(t.odometer))) { b.update(ref("trucks", t.id), { odometer: km, odometerAt: Date.now(), odometerBy: S.me.name }); t.odometer = km; } }
+// A picture of the truck, straight from the camera or gallery (admins, office staff and Field Managers).
+const canTruckPhoto = () => isStaff();
+function truckSetPhoto(t) {
+  pickFile("image/*", async (f) => {
+    let photo; try { photo = await shrinkImage(f, 800); } catch (e) { toast("Couldn't read that photo."); return; }
+    try { await fb.updateDoc(ref("trucks", t.id), { photo, photoAt: Date.now(), photoBy: S.me.name }); t.photo = photo; toast("Truck photo saved."); render(); }
+    catch (e) { toast(errText(e)); }
+  });
+}
 function truckPhotoEl(t, cls) { return t.photo ? h("img", { class: cls, src: t.photo, alt: t.name }) : h("div", { class: cls + " none" }, truckIcon()); }
 
 // My Truck: the whole truck in one place. Tabs: Truck (photo and info), Inventory (what's on it,
@@ -8399,7 +8408,8 @@ function renderMyTruck(view) {
   const mtSide = h("div", { class: "mt-side" });
   view.append(h("div", { class: "mt-top" }, h("section", { class: "mt-card" },
     h("div", { class: "mt-photo-wrap" }, truckPhotoEl(t, "mt-photo"),
-      isStaff() ? h("button", { class: "mt-edit", type: "button", onclick: () => openTruckForm(t) }, t.photo ? "Edit" : "Add photo") : null),
+      canTruckPhoto(t) ? h("button", { class: "mt-cam", type: "button", onclick: () => truckSetPhoto(t) }, t.photo ? "📷 Change photo" : "📷 Add photo") : null,
+      isStaff() ? h("button", { class: "mt-edit", type: "button", onclick: () => openTruckForm(t) }, "Edit") : null),
     h("div", { class: "mt-head" }, h("div", {}, el("div", "mt-name", t.name), t.vehicle ? el("div", "t2", t.vehicle) : null),
       t.code ? h("div", { class: "mt-code" }, el("small", null, "Truck code"), el("b", null, t.code)) : null),
     h("div", { class: "mt-stats" },
@@ -8671,8 +8681,8 @@ function renderFleet(view) {
   const tbl = h("div", { class: "rows ft-list" });
   for (const t of trucks) {
     const o = oilStatus(t), cc = ccToday(t), rep = e1Open(t).length;
-    tbl.append(h("button", { class: "row ft-row", type: "button", onclick: () => { S.fleetTruck = t.id; go("mytruck"); } },
-      truckPhotoEl(t, "ft-thumb"),
+    tbl.append(h("button", { class: "row ft-row", type: "button", onclick: (e) => { if (e.target.closest(".ft-cam")) return; S.fleetTruck = t.id; go("mytruck"); } },
+      h("span", { class: "ft-thumbw" }, truckPhotoEl(t, "ft-thumb"), h("span", { class: "ft-cam", role: "button", tabindex: "0", "aria-label": (t.photo ? "Change the photo of " : "Add a photo of ") + t.name, onclick: () => truckSetPhoto(t) }, t.photo ? "📷" : "+ Photo")),
       h("span", { class: "sds-row-main" }, el("b", null, [t.name, t.code].filter(Boolean).join(" · ")),
         el("small", null, [t.plate, t.assignedName || "Not assigned", t.odometer != null ? fmtKm(t.odometer) : "No odometer"].filter(Boolean).join(" · ")),
         h("span", { class: "ft-tags" }, el("span", "tag " + (o.cls || ""), o.known ? (o.left <= 0 ? "Oil overdue" : `Oil ${fmtKm(o.left)}`) : "Oil: no record"),
