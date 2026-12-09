@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 127; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 128; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -267,7 +267,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -305,6 +305,7 @@ function startData() {
   startPunchData();
   startOnsiteData();
   startInspectionData();
+  startWarrantyVisitData();
   startIncidentData();
   startSchedData();
   startFleetData();
@@ -370,18 +371,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -464,7 +465,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "jiform") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -486,7 +487,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6429,10 +6430,12 @@ function renderFieldMgr(view) {
   const fmLink = (icon, name, desc, fn) => h("button", { class: "section-row", type: "button", onclick: fn }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", "›"));
   const jiMonth = S.insp.filter((x) => x.createdByUid === S.user.uid && (x.date || "").slice(0, 7) === dayKey().slice(0, 7)).length;
   const jiLink = isOversee() ? fmLink("inspect", "Jobsite inspection", jiDraft() ? "One in progress · tap to carry on" : `${jiMonth} done by you this month · start a new one`, jiStart) : null;
-  if (isAdmin()) view.append(el("div", "section-title", "Jobsite inspection"), h("div", { class: "sections" }, jiLink));
+  const wsMonth = (S.wsv || []).filter((x) => x.createdByUid === S.user.uid && (x.date || "").slice(0, 7) === dayKey().slice(0, 7)).length;
+  const wsLink = isOversee() ? fmLink("warranty", "Conduct warranty", wsDraft() ? "One in progress · tap to carry on" : `Warranty service visit: reason, findings, pictures, outcome and signatures · ${wsMonth} this month`, wsStart) : null;
+  if (isAdmin()) view.append(el("div", "section-title", "Field visits"), h("div", { class: "sections" }, jiLink, wsLink));
   if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
     const link = fmLink;
-    view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink,
+    view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink, wsLink,
       link("trucks", "Trucks", (() => { const d = S.ccs.filter((c) => c.defects && !c.fixedAt).length, r = e1Open().length; return d || r ? [d ? `${d} defect${d === 1 ? "" : "s"} to fix` : "", r ? `${r} open repair${r === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Every truck: circle checks, oil, defects and E1 repairs"; })(), () => go("fleet")),
       link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
       el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
@@ -6644,7 +6647,7 @@ function osExtra(j) {
 const osNoAsg = () => osAsgMode() && !osJobs().length ? h("p", { class: "note", text: "You can only report on a job your crew is assigned to, and there are none right now. For anything else, call the office." }) : null;
 // Reports on one Job List / Workflow job.
 const onsiteOnJob = (j, list) => (list || []).filter((x) => (x.wfJobId && x.wfJobId === j.id) || (!x.wfJobId && x.po && String(x.po).trim() === String(j.jobNumber)));
-function onsiteOpen(kind, x) { if (kind === "ji") openInspection(x); else if (kind === "co") openChangeOrder(x); else if (kind === "dr") openDamageReport(x); else openIncident(x); }
+function onsiteOpen(kind, x) { if (kind === "ws") openWarrantyVisit(x); else if (kind === "ji") openInspection(x); else if (kind === "co") openChangeOrder(x); else if (kind === "dr") openDamageReport(x); else openIncident(x); }
 function osFormFor(a, kind) { S.osPre = a.id; try { (kind === "co" ? openChangeOrderForm : kind === "dr" ? openDamageForm : openIncidentForm)(); } finally { S.osPre = null; } }
 const CO_STATUS = { new: ["out", "New"], review: ["low", "In review"], approved: ["ok", "Approved"], declined: ["", "Declined"] };
 const CO_AWARE = { yes: "Yes, they know", no: "No, not yet", unsure: "Not sure" };
@@ -6679,13 +6682,21 @@ function renderOnsite(view) {
   if (isOversee()) {
     if (isFM()) view.prepend(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
     if (isFM()) view.append(h("p", { class: "note", text: "You can read every report the crews send. Only the office can answer, complete or close them." }));
-    const tab = ["ir", "dr", "ji"].includes(S.onsiteTab) ? S.onsiteTab : "co";
+    const tab = ["ir", "dr", "ji", "ws"].includes(S.onsiteTab) ? S.onsiteTab : "co";
     const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
     view.append(h("div", { class: "seg onsite-tabs" },
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "co"), onclick: () => { S.onsiteTab = "co"; render(); } }, `Change orders${nCo ? ` (${nCo})` : ""}`),
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`),
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "dr"), onclick: () => { S.onsiteTab = "dr"; render(); } }, `Damage${nDr ? ` (${nDr})` : ""}`),
-      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ji"), onclick: () => { S.onsiteTab = "ji"; render(); } }, "Inspections")));
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ji"), onclick: () => { S.onsiteTab = "ji"; render(); } }, "Inspections"),
+      h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ws"), onclick: () => { S.onsiteTab = "ws"; render(); } }, "Warranty")));
+    if (tab === "ws") {
+      const f = S.wsFilter || "all", seg = h("div", { class: "seg" });
+      [["all", "All"], ["return", "Return visit"], ["further", "Further investigation"], ["mine", "Mine"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.wsFilter = k; render(); } }, l)));
+      const list = (S.wsv || []).filter((x) => f === "all" || (f === "mine" ? x.createdByUid === S.user.uid : x.outcome === f));
+      view.append(h("button", { class: "secondary", type: "button", onclick: wsStart }, wsDraft() ? "Carry on with the warranty report" : "+ Conduct warranty"), el("div", "section-title", "Warranty service reports"), seg,
+        S.wsvErr ? h("p", { class: "note", text: S.wsvErr }) : !S.wsvLoaded ? h("p", { class: "note", text: "Loading…" }) : list.length ? h("div", { class: "rows" }, ...list.map(wsRow)) : h("p", { class: "note", text: "None yet." }));
+    } else
     if (tab === "ji") {
       const f = S.jiFilter || "all"; const seg = h("div", { class: "seg" });
       [["all", "All"], ["fail", "With failed items"], ["mine", "Mine"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.jiFilter = k; render(); } }, l)));
@@ -9405,6 +9416,174 @@ function renderDash(view) {
     view.append(h("section", { class: "sj-card dash-card" }, h("div", { class: "dash-h" }, el("b", null, u.name), el("small", null, [crew ? crew.name : "No crew", `${d.crew.length} on crew`].join(" · "))),
       dashRings(d, false), wkTxt ? el("small", "dash-wk", "Last 7 days: " + wkTxt) : null)); });
 }
+/* ================================================================
+   Warranty service visit (Field Manager Tools › Conduct warranty).
+   Follows ProCore's Warranty Service Report (Rev. 1): client and job
+   information, reason for the visit, findings and resolution, a
+   pictures section, the visit outcome (one of four, for tracking),
+   and the technician's and (if present) the client's signatures.
+   Saved in wfWarrantyVisits (separate from the warranties callbacks),
+   seen by admins and Field Managers in Onsite Tools › Warranty and on
+   the job. Print / Save PDF lays it out like the paper report.
+   ================================================================ */
+const WS_STEPS = [["client", "1. Client & job"], ["reason", "2. Reason"], ["findings", "3. Findings"], ["photos", "4. Pictures"], ["outcome", "5. Outcome & sign"]];
+const WS_OUT = { done: ["ok", "Warranty work completed"], return: ["low", "Return visit required"], further: ["low", "Further investigation"], none: ["", "No warranty issue found"] };
+const WS_TAGS = [["issue", "Issue"], ["before", "Before"], ["during", "During"], ["after", "After"]];
+const WS_MAXPH = 10;
+const wsKey = () => "wsDraft." + (S.user ? S.user.uid : "");
+function wsSave() { try { localStorage.setItem("stockroom." + wsKey(), JSON.stringify(S.ws)); } catch (e) { toast("This device is out of room for the draft. Remove a photo or two."); } }
+function wsLoad() { try { const v = localStorage.getItem("stockroom." + wsKey()); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+const wsDraft = () => S.ws || wsLoad();
+function wsStart() {
+  S.ws = wsLoad() || { step: "client", max: 0, jobId: "", clientName: "", jobNumber: "", address: "", city: "", contact: "", crewId: "", tech: "", date: dayKey(),
+    reason: "", workDone: "", outstanding: "", further: "", photos: [], outcome: "", returnDate: "", outcomeNote: "", clientPresent: "", clientSignName: "", startedAt: Date.now() };
+  go("warranty");
+}
+function wsDiscard() { if (!confirm("Throw away this warranty report? Nothing has been saved yet.")) return; S.ws = null; prefs.del(wsKey()); go("fieldmgr"); }
+function wsAddPhotos(D, done) {
+  const f = h("input", { type: "file", accept: "image/*", multiple: "" });
+  f.addEventListener("change", async () => { const files = [...(f.files || [])].slice(0, WS_MAXPH - D.photos.length); if (!files.length) return;
+    for (const file of files) { try { D.photos.push({ src: await shrinkImage(file, 1000), cap: "", tag: D.step === "reason" ? "issue" : "" }); } catch (e) { toast("Couldn't read one of the photos."); } }
+    if ((f.files || []).length > files.length) toast(`Up to ${WS_MAXPH} pictures per report.`); done(); });
+  f.click();
+}
+function renderWarranty(view) {
+  const D = S.ws = wsDraft();
+  if (!D || !Array.isArray(D.photos)) { S.ws = null; go("fieldmgr"); return; }
+  $("viewTitle").textContent = "Warranty service report";
+  const keep = window.scrollY, save = () => wsSave(), redraw = (top) => { wsSave(); renderWarranty(view); window.scrollTo(0, top ? 0 : keep); };
+  const goStep = (k) => { D.step = k; D.max = Math.max(D.max || 0, WS_STEPS.findIndex(([x]) => x === k)); redraw(true); };
+  view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => { wsSave(); go("fieldmgr"); } }, "‹ Field Manager Tools"),
+    h("div", { class: "ji-steps" }, ...WS_STEPS.map(([k, l], i) => h("button", { type: "button", class: "ji-step" + (D.step === k ? " on" : ""), disabled: i > (D.max || 0) ? "" : null, onclick: () => goStep(k) }, l))));
+  const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+  const nav = (back, next, label, check) => h("div", { class: "actions" }, back ? h("button", { class: "secondary", type: "button", onclick: () => goStep(back) }, "‹ Back") : h("button", { class: "linkish danger-link", type: "button", onclick: wsDiscard }, "Discard"),
+    h("button", { class: "primary", type: "button", onclick: (ev) => { const m = check(ev); if (m) return fail(m); if (next) goStep(next); } }, label));
+  const T = (key, attrs) => jiInput(attrs || { type: "text", maxlength: "120" }, D[key], (v) => { D[key] = v; save(); });
+  const head = () => h("section", { class: "sj-card ji-head" }, h("div", { class: "ji-head-t" }, el("b", null, [D.jobNumber, D.clientName].filter(Boolean).join(" · ") || "Warranty visit"), h("button", { class: "linkish", type: "button", onclick: () => goStep("client") }, "Change")),
+    el("small", null, [D.date ? fmtDay(D.date, { weekday: "short", month: "short", day: "numeric" }) : "", D.address, D.tech].filter(Boolean).join(" · ")));
+  if (D.step === "client") {
+    const jobs = osJobs(), book = S.jobBook || [];
+    const pick = h("select", {}, h("option", { value: "" }, "Find the job (optional)"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)));
+    pick.addEventListener("change", () => { D.jobId = pick.value; const j = jobs.find((x) => x.id === D.jobId); if (j) { const ex = osExtra(j), jb = j.po ? book.find((x) => String(x.jobNumber) === String(j.po).trim()) : null;
+      D.jobNumber = j.po || ex.jobNumber || D.jobNumber; if (jb) { D.clientName = jb.clientName || D.clientName; D.address = jb.address || D.address; D.contact = [jb.clientPhone, jb.clientEmail].filter(Boolean).join(" · ") || D.contact; }
+      else { D.address = ex.address || D.address; if (!D.clientName) D.clientName = (j.name || "").replace(/^\d+\s*[·-]\s*/, ""); } } redraw(); });
+    const crews = S.crews.filter((c) => c.active !== false);
+    const crewSel = h("select", {}, h("option", { value: "" }, "Choose the crew (optional)"), ...crews.map((c) => h("option", { value: c.id, selected: c.id === D.crewId ? "" : null }, c.name)));
+    crewSel.addEventListener("change", () => { D.crewId = crewSel.value; const c = crews.find((x) => x.id === D.crewId); if (c && (!(D.tech || "").trim() || D.tech === S.me.name || D.techAuto === D.tech)) { const fm = S.users.find((u) => u.role === "foreman" && u.crewId === c.id && u.active !== false); D.tech = D.techAuto = [S.me.name, fm ? fm.name : "", c.name].filter(Boolean).join(" · "); } redraw(); });
+    const date = h("input", { type: "date", value: D.date, max: dayKey() }); date.addEventListener("change", () => { D.date = date.value; save(); });
+    if (!D.tech) D.tech = S.me.name;
+    view.append(h("div", { class: "ji-form-h" }, el("b", null, "Warranty Service Report"), el("small", null, "Internal record · one report per warranty visit")),
+      h("section", { class: "sj-card" }, el("h3", null, "1. Client & Job Information"), jobs.length ? h("label", { class: "cl-notes" }, "Job", pick) : null,
+        h("div", { class: "fields" }, h("label", {}, "Client name", T("clientName", { type: "text", maxlength: "100" })), h("label", {}, "Job number", T("jobNumber", { type: "text", maxlength: "30", inputmode: "numeric" }))),
+        h("label", { class: "cl-notes" }, "Service address", T("address", { type: "text", maxlength: "160" })),
+        h("div", { class: "fields" }, h("label", {}, "City / province", T("city", { type: "text", maxlength: "60", placeholder: "e.g. Ottawa, ON" })), h("label", {}, "Phone / email", T("contact", { type: "text", maxlength: "120" }))),
+        h("label", { class: "cl-notes" }, "Crew", crewSel), h("label", { class: "cl-notes" }, "Technician / crew", T("tech", { type: "text", maxlength: "160" })),
+        h("div", { class: "fields" }, h("label", {}, "Date of visit", date))),
+      err, nav(null, "reason", "Next: reason for the visit ›", () => {
+        if (!(D.clientName || "").trim()) return "Enter the client's name."; if (!(D.jobNumber || "").trim() && !(D.address || "").trim()) return "Enter the job number or the service address.";
+        if (!(D.address || "").trim()) return "Enter the service address."; if (!(D.tech || "").trim()) return "Enter the technician / crew."; if (!D.date) return "Choose the date of the visit."; }));
+    return;
+  }
+  view.append(head());
+  const photoGrid = () => h("div", { class: "ws-photos" }, ...D.photos.map((p, i) => { const cap = jiInput({ type: "text", maxlength: "140", placeholder: "What it shows" }, p.cap, (v) => { p.cap = v; save(); });
+    return h("div", { class: "ws-ph" }, h("div", { class: "co-ph" }, h("img", { src: p.src, alt: p.cap || "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×")),
+      jiChips(WS_TAGS, p.tag, (k) => { p.tag = p.tag === k ? "" : k; redraw(); }), cap); }),
+    D.photos.length < WS_MAXPH ? h("button", { type: "button", class: "co-add ws-add", onclick: () => wsAddPhotos(D, () => redraw()) }, h("span", { text: "+" }), el("small", null, "Add pictures")) : null);
+  if (D.step === "reason") {
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "2. Reason for Warranty Visit"), h("p", { class: "note", text: "Describe the issue and why the visit is required (what the client reported, where, since when)." }),
+      T("reason", { tag: "textarea", rows: "6", maxlength: "3000", placeholder: "e.g. Client reports water coming in at the NW corner of the basement after heavy rain…" }),
+      el("div", "section-title", "Pictures of the issue (optional)"), h("p", { class: "note", text: "You can add more in step 4." }), photoGrid()),
+      err, nav("client", "findings", "Next: findings ›", () => { if ((D.reason || "").trim().length < 10) return "Describe the issue and why the visit is required."; }));
+    return;
+  }
+  if (D.step === "findings") {
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "3. Findings & Resolution"), h("p", { class: "note", text: "Fill in what applies." }),
+      h("label", { class: "cl-notes" }, "Work completed", T("workDone", { tag: "textarea", rows: "4", maxlength: "3000", placeholder: "What was found and what was done today" })),
+      h("label", { class: "cl-notes" }, "Outstanding", T("outstanding", { tag: "textarea", rows: "3", maxlength: "2000", placeholder: "Anything still to do" })),
+      h("label", { class: "cl-notes" }, "Further investigation", T("further", { tag: "textarea", rows: "3", maxlength: "2000", placeholder: "What still needs to be looked into, and how" }))),
+      err, nav("reason", "photos", "Next: pictures ›", () => { if (!["workDone", "outstanding", "further"].some((k) => (D[k] || "").trim())) return "Write the findings: work completed, outstanding, or further investigation."; }));
+    return;
+  }
+  if (D.step === "photos") {
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "4. Pictures"), h("p", { class: "note", text: `Take or add pictures of the issue and the work (up to ${WS_MAXPH}). Tag each one and say what it shows.` }), photoGrid()),
+      err, nav("findings", "outcome", "Next: outcome ›", () => { if (!D.photos.length) return "Add at least one picture."; }));
+    return;
+  }
+  // 5. Outcome and signatures. Nothing here redraws the screen, so a signature already drawn stays.
+  const tPad = signaturePad(), cPad = signaturePad();
+  const live = (opts, cur, set) => { const box = h("div", { class: "co-aware" }); opts.forEach(([k, l]) => box.append(h("button", { type: "button", class: "chip", "aria-pressed": String(cur === k), onclick: (e) => { box.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", "false")); e.currentTarget.setAttribute("aria-pressed", "true"); set(k); } }, l))); return box; };
+  const rd = h("input", { type: "date", class: "ji-in", value: D.returnDate || "", min: dayKey() }); rd.addEventListener("change", () => { D.returnDate = rd.value; save(); });
+  const retBox = h("div", { class: "fields" }, h("label", {}, "Return visit (if booked)", rd)), noteBox = h("label", { class: "cl-notes" }, "Next steps", T("outcomeNote", { type: "text", maxlength: "300", placeholder: "Who does what next" }));
+  const showOut = () => { retBox.hidden = D.outcome !== "return"; noteBox.hidden = !D.outcome || D.outcome === "done" || D.outcome === "none"; };
+  const outBtns = Object.entries(WS_OUT).map(([k, [, l]]) => h("button", { type: "button", class: "ws-ob" + (D.outcome === k ? " on" : ""), "aria-pressed": String(D.outcome === k), "data-k": k, onclick: () => { D.outcome = k; save();
+    outBtns.forEach((b) => { const on = b.dataset.k === k; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.querySelector(".ws-box").textContent = on ? "✓" : ""; }); showOut(); } }, el("span", "ws-box", D.outcome === k ? "✓" : ""), el("span", null, l)));
+  const cBox = h("div", {}, h("label", { class: "cl-notes" }, "Client name", T("clientSignName", { type: "text", maxlength: "100" })), cPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => cPad.clear() }, "Clear"));
+  cBox.hidden = D.clientPresent !== "yes"; showOut();
+  view.append(h("section", { class: "ji-sec" }, el("h3", null, "4. Visit Outcome"), h("p", { class: "note", text: "Check one for tracking." }), h("div", { class: "ws-out" }, ...outBtns), retBox, noteBox),
+    h("section", { class: "ji-sec" }, el("h3", null, "Signatures"),
+      el("h4", null, `Technician: ${S.me.name}`), tPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => tPad.clear() }, "Clear"),
+      el("h4", null, "Client signature (if present)"), live([["yes", "Client is here"], ["no", "Not present"]], D.clientPresent, (k) => { D.clientPresent = k; save(); cBox.hidden = k !== "yes"; if (k === "yes") requestAnimationFrame(() => cPad.fit()); }), cBox),
+    err, nav("photos", null, "Save warranty report", (ev) => {
+      if (!D.outcome) return "Check one visit outcome."; if (tPad.isEmpty()) return "Sign as the technician."; if (!D.clientPresent) return "Say whether the client is present to sign.";
+      if (D.clientPresent === "yes" && cPad.isEmpty()) return "The client needs to sign (or choose Not present).";
+      wsSubmit(D, ev.currentTarget, tPad.toDataURL(), D.clientPresent === "yes" ? cPad.toDataURL() : "", fail); }));
+  requestAnimationFrame(() => { tPad.fit(); cPad.fit(); });
+}
+async function wsSubmit(D, btn, tSig, cSig, fail) {
+  const photos = D.photos.map((p) => Object.assign({ src: p.src }, p.cap.trim() ? { cap: p.cap.trim() } : {}, p.tag ? { tag: p.tag } : {}));
+  const size = JSON.stringify(photos).length + tSig.length + cSig.length;
+  if (size > 950000) return fail("The pictures are too big together. Remove one or two and try again.");
+  btn.disabled = true; btn.textContent = "Saving…";
+  const jobs = osJobs(), j = jobs.find((x) => x.id === D.jobId), r = newRef("wfWarrantyVisits"), now = Date.now(), crew = S.crews.find((c) => c.id === D.crewId);
+  const ex = j ? osExtra(j) : { wfJobId: "", jobNumber: "", asgId: "", stageId: "" };
+  try {
+    await fb.setDoc(r, { form: "ws1", number: "WS-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+      ...ex, jobId: j && !j._a ? j.id : "", jobName: j ? j.name : D.clientName.trim(), po: D.jobNumber.trim(), jobNumber: D.jobNumber.trim(),
+      clientName: D.clientName.trim(), address: D.address.trim(), city: (D.city || "").trim(), contact: (D.contact || "").trim(), crewId: D.crewId || "", crewName: crew ? crew.name : "", tech: D.tech.trim(), date: D.date,
+      reason: D.reason.trim(), workDone: (D.workDone || "").trim(), outstanding: (D.outstanding || "").trim(), further: (D.further || "").trim(), photos,
+      outcome: D.outcome, outcomeLabel: WS_OUT[D.outcome][1], returnDate: D.outcome === "return" ? D.returnDate || "" : "", outcomeNote: (D.outcomeNote || "").trim(), summary: WS_OUT[D.outcome][1],
+      techSig: tSig, techName: S.me.name, clientPresent: D.clientPresent === "yes", clientSig: cSig, clientSignName: D.clientPresent === "yes" ? (D.clientSignName || "").trim() : "",
+      status: "complete", signedAt: now, createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+    S.ws = null; prefs.del(wsKey()); toast("Warranty report saved."); S.onsiteTab = "ws"; go("onsite");
+  } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Save warranty report"; }
+}
+// The saved report, laid out like the paper form (sheet and print).
+function wsDocument(x) {
+  const bar = (n, t, sub) => h("div", { class: "ws-bar" }, el("span", "ws-bn", String(n)), el("b", null, t), sub ? el("span", "ws-bsub", " — " + sub) : null);
+  const f = (k, v, wide) => h("div", { class: "ws-f" + (wide ? " w" : "") }, el("small", null, k), el("div", null, v || "—"));
+  const ph = (i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(x.photos.map((p) => p.src), i); } }, h("img", { src: x.photos[i].src, alt: x.photos[i].cap || "" }));
+  const tagL = Object.fromEntries(WS_TAGS);
+  return h("div", { class: "wd ws-doc" },
+    h("div", { class: "ws-top" }, h("div", {}, el("div", "ws-brand", "PROCORE"), el("div", "ws-brand2", "FOUNDATION REPAIR SYSTEMS")), h("div", { class: "ws-title" }, el("b", null, "WARRANTY SERVICE REPORT"), el("small", null, `${x.number} · ${x.summary || ""}`))),
+    bar(1, "CLIENT & JOB INFORMATION"),
+    h("div", { class: "ws-grid" }, f("Client name", x.clientName, true), f("Job number", x.jobNumber || x.po), f("Service address", x.address, true), f("City / province", x.city), f("Phone / email", x.contact), f("Technician / crew", x.tech + (x.crewName && !(x.tech || "").includes(x.crewName) ? " · " + x.crewName : "")), f("Date of visit", x.date ? fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }) : "")),
+    bar(2, "REASON FOR WARRANTY VISIT", "describe the issue & why the visit is required"), h("div", { class: "ws-box-t", text: x.reason || "—" }),
+    bar(3, "FINDINGS & RESOLUTION", "work completed / outstanding / further investigation"),
+    h("div", { class: "ws-box-t" }, ...[["Work completed", x.workDone], ["Outstanding", x.outstanding], ["Further investigation", x.further]].filter(([, v]) => v).map(([k, v]) => h("p", {}, el("b", null, k + ": "), v))),
+    bar(4, "VISIT OUTCOME", "check one for tracking"),
+    h("div", { class: "ws-out doc" }, ...Object.entries(WS_OUT).map(([k, [, l]]) => h("div", { class: "ws-ob" + (x.outcome === k ? " on" : "") }, el("span", "ws-box", x.outcome === k ? "✓" : ""), el("span", null, l)))),
+    x.returnDate || x.outcomeNote ? h("p", { class: "ji-line" }, x.returnDate ? el("b", null, "Return visit: " + fmtDay(x.returnDate, { weekday: "short", month: "short", day: "numeric" }) + (x.outcomeNote ? " · " : "")) : null, x.outcomeNote || "") : null,
+    (x.photos || []).length ? h("div", {}, bar(5, `PICTURES (${x.photos.length})`), h("div", { class: "ws-pgrid" }, ...x.photos.map((p, i) => h("figure", {}, ph(i), h("figcaption", {}, p.tag ? el("b", null, tagL[p.tag] + (p.cap ? ": " : "")) : null, p.cap || ""))))) : null,
+    h("div", { class: "ws-signs" }, h("div", {}, el("small", null, "Technician signature"), x.techSig ? h("img", { src: x.techSig, alt: "Technician's signature" }) : null, el("div", null, x.techName || "")),
+      h("div", {}, el("small", null, "Client signature (if present)"), x.clientSig ? h("img", { src: x.clientSig, alt: "Client's signature" }) : el("div", "ji-muted", "Client not present"), el("div", null, x.clientSignName || "")),
+      h("div", {}, el("small", null, "Date"), el("div", null, x.signedAt ? fmtWhen(x.signedAt) : ""))),
+    el("div", "ws-foot", "PROCORE FOUNDATION REPAIR SYSTEMS | WARRANTY SERVICE REPORT · Rev. 1"));
+}
+function openWarrantyVisit(x) {
+  openSheet([wsDocument(x), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${x.clientName || ""}`, wsDocument(x), ".ws-doc a{pointer-events:none} .ws-doc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function wsRow(x) {
+  return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openWarrantyVisit(x) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${[x.jobNumber, x.clientName].filter(Boolean).join(" · ")}`),
+      el("small", null, [x.date ? fmtDay(x.date, { month: "short", day: "numeric" }) : "", x.address, "By " + (x.createdByName || "")].filter(Boolean).join(" · "))),
+    el("span", "tag " + (WS_OUT[x.outcome] || [""])[0], x.summary || ""), el("span", "chev", "›"));
+}
+function startWarrantyVisitData() {
+  if (!isOversee()) return;
+  S.unsubs.push(fb.onSnapshot(fb.query(col("wfWarrantyVisits"), fb.orderBy("createdAt", "desc"), fb.limit(300)), (s) => { S.wsv = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.wsvLoaded = true; S.wsvErr = null;
+    if (["onsite", "fieldmgr"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); },
+    (e) => { console.warn(e); S.wsvLoaded = true; S.wsvErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v92) before warranty reports show here." : errText(e); if (S.view === "onsite") render(); }));
+}
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -9530,6 +9709,7 @@ function openMyDamage() {
    ================================================================ */
 const HOME_ICONS = {
   dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
+  warranty: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="m9 14 2 2 4-4"/>',
   inspect: '<path d="M9 3.5h6v3H9z"/><path d="M15 5h3.5v15.5h-13V5H9"/><circle cx="11.5" cy="13" r="2.8"/><path d="m13.6 15.1 2.6 2.6"/>',
   fieldmgr: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v3H2z"/><path d="M10 7V4h4v3"/><path d="M12 15V9"/>',
   asg: '<path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
@@ -9676,7 +9856,7 @@ function renderNewFeatureView(view) {
   import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
-    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, ji: S.insp, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
+    crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, ji: S.insp, ws: S.wsv, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
     subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },

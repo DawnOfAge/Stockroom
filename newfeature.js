@@ -3062,16 +3062,16 @@ function liveLocPermitPanel(j, ss) {
       ["Permit", P ? h("span", { class: "nf-inline" }, h("span", { class: "nf-badge " + pk[0] }, el("i"), pk[1]), P.number ? el("span", null, P.number + (P.issued ? " · issued " + fmtD(P.issued) : "")) : null) : "Not recorded"]]));
 }
 // v113: change orders, incidents and damage reports from Onsite Tools filed on this job. Completed damage counts in Job costing.
-const OS_KIND = { co: ["swap", "Change order request"], dr: ["alert", "Damage"], ir: ["shield", "Incident"], ji: ["check", "Jobsite inspection"] };
+const OS_KIND = { co: ["swap", "Change order request"], dr: ["alert", "Damage"], ir: ["shield", "Incident"], ji: ["check", "Jobsite inspection"], ws: ["shield", "Warranty visit"] };
 const OS_ST = { new: ["warn", "New"], review: ["info", "In review"], approved: ["ok", "Approved"], declined: ["neutral", "Declined"], done: ["ok", "Completed"], closed: ["ok", "Closed"], complete: ["ok", "Done"] };
 function liveOnsitePanel(j) {
   if (!C.onsite || !C.onsiteOnJob) return null;
-  const o = C.onsite(), rows = [["co", o.cos], ["dr", o.dr], ["ir", o.ir], ["ji", o.ji || []]].flatMap(([k, list]) => C.onsiteOnJob(j, list).map((x) => ({ k, x }))).sort((a, b) => b.x.createdAt - a.x.createdAt);
+  const o = C.onsite(), rows = [["co", o.cos], ["dr", o.dr], ["ir", o.ir], ["ji", o.ji || []], ["ws", o.ws || []]].flatMap(([k, list]) => C.onsiteOnJob(j, list).map((x) => ({ k, x }))).sort((a, b) => b.x.createdAt - a.x.createdAt);
   const dmg = rows.filter((r) => r.k === "dr" && r.x.status === "done" && r.x.cost != null).reduce((n, r) => n + Number(r.x.cost || 0), 0), open = rows.filter((r) => ["new", "review"].includes(r.x.status)).length;
   return panel("Onsite reports", { icon: "alert", sub: "Change orders, incidents and damage the crews filed on this job from Onsite Tools, and jobsite inspections. Completed damage is counted in Job costing." },
     rows.length ? h("div", { class: "nf-kvline" }, el("span", null, `${rows.length} report${rows.length === 1 ? "" : "s"}${open ? ` · ${open} to handle` : ""}`), dmg ? el("b", null, `Damage cost ${$m(dmg)}`) : null) : null,
     rows.length ? table([{ l: "Report" }, { l: "From", cls: "hide-sm" }, { l: "Status" }, { l: "Cost", cls: "num" }, { l: "", cls: "chev" }],
-      rows.map(({ k, x }) => ({ go: () => C.openOnsite(k, x), cells: [h("span", { class: "nf-inline" }, ico(OS_KIND[k][0]), cellMain(`${OS_KIND[k][1]} ${x.number || ""}`, String(k === "ji" ? `${x.summary || ""} · foreman ${x.foremanName || ""}` : x.problem || x.statement || x.what || x.description || "").slice(0, 80))),
+      rows.map(({ k, x }) => ({ go: () => C.openOnsite(k, x), cells: [h("span", { class: "nf-inline" }, ico(OS_KIND[k][0]), cellMain(`${OS_KIND[k][1]} ${x.number || ""}`, String(k === "ji" ? `${x.summary || ""} · foreman ${x.foremanName || ""}` : k === "ws" ? `${x.summary || ""} · ${x.reason || ""}` : x.problem || x.statement || x.what || x.description || "").slice(0, 80))),
         cellMain(x.createdByName || "—", fmtW(x.createdAt)), h("span", { class: "nf-badge " + (OS_ST[x.status] || ["neutral"])[0] }, el("i"), (OS_ST[x.status] || ["", x.status])[1]), k === "dr" && x.cost != null ? $m(x.cost) : el("span", "nf-muted", "—"), ico("chev")] })),
       "minmax(0,2fr) minmax(0,1fr) 120px 100px 24px") : el("p", "nf-muted", o.loaded ? "Nothing filed on this job." : "Loading…"));
 }

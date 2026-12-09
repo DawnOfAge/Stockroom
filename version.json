@@ -1,10 +1,9 @@
 {
-  "version": 127,
+  "version": 128,
   "date": "2026-12-09",
   "notes": [
-    "New Dashboard for foremen and Field Managers, at the top of Home.",
-    "Green completion rings for today: checklists, circle checks and clock-ins, plus the last 7 days (checklists done and on-time clock-ins).",
-    "Field Managers see all crews together, then one card per foreman, furthest behind first."
+    "Field Manager Tools \u203a Conduct warranty: the Warranty Service Report as a step-by-step form: client and job, reason for the visit, findings and resolution, a pictures section (tag and caption each one), visit outcome and signatures.",
+    "Saved reports are in Onsite Tools \u203a Warranty and on the job; Print / Save PDF lays them out like the paper report."
   ],
   "releases": [
     {

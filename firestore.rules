@@ -1,4 +1,4 @@
-// stockroom-rules v91: check this line in the Firebase console to see which version is live.
+// stockroom-rules v92: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -491,6 +491,15 @@ service cloud.firestore {
       allow create: if (isAdmin() || isFM()) && request.resource.data.createdByUid == request.auth.uid
         && request.resource.data.status == 'complete' && request.resource.data.items is list
         && request.resource.data.foremanUid is string && request.resource.data.foremanSig is string;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+    // Warranty service reports (Field Manager Tools › Conduct warranty). Separate from /warranties. Never edited.
+    match /wfWarrantyVisits/{id} {
+      allow read: if isAdmin() || isFM();
+      allow create: if (isAdmin() || isFM()) && request.resource.data.createdByUid == request.auth.uid
+        && request.resource.data.status == 'complete' && request.resource.data.techSig is string
+        && request.resource.data.outcome in ['done', 'return', 'further', 'none'] && request.resource.data.photos is list;
       allow update: if false;
       allow delete: if isAdmin();
     }
