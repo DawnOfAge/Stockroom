@@ -1,4 +1,4 @@
-// stockroom-rules v93: check this line in the Firebase console to see which version is live.
+// stockroom-rules v94: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -519,6 +519,10 @@ service cloud.firestore {
     }
     // Circle checks and E1 maintenance forms: anyone signed in files them for a truck and can read
     // the fleet's history; admins review (mark fixed / reviewed). Never deleted.
+    // v94: truck GPS (OneStepGPS), written only by the server function. Admin and Field Manager read.
+    match /wfGpsDevices/{id} { allow read: if isAdmin() || isFM(); allow write: if false; }
+    match /wfGpsMeta/{id} { allow read: if isAdmin() || isFM(); allow write: if false; }
+    match /wfGpsGeo/{id} { allow read, write: if false; }
     match /circleChecks/{id} {
       allow read: if active();
       allow create: if active() && request.resource.data.createdByUid == request.auth.uid && !('fixedAt' in request.resource.data)

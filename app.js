@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 134; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 135; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8400,6 +8400,7 @@ const E1_CATS = ["Oil change", "Tires", "Brakes", "Lights", "Engine / warning li
 const E1_DRIVE = { yes: ["ok", "Safe to drive"], care: ["low", "Drive with care"], no: ["out", "Do not drive"] };
 const E1_STATUS = { open: ["out", "Open"], progress: ["low", "Being fixed"], fixed: ["ok", "Fixed"], done: ["ok", "Done"], reviewed: ["ok", "Reviewed"] };
 function startFleetData() {
+  if (isOversee()) startGpsData();
   listen(fb.query(col("circleChecks"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.ccs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet", "dash"].includes(S.view)) render(); });
   listen(fb.query(col("truckForms"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.e1s = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet", "dash"].includes(S.view)) render(); });
 }
@@ -8431,12 +8432,101 @@ function truckSetPhoto(t) {
 }
 function truckPhotoEl(t, cls) { return t.photo ? h("img", { class: cls, src: t.photo, alt: t.name }) : h("div", { class: cls + " none" }, truckIcon()); }
 
-// Where the truck is (admin and Field Manager only). Layout only for now: nothing is tracked yet.
+// ---- Truck GPS (OneStepGPS). A server function holds the OneStepGPS key, saves every tracker's latest
+// position (wfGpsDevices) every 5 minutes and answers history requests. Admin and Field Manager only.
+const GPS_API = EMU ? "http://127.0.0.1:5001/demo-stockroom/northamerica-northeast1/osgApi" : "https://northamerica-northeast1-stockroom-743b4.cloudfunctions.net/osgApi";
+function startGpsData() {
+  const redraw = () => { if (["mytruck", "fleet", "admintools"].includes(S.view) && $("sheet").hidden) render(); };
+  const err = (e) => { console.warn(e); S.gpsErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v94) before truck locations show." : errText(e); S.gpsLoaded = true; redraw(); };
+  S.unsubs.push(fb.onSnapshot(col("wfGpsDevices"), (q) => { S.gps = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.gpsLoaded = true; S.gpsErr = null; redraw(); }, err));
+  S.unsubs.push(fb.onSnapshot(ref("wfGpsMeta", "sync"), (d) => { S.gpsMeta = d.exists() ? d.data() : null; redraw(); }, () => {}));
+}
+async function gpsCall(params) {
+  const tok = await S.user.getIdToken();
+  let res; try { res = await fetch(GPS_API + "?" + new URLSearchParams(params), { headers: { Authorization: "Bearer " + tok } }); }
+  catch (e) { throw new Error("Couldn't reach the GPS service. Check your connection, or the GPS connection may not be set up yet."); }
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(d.error || "The GPS service had a problem (" + res.status + ").");
+  return d;
+}
+const gpsDevice = (t) => t && t.gpsDeviceId ? (S.gps || []).find((d) => d.id === t.gpsDeviceId) : null;
+const gpsMapUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+function fmtDur(sec) { sec = Math.max(0, Math.round(num(sec))); const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? `${h} h${m ? " " + m + " min" : ""}` : `${m} min`; }
+function fmtAgo(ms) { const m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : fmtWhen(ms); }
+function gpsStatus(d) {
+  if (d.offline) return ["out", "Tracker offline"];
+  if (/driv|mov/i.test(d.drive || "")) return ["ok", "Driving" + (d.speedKph != null ? ` · ${d.speedKph} km/h` : "")];
+  if (/idle/i.test(d.drive || "")) return ["low", "Idling" + (d.driveForS ? " · " + fmtDur(d.driveForS) : "")];
+  return ["", "Parked" + (d.driveForS ? " · " + fmtDur(d.driveForS) : "")];
+}
+// Where the truck is (admin and Field Manager only).
 function truckWhereCard(t) {
-  return h("section", { class: "mt-where", "aria-label": "Truck location" },
-    h("div", { class: "mt-where-top" }, el("span", "mt-where-ic", "📍"), h("div", { class: "grow" }, el("b", null, "Location"), el("small", null, "Address the truck is at")), el("span", "tag acc", "Coming soon")),
-    h("div", { class: "mt-where-addr" }, el("small", null, "Current address"), el("div", null, "Not connected yet")),
-    h("button", { class: "secondary mt-where-hist", type: "button", disabled: "", "aria-disabled": "true" }, "View history"));
+  const d = gpsDevice(t), meta = S.gpsMeta;
+  const head = (tag) => h("div", { class: "mt-where-top" }, el("span", "mt-where-ic", "📍"), h("div", { class: "grow" }, el("b", null, "Location"), el("small", null, d ? `GPS tracker: ${d.name || d.id}` : "Address the truck is at")), tag);
+  const linkBtn = isStaff() ? h("button", { class: "linkish", type: "button", onclick: () => openGpsLink(t) }, d || t.gpsDeviceId ? "Change tracker" : "Link GPS tracker") : null;
+  const syncNote = meta && meta.ok === false ? el("p", "note mt-where-err", "GPS connection problem: " + (meta.error || "unknown") + (isAdmin() ? " Check the OneStepGPS key setup." : "")) : null;
+  if (S.gpsErr) return h("section", { class: "mt-where" }, head(null), el("p", "note", S.gpsErr));
+  if (!t.gpsDeviceId) return h("section", { class: "mt-where" }, head(null),
+    h("div", { class: "mt-where-addr" }, el("small", null, "Current address"), el("div", null, "No GPS tracker linked to this truck")), syncNote, linkBtn);
+  if (!d) return h("section", { class: "mt-where" }, head(null), h("div", { class: "mt-where-addr" }, el("small", null, "Current address"), el("div", null, S.gpsLoaded ? "Waiting for the tracker's first update" : "Loading…")), syncNote, linkBtn);
+  const [cls, txt] = gpsStatus(d), has = Number.isFinite(d.lat);
+  const stale = d.at && Date.now() - d.at > 3 * 3600e3;
+  return h("section", { class: "mt-where", "aria-label": "Truck location" }, head(el("span", "tag " + cls, txt)),
+    h("div", { class: "mt-where-addr live" }, el("small", null, "Current address"), el("div", null, has ? d.address || `${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}` : "No position yet"),
+      d.at ? el("small", stale ? "mt-where-stale" : null, "Position from " + fmtAgo(d.at)) : null),
+    syncNote,
+    h("div", { class: "btn-row mt-where-btns" },
+      has ? h("a", { class: "button secondary", href: gpsMapUrl(d.lat, d.lng), target: "_blank", rel: "noopener" }, "Open in Maps") : null,
+      h("button", { class: "secondary", type: "button", onclick: () => openGpsHistory(t) }, "View history"),
+      h("button", { class: "linkish", type: "button", onclick: async (ev) => { const b = ev.currentTarget; b.disabled = true; b.textContent = "Updating…";
+        try { await gpsCall({ action: "refresh" }); toast("Location updated."); } catch (e) { toast(e.message); } b.disabled = false; b.textContent = "Refresh"; } }, "Refresh")),
+    linkBtn);
+}
+// Pick which OneStepGPS tracker is in this truck. Trackers with the same plate or name are suggested first.
+function openGpsLink(t) {
+  const norm = (x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const score = (d) => (norm(d.plate) && norm(d.plate) === norm(t.plate) ? 2 : 0) + ([t.name, t.code].some((x) => norm(x) && norm(d.name).includes(norm(x))) ? 1 : 0);
+  const taken = (d) => S.trucks.find((x) => x.id !== t.id && x.gpsDeviceId === d.id);
+  const list = (S.gps || []).slice().sort((a, b) => score(b) - score(a) || (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  const save = async (id) => { try { await fb.updateDoc(ref("trucks", t.id), { gpsDeviceId: id || null }); t.gpsDeviceId = id || null; toast(id ? "GPS tracker linked." : "GPS tracker unlinked."); closeSheet(); render(); } catch (e) { toast(errText(e)); } };
+  openSheet([h("h2", { text: `GPS tracker for ${t.name}` }),
+    !list.length ? el("p", "note", S.gpsErr || (S.gpsMeta && S.gpsMeta.ok === false ? "GPS connection problem: " + S.gpsMeta.error : "No trackers yet. They show up here once the OneStepGPS connection has run (every 5 minutes).")) : null,
+    h("div", { class: "rows" }, ...list.map((d) => { const other = taken(d);
+      return h("button", { class: "row cl-hrow", type: "button", onclick: () => save(d.id) },
+        h("span", { class: "sds-row-main" }, el("b", null, d.name || d.id), el("small", null, [d.plate, d.address, other ? "now on " + other.name : ""].filter(Boolean).join(" · "))),
+        t.gpsDeviceId === d.id ? el("span", "tag ok", "Linked") : score(d) ? el("span", "tag acc", "Match") : el("span", "chev", "›")); })),
+    h("div", { class: "actions" }, t.gpsDeviceId ? h("button", { class: "linkish", type: "button", onclick: () => save(null) }, "Unlink tracker") : null, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+// A day of the truck's drives and stops, from OneStepGPS.
+function openGpsHistory(t) {
+  const today = dayKey();
+  const day = h("input", { type: "date", value: today, max: today });
+  const box = h("div", { class: "gps-hist" });
+  const clock = (ms) => new Date(ms).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  const load = async () => {
+    box.replaceChildren(el("p", "status", "Loading the day from OneStepGPS…"));
+    try {
+      const r = await gpsCall({ action: "history", device: t.gpsDeviceId, day: day.value || today });
+      const items = r.items || [];
+      if (!items.length) { box.replaceChildren(el("p", "note", "No driving recorded that day.")); return; }
+      const drives = items.filter((x) => x.type === "drive"), kmSum = drives.reduce((a, x) => a + num(x.km), 0);
+      box.replaceChildren(
+        h("div", { class: "gps-sum" }, h("div", {}, el("b", null, `${Math.round(r.km != null ? r.km : kmSum)} km`), el("small", null, "driven")),
+          h("div", {}, el("b", null, String(drives.length)), el("small", null, drives.length === 1 ? "drive" : "drives")),
+          h("div", {}, el("b", null, String(items.filter((x) => x.type === "stop").length)), el("small", null, "stops"))),
+        h("ol", { class: "gps-tl" }, ...items.map((x) => h("li", { class: "gps-" + x.type },
+          el("span", "gps-dot", x.type === "drive" ? "🚚" : "📍"),
+          h("div", { class: "grow" },
+            el("b", null, x.type === "drive" ? `Drove ${x.km != null ? x.km.toFixed(1) + " km" : ""}` : x.address || (Number.isFinite(x.lat) ? `${x.lat.toFixed(4)}, ${x.lng.toFixed(4)}` : "Stop")),
+            el("small", null, [x.from ? clock(x.from) + (x.to ? "–" + clock(x.to) : "") : "", x.durS != null ? fmtDur(x.durS) : "", x.type === "drive" && x.topKph ? `top ${Math.round(x.topKph)} km/h` : ""].filter(Boolean).join(" · "))),
+          x.type === "stop" && Number.isFinite(x.lat) ? h("a", { class: "linkish", href: gpsMapUrl(x.lat, x.lng), target: "_blank", rel: "noopener" }, "Map") : null))));
+    } catch (e) { box.replaceChildren(el("p", "error", e.message)); }
+  };
+  day.addEventListener("change", load);
+  openSheet([h("h2", { text: `${t.name}: where it's been` }), h("label", { class: "cl-notes" }, "Day", day), box,
+    h("p", { class: "note", text: "Drives and stops of 5 minutes or more, from OneStepGPS. Times are local." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
+  load();
 }
 // The circle check buttons on My Truck: do one, or open the one that's still valid (24 h), and the officer screen.
 function ccButtons(t) {
