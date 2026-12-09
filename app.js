@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 129; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 130; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -6438,6 +6438,7 @@ function renderFieldMgr(view) {
   if (isFM()) { const rv = S.ckRuns.filter((r) => r.status === "complete" && r.uid !== S.user.uid && r.date >= addDays(dayKey(), -7)).length, os = S.cos.filter((c) => c.status === "new" || c.status === "review").length + S.damages.filter((x) => x.status !== "done").length + S.incidents.filter((r) => r.status !== "closed").length;
     const link = fmLink;
     view.append(el("div", "section-title", "Onsite"), h("div", { class: "sections" }, jiLink, wsLink,
+      link("e1", "E1 maintenance form", "Report a truck repair or log maintenance done", openE1Pick),
       link("trucks", "Trucks", (() => { const d = S.ccs.filter((c) => c.defects && !c.fixedAt).length, r = e1Open().length; return d || r ? [d ? `${d} defect${d === 1 ? "" : "s"} to fix` : "", r ? `${r} open repair${r === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ") : "Every truck: circle checks, oil, defects and E1 repairs"; })(), () => go("fleet")),
       link("onsite", "Onsite Tools", (os ? `${os} open · file` : "File") + " a change order, incident or damage report, and read every report the crews send", () => go("onsite"))),
       el("div", "section-title", "See what the crews send (read-only)"), h("div", { class: "sections" },
@@ -6696,6 +6697,7 @@ function renderOnsite(view) {
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
     isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null,
+    isFore || isFM() ? tile("e1", "E1 maintenance form", "A truck needs a repair, or maintenance was done? Fill in the E1 for the office.", openE1Pick) : null,
     isFore ? tile("safety", "Safety Data Sheets", `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, openSafety, "Open ›") : null));   // foremen find SDS here, not on Home
   if (!isOversee() && S.insp.length) view.append(el("div", "section-title", "Jobsite inspections of your crew"), h("div", { class: "rows" }, ...S.insp.slice(0, 30).map((x) => jiRow(x, true))));
   if (isOversee()) {
@@ -8574,6 +8576,19 @@ function openCircleCheckDoc(c) {
       try { await fb.updateDoc(ref("circleChecks", c.id), { fixedAt: Date.now(), fixedBy: S.me.name, fixNote: note.value.trim() }); toast("Marked fixed"); closeSheet(); } catch (e) { toast(errText(e)); } } }, "Mark fixed"))) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
+// E1 from Onsite Tools / Field Manager Tools: pick the truck first (foremen see the trucks assigned to them).
+function openE1Pick() {
+  const list = S.trucks.filter((t) => t.active !== false && (isStaff() || t.assignedUid === S.user.uid))
+    .sort((a, b) => (b.assignedUid === S.user.uid) - (a.assignedUid === S.user.uid) || (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  if (list.length === 1) { openE1Form(list[0]); return; }
+  openSheet([h("h2", { text: "E1 maintenance form" }),
+    list.length ? h("p", { class: "note", text: "Which truck is it for?" }) : h("p", { class: "note", text: "No truck is assigned to you yet. Ask the office to assign your truck (Admin Tools › Trucks), then it shows here." }),
+    list.length ? h("div", { class: "rows" }, ...list.map((t) => { const rep = e1Open(t).length;
+      return h("button", { class: "row ft-row", type: "button", onclick: () => openE1Form(t) }, truckPhotoEl(t, "ft-thumb"),
+        h("span", { class: "sds-row-main" }, el("b", null, [t.name, t.code].filter(Boolean).join(" · ")), el("small", null, [t.plate, t.assignedUid === S.user.uid ? "Your truck" : t.assignedName || "Not assigned", t.odometer != null ? fmtKm(t.odometer) : ""].filter(Boolean).join(" · "))),
+        rep ? el("span", "tag out", `${rep} open`) : null, el("span", "chev", "›")); })) : null,
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
 function openE1Form(t) {
   let kind = "repair", cat = "", drive = "";
   const kinds = h("div", { class: "seg e1-kind" }); const cats = h("div", { class: "co-aware" }); const drv = h("div", { class: "co-aware" });
@@ -9728,6 +9743,7 @@ function openMyDamage() {
    ================================================================ */
 const HOME_ICONS = {
   dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
+  e1: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.4-.6-.6-2.4z"/>',
   warranty: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="m9 14 2 2 4-4"/>',
   inspect: '<path d="M9 3.5h6v3H9z"/><path d="M15 5h3.5v15.5h-13V5H9"/><circle cx="11.5" cy="13" r="2.8"/><path d="m13.6 15.1 2.6 2.6"/>',
   fieldmgr: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v3H2z"/><path d="M10 7V4h4v3"/><path d="M12 15V9"/>',
@@ -9796,7 +9812,7 @@ function toolkitSections() {
     cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
-    if (!isFM()) cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : S.me.role === "foreman" ? "Change orders, incidents, damage reports and Safety Data Sheets" : "Change orders, incidents and damage reports", go: () => go("onsite"),
+    if (!isFM()) cl.push({ key: "onsite", name: "Onsite Tools", desc: isAdmin() ? "Change orders, incidents and damage reports from the crews" : S.me.role === "foreman" ? "Change orders, incidents, damage, E1 forms and Safety Data Sheets" : "Change orders, incidents and damage reports", go: () => go("onsite"),
       tag: isAdmin() && nNew ? ["out", `${nNew} new`] : !isAdmin() && mineOpen ? ["low", `${mineOpen} waiting`] : null }); }
   if (!isFM()) { const myC = S.me.crewId && S.crews.find((c) => c.id === S.me.crewId), t = myC && schedAt(dayKey(), myC.id);   // Field Managers: no Job Scheduling or Leaderboards
     const wk = weekOf(dayKey()), ks = [0, 1, 2, 3, 4].map((i) => addDays(wk, i)), cr = schedCrews();

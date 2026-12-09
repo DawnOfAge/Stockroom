@@ -1,9 +1,8 @@
 {
-  "version": 129,
+  "version": 130,
   "date": "2026-12-09",
   "notes": [
-    "Admins can sign a write-up to complete it: automatic write-ups from the time clock had no issuer's signature, so they stayed incomplete after the employee signed.",
-    "Admin Tools \u203a Write-ups lists the ones waiting for your signature."
+    "E1 maintenance form in Onsite Tools (foremen and Field Managers) and in Field Manager Tools: pick the truck, then report a repair or log maintenance done."
   ],
   "releases": [
     {
