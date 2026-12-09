@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 133; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 134; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -8431,6 +8431,13 @@ function truckSetPhoto(t) {
 }
 function truckPhotoEl(t, cls) { return t.photo ? h("img", { class: cls, src: t.photo, alt: t.name }) : h("div", { class: cls + " none" }, truckIcon()); }
 
+// Where the truck is (admin and Field Manager only). Layout only for now: nothing is tracked yet.
+function truckWhereCard(t) {
+  return h("section", { class: "mt-where", "aria-label": "Truck location" },
+    h("div", { class: "mt-where-top" }, el("span", "mt-where-ic", "📍"), h("div", { class: "grow" }, el("b", null, "Location"), el("small", null, "Address the truck is at")), el("span", "tag acc", "Coming soon")),
+    h("div", { class: "mt-where-addr" }, el("small", null, "Current address"), el("div", null, "Not connected yet")),
+    h("button", { class: "secondary mt-where-hist", type: "button", disabled: "", "aria-disabled": "true" }, "View history"));
+}
 // The circle check buttons on My Truck: do one, or open the one that's still valid (24 h), and the officer screen.
 function ccButtons(t) {
   const cur = ccCurrent(t), need = cur && ccNeedsMySign(cur);
@@ -8449,7 +8456,9 @@ function ccLawNote(t) {
 // laid out like the Stockroom), Tools, and Maintenance (E1 forms, service, history, circle checks).
 const MT_TABS = [["truck", "Truck"], ["inventory", "Inventory"], ["tools", "Tools"], ["maint", "Maintenance"]];
 function renderMyTruck(view) {
-  const list = S.fleetTruck ? S.trucks.filter((t) => t.id === S.fleetTruck) : myTrucks();
+  // Foremen get their one truck, no list to pick from.
+  const mine = myTrucks().sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  const list = S.fleetTruck ? S.trucks.filter((t) => t.id === S.fleetTruck) : S.me && S.me.role === "foreman" ? mine.slice(0, 1) : mine;
   const t = list.find((x) => x.id === S.myTruckId) || list[0];
   $("viewTitle").textContent = S.fleetTruck ? "Truck" : list.length > 1 ? "My Trucks" : "My Truck";
   view.replaceChildren();
@@ -8482,6 +8491,7 @@ function renderMyTruck(view) {
       h("button", { class: "mt-odo", type: "button", onclick: () => openOdoForm(t) }, el("small", null, "Odometer"), el("b", null, t.odometer != null ? fmtKm(t.odometer) : "Not set"), el("span", "t2", "Tap to update"))),
     h("div", { class: "mt-oil " + (o.cls || "") }, h("div", { class: "mt-oil-top" }, el("b", null, oilText(o)), o.known ? el("span", "t2", `every ${fmtKm(o.every)} · next at ${fmtKm(o.next)}`) : null),
       o.known ? h("div", { class: "mt-bar" }, h("span", { style: `width:${Math.round(o.pct * 100)}%` })) : null)), mtSide));
+  if (isOversee()) mtSide.append(truckWhereCard(t));
   mtSide.append(h("div", { class: "mt-actions" },
     h("button", { class: "mt-btn", type: "button", onclick: () => openFuelForm(t, null) }, el("span", "mt-btn-ic", "⛽"), h("span", {}, el("b", null, "Log a fill-up"), el("small", null, "Litres, cost and odometer"))),
     ...ccButtons(t),

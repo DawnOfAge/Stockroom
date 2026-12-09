@@ -1,10 +1,9 @@
 {
-  "version": 133,
+  "version": 134,
   "date": "2026-12-09",
   "notes": [
-    "Circle check rebuilt to meet Ontario (O. Reg. 199/07 Schedule 1) and Qu\u00e9bec (ronde de s\u00e9curit\u00e9) rules for digital reports: the official list of systems with Minor / Major defects, the plate, province, company, odometer and location filled in from the truck, a signed inspection statement, driver countersignature when someone else did the check, defects found on the road, and a full-screen report to show an officer (English / French, valid 24 hours, print or PDF).",
-    "Trucks: plate province and weight (GVWR) in the truck settings, so the app shows which trucks legally need the daily inspection.",
-    "Signed circle check reports can no longer be edited by anyone; the office can only mark the defects fixed."
+    "Trucks: a Location card on each truck's page for admins and Field Managers (current address and View history). Layout only for now; tracking isn't switched on yet.",
+    "Foremen see only their own truck in My Truck, with no list of trucks to pick from."
   ],
   "releases": [
     {
