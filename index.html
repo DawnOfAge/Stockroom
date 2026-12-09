@@ -1145,6 +1145,15 @@ button.ji-step { border: 0; font: inherit; font-size: .78rem; cursor: pointer; }
 .ji-sec { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin: 12px 0; display: grid; gap: 10px; }
 .ji-sec > *, .ji-sec .cc-l { min-width: 0; } .ji-sec .cc-l, .ji-sec h3, .ji-sec h4, .ji-def textarea { overflow-wrap: anywhere; } .ji-sec.off { background: var(--sunk); } .ji-sec h3 { margin: 0; font-size: 1.02rem; } .ji-sec h4 { margin: 6px 0 0; font-size: .92rem; }
 .ji-sec-h, .ji-sub-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .ji-na-btn { flex: none; font-size: .85rem; }
+.dash-date { margin: 4px 0 10px; } .dash-date small { color: var(--muted); }
+.dash-card { margin-bottom: 12px; } .dash-card h3 { margin: 0 0 10px; } .dash-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 10px; } .dash-h small, .dash-wk { color: var(--muted); }
+.dash-rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } .dash-week { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 420px; }
+.dash-ring { display: grid; justify-items: center; text-align: center; gap: 4px; min-width: 0; }
+.dash-c { position: relative; width: 100%; max-width: 104px; aspect-ratio: 1; } .dash-svg { width: 100%; height: 100%; display: block; }
+.dash-track { fill: none; stroke: var(--line); stroke-width: 9; } .dash-fill { fill: none; stroke: var(--ok); stroke-width: 9; stroke-linecap: round; transition: stroke-dasharray .5s; }
+.dash-n { position: absolute; inset: 0; display: grid; place-content: center; line-height: 1.1; } .dash-n b { font-size: 1.15rem; } .dash-n small { color: var(--muted); font-size: .75rem; }
+.dash-ring.none .dash-n b { color: var(--muted); } .dash-l { font-weight: 700; font-size: .9rem; } .dash-s { color: var(--muted); font-size: .78rem; overflow-wrap: anywhere; }
+.dash-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .dash-go:empty { display: none; }
 .ji-ed-h { display: flex; gap: 8px; align-items: center; } .ji-ed-h > .ji-in { flex: 1; min-width: 0; } .ji-num { width: 64px; flex: none !important; }
 .ji-edit { display: grid; gap: 10px; } .ji-ed-sub { display: grid; gap: 8px; border-left: 3px solid var(--line); padding-left: 10px; }
 .ji-diff { margin: 8px 0; } .ji-diff summary { cursor: pointer; font-weight: 700; } .ji-diff ul, .ji-defview ul { margin: 4px 0 8px; padding-left: 20px; } .ji-diff li, .ji-defview li { overflow-wrap: anywhere; }

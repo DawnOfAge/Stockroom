@@ -1,8 +1,10 @@
 {
-  "version": 126,
+  "version": 127,
   "date": "2026-12-09",
   "notes": [
-    "Foremen: Safety Data Sheets moved into Onsite Tools (off the Home screen). The shield button at the top still opens them."
+    "New Dashboard for foremen and Field Managers, at the top of Home.",
+    "Green completion rings for today: checklists, circle checks and clock-ins, plus the last 7 days (checklists done and on-time clock-ins).",
+    "Field Managers see all crews together, then one card per foreman, furthest behind first."
   ],
   "releases": [
     {

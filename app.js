@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 126; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 127; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -370,18 +370,18 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -486,7 +486,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6322,7 +6322,7 @@ function atToolGroups() {
 }
 const AT_INLINE = { jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
-const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Restocker plus timesheets, crew reports, inspections and trucks"], ["foreman", "Their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
+const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
   const crews = S.crews.filter((c) => c.active !== false);
   if (!crews.some((c) => c.id === S.pvCrew)) S.pvCrew = (crews[0] || {}).id || "";
@@ -8317,8 +8317,8 @@ const E1_CATS = ["Oil change", "Tires", "Brakes", "Lights", "Engine / warning li
 const E1_DRIVE = { yes: ["ok", "Safe to drive"], care: ["low", "Drive with care"], no: ["out", "Do not drive"] };
 const E1_STATUS = { open: ["out", "Open"], progress: ["low", "Being fixed"], fixed: ["ok", "Fixed"], done: ["ok", "Done"], reviewed: ["ok", "Reviewed"] };
 function startFleetData() {
-  listen(fb.query(col("circleChecks"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.ccs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet"].includes(S.view)) render(); });
-  listen(fb.query(col("truckForms"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.e1s = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet"].includes(S.view)) render(); });
+  listen(fb.query(col("circleChecks"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.ccs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet", "dash"].includes(S.view)) render(); });
+  listen(fb.query(col("truckForms"), fb.orderBy("createdAt", "desc"), fb.limit(400)), (s) => { S.e1s = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (["home", "mytruck", "admintools", "fleet", "dash"].includes(S.view)) render(); });
 }
 const myTrucks = () => S.trucks.filter((t) => t.assignedUid === S.user.uid && t.active !== false);
 const ccToday = (t) => S.ccs.find((c) => c.truckId === t.id && c.date === dayKey());
@@ -9329,6 +9329,82 @@ function renderJiForm(view) {
         const c2 = jiDefCount(def); if (!confirm(`Publish "${def.title}"${def.version ? " version " + def.version : ""}? ${c2.secs} sections, ${c2.items} questions. Every new inspection will use it.`)) return;
         if (await jiPublish(def, I.file, e.currentTarget)) { S.jiImp = null; S.atTab = "jiform"; go("admintools"); window.scrollTo(0, 0); } } }, "Publish"))].filter(Boolean));
 }
+/* ================================================================
+   Dashboard (foremen and Field Managers): completion rings for the
+   daily work. A foreman sees their own day: checklists due today,
+   circle checks on their truck(s), whether they've clocked in, and
+   the last 7 days. A Field Manager sees the whole team, then one card
+   per foreman (their checklists, their trucks' circle checks and their
+   crew's clock-ins). Read-only; it uses data the app already loads.
+   ================================================================ */
+const canDash = () => !!S.me && (isFM() || S.me.role === "foreman");
+function dashRing(done, total, label, sub) {
+  const R = 34, C = 2 * Math.PI * R, pct = total ? Math.min(1, done / total) : 0, none = !total;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox", "0 0 84 84"); svg.setAttribute("class", "dash-svg"); svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<circle cx="42" cy="42" r="${R}" class="dash-track"/>` + (none || !pct ? "" : `<circle cx="42" cy="42" r="${R}" class="dash-fill${pct >= 1 ? " full" : ""}" stroke-dasharray="${(C * pct).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 42 42)"/>`);
+  return h("div", { class: "dash-ring" + (none ? " none" : ""), role: "img", "aria-label": none ? `${label}: nothing due` : `${label}: ${done} of ${total} (${Math.round(pct * 100)}%)` },
+    h("div", { class: "dash-c" }, svg, h("div", { class: "dash-n" }, none ? el("b", null, "—") : el("b", null, `${done}/${total}`), none ? null : el("small", null, Math.round(pct * 100) + "%"))),
+    el("div", "dash-l", label), sub ? el("small", "dash-s", sub) : null);
+}
+// One person's numbers for today and the last 7 days.
+function dashFor(u) {
+  const k = dayKey(), work = isWorkday();
+  const ck = ckActive().map((c) => { const w = ckExpected(u, c, k); return w ? ckStatus(c, u.id, w) : null; }).filter(Boolean);
+  const trucks = S.trucks.filter((t) => t.assignedUid === u.id && t.active !== false), ccDone = trucks.filter((t) => ccToday(t)).length;
+  const crew = u.crewId ? S.users.filter((x) => x.active !== false && x.crewId === u.crewId && ["foreman", "labourer"].includes(x.role)) : [u];
+  if (!crew.some((x) => x.id === u.id)) crew.unshift(u);
+  const ids = new Set(crew.map((x) => x.id)), today = S.punches.filter((p) => p.date === k && ids.has(p.uid)), inIds = new Set(today.map((p) => p.uid)), lateN = new Set(today.filter((p) => p.late).map((p) => p.uid)).size;
+  const days = clPeriodDays(7), wk = ckStats(u, days);
+  const pw = S.punches.filter((p) => ids.has(p.uid) && p.date >= days[0] && p.date < k), shifts = new Set(pw.map((p) => p.uid + p.date)).size, lateShifts = new Set(pw.filter((p) => p.late).map((p) => p.uid + p.date)).size;
+  return { work, ck: { done: ck.filter((s) => s === "complete").length, total: ck.length, prog: ck.filter((s) => s === "progress").length },
+    cc: { done: work ? ccDone : 0, total: work ? trucks.length : 0, trucks }, crew, clock: { done: work ? inIds.size : 0, total: work ? crew.length : 0, late: lateN, missing: work ? crew.filter((x) => !inIds.has(x.id)) : [] },
+    wk: { ckDone: wk.done, ckExp: wk.exp, shifts, onTime: shifts - lateShifts } };
+}
+function dashRings(d, self) {
+  return h("div", { class: "dash-rings" },
+    dashRing(d.ck.done, d.ck.total, "Checklists", d.ck.total ? (d.ck.prog ? `${d.ck.prog} started` : d.ck.done === d.ck.total ? "All done" : `${d.ck.total - d.ck.done} to do`) : "None due today"),
+    dashRing(d.cc.done, d.cc.total, "Circle checks", !d.work ? "Not a workday" : !d.cc.trucks.length ? "No truck assigned" : d.cc.done === d.cc.total ? "All done" : d.cc.trucks.filter((t) => !ccToday(t)).map((t) => t.name).join(", ")),
+    dashRing(d.clock.done, d.clock.total, "Clocked in", !d.work ? "Not a workday" : self ? (d.clock.missing.length ? "Not yet" : d.clock.late ? "In, late" : "On time") : d.clock.late ? `${d.clock.late} late` : d.clock.missing.length ? "Not in: " + d.clock.missing.map((x) => (x.name || "").split(" ")[0]).join(", ") : "Everyone in"));
+}
+function dashWeek(d) {
+  return h("div", { class: "dash-rings dash-week" },
+    dashRing(d.wk.ckDone, d.wk.ckExp, "Checklists", "Last 7 days"),
+    dashRing(d.wk.onTime, d.wk.shifts, "On-time clock-ins", "Last 7 days"));
+}
+function renderDash(view) {
+  $("viewTitle").textContent = "Dashboard"; view.replaceChildren();
+  const k = dayKey();
+  view.append(h("p", { class: "dash-date" }, el("b", null, fmtDay(k, { weekday: "long", month: "long", day: "numeric" })), !isWorkday() ? el("small", null, " · weekend: circle checks and clock-ins aren't counted") : null));
+  if (!isFM()) {   // a foreman: their own day
+    const d = dashFor(S.me);
+    // Foremen only see their own punches, so the clock ring is theirs alone.
+    d.crew = [S.me]; const mineIn = S.punches.some((p) => p.uid === S.user.uid && p.date === k), late = S.punches.some((p) => p.uid === S.user.uid && p.date === k && p.late);
+    d.clock = { done: d.work && mineIn ? 1 : 0, total: d.work ? 1 : 0, late: late ? 1 : 0, missing: mineIn ? [] : [S.me] };
+    const pw = S.punches.filter((p) => p.uid === S.user.uid && p.date >= clPeriodDays(7)[0] && p.date < k); d.wk.shifts = new Set(pw.map((p) => p.date)).size; d.wk.onTime = d.wk.shifts - new Set(pw.filter((p) => p.late).map((p) => p.date)).size;
+    view.append(h("section", { class: "sj-card dash-card" }, el("h3", null, "Today"), dashRings(d, true),
+      h("div", { class: "dash-go" }, d.ck.total > d.ck.done ? h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "Open checklists") : null,
+        d.cc.total > d.cc.done ? h("button", { class: "secondary", type: "button", onclick: () => { S.fleetTruck = null; go("mytruck"); } }, "Do circle check") : null)),
+      h("section", { class: "sj-card dash-card" }, el("h3", null, "Last 7 days"), dashWeek(d)));
+    return;
+  }
+  // Field Manager: the team, then each foreman.
+  const fms = S.users.filter((u) => u.role === "foreman" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  if (!fms.length) { view.append(h("p", { class: "note", text: "No foremen have accounts yet." })); return; }
+  const all = fms.map((u) => ({ u, d: dashFor(u) })), sum = (f) => all.reduce((n, x) => n + f(x.d), 0);
+  const team = { work: isWorkday(), ck: { done: sum((d) => d.ck.done), total: sum((d) => d.ck.total), prog: 0 }, cc: { done: sum((d) => d.cc.done), total: sum((d) => d.cc.total), trucks: [] }, crew: [],
+    clock: { done: sum((d) => d.clock.done), total: sum((d) => d.clock.total), late: sum((d) => d.clock.late), missing: [] } };
+  const ringsTeam = h("div", { class: "dash-rings" }, dashRing(team.ck.done, team.ck.total, "Checklists", team.ck.total ? `${team.ck.total - team.ck.done} to do` : "None due today"),
+    dashRing(team.cc.done, team.cc.total, "Circle checks", !team.work ? "Not a workday" : team.cc.total === team.cc.done ? (team.cc.total ? "All done" : "No trucks assigned") : `${team.cc.total - team.cc.done} to do`),
+    dashRing(team.clock.done, team.clock.total, "Clocked in", !team.work ? "Not a workday" : team.clock.late ? `${team.clock.late} late` : team.clock.done === team.clock.total ? "Everyone in" : `${team.clock.total - team.clock.done} not in`));
+  view.append(h("section", { class: "sj-card dash-card" }, el("h3", null, `All crews today · ${fms.length} ${fms.length === 1 ? "foreman" : "foremen"}`), ringsTeam));
+  const pct = (d) => { const t = d.ck.total + d.cc.total + d.clock.total; return t ? (d.ck.done + d.cc.done + d.clock.done) / t : 1; };
+  all.sort((a, b) => pct(a.d) - pct(b.d) || (a.u.name || "").localeCompare(b.u.name || ""));   // the furthest behind first
+  view.append(el("div", "section-title", "By foreman (furthest behind first)"));
+  all.forEach(({ u, d }) => { const crew = S.crews.find((c) => c.id === u.crewId);
+    const wkTxt = [d.wk.ckExp ? `Checklists ${Math.round(100 * d.wk.ckDone / d.wk.ckExp)}%` : "", d.wk.shifts ? `On-time clock-ins ${Math.round(100 * d.wk.onTime / d.wk.shifts)}%` : ""].filter(Boolean).join(" · ");
+    view.append(h("section", { class: "sj-card dash-card" }, h("div", { class: "dash-h" }, el("b", null, u.name), el("small", null, [crew ? crew.name : "No crew", `${d.crew.length} on crew`].join(" · "))),
+      dashRings(d, false), wkTxt ? el("small", "dash-wk", "Last 7 days: " + wkTxt) : null)); });
+}
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -9453,6 +9529,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
   inspect: '<path d="M9 3.5h6v3H9z"/><path d="M15 5h3.5v15.5h-13V5H9"/><circle cx="11.5" cy="13" r="2.8"/><path d="m13.6 15.1 2.6 2.6"/>',
   fieldmgr: '<path d="M4 15a8 8 0 0 1 16 0"/><path d="M2 15h20v3H2z"/><path d="M10 7V4h4v3"/><path d="M12 15V9"/>',
   asg: '<path d="M9 4h6l1 2h3a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3z"/><path d="M8.5 13.5l2.5 2.5 4.5-5"/>',
@@ -9492,6 +9569,12 @@ function homeIcon(key) {
 }
 const openAdmin = (tab) => () => { if (["users", "activity", "agreements", "bugs"].includes(tab)) { S.atTab = tab; go("admintools"); return; } S.adminTab = tab; go("admin"); };
 // Sections of the Toolkit. Each opens its own area; the Stockroom opens exactly as it always has.
+function dashSection() {
+  if (!canDash()) return null;
+  const d = isFM() ? null : dashFor(S.me), mineIn = S.punches.some((p) => p.uid === S.user.uid && p.date === dayKey());
+  const desc = isFM() ? "How every crew is doing today: checklists, circle checks, clock-ins" : [d.ck.total ? `Checklists ${d.ck.done}/${d.ck.total}` : "", d.cc.total ? `Circle check ${d.cc.done}/${d.cc.total}` : "", d.work ? (mineIn ? "Clocked in" : "Not clocked in") : ""].filter(Boolean).join(" · ") || "Your day at a glance";
+  return { key: "dash", name: "Dashboard", desc, go: () => go("dash") };
+}
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
   const cl = [];
@@ -9528,7 +9611,7 @@ function toolkitSections() {
   const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
   if (!isFM()) cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
-  return [{ key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
+  return [dashSection(), { key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
     S.me && S.me.role === "foreman" ? null : { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }].filter(Boolean);
 }
 const COMING_SOON = [
@@ -9864,7 +9947,7 @@ function startPunchData() {
   listen(isOversee() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
-      if (["home", "timesheets", "employees"].includes(S.view) && $("sheet").hidden) render();
+      if (["home", "timesheets", "employees", "dash"].includes(S.view) && $("sheet").hidden) render();
       tcResume(); setTimeout(tcMaybeForgot, 1500); });
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(tcMaybeForgot, 2000); if (S.view === "home" && S.me && $("sheet").hidden) render(); } });
