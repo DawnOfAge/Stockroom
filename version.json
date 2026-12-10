@@ -1,10 +1,10 @@
 {
-  "version": 141,
+  "version": 142,
   "date": "2026-12-10",
   "notes": [
-    "Language: tap your initials (top corner) and pick English, Fran\u00e7ais or Espa\u00f1ol. The whole app switches to that language, including dates and numbers. Everyone can choose, temps and subcontractors too; the sign-in screen has the same choice.",
-    "Your choice is saved to your account, so it follows you to any phone you sign in on.",
-    "Only the app's own words are translated. Instructions, notes and anything the office or crews type stay exactly as written. PDFs, exports and the New Feature sandbox stay in English."
+    "Onsite Tools has a Technician FAQ: questions crews have on the job (crack injection, waterproofing, excavation, piers, concrete, drainage, materials), with the office's answers. Search it or pick a topic.",
+    "Admins write and edit the questions and answers right in the FAQ, move them up or down, and choose which ones crews see (Show to crews). A list of suggested questions can be added as hidden drafts to fill in.",
+    "Questions and answers show exactly as the office wrote them; they are not machine-translated."
   ],
   "releases": [
     {

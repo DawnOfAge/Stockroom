@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 141; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 142; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -6722,6 +6722,131 @@ function coRow(c, showWho) {
     h("span", { class: "sds-row-main" }, el("b", null, `${c.number} · ${coJob(c)}`), el("small", null, [showWho ? c.createdByName : "", fmtWhen(c.createdAt), (c.problem || "").slice(0, 70)].filter(Boolean).join(" · "))),
     el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
 }
+// ---- Technician FAQ (v142): admins write the company's approved answers; crews read the published ones.
+// Questions and answers are office-typed, so they are never machine-translated (data-notr).
+const FAQ_CATS = [["crack", "Crack injection"], ["water", "Waterproofing & membranes"], ["dig", "Excavation & backfill"], ["pier", "Underpinning & piers"], ["concrete", "Concrete, mortar & parging"], ["drain", "Drainage & sump pumps"], ["materials", "Materials & equipment"], ["other", "Other"]];
+const FAQ_CAT_NAME = Object.fromEntries(FAQ_CATS);
+// Suggested questions only. The answers must come from the company: nothing here is a procedure.
+const FAQ_STARTERS = [
+  ["crack", "When is a crack a candidate for injection, and when do we call the office instead?"],
+  ["crack", "Epoxy or polyurethane: which do we use for which crack?"],
+  ["crack", "How do we prep and port a crack before injecting?"],
+  ["crack", "How long before we can backfill or finish over an injected crack?"],
+  ["crack", "What do we do if the resin won't take or comes out the other side?"],
+  ["water", "How far down do we dig for an exterior waterproofing job?"],
+  ["water", "How do we clean and prepare the wall before the membrane goes on?"],
+  ["water", "Which membrane goes on which wall type (poured, block, stone)?"],
+  ["water", "How are membrane seams, corners and the top edge finished?"],
+  ["water", "What's the coldest weather we can apply the membrane in?"],
+  ["dig", "What do we check before we start digging (locates, permits, gas meter)?"],
+  ["dig", "When does a trench need shoring or sloping?"],
+  ["dig", "Where does the dirt go, and how do we protect the lawn and landscaping?"],
+  ["dig", "How do we backfill and compact, and in what layers?"],
+  ["dig", "What do we do if we hit an unmarked pipe or cable?"],
+  ["pier", "What drawings or engineer sign-off do we need before underpinning?"],
+  ["pier", "How wide and deep is each underpinning section, and in what order are they dug?"],
+  ["pier", "How long do we wait before digging the next section?"],
+  ["pier", "How do we record pier depths and loads for the office?"],
+  ["concrete", "What mix do we use for footings, pins and patches?"],
+  ["concrete", "How do we pour or patch in cold weather?"],
+  ["concrete", "How long does concrete cure before we strip forms or load it?"],
+  ["concrete", "How do we parge a foundation wall above grade?"],
+  ["drain", "Where should the weeping tile drain to, and what slope does it need?"],
+  ["drain", "How do we install or replace a sump pit and pump?"],
+  ["drain", "How do we test a sump pump before we leave?"],
+  ["drain", "What do we do if the existing drain is crushed or full of roots?"],
+  ["materials", "What do we check on the truck before leaving for a job?"],
+  ["materials", "How do we store membrane, resin and cement on site?"],
+  ["materials", "How do we get rid of leftover resin, empty cans and debris?"],
+  ["materials", "How do we look after the injection pump and the jackhammer?"],
+  ["other", "What do we tell a homeowner who asks about price, warranty or extra work?"],
+  ["other", "What photos does the office need at the start, during and at the end of a job?"],
+  ["other", "What has to be done before we can call a job finished?"],
+];
+const faqCatIdx = (c) => { const i = FAQ_CATS.findIndex(([k]) => k === c); return i < 0 ? 99 : i; };
+const faqSort = (a, b) => faqCatIdx(a.cat) - faqCatIdx(b.cat) || (a.order || 0) - (b.order || 0) || String(a.q).localeCompare(String(b.q));
+async function faqLoad() {
+  const q = isAdmin() ? col("wfFaq") : fb.query(col("wfFaq"), fb.where("published", "==", true));
+  S.faq = (await fb.getDocs(q)).docs.map((d) => Object.assign({ id: d.id }, d.data())).sort(faqSort);
+}
+function openFaq() {
+  const search = h("input", { type: "search", class: "faq-search", placeholder: "Search the questions", "aria-label": "Search the questions", value: S.faqQ || "" });
+  const cats = h("div", { class: "seg faq-cats" }), list = h("div", { class: "faq-list" }, h("p", { class: "note", text: "Loading…" }));
+  const adminBar = isAdmin() ? h("div", { class: "actions faq-admin" }) : null;
+  search.oninput = () => { S.faqQ = search.value; faqDraw(cats, list, adminBar); };
+  openSheet([h("h2", { text: "Technician FAQ" }),
+    h("p", { class: "note", text: isAdmin() ? "Write the company's approved answers. Crews only see questions you mark Show to crews." : "Answers from the office for common questions on the job. Can't find yours? Ask your foreman or call the office." }),
+    search, cats, adminBar, list]);
+  faqLoad().then(() => faqDraw(cats, list, adminBar)).catch((e) => { console.warn(e); list.replaceChildren(h("p", { class: "error", text: "Couldn't load the FAQ. Check your signal and try again." })); });
+}
+function faqDraw(cats, list, adminBar) {
+  const all = S.faq || [], f = S.faqCat || "all", q = (S.faqQ || "").trim().toLowerCase();
+  const present = FAQ_CATS.filter(([k]) => all.some((x) => x.cat === k));
+  cats.replaceChildren(...[["all", "All"], ...present].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.faqCat = k; faqDraw(cats, list, adminBar); } }, l)));
+  if (adminBar) {
+    const have = new Set(all.map((x) => String(x.q).trim().toLowerCase())), todo = FAQ_STARTERS.filter(([, s]) => !have.has(s.toLowerCase()));
+    adminBar.replaceChildren(...[h("button", { class: "primary", type: "button", onclick: () => faqEdit(null) }, "+ Add a question"),
+      todo.length ? h("button", { class: "secondary", type: "button", onclick: () => faqStarters(todo, cats, list, adminBar) }, `Add ${todo.length} suggested questions`) : null].filter(Boolean));
+  }
+  const shown = all.filter((x) => (f === "all" || x.cat === f) && (!q || (x.q + " " + (x.a || "")).toLowerCase().includes(q)));
+  if (!shown.length) { list.replaceChildren(h("p", { class: "note", text: all.length ? "No question matches." : isAdmin() ? "No questions yet. Add one, or start from the suggested questions." : "No answers yet. Ask your foreman or call the office." })); return; }
+  const out = []; let last = null;
+  shown.forEach((x, i) => {
+    if (x.cat !== last) { last = x.cat; out.push(el("div", "section-title", FAQ_CAT_NAME[x.cat] || "Other")); }
+    const sameCat = shown.filter((y) => y.cat === x.cat), pos = sameCat.indexOf(x);
+    out.push(h("details", { class: "faq-item" + (x.published ? "" : " faq-draft") },
+      h("summary", {}, h("span", { class: "faq-q", "data-notr": true, text: x.q }), isAdmin() && !x.published ? el("span", "tag low", x.a ? "Hidden" : "Draft · no answer") : null),
+      x.a ? h("p", { class: "faq-a", "data-notr": true, text: x.a }) : h("p", { class: "note", text: "No answer yet." }),
+      isAdmin() ? h("div", { class: "faq-tools" },
+        h("button", { class: "linkish", type: "button", onclick: () => faqEdit(x) }, "Edit"),
+        pos > 0 ? h("button", { class: "linkish", type: "button", "aria-label": "Move up", onclick: () => faqSwap(x, sameCat[pos - 1], cats, list, adminBar) }, "↑ Up") : null,
+        pos < sameCat.length - 1 ? h("button", { class: "linkish", type: "button", "aria-label": "Move down", onclick: () => faqSwap(x, sameCat[pos + 1], cats, list, adminBar) }, "↓ Down") : null) : null));
+  });
+  list.replaceChildren(...out);
+}
+async function faqSwap(a, b, cats, list, adminBar) {
+  let oa = a.order || 0, ob = b.order || 0; if (oa === ob) { ob = oa + 1; }
+  try {
+    const wb = fb.writeBatch(db); wb.update(ref("wfFaq", a.id), { order: ob }); wb.update(ref("wfFaq", b.id), { order: oa }); await wb.commit();
+    a.order = ob; b.order = oa; S.faq.sort(faqSort); faqDraw(cats, list, adminBar);
+  } catch (e) { console.warn(e); toast("Couldn't move it. Try again."); }
+}
+async function faqStarters(todo, cats, list, adminBar) {
+  if (!confirm(`Add ${todo.length} suggested questions as hidden drafts? They have no answers: crews won't see one until you write its answer and tick Show to crews.`)) return;
+  try {
+    const wb = fb.writeBatch(db), base = Date.now(), by = (S.me && S.me.name) || "";
+    todo.forEach(([cat, q], i) => wb.set(fb.doc(col("wfFaq")), { cat, q, a: "", published: false, order: base + i, createdAt: fb.serverTimestamp(), updatedAt: fb.serverTimestamp(), updatedBy: by }));
+    await wb.commit(); await faqLoad(); faqDraw(cats, list, adminBar); toast("Suggested questions added as drafts.");
+  } catch (e) { console.warn(e); toast("Couldn't add them. Try again."); }
+}
+function faqEdit(x) {
+  const cat = h("select", {}, ...FAQ_CATS.map(([k, l]) => h("option", { value: k, selected: (x ? x.cat : S.faqCat) === k }, l)));
+  const q = h("textarea", { rows: "2", maxlength: "300", placeholder: "e.g. How long before we can backfill?" }); q.value = x ? x.q : "";
+  const a = h("textarea", { rows: "8", maxlength: "8000", placeholder: "The company's approved answer" }); a.value = x ? x.a || "" : "";
+  const pub = h("input", { type: "checkbox" }); pub.checked = !!(x && x.published);
+  const err = h("p", { class: "error", hidden: true });
+  const save = async () => {
+    const d = { cat: cat.value, q: q.value.trim(), a: a.value.trim(), published: pub.checked, updatedAt: fb.serverTimestamp(), updatedBy: (S.me && S.me.name) || "" };
+    if (!d.q) { err.textContent = "Write the question."; err.hidden = false; return; }
+    if (d.published && !d.a) { err.textContent = "Write the answer before showing it to crews."; err.hidden = false; return; }
+    try {
+      if (x) await fb.updateDoc(ref("wfFaq", x.id), d);
+      else await fb.setDoc(fb.doc(col("wfFaq")), Object.assign(d, { order: Date.now(), createdAt: fb.serverTimestamp() }));
+      toast(d.published ? "Saved. Crews can see it." : "Saved as hidden."); openFaq();
+    } catch (e) { console.warn(e); err.textContent = "Couldn't save. Check your signal and try again."; err.hidden = false; }
+  };
+  const del = async () => {
+    if (!confirm("Delete this question? It can't be undone.")) return;
+    try { await fb.deleteDoc(ref("wfFaq", x.id)); toast("Question deleted."); openFaq(); } catch (e) { console.warn(e); err.textContent = "Couldn't delete. Try again."; err.hidden = false; }
+  };
+  openSheet([h("button", { class: "linkish at-back", type: "button", onclick: openFaq }, "‹ Technician FAQ"),
+    h("h2", { text: x ? "Edit question" : "New question" }),
+    field("Topic", cat), field("Question", q), field("Answer", a),
+    h("label", { class: "check" }, pub, " Show to crews"),
+    h("p", { class: "note", text: "Only write methods the company has approved. Crews read this on site as the office's answer." }),
+    err, h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: save }, "Save"), x ? h("button", { class: "danger", type: "button", onclick: del }, "Delete") : null)]);
+}
+
 function renderOnsite(view) {
   $("viewTitle").textContent = "Onsite Tools";
   view.replaceChildren();
@@ -6734,6 +6859,7 @@ function renderOnsite(view) {
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
     isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null,
     isFore || isFM() ? tile("e1", "E1 maintenance form", "A truck needs a repair, or maintenance was done? Fill in the E1 for the office.", openE1Pick) : null,
+    tile("faq", "Technician FAQ", "Answers from the office: crack injection, waterproofing, digging, piers, concrete, drainage and more.", openFaq, "Open ›"),
     isFore ? tile("safety", "Safety Data Sheets", `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, openSafety, "Open ›") : null));   // foremen find SDS here, not on Home
   if (!isOversee() && S.insp.length) view.append(el("div", "section-title", "Jobsite inspections of your crew"), h("div", { class: "rows" }, ...S.insp.slice(0, 30).map((x) => jiRow(x, true))));
   if (isOversee()) {
@@ -10111,6 +10237,7 @@ const HOME_ICONS = {
   jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   timesheets: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  faq: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/>',
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',
   checkadmin: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M15 6l2 2 4-4"/>',

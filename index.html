@@ -938,6 +938,13 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
 .me-photo-side { display: grid; gap: 4px; } .me-photo-side .hint { font-size: .78rem; color: var(--muted); }
 
 /* Incidents & decision notices (v46) */
+.faq-search { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 16px; margin: 6px 0 10px; }
+.faq-cats { flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .faq-admin { margin: 4px 0 6px; }
+.faq-item { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin: 8px 0; }
+.faq-item summary { cursor: pointer; padding: 12px 14px; font-weight: 600; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; list-style: none; }
+.faq-item summary::-webkit-details-marker { display: none; } .faq-item summary::after { content: "›"; transition: transform .15s; } .faq-item[open] summary::after { transform: rotate(90deg); }
+.faq-q { flex: 1; } .faq-a { white-space: pre-wrap; margin: 0; padding: 0 14px 12px; line-height: 1.5; } .faq-item > .note { padding: 0 14px 12px; margin: 0; }
+.faq-draft { border-style: dashed; } .faq-tools { display: flex; gap: 14px; padding: 0 14px 10px; }
 .onsite-tiles { display: grid; gap: 10px; } @media (min-width: 760px) { .onsite-tiles { grid-template-columns: 1fr 1fr; } }
 .onsite-tabs { margin-top: 18px; } .onsite-tabs .chip { font-weight: 700; }
 .ir-ic { width: 44px; height: 44px; flex: none; border-radius: 10px; display: grid; place-items: center; background: var(--sunk); color: var(--muted); }

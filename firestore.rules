@@ -1,4 +1,4 @@
-// stockroom-rules v99: check this line in the Firebase console to see which version is live.
+// stockroom-rules v100: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -236,6 +236,20 @@ service cloud.firestore {
         && d.stages is list && d.stages.size() <= 60 && d.workTypes is list && d.workTypes.size() <= 100
         && d.leadSources is list && d.leadSources.size() <= 80 && d.followUp is map && d.locateDays is int
         && d.updatedAt is int && d.updatedBy is string && d.updatedBy.size() <= 120;
+    }
+    // Technician FAQ (v142): admins write it; crews (not subs or temps) read the questions marked Show to crews.
+    function okFaq(d) {
+      return d.keys().hasOnly(['cat', 'q', 'a', 'published', 'order', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.cat in ['crack', 'water', 'dig', 'pier', 'concrete', 'drain', 'materials', 'other']
+        && d.q is string && d.q.size() > 0 && d.q.size() <= 300
+        && d.a is string && d.a.size() <= 8000
+        && d.published is bool && d.order is number && d.updatedBy is string
+        && (d.published == false || d.a.size() > 0);
+    }
+    match /wfFaq/{id} {
+      allow read: if isAdmin() || (self() && me().role != 'temp' && resource.data.published == true);
+      allow create, update: if isAdmin() && okFaq(request.resource.data);
+      allow delete: if isAdmin();
     }
     match /wfSettings/{id} {
       allow read: if isAdmin();
