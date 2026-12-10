@@ -54,6 +54,16 @@ else
   rm -f "$tmp"; echo "Skipped. Run this script again later to add them."
 fi
 
+say "4c/6  Claude key (reads receipt pictures)"
+echo "From console.anthropic.com: Settings > API keys > Create key. About 3 cents a receipt."
+if ask "Set up the receipt reader key now?"; then
+  jb_set ANTHROPIC_API_KEY "Paste the Anthropic API key"
+else
+  tmp=$(mktemp); printf 'unset' > "$tmp"
+  firebase functions:secrets:access ANTHROPIC_API_KEY --project "$PROJECT" >/dev/null 2>&1 || firebase functions:secrets:set ANTHROPIC_API_KEY --data-file "$tmp" --project "$PROJECT"
+  rm -f "$tmp"; echo "Skipped. Crews can still type receipts in; run this script again later to add it."
+fi
+
 say "5/6  Deploy (the project must be on the Blaze plan)"
 echo "If it asks to enable Google APIs or set an image cleanup policy, answer yes."
 firebase deploy --only functions --project "$PROJECT"
@@ -66,7 +76,7 @@ else
 fi
 
 say "6/6  Check it works"
-firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi|jobberApi' || echo "Functions not listed yet; check the deploy output above."
+firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi|jobberApi|receiptApi' || echo "Functions not listed yet; check the deploy output above."
 echo "Running the first location sync now..."
 gcloud scheduler jobs run "firebase-schedule-osgSync-$REGION" --location "$REGION" --project "$PROJECT" >/dev/null 2>&1 || echo "(Couldn't start it early; it runs by itself within 5 minutes.)"
 TOKEN=$(gcloud auth print-access-token 2>/dev/null || true)

@@ -10,6 +10,7 @@
 //
 // Setup (once): firebase functions:secrets:set ONESTEPGPS_KEY, then firebase deploy --only functions.
 // Jobber (see jobber.js): secrets JOBBER_CLIENT_ID and JOBBER_CLIENT_SECRET.
+// Receipts (see receipts.js): secret ANTHROPIC_API_KEY.
 
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onRequest } = require("firebase-functions/v2/https");
@@ -170,3 +171,10 @@ const JOBBER_SECRET = defineSecret("JOBBER_CLIENT_SECRET");
 const jobberHandler = require("./jobber")({ db, TZ, getAuth, ID: JOBBER_ID, SECRET: JOBBER_SECRET });
 exports.jobberApi = onRequest({ secrets: [JOBBER_ID, JOBBER_SECRET], timeoutSeconds: 300, memory: "1GiB",
   cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, jobberHandler);
+
+// Receipts: Claude reads a receipt picture; Send adds the materials to the truck and the cost to the job.
+const ANTHROPIC_KEY = defineSecret("ANTHROPIC_API_KEY");
+const receiptHandler = require("./receipts")({ db, KEY: ANTHROPIC_KEY, TZ });
+exports.receiptApi = onRequest({ secrets: [ANTHROPIC_KEY], timeoutSeconds: 120, memory: "512MiB",
+  cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, (req, res) => receiptHandler(req, res, getAuth));
+// QuickBooks Online sync for receipts is written but turned off: see quickbooks.js and QUICKBOOKS.md.

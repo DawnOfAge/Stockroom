@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 137; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 138; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -287,10 +287,10 @@ function startData() {
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startTimeOffData(); startDamageData(); startPunchData(); return;
+    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); return;
   }
   if (isAdmin()) startSubData();
-  startAsgData();
+  startAsgData(); startRcData();
   setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
@@ -371,12 +371,12 @@ const ICONS = {
 };
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
-  if (isLab()) return ["home"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
+  if (isLab()) return ["home", "receipts"];
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -488,7 +488,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6325,6 +6325,7 @@ function atToolGroups() {
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
+      V("receipts", "receipts", "Receipts", (() => { const n = (S.rc || []).filter((r) => r.status === "new").length; return n ? `${n} to review · amounts, job, QuickBooks status` : "What the crews bought: amounts, job, QuickBooks status"; })(), (() => { const n = (S.rc || []).filter((r) => r.status === "new").length; return n ? ["out", `${n} new`] : null; })(), () => { S.rcFromAt = true; S.rcFilter = "new"; }),
       T("jobber", "Jobber", "Connect Jobber, link crews to their Jobber people, checklists for Jobber jobs"),
       T("jiform", "Jobsite inspection form", (() => { const d = jiCurrentDef(); return `${d.version ? "Version " + d.version + " in use" : "In use"} · import a new version from a PDF`; })(), S.jiImp ? ["acc", "Not published"] : null),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
@@ -7965,6 +7966,7 @@ async function jcLoad(j) {
   const key = j.id, old = S.jc && S.jc.id === key && S.jc.state === "ready" ? S.jc : null;   // a refresh keeps showing the last figures until the new ones are in
   S.jc = old ? Object.assign(old, { refreshing: true, stale: false }) : { id: key, state: "loading" };
   try {
+    const recs = await fb.getDocs(fb.query(col("wfReceiptCosts"), fb.where("jobNumber", "in", v.map(String)))).then(docs).catch(() => []);
     const [sched, tagged, outs, rets] = await Promise.all([
       fb.getDocs(fb.query(col("schedule"), fb.where("jobNumber", "in", v))).then(docs),
       fb.getDocs(fb.query(col("punches"), fb.where("inSite.jobNumber", "in", v))).then(docs),
@@ -7981,7 +7983,7 @@ async function jcLoad(j) {
       const sd = sched.find((s) => s.date === p.date && (s.crewId === p.crewId || (!p.crewId && (S.users.find((u) => u.id === p.uid) || {}).crewId === s.crewId)));
       if (sd) add(p, pj === jn ? (p.source === "jobber" ? "jobber" : "here") : "sched"); });
     if (!S.jc || S.jc.id !== key) return;
-    S.jc = { id: key, state: "ready", at: Date.now(), punches: [...byId.values()], outs, rets, sched };
+    S.jc = { id: key, state: "ready", at: Date.now(), punches: [...byId.values()], outs, rets, sched, recs };
   } catch (e) { console.warn(e); if (S.jc && S.jc.id === key) S.jc = old ? Object.assign(old, { refreshing: false }) : { id: key, state: "error", msg: errText(e) }; }
   if (S.view === "jobview" && S.jbId === key && $("sheet").hidden) render();
   if (S.view === "newfeature") nfRender();
@@ -8014,13 +8016,15 @@ function jcCompute(j) {
   const matCost = r2(materials.reduce((n, m) => n + m.cost, 0));
   // v113: completed damage reports on this job count against its profit.
   const damages = onsiteOnJob(j, S.damages).filter((x) => x.status === "done" && x.cost != null).sort((a, b) => a.createdAt - b.createdAt), dmgCost = r2(damages.reduce((n, x) => n + num(x.cost), 0));
-  const profit = r2(price - labourCost - matCost - dmgCost);
-  return { ready: true, price, itemsTotal, items, labour, labourCost, labourFrom, noRate, materials, matCost, damages, dmgCost, profit, margin: price > 0 ? Math.round(100 * profit / price) : null,
+  // v138: receipts on this job (before tax), unless rejected.
+  const receipts = (d.recs || []).filter((x) => x.status !== "rejected").sort((a, b) => a.createdAt - b.createdAt), recCost = r2(receipts.reduce((n, x) => n + rcCost(x), 0));
+  const profit = r2(price - labourCost - matCost - dmgCost - recCost);
+  return { ready: true, price, itemsTotal, items, labour, labourCost, labourFrom, noRate, materials, matCost, damages, dmgCost, receipts, recCost, profit, margin: price > 0 ? Math.round(100 * profit / price) : null,
     hours: labour.reduce((n, r) => n + r.min, 0) / 60, outs: d.outs.length, rets: d.rets.length, jobberLabour: jl.cost };
 }
 // Donut: labour, materials, profit (or, at a loss, labour and materials of the total cost).
 function jcDonut(c) {
-  const segs = [["lab", "Labour", c.labourCost], ["mat", "Materials", c.matCost], ["dmg", "Damage", c.dmgCost || 0]].concat(c.profit >= 0 ? [["pro", "Profit", c.profit]] : []).filter((s) => s[2] > 0);
+  const segs = [["lab", "Labour", c.labourCost], ["mat", "Materials", c.matCost], ["rec", "Receipts", c.recCost || 0], ["dmg", "Damage", c.dmgCost || 0]].concat(c.profit >= 0 ? [["pro", "Profit", c.profit]] : []).filter((s) => s[2] > 0);
   const total = segs.reduce((n, s) => n + s[2], 0), R = 80, W = 26, C = 2 * Math.PI * R, NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg"); svg.setAttribute("viewBox", "0 0 200 200"); svg.setAttribute("class", "jc-donut"); svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `Price ${money(c.price, 0)}: labour ${money(c.labourCost, 0)}, materials ${money(c.matCost, 0)}, ${c.profit >= 0 ? "profit" : "loss"} ${money(Math.abs(c.profit), 0)}`);
@@ -8029,7 +8033,7 @@ function jcDonut(c) {
   const centre = h("div", { class: "jc-centre" });
   const setCentre = (k) => { const s = segs.find((x) => x[0] === k);
     if (s) centre.replaceChildren(el("small", null, s[1]), el("b", null, money(s[2], 0)), el("span", null, c.price > 0 ? Math.round(100 * s[2] / (c.profit >= 0 ? c.price : total)) + "%" : ""));
-    else if (!c.labourCost && !c.matCost && !c.dmgCost) centre.replaceChildren(el("small", null, "No costs yet"), el("b", null, money(c.price, 0)), el("span", null, "price"));
+    else if (!c.labourCost && !c.matCost && !c.dmgCost && !c.recCost) centre.replaceChildren(el("small", null, "No costs yet"), el("b", null, money(c.price, 0)), el("span", null, "price"));
     else if (c.profit >= 0) centre.replaceChildren(el("small", null, "Profit"), el("b", { class: "pos" }, money(c.profit, 0)), el("span", null, c.margin != null ? `${c.margin}% margin` : ""));
     else centre.replaceChildren(el("small", null, "Loss"), el("b", { class: "neg" }, "−" + money(-c.profit, 0)), el("span", null, c.price > 0 ? `${Math.round(-100 * c.profit / c.price)}% over the price` : "no price set"));
     svg.querySelectorAll(".jc-seg").forEach((p) => p.classList.toggle("dim", !!k && p.dataset.k !== k));
@@ -8057,8 +8061,9 @@ function jcCard(j, c) {
     row(null, "Price", money(c.price), c.itemsTotal > 0 ? `${c.items.length} line item${c.items.length === 1 ? "" : "s"}` : "Job value (no line items)", "price"),
     row("lab", "Labour", money(c.labourCost), c.labourFrom === "jobber" ? "Jobber's labour cost (no time sheets on this job)" + pct(c.labourCost) : c.labour.length ? `${tcHrs(Math.round(c.hours * 60))} h · ${c.labour.length} ${c.labour.length === 1 ? "person" : "people"}` + pct(c.labourCost) : "No time sheets yet"),
     row("mat", "Materials", money(c.matCost), c.materials.length ? `${c.materials.length} item${c.materials.length === 1 ? "" : "s"} from the Stockroom` + pct(c.matCost) : "Nothing checked out yet"),
+    c.recCost ? row("rec", "Receipts", money(c.recCost), `${c.receipts.length} receipt${c.receipts.length === 1 ? "" : "s"} from the crews, before tax` + pct(c.recCost)) : null,
     c.dmgCost ? row("dmg", "Damage", money(c.dmgCost), `${c.damages.length} completed damage report${c.damages.length === 1 ? "" : "s"}` + pct(c.dmgCost)) : null,
-    row(c.profit >= 0 ? "pro" : null, c.profit >= 0 ? "Profit" : "Loss", (c.profit < 0 ? "−" : "") + money(Math.abs(c.profit)), !c.labourCost && !c.matCost && !c.dmgCost ? "No costs recorded yet" : c.margin != null ? `${c.margin}% of the price` : "", c.profit >= 0 ? "profit" : "loss"));
+    row(c.profit >= 0 ? "pro" : null, c.profit >= 0 ? "Profit" : "Loss", (c.profit < 0 ? "−" : "") + money(Math.abs(c.profit)), !c.labourCost && !c.matCost && !c.dmgCost && !c.recCost ? "No costs recorded yet" : c.margin != null ? `${c.margin}% of the price` : "", c.profit >= 0 ? "profit" : "loss"));
   const notes = [];
   if (c.noRate.length) notes.push(`${c.noRate.map((r) => r.name).join(", ")} ${c.noRate.length === 1 ? "has" : "have"} no hourly pay in Employees, so ${c.noRate.length === 1 ? "their" : "their"} ${tcHrs(Math.round(c.noRate.reduce((n, r) => n + r.min, 0)))} h aren't in labour.`);
   if (c.labourFrom === "time" && c.jobberLabour) notes.push(`Jobber's labour cost for this job was ${money(c.jobberLabour)}.`);
@@ -8129,7 +8134,7 @@ function renderJobView(view) {
     h("div", { class: "jv-who" }, j.customer ? el("b", null, j.customer) : null, j.address ? h("a", { class: "jv-addr", href: mapsUrl(j.address), target: "_blank", rel: "noopener" }, j.address + " ↗") : null),
     h("div", { class: "jv-stats" },
       h("div", {}, el("small", null, cst.itemsTotal > 0 ? "Price (line items)" : "Job value"), el("b", null, money(cst.price, 0))),
-      cst.ready && (cst.labourCost || cst.matCost || cst.dmgCost) ? h("div", {}, el("small", null, cst.profit >= 0 ? "Profit so far" : "Loss so far"), el("b", { class: cst.profit >= 0 ? "jc-pos" : "jc-neg" }, (cst.profit < 0 ? "−" : "") + money(Math.abs(cst.profit), 0) + (cst.margin != null ? ` · ${cst.margin}%` : ""))) : null,
+      cst.ready && (cst.labourCost || cst.matCost || cst.dmgCost || cst.recCost) ? h("div", {}, el("small", null, cst.profit >= 0 ? "Profit so far" : "Loss so far"), el("b", { class: cst.profit >= 0 ? "jc-pos" : "jc-neg" }, (cst.profit < 0 ? "−" : "") + money(Math.abs(cst.profit), 0) + (cst.margin != null ? ` · ${cst.margin}%` : ""))) : null,
       h("div", {}, el("small", null, "Days of work"), el("b", null, fmtDays(daysW))),
       h("div", {}, el("small", null, "Type of job"), el("b", null, j.type || "Not set")),
       sched.length ? h("div", {}, el("small", null, "On the schedule"), el("b", null, `${sched.length} day${sched.length === 1 ? "" : "s"}`)) : j.visits != null ? h("div", {}, el("small", null, "Visits"), el("b", null, String(j.visits))) : null)));
@@ -10150,6 +10155,9 @@ function toolkitSections() {
     const filled = ks.reduce((n, k) => n + cr.filter((c) => schedAt(k, c.id)).length, 0);
     cl.push({ key: "schedule", name: "Job Scheduling", desc: t ? `Today: ${schedLabel(t)}${t.address ? " · " + t.address : ""}` : myC ? "Nothing scheduled for your crew today" : isAdmin() ? `This week: ${filled} of ${ks.length * cr.length} crew-days filled` : "Which crew is on which job, by day",
       go: () => { S.schedWeek = null; go("schedule"); }, tag: t ? ["acc", "Today"] : null }); }
+  if (canRc()) { const nr = (S.rc || []).filter((r) => r.status === "new").length, back = (S.rc || []).filter((r) => r.byUid === S.user.uid && r.status === "rejected" && !isOversee()).length;
+    cl.push({ key: "receipts", name: "Receipts", desc: isAdmin() ? (nr ? `${nr} to review · scan one, check amounts, approve` : "Scan a receipt · review what the crews send") : "Take a picture of a receipt: materials go on the truck, the cost on the job",
+      go: () => { S.rcFromAt = false; go("receipts"); }, tag: isAdmin() && nr ? ["out", `${nr} new`] : back ? ["out", `${back} rejected`] : null }); }
   { const fore = S.me && S.me.role === "foreman";
     let mt = myTrucks(); if (fore) mt = mt.sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })).slice(0, 1);   // foremen: their one truck, as in My Truck
     if (fore && !mt.length) cl.push({ key: "mytruck", name: "My Truck", desc: "No truck assigned to you yet", go: () => { S.fleetTruck = null; go("mytruck"); }, tag: null });
@@ -10459,6 +10467,172 @@ function renderAsgOne(view, a) {
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
       p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : "Post photos as you work: before, during and after. The office sees them." })));
+}
+
+/* ================================================================
+   Receipts (v138). A foreman, crew member or manager takes a picture of a store receipt. The server
+   (receiptApi) has Claude read it; the person checks the store, date, job and items and taps Send.
+   Materials go on their truck (a crew member's go on their foreman's truck; a manager picks one) and
+   the cost goes on the job (Job costing › Receipts). Prices never come back to crew phones: they are
+   in wfReceiptCosts, admins only, and admins review them in Admin Tools › Receipts.
+   QuickBooks sync is written but off (functions/QUICKBOOKS.md).
+   ================================================================ */
+const RC_API = EMU ? "http://127.0.0.1:5001/demo-stockroom/northamerica-northeast1/receiptApi" : "https://northamerica-northeast1-stockroom-743b4.cloudfunctions.net/receiptApi";
+const canRc = () => !!(S.me && S.me.active !== false && (isAdmin() || isFM() || S.me.role === "foreman" || isLab()));
+const RC_TAG = { new: ["out", "To review"], approved: ["ok", "Approved"], rejected: ["", "Rejected"] };
+const RC_TAG_MINE = { new: ["acc", "Sent"], approved: ["ok", "Approved"], rejected: ["out", "Rejected"] };
+function startRcData() {
+  if (!canRc()) return;
+  const qy = isOversee() ? fb.query(col("wfReceipts"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("wfReceipts"), fb.where("byUid", "==", S.user.uid));
+  const redraw = () => { if (S.view === "receipts" || S.view === "home") render(); };
+  S.unsubs.push(fb.onSnapshot(qy, (s) => { S.rc = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.rcLoaded = true; S.rcErr = null; redraw(); },
+    (e) => { console.warn(e); S.rcLoaded = true; S.rcErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v96) before receipts show." : errText(e); redraw(); }));
+  if (isAdmin()) S.unsubs.push(fb.onSnapshot(fb.query(col("wfReceiptCosts"), fb.orderBy("createdAt", "desc"), fb.limit(300)), (s) => { S.rcCost = new Map(s.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); redraw(); }, () => {}));
+}
+async function rcCall(action, body) {
+  const tok = await S.user.getIdToken();
+  let res; try { res = await fetch(`${RC_API}?action=${action}`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error("Couldn't reach the receipt service. Check your connection."); }
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(d.error || `The receipt service had a problem (${res.status}).`), { code: d.code || "", status: res.status });
+  return d;
+}
+const rcMoney = (v) => v == null || v === "" ? "–" : money(num(v));
+const rcTotal = (c) => c ? (c.total != null ? num(c.total) : c.subtotal != null ? num(c.subtotal) : (c.lines || []).reduce((n, l) => n + num(l.lineTotal), 0)) : null;
+// Job costing counts receipts before tax (GST/HST/QST are claimed back).
+const rcCost = (c) => c.subtotal != null ? num(c.subtotal) : c.total != null ? r2(num(c.total) - (c.taxes || []).reduce((n, t) => n + num(t.amount), 0)) : (c.lines || []).reduce((n, l) => n + num(l.lineTotal), 0);
+function rcRow(r) {
+  const c = isAdmin() && S.rcCost ? S.rcCost.get(r.id) : null, mine = r.byUid === S.user.uid && !isOversee(), t = (mine ? RC_TAG_MINE : RC_TAG)[r.status] || ["", r.status];
+  return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openReceipt(r) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${r.vendor || "Receipt"}${r.jobNumber ? " · Job #" + r.jobNumber : ""}`),
+      el("small", null, [fmtDay(r.date), isOversee() ? r.byName : "", `${r.lines.length} item${r.lines.length === 1 ? "" : "s"}`, r.truckName ? "→ " + r.truckName : ""].filter(Boolean).join(" · "))),
+    c ? el("b", "rc-amt", rcMoney(rcTotal(c))) : null, el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
+}
+function renderReceipts(view) {
+  $("viewTitle").textContent = "Receipts"; view.replaceChildren();
+  view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { if (isAdmin() && S.rcFromAt) { S.atTab = null; go("admintools"); } else go("home"); } }, isAdmin() && S.rcFromAt ? "‹ Admin Tools" : "‹ Home"));
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
+  file.addEventListener("change", () => { const f = file.files && file.files[0]; file.value = ""; if (f) rcScan(f); });
+  view.append(h("section", { class: "sj-card rc-scan" }, el("h3", null, "Scan a receipt"),
+    h("p", { class: "note", text: "Lay the receipt flat in good light and get the whole thing in. You check the items, then the materials go on your truck and the cost goes on the job." }),
+    h("button", { class: "primary rc-cam", type: "button", onclick: () => file.click() }, "Take a picture"), file));
+  if (S.rcErr) { view.append(h("p", { class: "status", text: S.rcErr })); return; }
+  if (!S.rcLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
+  const all = S.rc || [], f = S.rcFilter || (isAdmin() ? "new" : "all");
+  if (isOversee()) {
+    const sets = { new: all.filter((r) => r.status === "new"), approved: all.filter((r) => r.status === "approved"), rejected: all.filter((r) => r.status === "rejected"), all };
+    view.append(h("div", { class: "chips" }, ...[["new", "To review"], ["approved", "Approved"], ["rejected", "Rejected"], ["all", "All"]].map(([k, l]) =>
+      h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.rcFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
+    const list = sets[f] || all;
+    view.append(list.length ? h("div", { class: "rows sj-list" }, ...list.map(rcRow)) : h("p", { class: "note", text: "Nothing here." }));
+    if (isAdmin()) view.append(h("p", { class: "note", text: "Job costing counts receipts on the job before tax. QuickBooks sync isn't turned on yet: every receipt shows Not synced until it is." }));
+    return;
+  }
+  view.append(el("div", "section-title", "Your receipts"), all.length ? h("div", { class: "rows sj-list" }, ...all.map(rcRow)) : h("p", { class: "note", text: "Receipts you send show up here." }));
+}
+async function rcScan(f) {
+  openSheet([h("h2", { text: "Reading the receipt…" }), h("div", { class: "jc-loading" }, el("span", "jc-spin"), el("span", "t2", "This takes a few seconds."))]);
+  let photo, big;
+  try { big = await shrinkImage(f, 2000); photo = await shrinkImage(f, 1400); if (photo.length > 900000) photo = await shrinkImage(f, 1000); if (photo.length > 900000) throw new Error("big"); }
+  catch (e) { closeSheet(); toast("Couldn't use that picture. Try again."); return; }
+  let read = null, why = "";
+  try { read = await rcCall("read", { image: big }); }
+  catch (e) { why = e.message; if (e.code === "notreceipt") { closeSheet(); toast(e.message, 5000); return; } }
+  rcForm(photo, read, why);
+}
+function rcForm(photo, read, why) {
+  const fore = S.me.role === "foreman", lab = isLab(), mgr = isOversee();
+  const items = read ? read.items.map((x) => ({ i: x.i, name: x.name, qty: x.qty != null ? x.qty : "", unit: x.unit || "", toTruck: !!x.toTruck, kind: x.kind })) : [{ i: null, name: "", qty: "", unit: "", toTruck: true }];
+  const vendor = h("input", { type: "text", maxlength: "80", value: read ? read.vendor : "", placeholder: "e.g. Home Depot" });
+  const date = h("input", { type: "date", value: read && /^\d{4}-\d{2}-\d{2}$/.test(read.date) ? read.date : dayKey() });
+  // Job: the person's jobs where the app knows them, or a typed job number.
+  const jobs = lab ? [] : osJobs();
+  const jobSel = h("select", {}, h("option", { value: "" }, "No job (shop stock)"), ...jobs.map((j) => h("option", { value: j.id }, j.po ? `${j.po} · ${j.name}` : j.name)), h("option", { value: "__typed" }, "Another job: type the number"));
+  const jobTyped = h("input", { type: "text", maxlength: "40", placeholder: "Job number", hidden: jobs.length ? "" : null });
+  if (!jobs.length) jobSel.hidden = true;
+  jobSel.addEventListener("change", () => { jobTyped.hidden = jobSel.value !== "__typed"; });
+  const myT = myTrucks().sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+  const truckSel = mgr ? h("select", {}, h("option", { value: "" }, myT.length ? `${myT[0].name} (yours)` : "No truck (don't add to a truck)"),
+    ...S.trucks.filter((t) => t.active !== false && !(myT[0] && t.id === myT[0].id)).map((t) => h("option", { value: t.id }, t.name))) : null;
+  const truckTxt = mgr ? null : el("b", null, fore ? (myT[0] ? myT[0].name : "No truck assigned to you: items won't go on a truck") : "Your foreman's truck");
+  const list = h("div", { class: "rc-items" });
+  const draw = () => list.replaceChildren(...items.map((x, k) => h("div", { class: "rc-item" },
+    h("input", { class: "rc-name", type: "text", maxlength: "120", value: x.name, placeholder: "Item", "aria-label": "Item", oninput: (e) => { x.name = e.target.value; } }),
+    h("input", { class: "rc-qty", type: "number", inputmode: "decimal", min: "0", step: "any", value: x.qty, placeholder: "Qty", "aria-label": "Quantity", oninput: (e) => { x.qty = e.target.value; } }),
+    h("input", { class: "rc-unit", type: "text", maxlength: "16", value: x.unit, placeholder: "Unit", "aria-label": "Unit", oninput: (e) => { x.unit = e.target.value; } }),
+    h("label", { class: "rc-truck" }, h("input", { type: "checkbox", checked: x.toTruck ? "" : null, onchange: (e) => { x.toTruck = e.target.checked; } }), "Truck"),
+    h("button", { class: "co-x", type: "button", "aria-label": "Remove item", onclick: () => { items.splice(k, 1); draw(); } }, "×"))));
+  draw();
+  const send = h("button", { class: "primary", type: "button", onclick: async () => {
+    const lines = items.filter((x) => x.name.trim()).map((x) => ({ i: x.i, name: x.name.trim(), qty: num(x.qty), unit: x.unit.trim(), toTruck: x.toTruck }));
+    if (!lines.length) { toast("Add at least one item."); return; }
+    if (lines.some((l) => l.toTruck && !(l.qty > 0))) { toast("Put a quantity on every item going on the truck."); return; }
+    const j = jobs.find((x) => x.id === jobSel.value), ex = j ? osExtra(j) : null;
+    const job = j ? { jobNumber: ex.jobNumber || j.po || "", jobName: j.name, asgId: ex.asgId || "", wfJobId: ex.wfJobId || "" } : { jobNumber: jcCleanNo(jobTyped.value), jobName: "" };
+    send.disabled = true; send.textContent = "Sending…";
+    try { const r = await rcCall("submit", { readId: read ? read.readId : "", photo, vendor: vendor.value.trim(), date: date.value, job, lines, truckId: truckSel ? truckSel.value : "" });
+      closeSheet(); toast(r.added ? `Sent. ${r.added} item${r.added === 1 ? "" : "s"} added to ${r.truck}.` : "Receipt sent.", 4500); if (S.view !== "receipts") go("receipts"); }
+    catch (e) { toast(e.message, 6000); send.disabled = false; send.textContent = "Send"; }
+  } }, "Send");
+  openSheet([h("h2", { text: read ? "Check the receipt" : "Type the receipt" }),
+    why ? h("p", { class: "note rc-why", text: why }) : read && read.unreadable ? h("p", { class: "note rc-why", text: "Couldn't read everything: " + read.unreadable }) : h("p", { class: "note", text: "Fix anything that's wrong. Untick items that don't go on the truck (tools, fuel, food)." }),
+    h("img", { class: "rc-thumb", src: photo, alt: "Receipt", onclick: () => openPhotoViewer([photo], 0) }),
+    h("div", { class: "fields" }, h("label", {}, "Store", vendor), h("label", {}, "Date", date),
+      h("label", { class: "full" }, "Job", jobSel, jobTyped), h("label", { class: "full" }, "Materials go on", truckSel || truckTxt)),
+    el("div", "section-title", "Items"), list,
+    h("button", { class: "linkish", type: "button", onclick: () => { items.push({ i: null, name: "", qty: "", unit: "", toTruck: true }); draw(); } }, "+ Add an item"),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), send)]);
+}
+async function openReceipt(r) {
+  const adm = isAdmin(), c = adm && S.rcCost ? S.rcCost.get(r.id) : null, t = ((r.byUid === S.user.uid && !isOversee()) ? RC_TAG_MINE : RC_TAG)[r.status] || ["", r.status];
+  const img = h("div", { class: "rc-photo" }, el("small", "t2", "Loading the picture…"));
+  fb.getDoc(ref("wfReceiptPhotos", r.id)).then((d) => { const src = d.exists() ? d.data().data : ""; img.replaceChildren(src ? h("img", { src, alt: "Receipt", onclick: () => openPhotoViewer([src], 0) }) : el("small", "t2", "No picture.")); })
+    .catch(() => img.replaceChildren(el("small", "t2", "Couldn't load the picture.")));
+  const head = [h("div", { class: "sds-title" }, h("h2", { text: r.vendor || "Receipt" }), el("span", "tag " + t[0], t[1])),
+    el("p", "t2", [r.number, fmtDay(r.date), r.byName, r.jobNumber ? "Job #" + r.jobNumber : "No job", r.truckName ? (r.truckUndone ? `Taken back off ${r.truckName}` : `Added to ${r.truckName}`) : ""].filter(Boolean).join(" · ")),
+    r.reviewNote ? h("div", { class: "asg-back" }, el("b", null, r.status === "rejected" ? "Rejected" : "Office note"), el("p", null, r.reviewNote)) : null, img];
+  if (!adm || !c) {   // crew and field managers: items and quantities, no prices
+    openSheet([...head, el("div", "section-title", "Items"), h("div", { class: "rows" }, ...r.lines.map((l) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, l.name), el("small", null, `${l.qty || ""} ${l.unit || ""}`.trim())), l.toTruck ? el("span", "tag acc", "Truck") : null))),
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Close"))]);
+    return;
+  }
+  // Admin: check and fix the amounts, then approve or reject.
+  const L = (c.lines || r.lines).map((l) => Object.assign({}, l)), taxes = (c.taxes || []).map((x) => Object.assign({}, x));
+  const nIn = (v, on, lbl) => h("input", { type: "number", inputmode: "decimal", step: "0.01", value: v == null ? "" : v, "aria-label": lbl, oninput: (e) => on(e.target.value === "" ? null : r2(num(e.target.value))) });
+  const vendor = h("input", { type: "text", maxlength: "80", value: c.vendor || r.vendor || "" }), date = h("input", { type: "date", value: c.date || r.date || "" });
+  const jobNo = h("input", { type: "text", maxlength: "40", value: c.jobNumber || r.jobNumber || "", placeholder: "Job number" });
+  const pay = h("input", { type: "text", maxlength: "40", value: c.paymentMethod || "" });
+  let sub = c.subtotal, total = c.total;
+  const tbl = h("div", { class: "rc-ctable" }, h("div", { class: "rc-crow rc-ch" }, el("span", null, "Item"), el("span", null, "Qty"), el("span", null, "Each"), el("span", null, "Amount")),
+    ...L.map((l) => h("div", { class: "rc-crow" }, el("span", null, l.name + (l.sku ? ` (${l.sku})` : "")), el("span", null, `${l.qty || ""} ${l.unit || ""}`.trim()),
+      nIn(l.unitPrice, (v) => { l.unitPrice = v; }, "Price each"), nIn(l.lineTotal, (v) => { l.lineTotal = v; }, "Amount"))));
+  const taxBox = h("div", { class: "rc-taxes" });
+  const drawTax = () => taxBox.replaceChildren(...taxes.map((x, k) => h("div", { class: "rc-tax" }, h("input", { type: "text", maxlength: "30", value: x.name, "aria-label": "Tax", oninput: (e) => { x.name = e.target.value; } }),
+    nIn(x.amount, (v) => { x.amount = v; }, "Tax amount"), h("button", { class: "co-x", type: "button", "aria-label": "Remove tax", onclick: () => { taxes.splice(k, 1); drawTax(); } }, "×"))),
+    h("button", { class: "linkish", type: "button", onclick: () => { taxes.push({ name: "HST", amount: null }); drawTax(); } }, "+ Add a tax"));
+  drawTax();
+  const save = async (status, note) => {
+    const now = Date.now(), b = fb.writeBatch(db), jn = jcCleanNo(jobNo.value);
+    b.update(ref("wfReceiptCosts", r.id), { status, vendor: vendor.value.trim(), date: date.value, jobNumber: jn, lines: L, subtotal: sub, taxes: taxes.filter((x) => x.name || x.amount != null), total, paymentMethod: pay.value.trim(), updatedAt: now });
+    const u = { status, vendor: vendor.value.trim(), date: date.value, jobNumber: jn, reviewedAt: now, reviewedBy: S.me.name || "", updatedAt: now };
+    if (note != null) u.reviewNote = note;
+    if (status === "rejected" && r.truckId && (r.truckApplied || []).length && !r.truckUndone && confirm(`Take the ${r.truckApplied.length} item${r.truckApplied.length === 1 ? "" : "s"} back off ${r.truckName}?`)) {
+      r.truckApplied.forEach((a) => b.update(fb.doc(db, "trucks", r.truckId, "lines", a.lineId), { qty: fb.increment(-num(a.qty)), updatedAt: now })); u.truckUndone = true; }
+    b.update(ref("wfReceipts", r.id), u);
+    try { await b.commit(); closeSheet(); toast(status === "approved" ? "Approved" : status === "rejected" ? "Rejected" : "Saved"); } catch (e) { toast(errText(e)); }
+  };
+  openSheet([...head,
+    h("div", { class: "fields" }, h("label", {}, "Store", vendor), h("label", {}, "Date", date), h("label", {}, "Job number", jobNo), h("label", {}, "Paid with", pay)),
+    el("div", "section-title", "Items"), tbl,
+    h("div", { class: "fields rc-sums" }, h("label", {}, "Subtotal", nIn(sub, (v) => { sub = v; }, "Subtotal")), h("label", {}, "Total", nIn(total, (v) => { total = v; }, "Total"))),
+    el("div", "section-title", "Taxes"), taxBox,
+    c.unreadable ? h("p", { class: "note", text: "Reader's note: " + c.unreadable }) : null,
+    h("p", { class: "note", text: `Read by ${r.readBy === "claude" ? "Claude from the picture" : "typing (no amounts were read): fill them in from the picture"}. Job costing uses the subtotal (before tax).` }),
+    h("div", { class: "rc-qb" }, el("b", null, "QuickBooks"), el("span", "tag", "Not synced"), el("small", "t2", "QuickBooks sync isn't turned on yet. Receipts keep this status so they can be synced later.")),
+    h("div", { class: "actions" },
+      r.status !== "rejected" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it rejected? (the sender sees this)"); if (why != null) save("rejected", why.trim()); } }, "Reject") : null,
+      h("button", { class: "secondary", type: "button", onclick: () => save(r.status) }, "Save"),
+      r.status !== "approved" ? h("button", { class: "primary", type: "button", onclick: () => save("approved") }, "Approve") : null)]);
 }
 
 /* ================================================================
@@ -11104,6 +11278,7 @@ function renderLabHome(view) {
   view.append(h("div", { class: "me-tiles lab-tiles" },
     h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${v.pending ? ` · ${v.pending} pending` : ""}`)),
     h("button", { class: "me-tile", type: "button", onclick: openWriteUps }, el("b", null, "Write-ups"), wuBadge(lvl)),
+    h("button", { class: "me-tile", type: "button", onclick: () => go("receipts") }, el("b", null, "Receipts"), el("span", "t2", "Scan a receipt for materials you bought")),
     h("button", { class: "me-tile", type: "button", onclick: openMyPPE }, el("b", null, "My PPE"), el("span", "t2", "What you've been issued")),
     h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
     h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));

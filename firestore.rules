@@ -1,4 +1,4 @@
-// stockroom-rules v95: check this line in the Firebase console to see which version is live.
+// stockroom-rules v96: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -527,6 +527,27 @@ service cloud.firestore {
     match /wfGpsGeo/{id} { allow read, write: if false; }
     // v95 Jobber link. Tokens and report snapshots are server-only. Admins read the link's status and
     // choose the checklists every Jobber job gets.
+    // v96 Receipts. The server (receiptApi) creates them after reading the picture and adds the materials to the truck.
+    // wfReceipts has no prices: the sender, field managers and admins read it. Prices, taxes and the QuickBooks
+    // status are in wfReceiptCosts, admins only. Admins review (approve, fix, reject); nobody deletes.
+    match /wfReceipts/{id} {
+      allow read: if isAdmin() || isFM() || (self() && resource.data.byUid == request.auth.uid);
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'vendor', 'date', 'jobNumber', 'jobName', 'lines', 'reviewedAt', 'reviewedBy', 'reviewNote', 'truckUndone', 'updatedAt'])
+        && request.resource.data.status in ['new', 'approved', 'rejected'];
+      allow create, delete: if false;
+    }
+    match /wfReceiptCosts/{id} {
+      allow read: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'vendor', 'date', 'jobNumber', 'lines', 'subtotal', 'taxes', 'total', 'paymentMethod', 'cardLast4', 'updatedAt'])
+        && request.resource.data.status in ['new', 'approved', 'rejected'];
+      allow create, delete: if false;
+    }
+    match /wfReceiptPhotos/{id} {
+      allow read: if isAdmin() || isFM() || (self() && resource.data.byUid == request.auth.uid);
+      allow write: if false;
+    }
+    match /wfReceiptReads/{id} { allow read, write: if false; }
+    match /wfReceiptUsage/{id} { allow read, write: if false; }
     match /wfJobberAuth/{id} { allow read, write: if false; }
     match /wfJobberReports/{id} { allow read, write: if false; }
     match /wfJobberMeta/{id} {

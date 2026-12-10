@@ -1,9 +1,9 @@
 {
-  "version": 137,
-  "date": "2026-12-09",
+  "version": 138,
+  "date": "2026-12-10",
   "notes": [
-    "Foremen: Assignments starts with a Load assignments button that brings in your crew's Jobber jobs for today. Start, then End: End adds the day's report (times, crew, checklists, photos, notes, flagged items, no prices) to the job in Jobber as a note. Jobs that run several days pick up where you left off.",
-    "Admins: Admin Tools > Jobber to connect Jobber, link each crew to its Jobber people, and pick the checklists every Jobber job gets."
+    "Receipts: foremen and crew members take a picture of a receipt. The app reads the items, they check them, and the materials go on the foreman's truck. Crews never see prices.",
+    "Admins: Admin Tools > Receipts to check the amounts, then approve or reject (rejecting takes the items back off the truck). Receipts count toward the job's costs (before tax) as soon as they are sent, unless rejected. QuickBooks sync is ready to turn on later."
   ],
   "releases": [
     {

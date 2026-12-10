@@ -1,4 +1,4 @@
 {
   "firestore": { "rules": "firestore.rules" },
-  "functions": [{ "source": "functions", "codebase": "default", "ignore": ["node_modules", ".git", "*.local", "setup.sh"] }]
+  "functions": [{ "source": "functions", "codebase": "default", "ignore": ["node_modules", ".git", "*.local", "setup.sh", "QUICKBOOKS.md"] }]
 }
