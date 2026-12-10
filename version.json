@@ -1,10 +1,10 @@
 {
-  "version": 146,
+  "version": 147,
   "date": "2026-12-10",
   "notes": [
-    "The user agreement is back, updated to version 1.2: section 7 now says the app records the IP address, device details and a device code at sign-in.",
-    "Everyone except admins is asked to read and accept it the next time they open the app. Admins aren't asked.",
-    "Admin Tools \u203a Agreements shows who has accepted; admins are marked Not required."
+    "Trucks now has three sections: Trucks, Trailers and Machines (excavators, skid steers and the like). Tap Trailers or Machines at the top, then Add trailer or Add machine.",
+    "Each one has a name, unit #, type, year/make/model, serial or VIN, photo, who has it, where it's kept and notes. Trailers also have plate, GVWR and the truck that usually pulls them; machines have an hour meter.",
+    "Download a list of trailers or machines as a spreadsheet (CSV)."
   ],
   "releases": [
     {

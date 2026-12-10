@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 146; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 147; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -269,7 +269,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -325,6 +325,8 @@ function startData() {
   const truckSort = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true });
   listen(isStaff() ? col("trucks") : fb.query(col("trucks"), fb.where("assignedUid", "==", S.user.uid)),
     (s) => { S.trucks = docs(s).sort(truckSort); render(); });
+  if (isStaff()) S.unsubs.push(fb.onSnapshot(col("wfEquip"), (s) => { S.equip = docs(s).sort(truckSort); S.equipErr = ""; if (S.view === "fleet" || S.view === "trucks" || (S.view === "admintools" && S.atTab === "trucks")) render(); },
+    (e) => { console.warn(e); S.equipErr = String(e.code || "").includes("permission") ? "rules" : "load"; }));
   if (isStaff()) {
     listen(fb.query(col("log"), fb.orderBy("at", "desc"), fb.limit(400)), (s) => { S.log = docs(s); if (S.view === "log") render(); });
     listen(fb.query(col("checkouts"), fb.orderBy("at", "desc"), fb.limit(300)), (s) => { S.checkouts = docs(s); render(); });
@@ -1554,6 +1556,7 @@ function renderTrucks(view, extra) {
   stopTruckLines();
   $("viewTitle").textContent = "Trucks";
   view.replaceChildren();
+  if (isStaff() && fleetKindTabs(view)) return;
   if (isStaff()) view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openTruckForm(null) }, "Add truck")));
   if (!visible.length) {
     view.append(h("div", { class: "empty" }, h("h2", { text: "No trucks yet" }),
@@ -9445,6 +9448,7 @@ function renderFleetView(view) {
 }
 // Admin Tools › Trucks: the whole fleet at a glance.
 function renderFleet(view) {
+  if (fleetKindTabs(view)) return;
   const trucks = S.trucks.filter((t) => t.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
   const ccN = trucks.filter((t) => ccToday(t)).length, openR = e1Open(), badCc = S.ccs.filter(ccNeedsFix), toReview = S.e1s.filter((f) => f.kind === "done" && f.status === "done");
   view.append(h("div", { class: "ft-sum" }, ...[[trucks.length, "Trucks"], [`${ccN}/${trucks.length}`, "Circle checks today"], [badCc.length, "Defects to fix", badCc.length ? "out" : ""], [openR.length, "Open repairs", openR.length ? "out" : ""]]
@@ -9473,6 +9477,124 @@ function exportFleet() {
   S.trucks.forEach((t) => { const o = oilStatus(t), cc = ccToday(t);
     rows.push([t.name, t.code || "", t.plate || "", t.vehicle || "", t.assignedName || "", t.odometer != null ? Math.round(t.odometer) : "", o.lastKm != null ? o.lastKm : "", o.known ? o.next : "", o.known ? o.left : "", cc ? (cc.defects ? cc.defects + " defects" : "OK") : "No", e1Open(t).length]); });
   shareFile(`fleet-${dayKey()}.csv`, toCsv(rows), "text/csv");
+}
+
+// ---- Trailers and machines (v147): listed beside the trucks, in wfEquip. Office staff add and edit them.
+// Trucks / Trailers / Machines switch at the top of a trucks list. Returns true when it drew trailers or machines instead.
+function fleetKindTabs(view) {
+  const ek = S.fleetKind || "trucks", eq = S.equip || [];
+  const nOf = (k) => eq.filter((x) => x.kind === k && x.active !== false).length;
+  view.append(h("div", { class: "chips page-tabs fleet-kinds", role: "tablist" }, ...[["trucks", "Trucks", S.trucks.filter((t) => t.active !== false).length], ["trailer", "Trailers", nOf("trailer")], ["machine", "Machines", nOf("machine")]]
+    .map(([k, l, n]) => h("button", { class: "chip", type: "button", role: "tab", "aria-pressed": String(ek === k), onclick: () => { S.fleetKind = k; window.scrollTo(0, 0); render(); } }, l, el("span", "n", String(n))))));
+  if (ek === "trucks") return false;
+  renderEquip(view, ek); return true;
+}
+const EQ = {
+  trailer: { one: "trailer", One: "Trailer", many: "Trailers", types: ["Dump", "Flatbed / deck", "Enclosed / cargo", "Equipment / float", "Utility"] },
+  machine: { one: "machine", One: "Machine", many: "Machines", types: ["Mini excavator", "Excavator", "Skid steer", "Compact track loader", "Backhoe", "Mini loader", "Power buggy / dumper", "Compactor / plate tamper", "Generator", "Pump"] },
+};
+const fmtHours = (n) => `${num(n).toLocaleString("en-CA", { maximumFractionDigits: 1 })} h`;
+function eqIcon(kind) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.9"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round");
+  s.innerHTML = kind === "trailer" ? '<path d="M3 7h14v8H3zM17 13h5"/><circle cx="8" cy="17.5" r="1.8"/><circle cx="12.5" cy="17.5" r="1.8"/>'
+    : '<path d="M3 18h11M4 18v-4h8v4M6 14v-3h4l2 3"/><path d="M12 11l4-6 4 4-2 3"/><path d="M18 12v3h-2"/><circle cx="6" cy="19" r="1"/><circle cx="11" cy="19" r="1"/>';
+  return s;
+}
+const eqPhoto = (x, cls) => x.photo ? h("img", { class: cls, src: x.photo, alt: x.name }) : h("div", { class: cls + " none" }, eqIcon(x.kind));
+const eqWhere = (x) => [x.assignedName ? "With " + x.assignedName : "", x.kind === "trailer" && x.truckName ? "Pulled by " + x.truckName : "", x.location || ""].filter(Boolean).join(" · ");
+function renderEquip(view, kind) {
+  const K = EQ[kind], all = (S.equip || []).filter((x) => x.kind === kind);
+  if (S.equipErr === "rules") view.append(h("p", { class: "error", text: "Trailers and machines need the new database rules (v102). Publish them in the Firebase console, then reopen the app." }));
+  view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openEquipForm(null, kind) }, "Add " + K.one),
+    all.length ? h("button", { class: "secondary", type: "button", onclick: () => exportEquip(kind) }, `Download ${K.many.toLowerCase()} list (CSV)`) : null));
+  if (!all.length) { view.append(h("div", { class: "empty" }, h("h2", { text: `No ${K.many.toLowerCase()} yet` }), h("p", { text: kind === "trailer" ? "Add each trailer with its plate, type and the truck that usually pulls it." : "Add each machine (excavators, skid steers and the like) with its serial number and hour meter." }))); return; }
+  for (const [label, list] of [["In service", all.filter((x) => x.active !== false)], ["Out of service", all.filter((x) => x.active === false)]]) {
+    if (!list.length) continue;
+    view.append(el("div", "section-title", label), h("div", { class: "rows ft-list" }, ...list.map((x) => h("button", { class: "row ft-row", type: "button", onclick: () => openEquip(x.id) },
+      h("span", { class: "ft-thumbw" }, eqPhoto(x, "ft-thumb")),
+      h("span", { class: "sds-row-main" }, el("b", null, [x.name, x.unit].filter(Boolean).join(" · ")),
+        el("small", null, [x.type, x.vehicle, kind === "trailer" ? x.plate : x.hours != null ? fmtHours(x.hours) : ""].filter(Boolean).join(" · ") || K.One),
+        eqWhere(x) ? el("small", null, eqWhere(x)) : null),
+      el("span", "chev", "›")))));
+  }
+}
+function openEquip(id) {
+  const x = (S.equip || []).find((e) => e.id === id); if (!x) return;
+  const K = EQ[x.kind] || EQ.machine;
+  const kv = h("dl", { class: "kv" }); const add = (k, v) => { if (v != null && v !== "") kv.append(h("dt", { text: k }), h("dd", { "data-notr": "", text: String(v) })); };
+  add("Unit #", x.unit); add("Type", x.type); add("Year, make & model", x.vehicle); add(x.kind === "trailer" ? "VIN / serial #" : "Serial #", x.serial);
+  if (x.kind === "trailer") { add("Plate", [x.plate, x.plate ? CC_PROV[x.plateProv] || "" : ""].filter(Boolean).join(" · ")); add("GVWR", x.gvwr != null ? `${num(x.gvwr).toLocaleString("en-CA")} kg` : ""); add("Usually pulled by", x.truckName); }
+  else add("Hour meter", x.hours != null ? `${fmtHours(x.hours)}${x.hoursAt ? " (as of " + fmtDate(x.hoursAt) + ")" : ""}` : "");
+  add("With", x.assignedName); add("Where it's kept", x.location); add("Status", x.active === false ? "Out of service" : "In service");
+  openSheet([h("h2", { "data-notr": "", text: x.name }), x.photo ? h("img", { class: "eq-photo", src: x.photo, alt: x.name, onclick: () => openPhotoViewer([x.photo], 0) }) : null, kv,
+    x.notes ? h("div", {}, el("div", "section-title", "Notes"), h("p", { class: "co-text", text: x.notes })) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => openEquipForm(x, x.kind) }, "Edit"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function openEquipForm(x, kind) {
+  const K = EQ[kind], err = h("div", { class: "error", hidden: true });
+  const inp = (v, max, ph, more) => h("input", Object.assign({ value: v != null ? v : "", maxlength: String(max), placeholder: ph || "" }, more || {}));
+  const name = inp(x && x.name, 60, kind === "trailer" ? "e.g. Dump trailer 2" : "e.g. Mini ex 1");
+  const unit = inp(x && x.unit, 20, "e.g. T2", { autocapitalize: "characters" });
+  const listId = "eq-types-" + kind;
+  const type = inp(x && x.type, 40, "Pick or type", { list: listId });
+  const types = h("datalist", { id: listId }, ...K.types.map((t) => h("option", { value: t })));
+  const vehicle = inp(x && x.vehicle, 60, kind === "trailer" ? "e.g. 2020 K-Line 14 ft" : "e.g. 2019 Kubota KX040");
+  const serial = inp(x && x.serial, 40, "", { autocapitalize: "characters" });
+  const plate = inp(x && x.plate, 20, "Plate", { autocapitalize: "characters" });
+  const plateProv = h("select", {}, ...Object.entries(CC_PROV).map(([k, l]) => h("option", { value: k, selected: ccProv(x) === k }, l)));
+  const gvwr = h("input", { type: "number", inputmode: "numeric", min: "0", step: "1", placeholder: "kg", value: x && x.gvwr != null ? x.gvwr : "" });
+  const hours = h("input", { type: "number", inputmode: "decimal", min: "0", step: "0.1", placeholder: "Hours", value: x && x.hours != null ? x.hours : "" });
+  const truck = h("select", {}, h("option", { value: "" }, "None"), ...S.trucks.map((t) => h("option", { value: t.id, selected: !!x && x.truckId === t.id }, t.name)));
+  const people = S.users.filter((u) => u.active).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const who = h("select", {}, h("option", { value: "" }, "No one"), ...people.map((u) => h("option", { value: u.id, selected: !!x && x.assignedUid === u.id }, u.name)));
+  const location = inp(x && x.location, 80, "e.g. Shop yard");
+  const notes = h("textarea", { maxlength: "1000" }); notes.value = x ? x.notes || "" : "";
+  const active = h("input", { type: "checkbox", checked: !x || x.active !== false });
+  let photo = x ? x.photo || null : null;
+  const pimg = h("div", { class: "tf-photo" }), pfile = h("input", { type: "file", accept: "image/*", hidden: "" });
+  const drawP = () => pimg.replaceChildren(photo ? h("img", { src: photo, alt: "" }) : el("span", "t2", "No photo"), h("button", { class: "secondary", type: "button", onclick: () => pfile.click() }, photo ? "Change photo" : "Add photo"), photo ? h("button", { class: "linkish", type: "button", onclick: () => { photo = null; drawP(); } }, "Remove") : null);
+  pfile.addEventListener("change", async () => { const f = pfile.files && pfile.files[0]; pfile.value = ""; if (!f) return; try { photo = await shrinkImage(f, 800, true); drawP(); } catch (e) { toast("Couldn't read that photo."); } });
+  drawP();
+  const save = h("button", { class: "primary", type: "button" }, x ? "Save" : "Add " + K.one);
+  save.onclick = async () => {
+    err.hidden = true;
+    if (!name.value.trim()) { err.textContent = `Give the ${K.one} a name.`; err.hidden = false; return; }
+    const u = userById(who.value), t = S.trucks.find((y) => y.id === truck.value);
+    const data = { kind, name: name.value.trim(), unit: unit.value.trim(), type: type.value.trim(), vehicle: vehicle.value.trim(), serial: serial.value.trim(), photo,
+      assignedUid: u ? u.id : "", assignedName: u ? u.name : "", location: location.value.trim(), notes: notes.value.trim(), active: active.checked, updatedAt: Date.now(), updatedBy: S.me.name || "" };
+    if (kind === "trailer") Object.assign(data, { plate: plate.value.trim(), plateProv: plateProv.value, gvwr: optNum(gvwr.value), truckId: t ? t.id : "", truckName: t ? t.name : "" });
+    else { const hv = optNum(hours.value); data.hours = hv; if (hv != null && (!x || x.hours !== hv)) data.hoursAt = Date.now(); else if (x && x.hoursAt) data.hoursAt = x.hoursAt; }
+    save.disabled = true;
+    try {
+      if (x) await fb.setDoc(fb.doc(db, "wfEquip", x.id), Object.assign({ createdAt: x.createdAt || Date.now() }, data));
+      else await fb.setDoc(fb.doc(col("wfEquip")), Object.assign({ createdAt: Date.now() }, data));
+    } catch (e) { save.disabled = false; err.textContent = (String(e.code || "").includes("permission") ? "The database rules for trailers and machines (v102) aren't published yet. " : "Couldn't save. ") + errText(e); err.hidden = false; return; }
+    closeSheet(); toast(x ? "Saved" : "Added " + data.name);
+  };
+  const del = x ? h("button", { class: "linkish danger", type: "button", onclick: async () => {
+    if (!confirm(`Delete ${x.name}? This can't be undone.`)) return;
+    try { await fb.deleteDoc(fb.doc(db, "wfEquip", x.id)); closeSheet(); toast("Deleted " + x.name); } catch (e) { toast("Couldn't delete. " + errText(e)); } } }, `Delete this ${K.one}`) : null;
+  openSheet([h("h2", { text: x ? K.One + " settings" : "Add " + K.one }),
+    h("div", { class: "fields" },
+      h("label", {}, "Name", name), h("label", {}, "Unit #", unit), h("label", {}, "Type", type, types), h("label", {}, "Year, make & model", vehicle),
+      h("label", {}, kind === "trailer" ? "VIN / serial #" : "Serial #", serial),
+      ...(kind === "trailer" ? [h("label", {}, "Plate", plate), h("label", {}, "Plate province", plateProv), h("label", {}, "GVWR (kg)", gvwr, h("span", { class: "hint", text: "On the trailer's VIN plate." })),
+        h("label", {}, "Usually pulled by", truck)]
+        : [h("label", {}, "Hour meter", hours, h("span", { class: "hint", text: "Today's date is saved with a new reading." }))]),
+      h("label", {}, "With (person)", who), h("label", {}, "Where it's kept", location),
+      h("div", { class: "full" }, el("div", "section-title", "Photo"), pimg, pfile),
+      h("label", { class: "full" }, "Notes", notes),
+      h("label", { class: "check full" }, active, el("span", null, "In service"))),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => x ? openEquip(x.id) : closeSheet() }, "Cancel"), save), del]);
+}
+function exportEquip(kind) {
+  const tr = kind === "trailer";
+  const rows = [["Name", "Unit #", "Type", "Year, make & model", tr ? "VIN / serial #" : "Serial #", ...(tr ? ["Plate", "Province", "GVWR (kg)", "Usually pulled by"] : ["Hour meter", "Hours as of"]), "With", "Where it's kept", "In service", "Notes"]];
+  (S.equip || []).filter((x) => x.kind === kind).forEach((x) => rows.push([x.name, x.unit || "", x.type || "", x.vehicle || "", x.serial || "",
+    ...(tr ? [x.plate || "", x.plate ? CC_PROV[x.plateProv] || "" : "", x.gvwr != null ? x.gvwr : "", x.truckName || ""] : [x.hours != null ? x.hours : "", x.hoursAt ? new Date(x.hoursAt).toLocaleDateString("en-CA") : ""]),
+    x.assignedName || "", x.location || "", x.active === false ? "No" : "Yes", x.notes || ""]));
+  shareFile(`${EQ[kind].many.toLowerCase()}-${dayKey()}.csv`, toCsv(rows), "text/csv");
 }
 
 /* ================================================================
