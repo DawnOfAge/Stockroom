@@ -1,10 +1,10 @@
 {
-  "version": 142,
+  "version": 143,
   "date": "2026-12-10",
   "notes": [
-    "Onsite Tools has a Technician FAQ: questions crews have on the job (crack injection, waterproofing, excavation, piers, concrete, drainage, materials), with the office's answers. Search it or pick a topic.",
-    "Admins write and edit the questions and answers right in the FAQ, move them up or down, and choose which ones crews see (Show to crews). A list of suggested questions can be added as hidden drafts to fill in.",
-    "Questions and answers show exactly as the office wrote them; they are not machine-translated."
+    "Onsite Tools has a new Resources section: pages on tools, materials and procedures, written by the office. Search them or pick Tools, Materials or Procedures.",
+    "Each page can have a big cover picture that drifts as you scroll (parallax), headings, numbered steps, bullet points, red safety warnings, tips, wide photo bands inside the text, a photo gallery and PDF or other files (up to 10 MB each).",
+    "Admins write and edit pages right in Resources, order them, and choose which ones crews see (Show to crews). Pictures and files stay hidden with the page until then."
   ],
   "releases": [
     {

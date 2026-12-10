@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 142; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 143; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -380,18 +380,18 @@ function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isTemp()) return ["home", "asg"];
   if (isLab()) return ["home", "receipts"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : []);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["supinv", "receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["supinv", "receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -497,7 +497,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6722,6 +6722,270 @@ function coRow(c, showWho) {
     h("span", { class: "sds-row-main" }, el("b", null, `${c.number} · ${coJob(c)}`), el("small", null, [showWho ? c.createdByName : "", fmtWhen(c.createdAt), (c.problem || "").slice(0, 70)].filter(Boolean).join(" · "))),
     el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
 }
+// ---- Resources (v143): pages on tools, materials and procedures. Admins write them; crews read the ones marked Show to crews.
+// A page (wfRes) holds the text; its cover and photos are wfResImg docs, its attachments are wfResParts pieces.
+// Everything on a page is office-typed, so it is never machine-translated (data-notr).
+const RES_CATS = [["tools", "Tools"], ["materials", "Materials"], ["procedures", "Procedures"], ["other", "Other"]];
+const RES_CAT_NAME = Object.fromEntries(RES_CATS);
+const RES_CHUNK = 700000, RES_FILE_MAX = 10 * 1048576, RES_FILES_MAX = 10, RES_PHOTOS_MAX = 20;
+const resCatIdx = (c) => { const i = RES_CATS.findIndex(([k]) => k === c); return i < 0 ? 99 : i; };
+const resSort = (a, b) => resCatIdx(a.cat) - resCatIdx(b.cat) || (a.order || 0) - (b.order || 0) || String(a.title).localeCompare(String(b.title));
+function resErr(e) { return String((e && e.code) || "").includes("permission") ? "Publish the latest rules (v101) first." : "Couldn't load. Check your signal and try again."; }
+async function resLoad(force) {
+  if (S.resLoaded && !force) return;
+  const q = isAdmin() ? col("wfRes") : fb.query(col("wfRes"), fb.where("published", "==", true));
+  try { S.res = (await fb.getDocs(q)).docs.map((d) => Object.assign({ id: d.id }, d.data())).sort(resSort); S.resErr = null; }
+  catch (e) { console.warn(e); S.resErr = resErr(e); S.res = S.res || []; }
+  S.resLoaded = true;
+}
+async function resImages(id) {
+  const q = isAdmin() ? fb.query(col("wfResImg"), fb.where("resId", "==", id)) : fb.query(col("wfResImg"), fb.where("resId", "==", id), fb.where("pub", "==", true));
+  return (await fb.getDocs(q)).docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.order || 0) - (b.order || 0));
+}
+const nnAppend = (n, ...k) => n.append(...k.flat().filter((c) => c != null && c !== false));
+const nnReplace = (n, ...k) => n.replaceChildren(...k.flat().filter((c) => c != null && c !== false));
+const resRedraw = () => { if (S.view === "resources") { renderResources($("view")); requestAnimationFrame(parUpdate); } };
+function openResources(id) { S.resId = id || null; S.resEdit = null; S.resLoaded = false; go("resources"); }
+
+// Parallax: pictures inside .par move slower than the page as it scrolls (off for reduced motion).
+const PAR_MQ = window.matchMedia("(prefers-reduced-motion: reduce)");
+let parTick = false;
+function parUpdate() {
+  parTick = false; if (PAR_MQ.matches) return;
+  const vh = window.innerHeight || 800;
+  document.querySelectorAll(".par img").forEach((img) => {
+    const r = img.parentElement.getBoundingClientRect(); if (r.bottom < -50 || r.top > vh + 50) return;
+    const p = (r.top + r.height / 2 - vh / 2) / vh;   // -1 … 1 as it crosses the screen
+    img.style.transform = `translate3d(0, ${(-p * 18).toFixed(2)}%, 0)`;
+  });
+}
+window.addEventListener("scroll", () => { if (!parTick) { parTick = true; requestAnimationFrame(parUpdate); } }, { passive: true });
+window.addEventListener("resize", () => requestAnimationFrame(parUpdate));
+function parBand(src, alt, cls, onclick) {
+  const img = h("img", { src, alt: alt || "", loading: "lazy", decoding: "async" });
+  img.addEventListener("load", () => requestAnimationFrame(parUpdate));
+  return h("div", { class: "par " + (cls || ""), onclick, role: onclick ? "button" : null, tabindex: onclick ? "0" : null }, img);
+}
+function resPhotoOpen(p) {
+  openSheet([p.caption ? h("h2", { "data-notr": true, text: p.caption }) : h("h2", { text: "Photo" }),
+    h("img", { src: p.data, alt: p.caption || "", style: "display:block;max-width:100%;max-height:70vh;margin:8px auto;border-radius:10px;object-fit:contain" })]);
+}
+
+// The page text. One line each:  # Heading · 1. Step · - Point · ! Safety warning · > Tip · [photo 2] · anything else is a paragraph.
+function resBody(text, photos, used) {
+  const out = []; let list = null, kind = null, para = [];
+  const flushPara = () => { if (para.length) { out.push(h("p", { class: "res-p", "data-notr": true, text: para.join("\n") })); para = []; } };
+  const flushList = () => { list = null; kind = null; };
+  String(text || "").replace(/\r/g, "").split("\n").forEach((raw) => {
+    const line = raw.trim(); let m;
+    if (!line) { flushPara(); flushList(); return; }
+    if ((m = line.match(/^\[photo\s*(\d+)\]$/i))) {
+      flushPara(); flushList(); const p = photos[+m[1] - 1];
+      if (p) { used.add(p.id); out.push(h("figure", { class: "res-fig" }, parBand(p.data, p.caption, "par-band", () => resPhotoOpen(p)), p.caption ? h("figcaption", { "data-notr": true, text: p.caption }) : null)); }
+      return;
+    }
+    if ((m = line.match(/^#{1,3}\s+(.+)$/))) { flushPara(); flushList(); out.push(h("h3", { class: "res-h", "data-notr": true, text: m[1] })); return; }
+    if ((m = line.match(/^\d+[.)]\s+(.+)$/))) { flushPara(); if (kind !== "ol") { list = h("ol", { class: "res-steps" }); kind = "ol"; out.push(list); } list.append(h("li", { "data-notr": true, text: m[1] })); return; }
+    if ((m = line.match(/^[-•*]\s+(.+)$/))) { flushPara(); if (kind !== "ul") { list = h("ul", { class: "res-list" }); kind = "ul"; out.push(list); } list.append(h("li", { "data-notr": true, text: m[1] })); return; }
+    if ((m = line.match(/^!\s*(.+)$/))) { flushPara(); flushList(); out.push(h("div", { class: "res-call res-warn" }, el("b", null, "⚠ Safety"), h("span", { "data-notr": true, text: m[1] }))); return; }
+    if ((m = line.match(/^>\s*(.+)$/))) { flushPara(); flushList(); out.push(h("div", { class: "res-call res-tip" }, el("b", null, "Tip"), h("span", { "data-notr": true, text: m[1] }))); return; }
+    flushList(); para.push(line);
+  });
+  flushPara(); return out;
+}
+
+function renderResources(view) {
+  $("viewTitle").textContent = "Resources";
+  view.replaceChildren();
+  if (S.resEdit) return renderResEdit(view);
+  if (!S.resLoaded) { nnAppend(view, h("p", { class: "note", text: "Loading…" })); resLoad().then(() => { resRedraw(); }); return; }
+  if (S.resId) return renderResPage(view);
+  nnAppend(view, h("button", { class: "linkish at-back", type: "button", onclick: () => go("onsite") }, "‹ Onsite Tools"));
+  if (S.resErr) { nnAppend(view, h("p", { class: "error", text: S.resErr })); return; }
+  const all = S.res || [], f = S.resCat || "all", q = (S.resQ || "").trim().toLowerCase();
+  const search = h("input", { type: "search", class: "faq-search", placeholder: "Search tools, materials, procedures", "aria-label": "Search resources", value: S.resQ || "" });
+  const listBox = h("div", { class: "res-cards" });
+  const draw = () => {
+    const qq = (S.resQ || "").trim().toLowerCase();
+    const shown = all.filter((x) => (f === "all" || x.cat === f) && (!qq || [x.title, x.summary, x.body].join(" ").toLowerCase().includes(qq)));
+    if (!shown.length) { listBox.replaceChildren(h("p", { class: "note", text: all.length ? "Nothing matches." : isAdmin() ? "No resources yet. Tap + New resource to write the first page." : "Nothing here yet. The office is adding pages on tools, materials and procedures." })); return; }
+    const out = []; let last = null;
+    shown.forEach((x) => {
+      if (x.cat !== last) { last = x.cat; out.push(el("div", "section-title", RES_CAT_NAME[x.cat] || "Other")); }
+      const same = shown.filter((y) => y.cat === x.cat), pos = same.indexOf(x);
+      out.push(h("div", { class: "res-card-wrap" },
+        h("button", { class: "res-card" + (x.published ? "" : " faq-draft"), type: "button", onclick: () => { S.resId = x.id; window.scrollTo(0, 0); render(); } },
+          x.thumb ? h("img", { class: "res-thumb", src: x.thumb, alt: "" }) : h("span", { class: "res-thumb res-thumb-none" }, homeIcon(x.cat === "tools" ? "e1" : x.cat === "materials" ? "stockroom" : x.cat === "procedures" ? "checklist" : "documents")),
+          h("span", { class: "res-card-t" }, h("b", { "data-notr": true, text: x.title }), x.summary ? h("small", { "data-notr": true, text: x.summary }) : null,
+            isAdmin() && !x.published ? el("span", "tag low", "Hidden") : null)),
+        isAdmin() && same.length > 1 ? h("div", { class: "faq-tools" },
+          pos > 0 ? h("button", { class: "linkish", type: "button", onclick: () => resSwap(x, same[pos - 1]) }, "↑ Up") : null,
+          pos < same.length - 1 ? h("button", { class: "linkish", type: "button", onclick: () => resSwap(x, same[pos + 1]) }, "↓ Down") : null) : null));
+    });
+    listBox.replaceChildren(...out);
+  };
+  search.oninput = () => { S.resQ = search.value; draw(); };
+  const present = RES_CATS.filter(([k]) => all.some((x) => x.cat === k));
+  nnAppend(view, h("p", { class: "note", text: isAdmin() ? "Pages on tools, materials and procedures. Crews only see pages you mark Show to crews." : "Pages from the office on tools, materials and procedures." }),
+    isAdmin() ? h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: () => resEditStart(null) }, "+ New resource")) : null,
+    search, present.length > 1 ? h("div", { class: "seg faq-cats" }, ...[["all", "All"], ...present].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.resCat = k; render(); } }, l))) : null,
+    listBox);
+  draw();
+}
+async function resSwap(a, b) {
+  let oa = a.order || 0, ob = b.order || 0; if (oa === ob) ob = oa + 1;
+  try { const wb = fb.writeBatch(db); wb.update(ref("wfRes", a.id), { order: ob }); wb.update(ref("wfRes", b.id), { order: oa }); await wb.commit(); a.order = ob; b.order = oa; S.res.sort(resSort); render(); }
+  catch (e) { console.warn(e); toast("Couldn't move it. Try again."); }
+}
+
+function renderResPage(view) {
+  const x = (S.res || []).find((r) => r.id === S.resId);
+  nnAppend(view, h("button", { class: "linkish at-back", type: "button", onclick: () => { S.resId = null; render(); } }, "‹ Resources"));
+  if (!x) { nnAppend(view, h("p", { class: "note", text: "This page isn't available any more." })); return; }
+  const box = h("article", { class: "res-page" });
+  nnAppend(view, box);
+  const draw = (imgs, err) => {
+    const cover = imgs.find((i) => i.kind === "cover"), photos = imgs.filter((i) => i.kind === "photo"), used = new Set();
+    const head = cover ? h("header", { class: "res-hero" }, parBand(cover.data, x.title, "par-hero"), h("div", { class: "res-hero-t" }, el("span", "res-cat", RES_CAT_NAME[x.cat] || "Other"), h("h2", { "data-notr": true, text: x.title })))
+      : h("header", { class: "res-head" }, el("span", "res-cat", RES_CAT_NAME[x.cat] || "Other"), h("h2", { "data-notr": true, text: x.title }));
+    const body = resBody(x.body, photos, used);
+    const rest = photos.filter((p) => !used.has(p.id));
+    nnReplace(box, head,
+      isAdmin() ? h("div", { class: "actions res-admin" }, x.published ? null : el("span", "tag low", "Hidden from crews"), h("button", { class: "secondary", type: "button", onclick: () => resEditStart(x) }, "Edit page")) : null,
+      x.summary ? h("p", { class: "res-sum", "data-notr": true, text: x.summary }) : null,
+      ...body,
+      err ? h("p", { class: "note", text: err }) : null,
+      rest.length ? el("div", "section-title", "Photos") : null,
+      rest.length ? h("div", { class: "res-gallery" }, ...rest.map((p) => h("button", { type: "button", class: "res-g", onclick: () => resPhotoOpen(p) }, h("img", { src: p.data, alt: p.caption || "", loading: "lazy" }), p.caption ? h("span", { "data-notr": true, text: p.caption }) : null))) : null,
+      (x.files || []).length ? el("div", "section-title", "Files") : null,
+      (x.files || []).length ? h("div", { class: "rows" }, ...(x.files || []).map((f) => { const b = h("button", { class: "row res-file", type: "button" }, h("span", { class: "res-file-ic", text: /pdf/i.test(f.type) ? "PDF" : "FILE" }), h("span", { class: "res-card-t" }, h("b", { "data-notr": true, text: f.name }), el("small", null, fmtSize(f.size))), el("span", "chev", "›")); b.onclick = () => resOpenFile(x, f, b); return b; })) : null,
+      x.updatedBy ? h("p", { class: "note res-upd", text: `Updated by ${x.updatedBy}` }) : null);
+    requestAnimationFrame(parUpdate);
+  };
+  draw([], null);
+  resImages(x.id).then((imgs) => { if (S.resId === x.id && S.view === "resources") draw(imgs, null); }).catch((e) => { console.warn(e); draw([], "Couldn't load the pictures. Check your signal."); });
+}
+const fmtSize = (n) => n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round((n || 0) / 1024))} KB`;
+async function resOpenFile(x, f, btn) {
+  btn.disabled = true;
+  try {
+    const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref("wfResParts", `${f.id}_${i}`))));
+    if (parts.some((p) => !p.exists())) throw new Error("missing");
+    const url = URL.createObjectURL(new Blob([siBytes(parts.map((p) => p.data().data).join(""))], { type: f.type || "application/octet-stream" }));
+    if (/pdf/i.test(f.type)) openPdf(url, f.name);
+    else { const a = h("a", { href: url, download: f.name }); document.body.append(a); a.click(); a.remove(); }
+  } catch (e) { console.warn(e); toast(e.message === "missing" ? "This file isn't there any more. Ask the office." : "Couldn't open the file. Check your signal and try again."); }
+  btn.disabled = false;
+}
+
+// ---- Editor (admins)
+async function resEditStart(x) {
+  S.resEdit = { x, cat: x ? x.cat : (S.resCat && S.resCat !== "all" ? S.resCat : "procedures"), title: x ? x.title : "", summary: x ? x.summary || "" : "", body: x ? x.body || "" : "", published: !!(x && x.published),
+    imgs: [], dropImgs: [], newCover: null, coverGone: false, newPhotos: [], files: x ? (x.files || []).map((f) => Object.assign({ pub: !!x.published }, f)) : [], dropFiles: [], newFiles: [], loading: !!x, busy: false };
+  window.scrollTo(0, 0); resRedraw();
+  if (x) { try { S.resEdit.imgs = await resImages(x.id); } catch (e) { console.warn(e); toast("Couldn't load the pictures."); } S.resEdit.loading = false; if (S.view === "resources") resRedraw(); }
+}
+function renderResEdit(view) {
+  const E = S.resEdit, x = E.x;
+  nnAppend(view, h("button", { class: "linkish at-back", type: "button", onclick: () => { if (confirm("Leave without saving?")) { S.resEdit = null; resRedraw(); } } }, "‹ Cancel"), h("h2", { text: x ? "Edit resource" : "New resource" }));
+  if (E.loading) { nnAppend(view, h("p", { class: "note", text: "Loading…" })); return; }
+  const bind = (n, k) => { n.addEventListener("input", () => { E[k] = n.value; }); return n; };
+  const cat = h("select", {}, ...RES_CATS.map(([k, l]) => h("option", { value: k, selected: E.cat === k }, l))); cat.onchange = () => { E.cat = cat.value; };
+  const title = bind(h("input", { type: "text", maxlength: "120", placeholder: "e.g. Injecting a wall crack", value: E.title }), "title");
+  const sum = bind(h("input", { type: "text", maxlength: "300", placeholder: "One line about what this page covers", value: E.summary }), "summary");
+  const body = bind(h("textarea", { rows: "16", maxlength: "50000", class: "res-body-in", placeholder: "# Before you start\n- Check the wall is dry\n\n# Steps\n1. Clean the crack\n2. Set the ports\n! Wear eye protection and gloves\n> Mix small batches\n[photo 1]" }), "body"); body.value = E.body;
+  // cover
+  const oldCover = E.imgs.find((i) => i.kind === "cover" && !E.dropImgs.includes(i.id));
+  const coverSrc = E.newCover ? E.newCover.data : oldCover ? oldCover.data : null;
+  const coverIn = h("input", { type: "file", accept: "image/*", hidden: true });
+  coverIn.onchange = async () => { const f = coverIn.files[0]; coverIn.value = ""; if (!f) return; try { const data = await resShrink(f, 2000); const thumb = await shrinkImage(f, 360); E.newCover = { data, thumb }; resRedraw(); } catch (e) { toast("Couldn't read that picture. Try another one."); } };
+  const coverBox = h("div", { class: "res-ed-cover" }, coverSrc ? h("img", { src: coverSrc, alt: "Cover" }) : el("span", "note", "No cover picture"),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => coverIn.click() }, coverSrc ? "Change cover" : "Add cover picture"),
+      coverSrc ? h("button", { class: "danger", type: "button", onclick: () => { if (E.newCover) E.newCover = null; else if (oldCover) E.dropImgs.push(oldCover.id); resRedraw(); } }, "Remove") : null), coverIn);
+  // photos
+  const photos = [...E.imgs.filter((i) => i.kind === "photo" && !E.dropImgs.includes(i.id)), ...E.newPhotos];
+  const photoIn = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
+  photoIn.onchange = async () => { const fs = [...photoIn.files]; photoIn.value = "";
+    for (const f of fs) { if (photos.length + 1 > RES_PHOTOS_MAX) { toast(`Up to ${RES_PHOTOS_MAX} photos per page.`); break; } try { E.newPhotos.push({ tmp: Math.random().toString(36).slice(2), data: await resShrink(f, 1600), caption: "" }); photos.push(1); } catch (e) { toast("Couldn't read a picture. Skipped it."); } }
+    resRedraw(); };
+  const photoRows = photos.map((p, i) => { const cap = h("input", { type: "text", maxlength: "200", placeholder: "Caption (optional)", value: p.caption || "" }); cap.oninput = () => { p.caption = cap.value; p.capDirty = true; };
+    return h("div", { class: "res-ed-photo" }, h("img", { src: p.data, alt: "" }), h("div", {}, el("b", null, `[photo ${i + 1}]`), cap,
+      h("button", { class: "danger", type: "button", onclick: () => { if (p.tmp) E.newPhotos = E.newPhotos.filter((y) => y !== p); else E.dropImgs.push(p.id); resRedraw(); } }, "Remove"))); });
+  // files
+  const fileIn = h("input", { type: "file", multiple: true, hidden: true, accept: "application/pdf,image/*,.doc,.docx,.xls,.xlsx,.csv,.txt" });
+  fileIn.onchange = () => { for (const f of [...fileIn.files]) { if (E.files.length + E.newFiles.length >= RES_FILES_MAX) { toast(`Up to ${RES_FILES_MAX} files per page.`); break; } if (f.size > RES_FILE_MAX) { toast(`${f.name} is over 10 MB.`); continue; } E.newFiles.push(f); } fileIn.value = ""; resRedraw(); };
+  const fileRows = [...E.files.map((f) => ({ f, old: true })), ...E.newFiles.map((f) => ({ f, old: false }))].map(({ f, old }) => h("div", { class: "res-ed-file" }, h("span", {}, el("b", null, f.name), el("small", null, " · " + fmtSize(f.size))),
+    h("button", { class: "danger", type: "button", onclick: () => { if (old) { E.files = E.files.filter((y) => y !== f); E.dropFiles.push(f); } else E.newFiles = E.newFiles.filter((y) => y !== f); resRedraw(); } }, "Remove")));
+  const pub = h("input", { type: "checkbox", checked: E.published }); pub.onchange = () => { E.published = pub.checked; };
+  const err = h("p", { class: "error", hidden: true }), prog = h("p", { class: "note", hidden: true });
+  nnAppend(view, field("Topic", cat), field("Title", title), field("Summary", sum),
+    el("div", "section-title", "Cover picture"), h("p", { class: "note", text: "Shown big at the top of the page; it drifts slower than the page as you scroll." }), coverBox,
+    el("div", "section-title", "Page"), h("p", { class: "note res-help", text: "One line each: # Heading · 1. Step · - Point · ! Safety warning · > Tip · [photo 2] puts photo 2 there as a wide picture band. Other lines are paragraphs." }), body,
+    el("div", "section-title", "Photos"), h("p", { class: "note", text: "Photos not placed in the page with [photo N] show in a gallery at the bottom." }), ...photoRows,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => photoIn.click() }, "📷 Add photos")), photoIn,
+    el("div", "section-title", "Files"), h("p", { class: "note", text: "PDFs, spec sheets and drawings, up to 10 MB each." }), ...fileRows,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => fileIn.click() }, "+ Attach a file")), fileIn,
+    h("label", { class: "check", style: "margin-top:14px" }, pub, " Show to crews"),
+    h("p", { class: "note", text: "Only write methods the company has approved. Crews read this on site as the office's instructions." }),
+    err, prog,
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: (e) => resSave(e.currentTarget, err, prog) }, "Save"),
+      x ? h("button", { class: "danger", type: "button", onclick: () => resDelete(x) }, "Delete page") : null));
+}
+async function resShrink(f, max) { let d = await shrinkImage(f, max); if (d.length > 900000) d = await shrinkImage(f, Math.round(max * 0.7)); if (d.length > 900000) d = await shrinkImage(f, 900); if (d.length > 900000) throw new Error("too big"); return d; }
+async function resSave(btn, err, prog) {
+  const E = S.resEdit, x = E.x, title = E.title.trim();
+  const fail = (m) => { err.textContent = m; err.hidden = false; btn.disabled = false; prog.hidden = true; };
+  if (!title) return fail("Give the page a title.");
+  if (E.published && !E.body.trim() && !E.files.length && !E.newFiles.length) return fail("Write the page or attach a file before showing it to crews.");
+  btn.disabled = true; err.hidden = true; prog.hidden = false; prog.textContent = "Saving…";
+  const id = x ? x.id : fb.doc(col("wfRes")).id, pubFlag = E.published, by = (S.me && S.me.name) || "";
+  try {
+    // attachments first, so the page never lists a file that isn't stored
+    // each finished upload moves from "new" to "kept", so tapping Save again after a failure never uploads it twice
+    while (E.newFiles.length) { const f = E.newFiles[0];
+      prog.textContent = `Uploading ${f.name}…`;
+      const fid = fb.doc(col("wfResParts")).id, b64 = await siB64(f), n = Math.max(1, Math.ceil(b64.length / RES_CHUNK));
+      for (let k = 0; k < n; k += 8) { const b = fb.writeBatch(db); for (let j = k; j < Math.min(n, k + 8); j++) b.set(ref("wfResParts", `${fid}_${j}`), { resId: id, fileId: fid, i: j, data: b64.slice(j * RES_CHUNK, (j + 1) * RES_CHUNK), pub: pubFlag }); await b.commit(); }
+      E.files.push({ id: fid, name: f.name.slice(0, 200), type: f.type || "", size: f.size, chunks: n, pub: pubFlag }); E.newFiles.shift();
+    }
+    prog.textContent = "Saving pictures…";
+    const cover = E.imgs.find((i) => i.kind === "cover");
+    if (E.newCover && cover && !E.dropImgs.includes(cover.id)) E.dropImgs.push(cover.id);
+    let thumb = x ? x.thumb || "" : "";
+    if (E.newCover) { const r = fb.doc(col("wfResImg")), c = { resId: id, kind: "cover", order: 0, caption: "", data: E.newCover.data, pub: pubFlag }; await fb.setDoc(r, c);
+      E.thumb = E.newCover.thumb.length <= 80000 ? E.newCover.thumb : ""; E.imgs.push(Object.assign({ id: r.id }, c)); E.newCover = null; }
+    if (E.thumb != null) thumb = E.thumb;
+    if (!E.imgs.some((i) => i.kind === "cover" && !E.dropImgs.includes(i.id))) thumb = "";
+    const kept = E.imgs.filter((i) => i.kind === "photo" && !E.dropImgs.includes(i.id));
+    let order = 1;
+    for (const p of kept) { const o = order++; if (p.order !== o || p.capDirty || p.pub !== pubFlag) await fb.updateDoc(ref("wfResImg", p.id), { order: o, caption: (p.caption || "").slice(0, 200), pub: pubFlag }); }
+    while (E.newPhotos.length) { const p = E.newPhotos[0], r = fb.doc(col("wfResImg")), c = { resId: id, kind: "photo", order: order++, caption: (p.caption || "").slice(0, 200), data: p.data, pub: pubFlag };
+      await fb.setDoc(r, c); E.imgs.push(Object.assign({ id: r.id }, c)); E.newPhotos.shift(); }
+    for (const c of E.imgs.filter((i) => i.kind === "cover" && !E.dropImgs.includes(i.id) && i.pub !== pubFlag)) { await fb.updateDoc(ref("wfResImg", c.id), { pub: pubFlag }); c.pub = pubFlag; }
+    // attachments follow the page's Show to crews
+    for (const f of E.files) if (f.pub !== pubFlag) { const b = fb.writeBatch(db); for (let j = 0; j < f.chunks; j++) b.update(ref("wfResParts", `${f.id}_${j}`), { pub: pubFlag }); await b.commit(); f.pub = pubFlag; }
+    prog.textContent = "Saving page…";
+    const files = E.files.map(({ id: fi, name, type, size, chunks }) => ({ id: fi, name, type, size, chunks }));
+    const d = { cat: E.cat, title: title.slice(0, 120), summary: E.summary.trim().slice(0, 300), body: E.body.slice(0, 50000), thumb, files, published: pubFlag, updatedAt: fb.serverTimestamp(), updatedBy: by };
+    if (x) await fb.updateDoc(ref("wfRes", id), d); else await fb.setDoc(ref("wfRes", id), Object.assign(d, { order: Date.now(), createdAt: fb.serverTimestamp() }));
+    // clean up what was removed (after the page stops pointing at it)
+    for (const iid of E.dropImgs) await fb.deleteDoc(ref("wfResImg", iid)).catch((e) => console.warn(e));
+    for (const f of E.dropFiles) { const b = fb.writeBatch(db); for (let j = 0; j < f.chunks; j++) b.delete(ref("wfResParts", `${f.id}_${j}`)); await b.commit().catch((e) => console.warn(e)); }
+    toast(pubFlag ? "Saved. Crews can see it." : "Saved as hidden.");
+    S.resEdit = null; S.resId = id; await resLoad(true); window.scrollTo(0, 0); resRedraw();
+  } catch (e) { console.warn(e); fail(String(e.code || "").includes("permission") ? "Not allowed. Publish the latest rules (v101) first." : "Couldn't save everything. Check your signal and tap Save again; nothing is doubled."); }
+}
+async function resDelete(x) {
+  if (!confirm(`Delete "${x.title}" with its pictures and files? It can't be undone.`)) return;
+  try {
+    const imgs = await resImages(x.id);
+    for (const i of imgs) await fb.deleteDoc(ref("wfResImg", i.id));
+    for (const f of x.files || []) { const b = fb.writeBatch(db); for (let j = 0; j < f.chunks; j++) b.delete(ref("wfResParts", `${f.id}_${j}`)); await b.commit(); }
+    await fb.deleteDoc(ref("wfRes", x.id));
+    toast("Page deleted."); S.resEdit = null; S.resId = null; await resLoad(true); resRedraw();
+  } catch (e) { console.warn(e); toast("Couldn't delete everything. Try again."); }
+}
+
 // ---- Technician FAQ (v142): admins write the company's approved answers; crews read the published ones.
 // Questions and answers are office-typed, so they are never machine-translated (data-notr).
 const FAQ_CATS = [["crack", "Crack injection"], ["water", "Waterproofing & membranes"], ["dig", "Excavation & backfill"], ["pier", "Underpinning & piers"], ["concrete", "Concrete, mortar & parging"], ["drain", "Drainage & sump pumps"], ["materials", "Materials & equipment"], ["other", "Other"]];
@@ -6859,6 +7123,7 @@ function renderOnsite(view) {
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
     isOversee() ? tile("inspect", "Jobsite inspection", jiDraft() ? "You have one in progress. Tap to carry on." : "Pick the job, foreman and crew, go through the list, and have the foreman sign.", jiStart) : null,
     isFore || isFM() ? tile("e1", "E1 maintenance form", "A truck needs a repair, or maintenance was done? Fill in the E1 for the office.", openE1Pick) : null,
+    tile("resources", "Resources", "Pages on tools, materials and procedures, with pictures and files from the office.", () => openResources(), "Open ›"),
     tile("faq", "Technician FAQ", "Answers from the office: crack injection, waterproofing, digging, piers, concrete, drainage and more.", openFaq, "Open ›"),
     isFore ? tile("safety", "Safety Data Sheets", `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, openSafety, "Open ›") : null));   // foremen find SDS here, not on Home
   if (!isOversee() && S.insp.length) view.append(el("div", "section-title", "Jobsite inspections of your crew"), h("div", { class: "rows" }, ...S.insp.slice(0, 30).map((x) => jiRow(x, true))));
@@ -10237,6 +10502,7 @@ const HOME_ICONS = {
   jobs: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   timesheets: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  resources: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/><path d="M8 7h8M8 11h6"/>',
   faq: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.3 2.4c-.5.2-.8.6-.8 1.1v.5"/><circle cx="12" cy="16.6" r=".6" fill="currentColor"/>',
   documents: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>',
   checklist: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.5 10l1.5 1.5L13 8.5M8.5 16l1.5 1.5 3-3M15 10.5h1.5M15 16.5h1.5"/>',

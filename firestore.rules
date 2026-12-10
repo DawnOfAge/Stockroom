@@ -1,4 +1,4 @@
-// stockroom-rules v100: check this line in the Firebase console to see which version is live.
+// stockroom-rules v101: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -236,6 +236,41 @@ service cloud.firestore {
         && d.stages is list && d.stages.size() <= 60 && d.workTypes is list && d.workTypes.size() <= 100
         && d.leadSources is list && d.leadSources.size() <= 80 && d.followUp is map && d.locateDays is int
         && d.updatedAt is int && d.updatedBy is string && d.updatedBy.size() <= 120;
+    }
+    // Resources (v143): pages on tools, materials and procedures. Admins write; crews (not subs or temps) read published pages.
+    // Pictures (wfResImg) and file pieces (wfResParts) carry the page's Show to crews as "pub".
+    function resCrew() { return self() && me().role != 'temp'; }
+    function okRes(d) {
+      return d.keys().hasOnly(['cat', 'title', 'summary', 'body', 'thumb', 'files', 'published', 'order', 'createdAt', 'updatedAt', 'updatedBy'])
+        && d.cat in ['tools', 'materials', 'procedures', 'other']
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.summary is string && d.summary.size() <= 300 && d.body is string && d.body.size() <= 50000
+        && d.thumb is string && d.thumb.size() <= 80000 && d.files is list && d.files.size() <= 10
+        && d.published is bool && d.order is number && d.updatedBy is string;
+    }
+    match /wfRes/{id} {
+      allow read: if isAdmin() || (resCrew() && resource.data.published == true);
+      allow create, update: if isAdmin() && okRes(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /wfResImg/{id} {
+      allow read: if isAdmin() || (resCrew() && resource.data.pub == true);
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['resId', 'kind', 'order', 'caption', 'data', 'pub'])
+        && request.resource.data.resId is string && request.resource.data.kind in ['cover', 'photo'] && request.resource.data.order is int
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 200
+        && request.resource.data.data is string && request.resource.data.data.size() <= 950000 && request.resource.data.pub is bool;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['order', 'caption', 'pub'])
+        && request.resource.data.order is int && request.resource.data.caption is string && request.resource.data.caption.size() <= 200 && request.resource.data.pub is bool;
+      allow delete: if isAdmin();
+    }
+    match /wfResParts/{id} {
+      allow read: if isAdmin() || (resCrew() && resource.data.pub == true);
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['resId', 'fileId', 'i', 'data', 'pub'])
+        && request.resource.data.resId is string && request.resource.data.fileId is string && id == request.resource.data.fileId + '_' + string(request.resource.data.i)
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 20
+        && request.resource.data.data is string && request.resource.data.data.size() <= 700000 && request.resource.data.pub is bool;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pub']) && request.resource.data.pub is bool;
+      allow delete: if isAdmin();
     }
     // Technician FAQ (v142): admins write it; crews (not subs or temps) read the questions marked Show to crews.
     function okFaq(d) {
