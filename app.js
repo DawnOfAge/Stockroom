@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 150; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 151; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9541,8 +9541,52 @@ function fleetKindTabs(view) {
   const nOf = (k) => eq.filter((x) => x.kind === k && x.active !== false).length;
   view.append(h("div", { class: "chips page-tabs fleet-kinds", role: "tablist" }, ...[["trucks", "Trucks", S.trucks.filter((t) => t.active !== false).length], ["trailer", "Trailers", nOf("trailer")], ["machine", "Machines", nOf("machine")]]
     .map(([k, l, n]) => h("button", { class: "chip", type: "button", role: "tab", "aria-pressed": String(ek === k), onclick: () => { S.fleetKind = k; window.scrollTo(0, 0); render(); } }, l, el("span", "n", String(n))))));
+  if (fleetSearchBar(view)) return true;
   if (ek === "trucks") return false;
   renderEquip(view, ek); return true;
+}
+// ---- Fleet search (v151): one box over trucks, trailers, machines and E1 forms. Every word must match
+// (any order, accents and case ignored): name, unit, plate, VIN / serial, make, person, where it's kept, notes, E1 number.
+const fsFold = (v) => String(v == null ? "" : v).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+function fsMatch(words, fields) {   // fields: [[label, value], ...]. Returns null, or the labels of hidden fields that matched.
+  const vals = fields.map(([l, v]) => [l, fsFold(v)]);
+  if (!words.every((w) => vals.some(([, v]) => v.includes(w)))) return null;
+  return [...new Set(vals.filter(([l, v]) => l && words.some((w) => v.includes(w))).map(([l]) => l))];
+}
+function fleetSearchBar(view) {
+  const q = h("input", { type: "search", id: "fleet-q", placeholder: "Search trucks, trailers, machines, E1 forms", value: S.fleetQ || "", autocomplete: "off", "aria-label": "Search the fleet" });
+  const res = h("div", { class: "fleet-res" });
+  q.addEventListener("input", () => {
+    const had = !!(S.fleetQ || "").trim(); S.fleetQ = q.value; const has = !!q.value.trim();
+    if (had !== has) { render(); const i = $("fleet-q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } return; }
+    drawFleetSearch(res);
+  });
+  q.addEventListener("keydown", (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); S.fleetQ = ""; render(); } });
+  view.append(h("div", { class: "toolbar fleet-search" }, q), res);
+  if (!(S.fleetQ || "").trim()) return false;
+  drawFleetSearch(res); return true;
+}
+function drawFleetSearch(box) {
+  const words = fsFold(S.fleetQ).split(/\s+/).filter(Boolean);
+  const hint = (m) => m && m.length ? el("small", "fs-hit", `Matched: ${m.join(", ")}`) : null;
+  const trucks = S.trucks.map((t) => [t, fsMatch(words, [["", t.name], ["", t.code], ["", t.plate], ["Make", t.vehicle], ["", t.assignedName], ["Notes", t.notes], ["", t.active === false ? "out of service" : ""]])]).filter(([, m]) => m);
+  const eq = (S.equip || []).map((x) => [x, fsMatch(words, [["", x.name], ["", x.unit], ["", x.type], ["", x.plate], [x.kind === "trailer" ? "VIN / serial" : "Serial", x.serial], ["Make", x.vehicle], ["", x.assignedName], ["", x.truckName], ["", x.location], ["Notes", x.notes], ["", EQ[x.kind] ? EQ[x.kind].one : ""], ["", x.active === false ? "out of service" : ""]])]).filter(([, m]) => m);
+  const e1s = S.e1s.map((f) => [f, fsMatch(words, [["", f.number], ["", f.truckName], ["", f.category], ["", f.description], ["", f.createdByName], ["Shop", f.shop], ["Office note", f.handledNote], ["", "e1"]])]).filter(([, m]) => m);
+  const openTruck = (t) => { S.fleetQ = ""; if (S.view === "trucks") { S.truckId = t.id; render(); } else { S.fleetTruck = t.id; go("mytruck"); } window.scrollTo(0, 0); };
+  const sect = (title, list, row) => list.length ? [el("div", "section-title", `${title} (${list.length})`), h("div", { class: "rows ft-list" }, ...list.slice(0, 30).map(row)), list.length > 30 ? h("p", { class: "note", text: `Showing 30 of ${list.length}. Add another word to narrow it down.` }) : null] : [];
+  const out = [
+    ...sect("Trucks", trucks, ([t, m]) => h("button", { class: "row ft-row", type: "button", onclick: () => openTruck(t) },
+      h("span", { class: "ft-thumbw" }, truckPhotoEl(t, "ft-thumb")),
+      h("span", { class: "sds-row-main" }, el("b", null, [t.name, t.code].filter(Boolean).join(" · ")), el("small", null, [t.plate, t.assignedName || "Not assigned", t.active === false ? "Out of service" : ""].filter(Boolean).join(" · ")), hint(m)),
+      el("span", "chev", "›"))),
+    ...["trailer", "machine"].flatMap((k) => sect(EQ[k].many, eq.filter(([x]) => x.kind === k), ([x, m]) => h("button", { class: "row ft-row", type: "button", onclick: () => openEquip(x.id) },
+      h("span", { class: "ft-thumbw" }, eqPhoto(x, "ft-thumb")),
+      h("span", { class: "sds-row-main" }, el("b", null, [x.name, x.unit].filter(Boolean).join(" · ")), el("small", null, [x.type, x.plate, eqWhere(x), x.active === false ? "Out of service" : ""].filter(Boolean).join(" · ") || EQ[k].One), hint(m)),
+      eqOpen(x).length ? el("span", "tag out", `${eqOpen(x).length} open`) : null, el("span", "chev", "›")))),
+    ...sect("E1 forms", e1s, ([f]) => e1Row(f)),
+  ];
+  box.replaceChildren(...(out.length ? out.filter(Boolean) : [h("div", { class: "empty" }, h("h2", { text: "Nothing found" }), h("p", { text: "Try a name, unit #, plate, VIN or serial #, a person, or an E1 number." }))]),
+    h("button", { class: "linkish", type: "button", onclick: () => { S.fleetQ = ""; render(); } }, "Clear search"));
 }
 const EQ = {
   trailer: { one: "trailer", One: "Trailer", many: "Trailers", types: ["Dump", "Flatbed / deck", "Enclosed / cargo", "Equipment / float", "Utility"] },

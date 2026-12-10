@@ -1,9 +1,8 @@
 {
-  "version": 150,
+  "version": 151,
   "date": "2026-12-10",
   "notes": [
-    "Trailers and machines: licence plate on machines too, and a Maintenance section on each one: a service schedule (by date, and by hour meter for machines) and E1 forms.",
-    "E1 forms for trailers and machines go in the same E1 list as the trucks. Foremen can file them from the E1 button."
+    "Trucks, Trailers and Machines now have a search box: find any truck, trailer, machine or E1 form by name, unit #, plate, VIN or serial #, make, person, where it's kept, notes or E1 number. Type several words to narrow it down."
   ],
   "releases": [
     {
