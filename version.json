@@ -1,9 +1,10 @@
 {
-  "version": 144,
+  "version": 145,
   "date": "2026-12-10",
   "notes": [
-    "Every button now makes a short high-tech \"access granted\" beep when you press it.",
-    "Don't want it? Tap your badge in the top corner and set Button sounds to Off. Each phone remembers its own choice."
+    "Admin \u203a User activity now shows the IP address and device for every sign-in and app open: phone model (where the phone shares it), iOS or Android version, browser, Wi\u2011Fi or cellular, and a device code that stays the same on each phone.",
+    "Search a person's activity by IP address or device code, and the Download file has these as columns.",
+    "Older sign-ins from before this update don't have an IP address or device code."
   ],
   "releases": [
     {

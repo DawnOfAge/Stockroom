@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 144; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 145; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -3847,14 +3847,51 @@ async function reverseGeocode(lat, lng) {
   } catch (e) { return ""; }
 }
 const shortDevice = () => { const u = navigator.userAgent; return /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? "Android" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows" : "Browser"; };
+// v145: public IP address (from ipify: the phone asks it "what's my address?") and device details.
+// Browsers never reveal a hardware (MAC) address or its maker code (OUI), so a random code kept
+// on the phone ("device code") is what tells one phone from another.
+async function publicIp() {
+  if (navigator.onLine === false) return "";
+  try { const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch("https://api64.ipify.org?format=json", { signal: ctrl.signal, cache: "no-store" }); clearTimeout(t);
+    if (!r.ok) return ""; const ip = String((await r.json()).ip || ""); return /^[0-9a-fA-F:.]{3,45}$/.test(ip) ? ip : ""; } catch (e) { return ""; }
+}
+function deviceCode() {
+  try { let c = localStorage.getItem("procore.deviceId");
+    if (!c || !/^[A-Z0-9]{6}$/.test(c)) { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", b = crypto.getRandomValues(new Uint8Array(6)); c = Array.from(b, (x) => A[x % A.length]).join(""); localStorage.setItem("procore.deviceId", c); }
+    return c; } catch (e) { return ""; }
+}
+async function deviceDetails() {
+  const u = navigator.userAgent, d = { deviceId: deviceCode() };
+  let m;
+  if ((m = u.match(/(?:iPhone|CPU) OS (\d+)[_.](\d+)(?:[_.](\d+))?/))) d.os = "iOS " + [m[1], m[2], m[3]].filter(Boolean).join(".");
+  else if ((m = u.match(/Android (\d+(?:\.\d+)*)/))) d.os = "Android " + m[1];
+  else if ((m = u.match(/Windows NT (\d+\.\d+)/))) d.os = "Windows";
+  else if ((m = u.match(/Mac OS X (\d+)[_.](\d+)/))) d.os = "macOS " + m[1] + "." + m[2];
+  if ((m = u.match(/Android [^;)]*; ([^;)]+)\)/)) && m[1] !== "K") d.model = m[1].trim();
+  try { if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+    const v = await navigator.userAgentData.getHighEntropyValues(["model", "platformVersion"]);
+    if (v.model) d.model = v.model;
+    if (v.platform === "Android" && v.platformVersion) d.os = "Android " + v.platformVersion.split(".")[0];
+    if (v.platform === "Windows" && v.platformVersion) d.os = parseInt(v.platformVersion, 10) >= 13 ? "Windows 11" : "Windows 10"; } } catch (e) {}
+  if (!d.model) d.model = shortDevice();
+  d.browser = (m = u.match(/(EdgA?|Edg)\/(\d+)/)) ? "Edge " + m[2] : (m = u.match(/SamsungBrowser\/(\d+)/)) ? "Samsung Internet " + m[1] : (m = u.match(/(?:CriOS|Chrome)\/(\d+)/)) ? "Chrome " + m[1]
+    : (m = u.match(/(?:FxiOS|Firefox)\/(\d+)/)) ? "Firefox " + m[1] : (m = u.match(/Version\/(\d+(?:\.\d+)?).*Safari/)) ? "Safari " + m[1] : "";
+  d.screen = `${screen.width}×${screen.height}`;
+  const c = navigator.connection; if (c && c.type && c.type !== "unknown") d.net = { wifi: "Wi‑Fi", cellular: "Cellular", ethernet: "Wired" }[c.type] || c.type;
+  return d;
+}
+const devText = (s) => [s.model || s.device, s.os, s.browser, s.net].filter(Boolean).join(" · ");
 async function recordSession(type, opts) {
   if (!S.user || !S.me) return;
   const doc = { uid: S.user.uid, userName: S.me.name, role: S.me.role, type, at: Date.now(), serverAt: fb.serverTimestamp(), device: shortDevice(), appVersion: APP_VERSION, online: navigator.onLine !== false };
+  const extra = Promise.all([publicIp(), deviceDetails().catch(() => ({}))]).then(([ip, d]) => { if (ip) doc.ip = ip; Object.keys(d).forEach((k) => { if (d[k]) doc[k] = String(d[k]).slice(0, 80); }); });
   if (!(opts && opts.noLocation)) {
     const loc = await getLocation(9000);
     if (loc && loc.lat != null) { Object.assign(doc, loc); if (navigator.onLine !== false) doc.address = await reverseGeocode(loc.lat, loc.lng); }
     else doc.locationNote = loc && loc.denied ? "Location not shared" : "Location unavailable";
   } else doc.locationNote = "Not checked at sign-out";
+  await Promise.race([extra, new Promise((r) => setTimeout(r, opts && opts.wait ? 800 : 6000))]);   // runs alongside the location lookup
   const p = fb.setDoc(fb.doc(col("sessions")), doc).catch(() => {});
   if (opts && opts.wait) await Promise.race([p, new Promise((r) => setTimeout(r, 1500))]);
 }
@@ -3884,7 +3921,7 @@ function adminUserActivity(box) {
   const q = h("input", { type: "search", placeholder: "Find a person", value: S.uaQ || "", "aria-label": "Find a person" });
   q.addEventListener("input", (e) => { S.uaQ = e.target.value; draw(); });
   const list = el("div", "rows");
-  box.append(h("p", { class: "note", text: "Sign-ins and app opens are recorded with date, time, device and location. Tap a person for everything they've done." }), h("div", { class: "toolbar" }, q), list);
+  box.append(h("p", { class: "note", text: "Sign-ins and app opens are recorded with date, time, location, IP address and device (model, system, browser and a device code that stays the same on each phone). Tap a person for everything they've done." }), h("div", { class: "toolbar" }, q), list);
   function draw() {
     list.replaceChildren();
     const s = (S.uaQ || "").trim().toLowerCase();
@@ -3897,7 +3934,8 @@ function adminUserActivity(box) {
       const last = lastBy.get(u.id);
       const n = S.sessions.filter((x) => x.uid === u.id && x.type !== "signout" && x.at >= weekAgo).length;
       list.append(h("button", { class: "row", type: "button", onclick: () => openUserActivity(u.id) },
-        h("div", { class: "grow" }, el("div", "t1", u.name + (u.active ? "" : " · off")), el("div", "t2", last ? `${SESSION_TEXT[last.type] || last.type} ${fmtDateTime(last.at)} · ${placeText(last)}` : "No sign-ins recorded yet")),
+        h("div", { class: "grow" }, el("div", "t1", u.name + (u.active ? "" : " · off")), el("div", "t2", last ? `${SESSION_TEXT[last.type] || last.type} ${fmtDateTime(last.at)} · ${placeText(last)}` : "No sign-ins recorded yet"),
+          last && (last.ip || last.deviceId) ? h("div", { class: "t2", "data-notr": "" }, [last.ip ? "IP " + last.ip : "", devText(last)].filter(Boolean).join(" · ")) : null),
         h("div", { class: "amt" }, String(n), el("small", null, "last 7 days"))));
     }
   }
@@ -3920,7 +3958,7 @@ async function openUserActivity(uid) {
   const chips = el("div", "chips wrap"), ranges = el("div", "chips"), list = el("div", "rows"), count = el("p", "note");
   const q = h("input", { type: "search", placeholder: "Search this person's activity (item, job, truck, address…)", "aria-label": "Search activity" });
   q.addEventListener("input", () => { st.q = q.value; draw(); });
-  const textOf = (e) => e._session ? `${SESSION_TEXT[e.type] || e.type} ${placeText(e)} ${e.device || ""}` :
+  const textOf = (e) => e._session ? `${SESSION_TEXT[e.type] || e.type} ${placeText(e)} ${e.device || ""} ${e.ip || ""} ${devText(e)} ${e.deviceId || ""}` :
     [LOG_TEXT[e.type] || e.type, e.itemName, e.toolName, e.toolCode, e.truckName, e.crewName, e.jobName, e.po, e.personName, e.takenBy, e.returnedBy, e.supplier, e.orderNumber, e.checkoutNumber, e.note, e.task].filter(Boolean).join(" ");
   function draw() {
     const since = st.range === "all" ? 0 : Date.now() - num(st.range) * DAY;
@@ -3937,14 +3975,18 @@ async function openUserActivity(uid) {
       return h("div", { class: "row session-row" }, h("div", { class: "grow" },
         el("div", "t1", `${SESSION_TEXT[e.type] || e.type} · ${e.device || ""}`),
         el("div", "t2", `${new Date(e.at).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}`),
-        h("div", { class: "t2 place" }, "📍 ", link ? h("a", { href: link, target: "_blank", rel: "noopener" }, placeText(e)) : placeText(e), e.acc ? ` (±${e.acc} m)` : "")),
+        h("div", { class: "t2 place" }, "📍 ", link ? h("a", { href: link, target: "_blank", rel: "noopener" }, placeText(e)) : placeText(e), e.acc ? ` (±${e.acc} m)` : ""),
+        e.ip || e.os || e.deviceId ? h("div", { class: "t2 netdev" },
+          h("span", {}, "🌐 IP address: ", h("b", { "data-notr": "", text: e.ip || "—" })),
+          h("span", {}, "📱 ", h("span", { "data-notr": "", text: devText(e) || e.device || "" })),
+          e.deviceId ? h("span", {}, "Device code: ", h("b", { "data-notr": "", text: e.deviceId })) : null) : null),
         el("span", "tag " + (e.type === "signin" ? "acc" : e.type === "signout" ? "" : "ok"), e.type === "signin" ? "Sign-in" : e.type === "signout" ? "Sign-out" : "Open"));
     }));
     if (!shown.length) list.append(h("p", { class: "note", text: "Nothing in this range.", style: "padding:12px 14px" }));
   }
   const dl = () => {
-    const rows = [["Date", "Time", "Action", "Details", "Location", "Latitude", "Longitude", "Device"]];
-    events.forEach((e) => { const d = new Date(e.at); rows.push([d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-CA"), e._session ? SESSION_TEXT[e.type] : LOG_TEXT[e.type] || e.type, e._session ? "" : textOf(e), e._session ? placeText(e) : "", e.lat ?? "", e.lng ?? "", e.device || ""]); });
+    const rows = [["Date", "Time", "Action", "Details", "Location", "Latitude", "Longitude", "Device", "IP address", "Model", "System", "Browser", "Network", "Device code"]];
+    events.forEach((e) => { const d = new Date(e.at); rows.push([d.toLocaleDateString("en-CA"), d.toLocaleTimeString("en-CA"), e._session ? SESSION_TEXT[e.type] : LOG_TEXT[e.type] || e.type, e._session ? "" : textOf(e), e._session ? placeText(e) : "", e.lat ?? "", e.lng ?? "", e.device || "", e.ip || "", e.model || "", e.os || "", e.browser || "", e.net || "", e.deviceId || ""]); });
     shareFile(`activity-${(u.username || u.name || "user").replace(/\W+/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(rows), "text/csv");
   };
   openSheet([h("h2", { text: u.name }), h("p", { class: "note", text: `${ROLE_LABEL[u.role] || u.role || ""}${crew ? " · " + crew.name : ""}${u.username ? " · @" + u.username : ""}` }),
