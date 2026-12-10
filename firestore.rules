@@ -1,10 +1,11 @@
-// stockroom-rules v97: check this line in the Firebase console to see which version is live.
+// stockroom-rules v98: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
 // Roles: admin (everything), staff (manage items, check out for anyone, see log),
 // foreman (view items, check out for themselves, see their own checkouts),
 // labourer (their own profile records only: time off, write-ups, PPE, damage and warranty),
+// temp (temp worker: their crew's assignments, read-only, and their own punches),
 // sub (subcontractor: only their own subJobs and subInvoices).
 // Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
 service cloud.firestore {
@@ -16,7 +17,7 @@ service cloud.firestore {
     // inApp: any signed-in, turned-on account. active: everyone except subcontractors, who only
     // see their own subcontractor jobs and invoices (and their own profile).
     function inApp() { return signedIn() && exists(profilePath()) && me().active == true; }
-    function active() { return inApp() && !(me().role in ['sub', 'labourer']); }
+    function active() { return inApp() && !(me().role in ['sub', 'labourer', 'temp']); }
     // self: anyone on the team (labourers too, not subcontractors), for reading and answering their OWN records.
     function self() { return inApp() && me().role != 'sub'; }
     function isSub() { return inApp() && me().role == 'sub'; }
@@ -397,7 +398,7 @@ service cloud.firestore {
     match /wfFileParts/{id} {
       // Assignees (v104) read the parts of a file the office shared with them (wfShares).
       allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.fileId))
-        || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
+        || (me().role in ['foreman', 'temp'] && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['fileId', 'i', 'data']) && request.resource.data.fileId is string
         && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
@@ -408,8 +409,10 @@ service cloud.firestore {
     function isMyAsg(d) { return inApp() && ((d.assigneeUid is string && d.assigneeUid != '' && d.assigneeUid == request.auth.uid)
       || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId)); }
     // v85: an assignment the office has approved is locked for the assignee; one waiting on an earlier stage (blockedBy set) can't be started or marked done.
+    // v98: a temp worker reads their crew's assignments and photos (never changes them).
+    function isTempOnCrew(d) { return inApp() && me().role == 'temp' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId; }
     match /wfAssignments/{id} {
-      allow read: if isAdmin() || isMyAsg(resource.data);
+      allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['stageId', 'jobId', 'jobNumber', 'kind', 'assigneeUid', 'crewId', 'assigneeName', 'title', 'jobTitle', 'clientName', 'address', 'phone',
           'date', 'days', 'instructions', 'files', 'checklistIds', 'checklists', 'blockedBy', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
@@ -428,7 +431,7 @@ service cloud.firestore {
     }
     // Photos the assignee posts (a shrunk JPEG as a data URL). Copies the assignment's people so reads need no lookup.
     match /wfAssignPhotos/{id} {
-      allow read: if isAdmin() || isMyAsg(resource.data);
+      allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
       allow create: if inApp() && request.resource.data.keys().hasOnly(['assignmentId', 'assigneeUid', 'crewId', 'byUid', 'byName', 'at', 'data', 'caption'])
         && request.resource.data.byUid == request.auth.uid && request.resource.data.byName is string && request.resource.data.at is int
         && request.resource.data.data is string && request.resource.data.data.size() <= 900000 && request.resource.data.caption is string && request.resource.data.caption.size() <= 300

@@ -18,9 +18,9 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 139; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 140; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -94,6 +94,7 @@ const isFM = () => !!(S.me && S.me.role === "fieldmgr" && S.me.active !== false)
 const isOversee = () => isAdmin() || isFM();
 const isAdmin = () => S.me && S.me.role === "admin";
 const isSub = () => !!(S.me && S.me.role === "sub");
+const isTemp = () => !!(S.me && S.me.role === "temp");   // Temp worker (v140): their crew's assignments (read-only) and the punch clock, nothing else
 const isLab = () => !!(S.me && S.me.role === "labourer");   // Labourer: sees only their own profile (time off, write-ups, PPE, damage) for now
 const saveCart = () => prefs.set("cart", JSON.stringify(S.cart));
 const cartCount = () => Object.keys(S.cart).filter((id) => S.cart[id] > 0).length;
@@ -285,6 +286,10 @@ function listen(q, fn) {
 function startData() {
   stopData();
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
+  if (isTemp()) {   // temp workers: crew names, their crew's assignments and their own punches
+    listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
+    startAsgData(); startPunchData(); return;
+  }
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
     startTimeOffData(); startDamageData(); startPunchData(); startRcData(); return;
@@ -342,6 +347,7 @@ function showApp() {
   if (S.view === "cledit" && !S.ckEdit) S.view = "admintools";
   render();
   if (isSub()) { ensureAgreement(); setTimeout(logAppOpen, 800); return; }
+  if (isTemp()) { ensureAgreement(); setTimeout(logAppOpen, 800); return; }
   if (isLab()) { ensureAgreement(); setTimeout(logAppOpen, 800); setTimeout(wuMaybeForce, 1600); setTimeout(() => toMaybePrompt(), 3600); return; }
   if (!splashChecked) { splashChecked = true; maybeSplashOnOpen(); }
   ensureAgreement();
@@ -371,6 +377,7 @@ const ICONS = {
 };
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
+  if (isTemp()) return ["home", "asg"];
   if (isLab()) return ["home", "receipts"];
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
@@ -410,6 +417,7 @@ function renderDeskNav() {
     h("span", { class: "dn-ic" }, homeIcon(key)), el("span", "dn-l", label), tagEl(tag));
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
+  if (isTemp()) { out.push(top("asg", "Assignments", () => openAsg(null))); box.replaceChildren(...out); return; }
   if (isLab()) { box.replaceChildren(...out); return; }
   if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
@@ -480,7 +488,7 @@ function render() {
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
   document.body.dataset.view = S.view;
   document.body.classList.toggle("is-sub", isSub());
-  document.body.classList.toggle("is-lab", isLab());
+  document.body.classList.toggle("is-lab", isLab() || isTemp());
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
@@ -1264,7 +1272,7 @@ async function shareFile(filename, text, type) {
 // ---------- people ----------
 function adminUsers(box) {
   box.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => openUserForm(null) }, "Add person")));
-  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["fieldmgr", "Field Managers"], ["foreman", "Foremen"], ["sub", "Subcontractors"]];
+  const groups = [["admin", "Admins"], ["staff", "Restockers"], ["fieldmgr", "Field Managers"], ["foreman", "Foremen"], ["labourer", "Labourers"], ["temp", "Temp workers"], ["sub", "Subcontractors"]];
   for (const [role, label] of groups) {
     const list = S.users.filter((u) => u.role === role).sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0) || (a.name || "").localeCompare(b.name || ""));
     if (!list.length) continue;
@@ -1329,7 +1337,7 @@ function openUserForm(u) {
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
-      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "admin", "staff", "fieldmgr"].includes(role);
+      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "temp", "admin", "staff", "fieldmgr"].includes(role);
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
       // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
       if (isAdmin() && role !== "sub") {
@@ -4257,7 +4265,7 @@ function ckWindow(c, k) {
     default: return null;
   }
 }
-function ckFor(u, c) { const a = c.audience || {}; return !!u && u.active !== false && c.active !== false && u.role !== "labourer" && u.role !== "sub" && ((a.roles || []).includes(u.role) || (!!u.crewId && (a.crewIds || []).includes(u.crewId)) || (a.uids || []).includes(u.id)); }
+function ckFor(u, c) { const a = c.audience || {}; return !!u && u.active !== false && c.active !== false && u.role !== "labourer" && u.role !== "temp" && u.role !== "sub" && ((a.roles || []).includes(u.role) || (!!u.crewId && (a.crewIds || []).includes(u.crewId)) || (a.uids || []).includes(u.id)); }
 function ckExpected(u, c, k) {
   if (!ckFor(u, c) || c.freq === "ondemand") return null;
   if (c.startDate && k < c.startDate) return null;
@@ -5312,7 +5320,8 @@ function labourRecords(a, b) {
     else { const f = crewForeman(x.e.crewId) || crewForeman(x.crew); x.absorbBy = f && f !== x.e ? [{ e: f, frac: 1 }] : []; } });
   labourMemo.m.set(key, out); return out;
 }
-const empIsLabourer = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && u.role === "labourer"; };
+const empIsTemp = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && u.role === "temp"; };
+const empIsLabourer = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && (u.role === "labourer" || u.role === "temp"); };   // temp workers' cost goes on the foreman like a labourer's
 function empStats(e) {
   const jobs = e.jobs || [], off = e.timeOff || [], bon = e.bonuses || [];
   const all = labourRecords("", "").filter((x) => x.e === e), allV = new Map(); all.forEach((x) => allV.set(x.key, Math.max(allV.get(x.key) || 0, num(x.value))));
@@ -5373,8 +5382,9 @@ function renderEmployees(view) {
     if (!rows.length) list.append(h("p", { class: "note", text: S.employees.length ? "Nobody matches." : "No employees yet. Add them one at a time, or add everyone who already has an app account." }));
     rows.forEach((e) => { const st = empStats(e); const c = empCrew(e);
       list.append(h("button", { class: "emp-card", type: "button", onclick: () => { S.empId = e.id; window.scrollTo(0, 0); render(); } }, avatar(e),
-        h("span", { class: "sds-row-main" }, el("b", null, e.name), el("small", null, [c ? c.name : "No crew", empDivision(e), e.hireDate ? tenure(e.hireDate) : ""].filter(Boolean).join(" · ")),
+        h("span", { class: "sds-row-main" }, el("b", null, e.name), el("small", null, [empIsTemp(e) ? ROLE_LABEL.temp : "", c ? c.name : "No crew", empDivision(e), e.hireDate ? tenure(e.hireDate) : ""].filter(Boolean).join(" · ")),
           el("small", null, [st.skillAvg != null ? `Skill ${st.skillAvg}/5` : "", st.value ? money(st.value) + " jobs" : "", st.cl && st.cl.rate != null ? `Checklist ${st.cl.rate}%` : ""].filter(Boolean).join(" · ") || "No stats yet")),
+        empIsTemp(e) ? el("span", "tag " + (e.payRate != null && e.payRate !== "" ? "acc emp-rate" : "out"), e.payRate != null && e.payRate !== "" ? money(e.payRate) + "/hr" : "No rate set") : null,
         st.certBad ? el("span", "tag out", st.certBad + " cert" + (st.certBad === 1 ? "" : "s")) : null, el("span", "chev", "›"))); });
   };
   q.addEventListener("input", draw);
@@ -6348,7 +6358,7 @@ function atToolGroups() {
 }
 const AT_INLINE = { jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
-const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
+const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["temp", "Their crew's assignments (read-only) and the time clock, nothing else"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
   const crews = S.crews.filter((c) => c.active !== false);
   if (!crews.some((c) => c.id === S.pvCrew)) S.pvCrew = (crews[0] || {}).id || "";
@@ -6356,13 +6366,13 @@ function adminRoleView(box) {
   box.append(h("p", { class: "note", text: "Tap a role to open Home the way they see it. Look around and try the buttons: nothing you do is saved. Tap \"Back to admin\" at the top to come back." }),
     h("div", { class: "rows" }, ...PV_ROLES.map(([r, d]) => h("button", { class: "row cl-hrow", type: "button", onclick: () => rolePvStart(r) },
       h("span", { class: "sds-row-main" }, el("b", null, ROLE_LABEL[r]), el("small", null, d)), el("span", "chev", "›")))),
-    crews.length ? h("label", { class: "pv-crew" }, "Foremen and labourers see this crew's work", pick) : null,
+    crews.length ? h("label", { class: "pv-crew" }, "Foremen, labourers and temp workers see this crew's work", pick) : null,
     h("p", { class: "note", text: "Lists that belong to one person (their checklists, punches, time off) show as yours, so they'll mostly be empty." }));
 }
 function rolePvStart(role) {
   if (!isAdmin()) return;
   S.realMe = S.me; S.rolePv = role;
-  S.me = Object.assign({}, S.realMe, { role, fieldManager: false, crewId: ["foreman", "labourer"].includes(role) ? (S.pvCrew || "") : "" });
+  S.me = Object.assign({}, S.realMe, { role, fieldManager: false, crewId: ["foreman", "labourer", "temp"].includes(role) ? (S.pvCrew || "") : "" });
   S.view = "home"; startData(); render(); window.scrollTo(0, 0);
 }
 function rolePvStop() {
@@ -8000,7 +8010,7 @@ function jcCompute(j) {
   const best = (list) => list.find((x) => x.payRate != null && x.active !== false) || list.find((x) => x.payRate != null) || list[0] || null;
   d.punches.forEach((p) => { const e = best(S.employees.filter((x) => p.uid && x.userUid === p.uid)) || best(S.employees.filter((x) => normName(x.name) === normName(p.name)));
     const k = p.uid || "n:" + normName(p.name); const row = people.get(k) || { key: k, name: (e && e.name) || p.name || "Unknown", emp: e || null, rate: e && e.payRate != null ? num(e.payRate) : null, min: 0, days: [], lab: false };
-    const min = tcWorked(p) || 0; row.min += min; row.days.push(Object.assign({ min }, p)); row.lab = row.lab || (S.users.find((u) => u.id === p.uid) || {}).role === "labourer"; people.set(k, row); });
+    const min = tcWorked(p) || 0; row.min += min; row.days.push(Object.assign({ min }, p)); row.lab = row.lab || ["labourer", "temp"].includes((S.users.find((u) => u.id === p.uid) || {}).role); people.set(k, row); });
   const labour = [...people.values()].map((r) => Object.assign(r, { hours: r.min / 60, cost: r.rate != null ? r2(r.min / 60 * r.rate) : null, days: r.days.sort((a, b) => a.inAt - b.inAt) }))
     .sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.min - a.min);
   let labourCost = r2(labour.reduce((n, r) => n + (r.cost || 0), 0)), labourFrom = "time";
@@ -8731,7 +8741,7 @@ function openCircleCheck(t) {
   locBtn.onclick = () => findLoc(true);
   (async () => { try { const s = await navigator.permissions.query({ name: "geolocation" }); if (s.state === "granted") findLoc(false); } catch (e) {} })();
   const odo = odoInput(t);
-  const drivers = S.users.filter((u) => u.active && !["sub", "labourer"].includes(u.role) && u.id !== S.user.uid).sort((a, b) => (b.id === t.assignedUid) - (a.id === t.assignedUid) || (a.name || "").localeCompare(b.name || ""));
+  const drivers = S.users.filter((u) => u.active && !["sub", "labourer", "temp"].includes(u.role) && u.id !== S.user.uid).sort((a, b) => (b.id === t.assignedUid) - (a.id === t.assignedUid) || (a.name || "").localeCompare(b.name || ""));
   const driver = h("select", {}, h("option", { value: "" }, "Me"), ...drivers.map((u) => h("option", { value: u.id }, u.name + (u.id === t.assignedUid ? " (assigned)" : ""))));
   const drvNote = h("p", { class: "note", hidden: "", text: "They'll be asked to review this report and countersign before they drive." });
   driver.onchange = () => { drvNote.hidden = !driver.value; };
@@ -8847,7 +8857,7 @@ function openCircleCheckDoc(c) {
       t && canCircleCheck(t) ? h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); setTimeout(() => openCircleCheck(t), 250); } }, "Do a new circle check") : null),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
-const canCircleCheck = () => !!(S.me && !["sub", "labourer"].includes(S.me.role));
+const canCircleCheck = () => !!(S.me && !["sub", "labourer", "temp"].includes(S.me.role));
 function openCcCountersign(c) {
   const sp = signaturePad(); const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Countersign the circle check" }), ccDocument(c),
@@ -9733,7 +9743,7 @@ function dashFor(u) {
   const k = dayKey(), work = isWorkday();
   const ck = ckActive().map((c) => { const w = ckExpected(u, c, k); return w ? ckStatus(c, u.id, w) : null; }).filter(Boolean);
   const trucks = S.trucks.filter((t) => t.assignedUid === u.id && t.active !== false), ccDone = trucks.filter((t) => ccToday(t)).length;
-  const crew = u.crewId ? S.users.filter((x) => x.active !== false && x.crewId === u.crewId && ["foreman", "labourer"].includes(x.role)) : [u];
+  const crew = u.crewId ? S.users.filter((x) => x.active !== false && x.crewId === u.crewId && ["foreman", "labourer", "temp"].includes(x.role)) : [u];
   if (!crew.some((x) => x.id === u.id)) crew.unshift(u);
   const ids = new Set(crew.map((x) => x.id)), today = S.punches.filter((p) => p.date === k && ids.has(p.uid)), inIds = new Set(today.map((p) => p.uid)), lateN = new Set(today.filter((p) => p.late).map((p) => p.uid)).size;
   const days = clPeriodDays(7), wk = ckStats(u, days);
@@ -10245,6 +10255,7 @@ function renderNewFeatureView(view) {
 function renderHome(view) {
   if (isSub()) return renderSubHome(view);
   if (isLab()) return renderLabHome(view);
+  if (isTemp()) return renderTempHome(view);
   $("viewTitle").textContent = "ProCore Toolkit";
   view.replaceChildren();
   const hr = new Date().getHours();
@@ -10303,9 +10314,9 @@ function startSubData() {
 // v115: a Field manager is any team account (not a sub or labourer) an admin has ticked as one. They get the Field Manager
 // section on Home and can write people up (not admins, not themselves). Only admins can withdraw a write-up.
 // v116: every Restocker (stockroom role) is a field manager too.
-const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer"].includes(S.me.role))));
+const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer", "temp"].includes(S.me.role))));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
-const canAsg = () => isSub() || isForemanA() || isAdmin();
+const canAsg = () => isSub() || isForemanA() || isAdmin() || (isTemp() && !!S.me.crewId);
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.
 const asgPv = () => isAdmin();
 const asgPvNo = () => { toast("Preview: nothing is saved. This is what they tap."); return true; };
@@ -10336,6 +10347,12 @@ function watchAsgPhotos(a) {
   const qy = isAdmin() ? fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id)) : fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), isSub() ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
   asgPhUnsub = fb.onSnapshot(qy, (s) => { S.asgPh = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at); S.asgPhLoaded = true; if (S.view === "asg") render(); },
     (e) => { console.warn(e); S.asgPhLoaded = true; S.asgPhErr = asgErrText(e); if (S.view === "asg") render(); });
+}
+// What a temp worker sees instead of Start / End: where the job is at. The foreman runs it.
+function asgTempStatus(a) {
+  const st = a.status === "assigned" ? ["Not started yet", "Your foreman starts the job."] : a.status === "started" ? [`Started ${fmtWhen(a.startedAt)}`, "Your foreman ends it."]
+    : a.status === "done" ? [asgJb(a) ? `${a.endKind === "final" ? "Job finished" : "Day ended"} ${fmtWhen(a.doneAt)}` : `Done ${fmtWhen(a.doneAt)}`, ""] : a.status === "approved" ? ["Approved", ""] : [a.status, ""];
+  return h("div", { class: "temp-st" }, el("b", null, st[0]), st[1] ? el("small", "t2", st[1]) : null);
 }
 function openAsg(a) { S.asgId = a ? a.id : null; go("asg"); }
 async function asgAddPhotos(a, files) {
@@ -10433,14 +10450,15 @@ function renderAsgOne(view, a) {
   const blocked = asgOpen(a) && a.blockedBy;
   if (asgOpen(a) && a.reviewNote) when.append(h("div", { class: "asg-back" }, el("b", null, "Sent back by the office"), el("p", null, a.reviewNote), el("small", null, "Fix it, update the checklist or photos if needed, then mark it done again.")));
   if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
-  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." }));
+  if (isTemp()) when.append(asgTempStatus(a));
+  else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." }));
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
   if (!asgJb(a)) view.append(when);
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
-  const cks = asgChecklists(a);
+  const cks = isTemp() ? [] : asgChecklists(a);
   if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
     h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { if (asgPv()) { const d = ckById(x.id); if (d) { S.ckFill = { preview: JSON.parse(JSON.stringify(d)), back: "asg", stage: "fill", d: null, page: null }; go("clfill"); } return; } S.ckFill = { cid: x.id, period: "od-wf" + a.stageId, back: "asg", asgId: a.id }; go("clfill"); } },
       h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.done ? `Sent ${fmtWhen(x.done.completedAt)}${x.done.userName && x.done.uid !== S.user.uid ? " by " + x.done.userName : ""}` : x.draft ? "Started, not sent yet" : "Fill in and send")),
@@ -10462,12 +10480,12 @@ function renderAsgOne(view, a) {
   const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
   file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });
   const ph = S.asgPhFor === a.id ? S.asgPh : [];
-  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), h("button", { class: "primary", type: "button", onclick: () => asgPv() ? asgPvNo() : file.click() }, "+ Add photos")), file,
+  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), isTemp() ? null : h("button", { class: "primary", type: "button", onclick: () => asgPv() ? asgPvNo() : file.click() }, "+ Add photos")), file,
     ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
       h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.data), k) }, h("img", { src: p.data, alt: "", loading: "lazy" })),
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
       p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
-      : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : "Post photos as you work: before, during and after. The office sees them." })));
+      : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : isTemp() ? "No photos yet." : "Post photos as you work: before, during and after. The office sees them." })));
 }
 
 /* ================================================================
@@ -10992,7 +11010,8 @@ function renderJbOne(view, a) {
     c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
   if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
-  if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
+  if (isTemp()) when.append(asgTempStatus(a));
+  else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
     h("button", { class: "primary sj-checkin", type: "button", onclick: () => jbEndSheet(a) }, "End"), h("p", { class: "note", text: "End puts today's report (times, crew, checklists, photos, notes, flagged items) on the job in Jobber as a note." }));
   else when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `${a.endKind === "final" ? "Job finished" : "Day ended"} ${fmtWhen(a.doneAt)}`)),
@@ -11183,6 +11202,7 @@ function tcCommitIn(p, wu) {
 // Late: a Level 1 write-up, filled in for them, to sign before they're punched in.
 const tcLateWu = () => S.writeUps.find((w) => w.uid === S.user.uid && w.auto === "late" && w.incidentDate === dayKey());
 function tcLate(p, lateMin) {
+  if (isTemp()) { tcCommitIn(p); return; }   // temp workers don't see write-ups: the punch is just marked late
   const ex = tcLateWu();
   if (ex && ex.status === "void") { tcCommitIn(p); return; }   // the office withdrew today's: no new one
   if (ex) { if (ex.signedAt || wuSignedHere.has(ex.id)) tcResume(); else wuMaybeForce(); return; }
@@ -11591,6 +11611,28 @@ function renderLabHome(view) {
     h("button", { class: "me-tile", type: "button", onclick: openMyPPE }, el("b", null, "My PPE"), el("span", "t2", "What you've been issued")),
     h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
     h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));
+}
+// ---- Temp worker (v140): the punch clock and their crew's assignments. Nothing else.
+function renderTempHome(view) {
+  $("viewTitle").textContent = "ProCore Toolkit";
+  view.replaceChildren();
+  const hr = new Date().getHours(), crew = S.crews.find((c) => c.id === S.me.crewId);
+  view.append(h("section", { class: "home-hello" },
+    h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
+    h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.temp + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
+  view.append(tcCard());
+  const sec = h("section", { class: "sj-card temp-asg" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments"),
+    S.me.crewId ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));
+  if (!S.me.crewId) sec.append(h("p", { class: "note", text: "You're not on a crew yet. Ask the office to put you on one, then your assignments show here." }));
+  else if (S.asgErr) sec.append(h("p", { class: "note", text: S.asgErr }));
+  else if (!S.asgLoaded) sec.append(h("p", { class: "note", text: "Loading…" }));
+  else { const open = S.asg.filter(asgOpen).filter(jbShow);
+    sec.append(open.length ? h("div", { class: "rows" }, ...open.slice(0, 5).map(asgRow)) : h("p", { class: "note", text: "Nothing assigned to your crew right now." })); }
+  view.append(sec);
+}
+function openTempMe() {
+  openSheet([h("h2", { text: S.me.name || S.me.username || "" }),
+    h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout", { noLocation: true, wait: true })); } }, "Sign out"))]);
 }
 // ---- The subcontractor's Home: two sections, like the Toolkit Home.
 function subSections() {
@@ -12009,6 +12051,7 @@ function profilePhotoBox() {
 }
 $("meBtn").onclick = () => {
   if (isSub()) return openSubMe();
+  if (isTemp()) return openTempMe();
   const err = h("div", { class: "error", hidden: true });
   const cur = h("input", { type: "password", autocomplete: "current-password" });
   const nw = h("input", { type: "password", autocomplete: "new-password" });

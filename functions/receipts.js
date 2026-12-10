@@ -68,7 +68,7 @@ module.exports = function makeReceipts({ db, KEY, TZ }) {
     if (!tok) throw fail(401, "Sign in first.");
     let t; try { t = await getAuth().verifyIdToken(tok); } catch (e) { throw fail(401, "Sign in again."); }
     const me = (await db.collection("users").doc(t.uid).get()).data();
-    if (!me || me.active !== true || me.role === "sub") throw fail(403, "Your account can't send receipts.");
+    if (!me || me.active !== true || ["sub", "temp"].includes(me.role)) throw fail(403, "Your account can't send receipts.");
     return Object.assign({ uid: t.uid }, me);
   }
 

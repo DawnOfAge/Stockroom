@@ -1,10 +1,10 @@
 {
-  "version": 139,
+  "version": 140,
   "date": "2026-12-10",
   "notes": [
-    "Admins: Admin Tools > Supplier & service invoices. Upload a supplier's or subcontractor's invoice (PDF or picture) and type in the company, number, date and lines. It waits in Pending until you approve or reject it.",
-    "Approving puts an APPROVED stamp with your signature and the date in the bottom-right corner of page 1, and keeps the stamped PDF to view or download. You draw your signature once.",
-    "Reports: spending by company (this month, last month, 12 months), month by month, and items or services whose price changed since the company's last invoice. Filter everything by company."
+    "New role: Temp worker. Admin Tools > App accounts > the person > Role: Temp worker, and put them on a crew. They see the time clock and their crew's assignments (read-only: the foreman starts and ends the job), nothing else. Their profile badge shows just their name and Sign out.",
+    "Employees shows each temp worker's hourly rate on their card (set it with Set pay in App accounts or on their employee profile). Their hours count on the foreman's jobs like a labourer's.",
+    "App accounts now lists labourers and temp workers (labourers were missing from the list)."
   ],
   "releases": [
     {
