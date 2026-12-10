@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 140; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 141; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -263,6 +263,7 @@ function onAuth(user) {
     const roleChanged = !S.me || S.me.role !== me.role;
     if (roleChanged) feedRetries = 0;
     S.me = me;
+    if (langFollow(me)) return;   // their saved language differs from this device's: reload in it
     if (roleChanged) startData();
     showApp();
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
@@ -2869,7 +2870,7 @@ function openTool(id) {
   add("Notes", t.notes);
   const nodes = [t.photo ? h("img", { class: "detail-photo", src: t.photo, alt: "" }) : null, t.photo && t.photoSource === "catalogue" ? el("div", "photo-cap", "Catalogue photo of this model · replace it with a photo of the actual tool any time (Edit)") : null, h("h2", { text: t.name }), kv];
   if (t.damaged && !isGone(t)) {
-    nodes.push(h("div", { class: "damage-box" }, h("b", { text: "Reported damaged" }), h("p", { text: t.damaged.note }), el("div", "t2", `${t.damaged.name || ""} · ${fmtDateTime(t.damaged.at)}`),
+    nodes.push(h("div", { class: "damage-box" }, h("b", { text: "Reported damaged" }), h("p", { "data-notr": true, text: t.damaged.note }), el("div", "t2", `${t.damaged.name || ""} · ${fmtDateTime(t.damaged.at)}`),
       t.damaged.photo ? h("img", { class: "rp-full", src: t.damaged.photo, alt: "Damage photo" }) : null));
   }
   const man = manualFor(t);
@@ -3708,7 +3709,7 @@ function openSdsDetail(s, from) {
       [["Eyes", s.aid.eyes], ["Skin", s.aid.skin], ["Breathed in", s.aid.inhaled], ["Swallowed", s.aid.swallowed]].forEach(([k, v]) => { if (v) dl.append(h("dt", { text: k }), h("dd", { text: v })); });
       nodes.push(dl);
     }
-    if (s.note) nodes.push(h("p", { class: "note", text: s.note }));
+    if (s.note) nodes.push(h("p", { class: "note", "data-notr": true, text: s.note }));
   }
   nodes.push(emergencyCard());
   nodes.push(h("div", { class: "sds-open" }, ...s.files.map((f) =>
@@ -4493,7 +4494,7 @@ function renderCkFill(view) {
   const top = h("section", { class: "cl-head" }, h("div", {}, el("div", "cl-date", c.name), el("div", "t2", [preview ? fmtDay(dayKey()) : ckPeriodText({ period: F.period, date: dayKey() }), S.me.name].join(" · "))),
     el("span", "tag out", "To do"));
   view.append(top);
-  if (c.description) view.append(h("p", { class: "note", text: c.description }));
+  if (c.description) view.append(h("p", { class: "note", "data-notr": true, text: c.description }));
   const prog = h("div", { class: "cl-prog" }, h("div", { class: "cl-bar" }, el("span")), el("span", "cl-count"));
   const list = h("div", { class: "cl-list" });
   const cards = {};
@@ -6215,7 +6216,7 @@ function openMyRequest(r) {
   openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: openTimeOff }, "‹ Time off"),
     h("div", { class: "sds-title" }, h("h2", { text: fmtDates(r.dates) }), el("span", "tag " + st[0], st[1])),
     h("dl", { class: "kv" }, h("dt", { text: "Days" }), h("dd", { text: String(r.days) }), h("dt", { text: "Dates" }), h("dd", { text: (r.dates || []).map((d) => fmtDay(d, { weekday: "short", month: "short", day: "numeric" })).join(", ") }),
-      h("dt", { text: "Reason" }), h("dd", { text: r.reason || "" }), h("dt", { text: "Requested" }), h("dd", { text: fmtWhen(r.createdAt) }),
+      h("dt", { text: "Reason" }), h("dd", { "data-notr": true, text: r.reason || "" }), h("dt", { text: "Requested" }), h("dd", { text: fmtWhen(r.createdAt) }),
       r.decidedAt ? h("dt", { text: st[1] }) : null, r.decidedAt ? h("dd", { text: `${fmtWhen(r.decidedAt)} by ${r.decidedByName || "admin"}` }) : null,
       r.decisionNote ? h("dt", { text: "Note" }) : null, r.decisionNote ? h("dd", { text: r.decisionNote }) : null),
     h("div", { class: "actions" }, r.status === "pending" && r.uid === S.user.uid ? h("button", { class: "danger", type: "button", onclick: async () => {
@@ -6414,7 +6415,7 @@ function renderAdminTools(view) {
       view.append(h("div", { class: "to-card" },
         h("div", { class: "to-card-top" }, h("div", {}, el("b", null, r.name), el("div", "t2", `${ROLE_LABEL[r.role] || ""} · requested ${fmtWhen(r.createdAt)}`)), el("span", "tag low", "Pending")),
         h("div", { class: "to-dates" }, el("b", null, fmtDates(r.dates)), el("span", "t2", `${r.days} day${r.days === 1 ? "" : "s"}`)),
-        h("p", { text: r.reason }),
+        h("p", { "data-notr": true, text: r.reason }),
         el("div", "t2" + (over ? " warn" : ""), `${r.name.split(" ")[0]} has ${v.left} of ${VAC_PER_YEAR} days left in ${r.year}${over ? " (this is more than they have left)" : ""}.`),
         h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => toDecide(r, "declined") }, "Decline"), h("button", { class: "primary", type: "button", onclick: () => toDecide(r, "approved") }, "Approve")))); });
     const yr = String(new Date().getFullYear());
@@ -8826,7 +8827,7 @@ function ccDocument(c) {
       c.driverName && c.driverUid !== c.createdByUid ? f("Driver", "Conducteur", c.driverName) : null),
     h("table", { class: "cc-tbl" }, h("thead", {}, h("tr", {}, h("th", {}, "System", h("br"), "Système"), h("th", {}, "Result", h("br"), "Résultat"), h("th", {}, "Defect", h("br"), "Défectuosité"))),
       h("tbody", {}, ...(c.items || []).map((i) => h("tr", { class: i.state === "major" || i.state === "defect" ? "bad" : i.state === "minor" ? "warn" : "" },
-        h("td", { text: i.label }), h("td", {}, el("span", "tag " + sev(i.state)[0], sev(i.state)[1])), h("td", { text: i.note || "" }))))),
+        h("td", { text: i.label }), h("td", {}, el("span", "tag " + sev(i.state)[0], sev(i.state)[1])), h("td", { "data-notr": true, text: i.note || "" }))))),
     !ccDefectList(c).length && !(c.enroute || []).length ? h("p", { class: "ji-line" }, el("b", null, "No defects found. / Aucune défectuosité constatée.")) : null,
     (c.enroute || []).length ? h("div", {}, el("div", "section-title", "Found on the road / Constatées en cours de route"),
       h("table", { class: "cc-tbl" }, h("tbody", {}, ...c.enroute.map((e) => h("tr", { class: e.sev === "major" ? "bad" : "warn" }, h("td", { text: `${e.label} · ${when(e.at)} · ${e.name}${e.location ? " · " + e.location : ""}` }), h("td", {}, el("span", "tag " + sev(e.sev)[0], sev(e.sev)[1])), h("td", { text: e.note })))))) : null,
@@ -11005,7 +11006,7 @@ function renderJbOne(view, a) {
   if (c) view.append(h("section", { class: "sj-card jb-carry" }, h("div", { class: "sj-sec-h" }, el("h3", null, c.final ? "Marked finished before" : `Day ${c.day}: keep going`), el("span", "tag acc", `From ${fmtDay(c.fromDate)}`)),
     c.final ? h("p", { class: "note", text: "The last report said this job was finished. Jobber still has you scheduled today: check with the office if you're not sure." }) : null,
     c.left ? h("div", {}, el("small", null, "What was left"), h("p", { class: "sj-scope", text: c.left })) : null,
-    c.note ? h("div", {}, el("small", null, "Notes"), h("p", { text: c.note })) : null,
+    c.note ? h("div", {}, el("small", null, "Notes"), h("p", { "data-notr": true, text: c.note })) : null,
     c.crew && c.crew.length ? el("small", null, "On site last time: " + c.crew.join(", ")) : null,
     c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
@@ -11612,6 +11613,29 @@ function renderLabHome(view) {
     h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
     h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));
 }
+// ---- Language (v141): English, Français, Español. i18n.js does the translating; this is the picker.
+// The choice is kept on this device and on the person's account, so it follows them to a new phone.
+const LANG_CODES = ["en", "fr", "es"];
+function langSave(l) { return S.user && S.me && S.me.lang !== l ? fb.updateDoc(ref("users", S.user.uid), { lang: l }).catch(() => {}) : Promise.resolve(); }
+function langPick(l) {
+  if (!window.I18N || !LANG_CODES.includes(l) || l === I18N.lang) return;
+  if (!I18N.set(l, true)) { toast("This device can't save a language choice (private browsing?)."); return; }
+  Promise.race([langSave(l), new Promise((r) => setTimeout(r, 1500))]).then(() => location.reload());
+}
+function langFollow(me) {
+  if (!window.I18N) return false;
+  if (me.lang && LANG_CODES.includes(me.lang) && me.lang !== I18N.lang) return I18N.set(me.lang) === true;
+  if (!me.lang && I18N.lang !== "en") fb.updateDoc(ref("users", me.id), { lang: I18N.lang }).catch(() => {});
+  return false;
+}
+function langRow() {
+  const cur = window.I18N ? I18N.lang : "en";
+  return h("div", { class: "lang-pick" }, el("div", "section-title", "Language"),
+    h("div", { class: "chips", "data-notr": "" }, ...LANG_CODES.map((l) => h("button", { class: "chip", type: "button", lang: l, "aria-pressed": String(cur === l), onclick: () => langPick(l) }, { en: "English", fr: "Français", es: "Español" }[l]))));
+}
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lang]"); if (b) langPick(b.dataset.lang); });
+document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(window.I18N && I18N.lang === b.dataset.lang)));
+
 // ---- Temp worker (v140): the punch clock and their crew's assignments. Nothing else.
 function renderTempHome(view) {
   $("viewTitle").textContent = "ProCore Toolkit";
@@ -11631,7 +11655,7 @@ function renderTempHome(view) {
   view.append(sec);
 }
 function openTempMe() {
-  openSheet([h("h2", { text: S.me.name || S.me.username || "" }),
+  openSheet([h("h2", { text: S.me.name || S.me.username || "" }), langRow(),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout", { noLocation: true, wait: true })); } }, "Sign out"))]);
 }
 // ---- The subcontractor's Home: two sections, like the Toolkit Home.
@@ -11861,7 +11885,7 @@ function openSubInvoice(i0, office) {
     h("dl", { class: "kv" }, ...kv("From", office ? i.subName : ""), ...kv("Job", i.jobLabel || "Not for a specific job"), ...kv("Invoice date", i.date ? fmtDay(i.date, { month: "long", day: "numeric", year: "numeric" }) : ""),
       ...kv("Sent", fmtWhen(i.createdAt)), ...kv("Approved", i.approvedAt ? fmtWhen(i.approvedAt) : ""), ...kv("Paid", i.paidAt ? fmtWhen(i.paidAt) : ""), ...kv("Sent back because", i.status === "rejected" ? i.reason || "No reason given" : "")),
     siTable(i),
-    i.notes ? h("p", { class: "note", text: i.notes }) : null,
+    i.notes ? h("p", { class: "note", "data-notr": true, text: i.notes }) : null,
     i.photo ? h("button", { class: "si-photo", type: "button", onclick: () => openPhotoViewer([i.photo], 0) }, h("img", { src: i.photo, alt: "Attached invoice" }), el("span", "t2", "Attached copy · tap to enlarge")) : null,
     office && i.status === "submitted" ? h("div", {}, el("div", "section-title", "Send back"), reason) : null,
     h("div", { class: "actions" },
@@ -11931,7 +11955,7 @@ function openSubMe() {
     catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
   };
   openSheet([h("h2", { text: S.me.name }),
-    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })),
+    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })), langRow(),
     el("div", "section-title", "Change password"),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)), err, h("div", { class: "actions" }, change),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout")); } }, "Sign out")),
@@ -12067,7 +12091,7 @@ $("meBtn").onclick = () => {
       closeSheet(); toast("Password changed");
     } catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
   };
-  openSheet([h("h2", { text: S.me.name }), profilePhotoBox(),
+  openSheet([h("h2", { text: S.me.name }), profilePhotoBox(), langRow(),
     h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL[S.me.role] }), crew ? h("dt", { text: "Crew" }) : null, crew ? h("dd", { text: crew.name }) : null),
     el("div", "section-title", "Time off & write-ups"),
     (() => { const v = vacation(S.user.uid); const pn = v.pending; const lvl = wuCurrent(S.user.uid);

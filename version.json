@@ -1,10 +1,10 @@
 {
-  "version": 140,
+  "version": 141,
   "date": "2026-12-10",
   "notes": [
-    "New role: Temp worker. Admin Tools > App accounts > the person > Role: Temp worker, and put them on a crew. They see the time clock and their crew's assignments (read-only: the foreman starts and ends the job), nothing else. Their profile badge shows just their name and Sign out.",
-    "Employees shows each temp worker's hourly rate on their card (set it with Set pay in App accounts or on their employee profile). Their hours count on the foreman's jobs like a labourer's.",
-    "App accounts now lists labourers and temp workers (labourers were missing from the list)."
+    "Language: tap your initials (top corner) and pick English, Fran\u00e7ais or Espa\u00f1ol. The whole app switches to that language, including dates and numbers. Everyone can choose, temps and subcontractors too; the sign-in screen has the same choice.",
+    "Your choice is saved to your account, so it follows you to any phone you sign in on.",
+    "Only the app's own words are translated. Instructions, notes and anything the office or crews type stay exactly as written. PDFs, exports and the New Feature sandbox stay in English."
   ],
   "releases": [
     {

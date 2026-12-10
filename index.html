@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ProCore Toolkit</title>
+<script src="i18n.js"></script>
 <meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11171c" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -64,6 +65,8 @@ h1 { font-size: 1.6rem; font-weight: 700; margin: 0; min-width: 0; overflow: hid
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 13px; font-size: .9rem; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.gate-lang { justify-content: center; margin-top: 18px; flex-wrap: wrap; gap: 6px; }
+.lang-pick .chips { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .chip .n { font-family: var(--f-mono); font-size: .75rem; margin-left: 4px; opacity: .75; }
 
 main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px); }
@@ -1679,6 +1682,7 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
       <img class="gate-brand" src="brand/procore-logo-dark.png" alt="ProCore Foundation Repair Systems" width="480" height="119">
     </picture>
     <div id="gateBody"><p class="lead">Loading…</p></div>
+    <div class="chips gate-lang" data-notr aria-label="Language"><button class="chip" type="button" data-lang="en" lang="en">English</button><button class="chip" type="button" data-lang="fr" lang="fr">Français</button><button class="chip" type="button" data-lang="es" lang="es">Español</button></div>
   </div>
 </section>
 

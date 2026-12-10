@@ -1,4 +1,4 @@
-// stockroom-rules v98: check this line in the Firebase console to see which version is live.
+// stockroom-rules v99: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -57,6 +57,10 @@ service cloud.firestore {
       allow update: if self() && uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoAt'])
         && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 120000));
+      // Everyone (subcontractors and temps too) can pick the app's language for their own account (v141).
+      allow update: if inApp() && uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lang'])
+        && request.resource.data.lang in ['en', 'fr', 'es'];
       allow delete: if false;
     }
 
