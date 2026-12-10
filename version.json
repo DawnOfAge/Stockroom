@@ -1,9 +1,10 @@
 {
-  "version": 138,
+  "version": 139,
   "date": "2026-12-10",
   "notes": [
-    "Receipts: foremen and crew members take a picture of a receipt. The app reads the items, they check them, and the materials go on the foreman's truck. Crews never see prices.",
-    "Admins: Admin Tools > Receipts to check the amounts, then approve or reject (rejecting takes the items back off the truck). Receipts count toward the job's costs (before tax) as soon as they are sent, unless rejected. QuickBooks sync is ready to turn on later."
+    "Admins: Admin Tools > Supplier & service invoices. Upload a supplier's or subcontractor's invoice (PDF or picture) and type in the company, number, date and lines. It waits in Pending until you approve or reject it.",
+    "Approving puts an APPROVED stamp with your signature and the date in the bottom-right corner of page 1, and keeps the stamped PDF to view or download. You draw your signature once.",
+    "Reports: spending by company (this month, last month, 12 months), month by month, and items or services whose price changed since the company's last invoice. Filter everything by company."
   ],
   "releases": [
     {

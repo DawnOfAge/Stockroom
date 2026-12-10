@@ -1,4 +1,4 @@
-// stockroom-rules v96: check this line in the Firebase console to see which version is live.
+// stockroom-rules v97: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -548,6 +548,25 @@ service cloud.firestore {
     }
     match /wfReceiptReads/{id} { allow read, write: if false; }
     match /wfReceiptUsage/{id} { allow read, write: if false; }
+    // Supplier & service invoices (v139): admins only. Files are kept in pieces in wfSupInvFiles.
+    match /wfSupInv/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.status in ['pending', 'approved', 'rejected']
+        && request.resource.data.company is string && request.resource.data.company.size() > 0 && request.resource.data.company.size() <= 80
+        && request.resource.data.date is string && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.lines is list && request.resource.data.lines.size() <= 200
+        && request.resource.data.total is number && request.resource.data.file is map;
+    }
+    match /wfSupInvFiles/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.data is string && request.resource.data.data.size() <= 750000
+        && request.resource.data.inv is string && id.matches(request.resource.data.inv + '_[os]_[0-9]+');
+    }
+    // An admin's saved signature for the APPROVED stamp: only that admin reads or changes it.
+    match /wfAdminSig/{uid} {
+      allow read, write: if isAdmin() && request.auth.uid == uid;
+    }
     match /wfJobberAuth/{id} { allow read, write: if false; }
     match /wfJobberReports/{id} { allow read, write: if false; }
     match /wfJobberMeta/{id} {

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 138; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 139; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", sub: "Subcontractor" };
 
@@ -267,7 +267,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -290,7 +290,7 @@ function startData() {
     startTimeOffData(); startDamageData(); startPunchData(); startRcData(); return;
   }
   if (isAdmin()) startSubData();
-  startAsgData(); startRcData();
+  startAsgData(); startRcData(); startSiData();
   setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
@@ -372,11 +372,11 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isLab()) return ["home", "receipts"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : []);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["supinv", "receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
@@ -488,7 +488,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6326,6 +6326,7 @@ function atToolGroups() {
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
       V("receipts", "receipts", "Receipts", (() => { const n = (S.rc || []).filter((r) => r.status === "new").length; return n ? `${n} to review · amounts, job, QuickBooks status` : "What the crews bought: amounts, job, QuickBooks status"; })(), (() => { const n = (S.rc || []).filter((r) => r.status === "new").length; return n ? ["out", `${n} new`] : null; })(), () => { S.rcFromAt = true; S.rcFilter = "new"; }),
+      V("supinv", "supinv", "Supplier & service invoices", (() => { const n = (S.si || []).filter((i) => i.status === "pending").length; return n ? `${n} pending · approve with your signature stamp, spending by company, price changes` : "Upload bills, approve with your signature stamp, spending by company, price changes"; })(), (() => { const n = (S.si || []).filter((i) => i.status === "pending").length; return n ? ["out", `${n} pending`] : null; })(), () => { S.siTab = S.siTab || "pending"; }),
       T("jobber", "Jobber", "Connect Jobber, link crews to their Jobber people, checklists for Jobber jobs"),
       T("jiform", "Jobsite inspection form", (() => { const d = jiCurrentDef(); return `${d.version ? "Version " + d.version + " in use" : "In use"} · import a new version from a PDF`; })(), S.jiImp ? ["acc", "Not published"] : null),
       T("checklists", "Checklist builder", `${S.ckDefs.filter((c) => c.active !== false).length} checklists · build and edit`),
@@ -10633,6 +10634,314 @@ async function openReceipt(r) {
       r.status !== "rejected" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it rejected? (the sender sees this)"); if (why != null) save("rejected", why.trim()); } }, "Reject") : null,
       h("button", { class: "secondary", type: "button", onclick: () => save(r.status) }, "Save"),
       r.status !== "approved" ? h("button", { class: "primary", type: "button", onclick: () => save("approved") }, "Approve") : null)]);
+}
+
+/* ================================================================
+   Supplier & service invoices (v139). Admin only. Bills that suppliers and subcontractors send us:
+   upload the PDF or a photo, type the company, number, date and lines, then approve or reject.
+   Approving stamps "APPROVED", the admin's saved signature and the date in the bottom-right corner of
+   page 1 (pdf-lib, in the browser) and keeps that copy next to the original. Reports: spending by
+   company month to month (approved invoices, by invoice date) and the same item or service changing
+   price between invoices from the same company.
+   Files are stored in Firestore in pieces (wfSupInvFiles/{id}_o_{n} original, {id}_s_{n} stamped).
+   ================================================================ */
+const SI_CHUNK = 700000, SI_MAX = 10 * 1048576;
+const SI_TAG = { pending: ["out", "Pending"], approved: ["ok", "Approved"], rejected: ["", "Rejected"] };
+const siKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const siLineKey = (l) => siKey(l.d) + "|" + siKey(l.u);
+const siMonth = (k) => String(k || "").slice(0, 7);
+const siMonthName = (m) => new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+const siPct = (a, b) => a ? Math.round(1000 * (b - a) / a) / 10 : null;
+function startSiData() {
+  if (!isAdmin()) return;
+  const redraw = () => { if (S.view === "supinv" || S.view === "admintools") render(); };
+  S.unsubs.push(fb.onSnapshot(fb.query(col("wfSupInv"), fb.orderBy("createdAt", "desc"), fb.limit(3000)), (s) => {
+    S.si = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.siLoaded = true; S.siErr = null; redraw(); },
+    (e) => { console.warn(e); S.siLoaded = true; S.siErr = String(e.code || "").includes("permission") ? "Publish the latest rules (v97) first, then this list shows." : errText(e); redraw(); }));
+}
+// Companies, spelled the way they were last typed.
+function siCompanies() {
+  const m = new Map(); [...(S.si || [])].sort((a, b) => a.createdAt - b.createdAt).forEach((i) => m.set(i.companyKey, i.company));
+  return [...m.entries()].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
+}
+// Earlier price of the same item from the same company (not counting rejected invoices).
+function siPrevPrice(inv, l) {
+  const k = siLineKey(l); let best = null;
+  (S.si || []).forEach((o) => { if (o.id === inv.id || o.status === "rejected" || o.companyKey !== inv.companyKey || !(o.date < inv.date || (o.date === inv.date && o.createdAt < inv.createdAt))) return;
+    (o.lines || []).forEach((x) => { if (siLineKey(x) === k && x.p != null && (!best || o.date > best.date || (o.date === best.date && o.createdAt > best.at))) best = { p: num(x.p), date: o.date, at: o.createdAt, no: o.invoiceNo }; }); });
+  return best;
+}
+// ---- files in pieces
+const siB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(file); });
+const siBytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+function siToB64(bytes) { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+async function siPutFile(id, kind, b64) {
+  const n = Math.max(1, Math.ceil(b64.length / SI_CHUNK));
+  for (let k = 0; k < n; k += 8) {   // a few pieces per write: one write can't be over 10 MB
+    const b = fb.writeBatch(db);
+    for (let j = k; j < Math.min(n, k + 8); j++) b.set(ref("wfSupInvFiles", `${id}_${kind}_${j}`), { inv: id, kind, n: j, data: b64.slice(j * SI_CHUNK, (j + 1) * SI_CHUNK) });
+    await b.commit();
+  }
+  return n;
+}
+async function siGetFile(id, kind, n) {
+  const ds = await Promise.all(Array.from({ length: n }, (_, j) => fb.getDoc(ref("wfSupInvFiles", `${id}_${kind}_${j}`))));
+  if (ds.some((d) => !d.exists())) throw new Error("The file is missing pieces.");
+  return ds.map((d) => d.data().data).join("");
+}
+async function siDropFile(id, kind, n) { const b = fb.writeBatch(db); for (let j = 0; j < n; j++) b.delete(ref("wfSupInvFiles", `${id}_${kind}_${j}`)); await b.commit(); }
+const siFileName = (i, stamped) => `${(i.company || "Invoice").replace(/[\\/:*?"<>|]+/g, " ")} ${i.invoiceNo || ""}${stamped ? " APPROVED" : ""}`.trim() + (stamped || i.file.type === "application/pdf" ? ".pdf" : ".jpg");
+async function siBlob(i, stamped) {
+  const b64 = await siGetFile(i.id, stamped ? "s" : "o", stamped ? i.stamped.chunks : i.file.chunks);
+  return new Blob([siBytes(b64)], { type: stamped ? "application/pdf" : i.file.type });
+}
+async function siOpenFile(i, stamped, btn) {
+  const t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = "Opening…"; }
+  try { const bl = await siBlob(i, stamped), url = URL.createObjectURL(bl);
+    if (bl.type === "application/pdf") await openPdf(url, siFileName(i, stamped)); else openPhotoViewer([url], 0);
+  } catch (e) { toast(e.message || errText(e)); }
+  if (btn) { btn.disabled = false; btn.textContent = t; }
+}
+async function siDownload(i, stamped, btn) {
+  const t = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = "Getting it…"; }
+  try { const url = URL.createObjectURL(await siBlob(i, stamped)); const a = h("a", { href: url, download: siFileName(i, stamped) }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  catch (e) { toast(e.message || errText(e)); }
+  if (btn) { btn.disabled = false; btn.textContent = t; }
+}
+// ---- signature (drawn once, kept in wfAdminSig/{uid}; only that admin reads it)
+async function siSignature() { const d = await fb.getDoc(ref("wfAdminSig", S.user.uid)); return d.exists() ? d.data() : null; }
+function siSigSheet(then) {
+  const pad = signaturePad();
+  openSheet([h("h2", { text: "Your signature" }), h("p", { class: "note", text: "Sign once. It goes on the APPROVED stamp of every invoice you approve. Only you can use it." }), pad.wrap,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => pad.clear() }, "Clear"),
+      h("button", { class: "primary", type: "button", onclick: async (e) => {
+        if (pad.isEmpty()) { toast("Sign in the box first."); return; }
+        e.target.disabled = true;
+        try { await fb.setDoc(ref("wfAdminSig", S.user.uid), { data: pad.toDataURL(), name: S.me.name || "", updatedAt: Date.now() }); S.siHasSig = true; closeSheet(); toast("Signature saved"); if (then) then(); else render(); }
+        catch (err) { e.target.disabled = false; toast(errText(err)); }
+      } }, "Save signature"))]);
+  requestAnimationFrame(() => pad.fit());
+}
+// ---- the stamp
+let pdfLibReady = null;
+function loadPdfLib() {
+  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  if (!pdfLibReady) pdfLibReady = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "vendor/pdf-lib.min.js"; sc.onload = () => res(window.PDFLib); sc.onerror = () => { pdfLibReady = null; rej(new Error("Couldn't load the stamp tool. Check your connection.")); }; document.head.append(sc); });
+  return pdfLibReady;
+}
+// Signature: trim the white around it so it fills the stamp.
+async function siTrimSig(dataUrl) {
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = dataUrl; });
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height).data; let t = c.height, b = -1, l = c.width, r = -1;
+  for (let y = 0; y < c.height; y++) for (let xx = 0; xx < c.width; xx++) { const o = (y * c.width + xx) * 4; if (d[o + 3] > 0 && d[o] + d[o + 1] + d[o + 2] < 600) { if (y < t) t = y; if (y > b) b = y; if (xx < l) l = xx; if (xx > r) r = xx; } }
+  if (b < 0) return dataUrl;
+  const o = document.createElement("canvas"), pad = 6; o.width = r - l + 1 + 2 * pad; o.height = b - t + 1 + 2 * pad;
+  o.getContext("2d").drawImage(c, l - pad, t - pad, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL("image/png");
+}
+// Builds the stamped PDF: APPROVED, signature, name and date, bottom-right of page 1 as it shows on screen.
+async function siStampPdf(srcBytes, srcType, sigUrl, who, when) {
+  const L = await loadPdfLib(), { PDFDocument, StandardFonts, rgb, degrees } = L;
+  let doc;
+  if (srcType === "application/pdf") {
+    try { doc = await PDFDocument.load(srcBytes, { ignoreEncryption: true }); } catch (e) { throw new Error("This PDF can't be opened for stamping (it may be locked or damaged)."); }
+  } else {
+    doc = await PDFDocument.create();
+    const im = srcType === "image/png" ? await doc.embedPng(srcBytes) : await doc.embedJpg(srcBytes);
+    const w = 612, hh = w * im.height / im.width, p = doc.addPage([w, hh]); p.drawImage(im, { x: 0, y: 0, width: w, height: hh });
+  }
+  const page = doc.getPage(0), box = page.getCropBox(), rot = ((page.getRotation().angle % 360) + 360) % 360;
+  const W = box.width, H = box.height, VW = rot % 180 ? H : W;
+  // visual (on-screen) point -> page point, for pages turned with /Rotate
+  const P = (vx, vy) => { const [x, y] = rot === 90 ? [W - vy, vx] : rot === 180 ? [W - vx, H - vy] : rot === 270 ? [vy, H - vx] : [vx, vy]; return { x: box.x + x, y: box.y + y }; };
+  const R = degrees(rot), green = rgb(0.08, 0.45, 0.22), ink = rgb(0.1, 0.12, 0.14);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold), reg = await doc.embedFont(StandardFonts.Helvetica);
+  const sw = Math.min(200, VW * 0.42), shh = sw * 0.5, m = Math.max(12, VW * 0.025), x0 = VW - m - sw, y0 = m;
+  page.drawRectangle(Object.assign(P(x0, y0), { width: sw, height: shh, rotate: R, color: rgb(1, 1, 1), opacity: 0.88, borderColor: green, borderWidth: 2, borderOpacity: 1 }));
+  const t = "APPROVED", ts = sw * 0.1; page.drawText(t, Object.assign(P(x0 + (sw - bold.widthOfTextAtSize(t, ts)) / 2, y0 + shh - ts - sw * 0.035), { size: ts, font: bold, color: green, rotate: R }));
+  const sig = await doc.embedPng(siBytes((await siTrimSig(sigUrl)).split(",")[1]));
+  const maxW = sw * 0.8, maxH = shh * 0.42, sc = Math.min(maxW / sig.width, maxH / sig.height), iw = sig.width * sc, ih = sig.height * sc;
+  const ly = y0 + sw * 0.1;  // text line under the signature
+  page.drawImage(sig, Object.assign(P(x0 + (sw - iw) / 2, ly + sw * 0.055), { width: iw, height: ih, rotate: R }));
+  const line = `${who} · ${when}`, fs = Math.min(sw * 0.048, (sw * 0.9) / Math.max(1, reg.widthOfTextAtSize(line, 1)));
+  page.drawText(line, Object.assign(P(x0 + (sw - reg.widthOfTextAtSize(line, fs)) / 2, ly), { size: fs, font: reg, color: ink, rotate: R }));
+  const co = "ProCore Foundation Repair Systems", cs = sw * 0.036;
+  page.drawText(co, Object.assign(P(x0 + (sw - reg.widthOfTextAtSize(co, cs)) / 2, y0 + sw * 0.035), { size: cs, font: reg, color: rgb(0.35, 0.38, 0.42), rotate: R }));
+  return doc.save();
+}
+async function siApprove(i, btn) {
+  let sig = await siSignature().catch(() => null);
+  if (!sig) { siSigSheet(() => siApprove(i)); toast("Sign once first. Your signature goes on the stamp."); return; }
+  if (btn) { btn.disabled = true; btn.textContent = "Stamping…"; }
+  try {
+    const src = siBytes(await siGetFile(i.id, "o", i.file.chunks)), now = Date.now();
+    const when = new Date(now).toLocaleDateString("en-CA", { year: "numeric", month: "short", day: "numeric" });
+    const out = await siStampPdf(src, i.file.type, sig.data, S.me.name || "", when);
+    if (i.stamped && i.stamped.chunks) await siDropFile(i.id, "s", i.stamped.chunks).catch(() => {});
+    const n = await siPutFile(i.id, "s", siToB64(out));
+    await fb.updateDoc(ref("wfSupInv", i.id), { status: "approved", stamped: { chunks: n, size: out.length, at: now }, approvedAt: now, approvedBy: S.me.name || "", approvedUid: S.user.uid, reviewNote: "", updatedAt: now });
+    closeSheet(); toast("Approved and stamped");
+  } catch (e) { toast(e.message || errText(e), 6000); if (btn) { btn.disabled = false; btn.textContent = "Approve and stamp"; } }
+}
+// ---- upload / edit form
+async function siPick(f) {
+  if (!f) return;
+  const pdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name), img = /^image\//.test(f.type);
+  if (!pdf && !img) { toast("Pick a PDF or a picture."); return; }
+  let b64, type, size;
+  try {
+    if (pdf) { if (f.size > SI_MAX) { toast("That PDF is over 10 MB. Save a smaller copy and try again."); return; } b64 = await siB64(f); type = "application/pdf"; size = f.size; }
+    else { const d = await shrinkImage(f, 2200); b64 = d.split(",")[1]; type = "image/jpeg"; size = Math.round(b64.length * 0.75); }
+  } catch (e) { toast("Couldn't read that file."); return; }
+  siForm(null, { b64, type, size, name: f.name || (pdf ? "invoice.pdf" : "invoice.jpg") });
+}
+function siForm(i, file) {
+  const ed = i || { company: "", invoiceNo: "", date: dayKey(), lines: [], tax: null, note: "" };
+  const lines = (ed.lines || []).map((l) => Object.assign({}, l)); if (!lines.length) lines.push({ d: "", q: 1, u: "", p: null });
+  const cos = siCompanies();
+  const dl = h("datalist", { id: "spi-cos" }, ...cos.map((c) => h("option", { value: c.name })));
+  const company = h("input", { type: "text", maxlength: "80", value: ed.company, placeholder: "e.g. Smith Excavating", list: "spi-cos" });
+  const invNo = h("input", { type: "text", maxlength: "40", value: ed.invoiceNo, placeholder: "On the invoice" });
+  const date = h("input", { type: "date", value: ed.date });
+  const note = h("input", { type: "text", maxlength: "200", value: ed.note || "", placeholder: "Optional, e.g. job 501" });
+  const tax = h("input", { type: "number", inputmode: "decimal", step: "0.01", min: "0", value: ed.tax == null ? "" : ed.tax, "aria-label": "Tax" });
+  const sums = h("div", { class: "spi-sums" });
+  const sub = () => r2(lines.reduce((n, l) => n + num(l.q) * num(l.p), 0));
+  const drawSums = () => sums.replaceChildren(h("div", {}, el("span", null, "Subtotal"), el("b", null, money(sub()))), h("div", { class: "spi-tot" }, el("span", null, "Total"), el("b", null, money(sub() + num(tax.value)))));
+  tax.addEventListener("input", drawSums);
+  const list = h("div", { class: "spi-lines" });
+  const draw = () => { list.replaceChildren(h("div", { class: "spi-line spi-lh" }, el("span", null, "Item or service"), el("span", null, "Qty"), el("span", null, "Unit"), el("span", null, "Price each"), el("span", null, "")),
+    ...lines.map((l, k) => h("div", { class: "spi-line" },
+      h("input", { class: "spi-d", type: "text", maxlength: "160", value: l.d, placeholder: "e.g. Excavator with operator", "aria-label": "Item or service", oninput: (e) => { l.d = e.target.value; } }),
+      h("input", { class: "spi-q", type: "number", inputmode: "decimal", step: "any", value: l.q == null ? "" : l.q, "aria-label": "Quantity", oninput: (e) => { l.q = e.target.value; drawSums(); } }),
+      h("input", { class: "spi-u", type: "text", maxlength: "16", value: l.u || "", placeholder: "hr, ea…", "aria-label": "Unit", oninput: (e) => { l.u = e.target.value; } }),
+      h("input", { class: "spi-p", type: "number", inputmode: "decimal", step: "0.01", value: l.p == null ? "" : l.p, "aria-label": "Price each", oninput: (e) => { l.p = e.target.value; drawSums(); } }),
+      h("button", { class: "co-x", type: "button", "aria-label": "Remove line", onclick: () => { lines.splice(k, 1); if (!lines.length) lines.push({ d: "", q: 1, u: "", p: null }); draw(); } }, "×")))); drawSums(); };
+  draw();
+  const save = h("button", { class: "primary", type: "button", onclick: async () => {
+    const co = company.value.trim(), L = lines.filter((l) => String(l.d).trim()).map((l) => ({ d: String(l.d).trim(), q: num(l.q), u: String(l.u || "").trim(), p: l.p === "" || l.p == null ? null : r2(num(l.p)) }));
+    if (!co) { toast("Type the company."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.value)) { toast("Pick the invoice date."); return; }
+    if (!L.length || L.some((l) => l.p == null)) { toast("Add at least one line, each with a price."); return; }
+    const key = siKey(co), no = invNo.value.trim(), known = cos.find((c) => c.key === key);
+    const coName = known && !(i && i.companyKey === key) ? known.name : co;  // same company typed differently: keep one spelling
+    if (no && (S.si || []).some((x) => x.id !== (i && i.id) && x.companyKey === key && siKey(x.invoiceNo) === siKey(no)) && !confirm(`There's already an invoice ${no} from ${co}. Save this one anyway?`)) return;
+    const subtotal = r2(L.reduce((n, l) => n + l.q * l.p, 0)), tx = tax.value === "" ? 0 : r2(num(tax.value)), now = Date.now();
+    L.forEach((l) => { l.a = r2(l.q * l.p); });
+    const data = { company: coName, companyKey: key, invoiceNo: no, date: date.value, lines: L, subtotal, tax: tx, total: r2(subtotal + tx), note: note.value.trim(), updatedAt: now };
+    save.disabled = true; save.textContent = "Saving…";
+    try {
+      if (i) await fb.updateDoc(ref("wfSupInv", i.id), data);
+      else { const r = newRef("wfSupInv"), n = await siPutFile(r.id, "o", file.b64);
+        await fb.setDoc(r, Object.assign(data, { status: "pending", file: { name: file.name, type: file.type, size: file.size, chunks: n }, stamped: null, reviewNote: "", createdAt: now, createdBy: S.me.name || "", createdUid: S.user.uid })); }
+      closeSheet(); toast(i ? "Saved" : "Invoice added to Pending"); S.siTab = S.siTab === "reports" ? "reports" : i ? S.siTab : "pending"; render();
+    } catch (e) { save.disabled = false; save.textContent = "Save"; toast(errText(e), 6000); }
+  } }, "Save");
+  const prev = file ? (file.type === "application/pdf" ? h("p", { class: "note spi-file" }, `📄 ${file.name} · ${(file.size / 1048576).toFixed(1)} MB`) : h("img", { class: "rc-thumb", src: "data:image/jpeg;base64," + file.b64, alt: "Invoice", onclick: (e) => openPhotoViewer([e.target.src], 0) })) : null;
+  openSheet([h("h2", { text: i ? "Edit invoice" : "New invoice" }), prev, dl,
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Company", company), h("label", {}, "Invoice number", invNo), h("label", {}, "Invoice date", date), h("label", { class: "full" }, "Note", note)),
+    el("div", "section-title", "Lines"), h("p", { class: "note", text: "Type each item or service the way the company names it, so price changes can be spotted next time." }), list,
+    h("button", { class: "linkish", type: "button", onclick: () => { lines.push({ d: "", q: 1, u: "", p: null }); draw(); } }, "+ Add a line"),
+    h("div", { class: "fields" }, h("label", {}, "Tax (HST)", tax), h("label", {}, " ", h("button", { class: "secondary", type: "button", onclick: () => { tax.value = r2(sub() * 0.13); drawSums(); } }, "13% of subtotal"))),
+    sums,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
+// ---- one invoice
+function openSupInv(i0) {
+  const i = (S.si || []).find((x) => x.id === i0.id) || i0, t = SI_TAG[i.status] || ["", i.status];
+  const setStatus = async (data, msg) => { try { await fb.updateDoc(ref("wfSupInv", i.id), Object.assign({ updatedAt: Date.now() }, data)); closeSheet(); toast(msg); } catch (e) { toast(errText(e)); } };
+  const rows = (i.lines || []).map((l) => {
+    const pv = siPrevPrice(i, l), ch = pv && l.p != null && Math.abs(pv.p - num(l.p)) >= 0.005 ? siPct(pv.p, num(l.p)) : null;
+    return h("div", { class: "spi-vrow" }, h("span", { class: "sds-row-main" }, el("b", null, l.d), el("small", null, `${fmtQty(num(l.q))}${l.u ? " " + l.u : ""} × ${money(l.p)}`),
+      pv && ch != null ? el("small", "spi-chg " + (ch > 0 ? "up" : "down"), `${ch > 0 ? "▲ Up" : "▼ Down"} ${Math.abs(ch)}%: was ${money(pv.p)} on ${fmtDay(pv.date, { month: "short", day: "numeric", year: "numeric" })}`) : null),
+      el("b", "rc-amt", money(l.a != null ? l.a : num(l.q) * num(l.p))));
+  });
+  const view = h("button", { class: "secondary", type: "button", onclick: (e) => siOpenFile(i, false, e.currentTarget) }, i.file && i.file.type === "application/pdf" ? "View invoice" : "View picture");
+  const stampedBtns = i.status === "approved" && i.stamped ? [h("button", { class: "secondary", type: "button", onclick: (e) => siOpenFile(i, true, e.currentTarget) }, "View stamped copy"),
+    h("button", { class: "secondary", type: "button", onclick: (e) => siDownload(i, true, e.currentTarget) }, "Download stamped PDF")] : [];
+  const approve = h("button", { class: "primary", type: "button", onclick: (e) => siApprove(i, e.currentTarget) }, "Approve and stamp");
+  openSheet([h("div", { class: "sds-title" }, h("h2", { text: i.company }), el("span", "tag " + t[0], t[1])),
+    el("p", "t2", [i.invoiceNo ? "Invoice " + i.invoiceNo : "No invoice number", fmtDay(i.date, { weekday: "short", month: "short", day: "numeric", year: "numeric" }), i.note].filter(Boolean).join(" · ")),
+    i.status === "approved" ? el("p", "note", `Approved by ${i.approvedBy || "an admin"} on ${new Date(i.approvedAt).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })}.`) : null,
+    i.reviewNote ? h("div", { class: "asg-back" }, el("b", null, "Why it was rejected"), el("p", null, i.reviewNote)) : null,
+    h("div", { class: "spi-files" }, view, h("button", { class: "secondary", type: "button", onclick: (e) => siDownload(i, false, e.currentTarget) }, "Download original"), ...stampedBtns),
+    el("div", "section-title", "Lines"), h("div", { class: "rows" }, ...rows),
+    h("div", { class: "spi-sums" }, h("div", {}, el("span", null, "Subtotal"), el("b", null, money(i.subtotal))), h("div", {}, el("span", null, "Tax"), el("b", null, money(i.tax))), h("div", { class: "spi-tot" }, el("span", null, "Total"), el("b", null, money(i.total)))),
+    h("div", { class: "actions spi-acts" },
+      h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!confirm(`Delete invoice ${i.invoiceNo || ""} from ${i.company}? The file goes too.`)) return;
+        try { await siDropFile(i.id, "o", i.file.chunks); if (i.stamped) await siDropFile(i.id, "s", i.stamped.chunks); await fb.deleteDoc(ref("wfSupInv", i.id)); closeSheet(); toast("Deleted"); } catch (e) { toast(errText(e)); } } }, "Delete"),
+      i.status === "approved" ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm("Move it back to Pending? The stamped copy is removed.")) return;
+        try { if (i.stamped) await siDropFile(i.id, "s", i.stamped.chunks); } catch (e) {} setStatus({ status: "pending", stamped: null, approvedAt: null, approvedBy: "", approvedUid: "" }, "Back in Pending"); } }, "Undo approval") : null,
+      i.status !== "approved" ? h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); siForm(i, null); } }, "Edit") : null,
+      i.status === "pending" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it rejected? (for your records)"); if (why != null) setStatus({ status: "rejected", reviewNote: why.trim() }, "Rejected"); } }, "Reject") : null,
+      i.status === "rejected" ? h("button", { class: "secondary", type: "button", onclick: () => setStatus({ status: "pending", reviewNote: "" }, "Back in Pending") }, "Move to Pending") : null,
+      i.status !== "approved" ? approve : null)]);
+}
+// ---- reports
+function siReports(list) {
+  const ap = list.filter((i) => i.status === "approved"), out = [], nm = new Map(siCompanies().map((c) => [c.key, c.name])), coOf = (i) => nm.get(i.companyKey) || i.company;
+  // By company: this month, last month, last 12 months
+  const now = new Date(), m0 = dayKey().slice(0, 7), m1 = siMonth(dayKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))), y1 = siMonth(dayKey(new Date(now.getFullYear(), now.getMonth() - 11, 1)));
+  const byCo = new Map(); ap.forEach((i) => { const c = byCo.get(i.companyKey) || { name: i.company, m0: 0, m1: 0, y: 0, all: 0 }; c.name = coOf(i); const m = siMonth(i.date), v = num(i.total);
+    c.all += v; if (m === m0) c.m0 += v; if (m === m1) c.m1 += v; if (m >= y1) c.y += v; byCo.set(i.companyKey, c); });
+  const cos = [...byCo.entries()].sort((a, b) => b[1].y - a[1].y || b[1].all - a[1].all);
+  out.push(h("section", { class: "sj-card" }, el("h3", null, "Spending by company"), h("p", { class: "note", text: "Approved invoices, by invoice date, tax included." }),
+    cos.length ? h("div", { class: "spi-ctable" }, h("div", { class: "spi-crow spi-ch" }, el("span", null, "Company"), el("span", null, "This month"), el("span", null, "Last month"), el("span", null, "12 months")),
+      ...cos.map(([k, c]) => h("button", { class: "spi-crow", type: "button", title: "Show only " + c.name, onclick: () => { S.siCo = k; render(); } }, el("b", null, c.name), el("span", null, money(c.m0, 0)), el("span", null, money(c.m1, 0)), el("span", null, money(c.y, 0)))))
+      : h("p", { class: "note", text: "Nothing approved yet." })));
+  // Month by month
+  const byM = new Map(); ap.forEach((i) => { const m = siMonth(i.date), e = byM.get(m) || { t: 0, co: new Map() }; e.t += num(i.total); e.co.set(coOf(i), (e.co.get(coOf(i)) || 0) + num(i.total)); byM.set(m, e); });
+  const ms = [...byM.keys()].sort().reverse(), mx = Math.max(1, ...[...byM.values()].map((e) => e.t));
+  out.push(h("section", { class: "sj-card" }, el("h3", null, "Month by month"),
+    ms.length ? h("div", { class: "spi-months" }, ...ms.map((m) => { const e = byM.get(m);
+      return h("div", { class: "spi-mrow", title: `${siMonthName(m)}: ${money(e.t)}` }, h("div", { class: "spi-mtop" }, el("span", null, siMonthName(m)), el("b", null, money(e.t))),
+        h("div", { class: "spi-bar" }, h("span", { style: `width:${Math.max(1, 100 * e.t / mx)}%` })),
+        S.siCo === "all" && e.co.size > 1 ? el("small", "t2", [...e.co.entries()].sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${money(v, 0)}`).join(" · ")) : null); }))
+      : h("p", { class: "note", text: "Nothing approved yet." })));
+  // Price changes: same company, same item and unit, price differs from the invoice before
+  const hist = new Map(); list.filter((i) => i.status !== "rejected").sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt).forEach((i) => (i.lines || []).forEach((l) => {
+    if (l.p == null) return; const k = i.companyKey + "#" + siLineKey(l), e = hist.get(k) || { co: coOf(i), d: l.d, u: l.u, pts: [] };
+    const last = e.pts[e.pts.length - 1]; if (!last || last.inv !== i.id) e.pts.push({ p: num(l.p), date: i.date, inv: i.id }); hist.set(k, e); }));
+  const chg = [...hist.values()].map((e) => { const steps = []; for (let k = 1; k < e.pts.length; k++) if (Math.abs(e.pts[k].p - e.pts[k - 1].p) >= 0.005) steps.push({ a: e.pts[k - 1], b: e.pts[k] }); return Object.assign(e, { steps }); })
+    .filter((e) => e.steps.length).sort((a, b) => b.steps[b.steps.length - 1].b.date.localeCompare(a.steps[a.steps.length - 1].b.date));
+  const fd = (k) => fmtDay(k, { month: "short", day: "numeric", year: "numeric" });
+  out.push(h("section", { class: "sj-card" }, el("h3", null, "Price changes"), h("p", { class: "note", text: "The same item or service from the same company at a different price than the invoice before (pending and approved invoices). Lines match when they're typed the same way." }),
+    chg.length ? h("div", { class: "rows" }, ...chg.map((e) => { const s = e.steps[e.steps.length - 1], p = siPct(s.a.p, s.b.p), first = e.pts[0], tot = siPct(first.p, s.b.p);
+      return h("div", { class: "spi-vrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${e.d}${e.u ? " (per " + e.u + ")" : ""}`),
+        el("small", null, `${e.co} · ${money(s.a.p)} on ${fd(s.a.date)} → ${money(s.b.p)} on ${fd(s.b.date)}`),
+        e.steps.length > 1 || first !== s.a ? el("small", "t2", `Since ${fd(first.date)} (${money(first.p)}): ${tot > 0 ? "+" : ""}${tot}% · ${e.steps.length} change${e.steps.length === 1 ? "" : "s"}`) : null),
+        el("span", "spi-chg big " + (p > 0 ? "up" : "down"), `${p > 0 ? "▲" : "▼"} ${Math.abs(p)}%`)); }))
+      : h("p", { class: "note", text: "No price changes found yet." })));
+  return out;
+}
+// ---- main screen
+function renderSupInv(view) {
+  $("viewTitle").textContent = "Supplier & service invoices"; view.replaceChildren();
+  view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
+  const file = h("input", { type: "file", accept: "application/pdf,image/*", hidden: "" });
+  file.addEventListener("change", () => { const f = file.files && file.files[0]; file.value = ""; siPick(f); });
+  if (S.siHasSig == null) { S.siHasSig = false; siSignature().then((s) => { S.siHasSig = !!s; if (S.view === "supinv") render(); }).catch(() => {}); }
+  view.append(h("div", { class: "spi-top" }, h("button", { class: "primary", type: "button", onclick: () => file.click() }, "+ Upload an invoice"),
+    h("button", { class: "secondary", type: "button", onclick: () => siSigSheet() }, S.siHasSig ? "Change my signature" : "Set up my signature"), file));
+  if (S.siErr) { view.append(h("p", { class: "status", text: S.siErr })); return; }
+  if (!S.siLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
+  const cos = siCompanies(); if (S.siCo && S.siCo !== "all" && !cos.some((c) => c.key === S.siCo)) S.siCo = "all"; S.siCo = S.siCo || "all";
+  const mine = (S.si || []).filter((i) => S.siCo === "all" || i.companyKey === S.siCo), tab = S.siTab || "pending";
+  const sets = { pending: mine.filter((i) => i.status === "pending").sort((a, b) => a.date.localeCompare(b.date)), approved: mine.filter((i) => i.status === "approved").sort((a, b) => b.date.localeCompare(a.date)), rejected: mine.filter((i) => i.status === "rejected").sort((a, b) => b.date.localeCompare(a.date)) };
+  const coSel = h("select", { "aria-label": "Company", onchange: (e) => { S.siCo = e.target.value; render(); } }, h("option", { value: "all" }, `All companies (${cos.length})`), ...cos.map((c) => h("option", { value: c.key, selected: S.siCo === c.key ? "" : null }, c.name)));
+  view.append(h("div", { class: "chips" }, ...[["pending", "Pending"], ["approved", "Approved"], ["rejected", "Rejected"], ["reports", "Reports"]].map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.siTab = k; render(); } }, l, sets[k] ? el("span", "n", String(sets[k].length)) : null))),
+    h("label", { class: "spi-co" }, el("span", null, "Company"), coSel));
+  if (tab === "reports") { view.append(...siReports(mine)); return; }
+  const list = sets[tab];
+  if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: tab === "pending" ? "Nothing waiting" : tab === "approved" ? "Nothing approved yet" : "Nothing rejected" }),
+    h("p", { text: tab === "pending" ? "Upload an invoice (PDF or a picture) and it waits here until you approve or reject it." : "Invoices show here once you decide on them." }))); return; }
+  view.append(h("p", { class: "note spi-sum" }, `${list.length} invoice${list.length === 1 ? "" : "s"} · ${money(list.reduce((n, i) => n + num(i.total), 0))}`),
+    h("div", { class: "rows sj-list" }, ...list.map((i) => { const t = SI_TAG[i.status] || ["", i.status];
+      return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openSupInv(i) },
+        h("span", { class: "sds-row-main" }, el("b", null, i.company), el("small", null, [i.invoiceNo ? "#" + i.invoiceNo : "", fmtDay(i.date, { month: "short", day: "numeric", year: "numeric" }), i.status === "approved" && i.approvedBy ? "approved by " + i.approvedBy : ""].filter(Boolean).join(" · "))),
+        el("b", "rc-amt", money(i.total)), el("span", "tag " + t[0], t[1]), el("span", "chev", "›")); })));
 }
 
 /* ================================================================
