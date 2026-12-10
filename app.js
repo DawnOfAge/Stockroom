@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 143; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 144; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12024,7 +12024,34 @@ function langFollow(me) {
 function langRow() {
   const cur = window.I18N ? I18N.lang : "en";
   return h("div", { class: "lang-pick" }, el("div", "section-title", "Language"),
-    h("div", { class: "chips", "data-notr": "" }, ...LANG_CODES.map((l) => h("button", { class: "chip", type: "button", lang: l, "aria-pressed": String(cur === l), onclick: () => langPick(l) }, { en: "English", fr: "Français", es: "Español" }[l]))));
+    h("div", { class: "chips", "data-notr": "" }, ...LANG_CODES.map((l) => h("button", { class: "chip", type: "button", lang: l, "aria-pressed": String(cur === l), onclick: () => langPick(l) }, { en: "English", fr: "Français", es: "Español" }[l]))),
+    tapSoundRow());
+}
+// ---- Button sounds (v144): a short "access granted" double beep on every button press.
+// On unless someone turns it off; each device remembers its own choice. Made in code: no sound files.
+const TAP_KEY = "procore.tapSound";
+const tapSoundOn = () => { try { return localStorage.getItem(TAP_KEY) !== "off"; } catch (e) { return true; } };
+let tapLast = 0;
+function tapBeep() {
+  const now = Date.now(); if (now - tapLast < 70) return; tapLast = now;
+  ckPrimeSound();
+  try { const a = ckAudio; if (!a) return; const t = a.currentTime + 0.005;
+    const out = a.createGain(); out.gain.value = 0.16; out.connect(a.destination);
+    // C6 then C7, each a square + sine pair: the keypad "access granted" beep
+    [[1046.5, 0, 0.08, 0.08], [2093, 0.1, 0.16, 0.18]].forEach(([f, d, sq, si]) => {
+      [["square", 0.15, sq], ["sine", 0.35, si]].forEach(([type, pk, len]) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(pk, t + d + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + d + len);
+        o.connect(g); g.connect(out); o.start(t + d); o.stop(t + d + len + 0.02); }); });
+  } catch (e) {}
+}
+const TAP_SEL = 'button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]';
+document.addEventListener("click", (e) => { if (!tapSoundOn() || !e.isTrusted) return; const b = e.target.closest && e.target.closest(TAP_SEL);
+  if (b && !b.disabled && b.getAttribute("aria-disabled") !== "true" && !b.hasAttribute("data-nobeep")) tapBeep(); }, true);
+function tapSoundRow() {
+  const chip = (on, label) => h("button", { class: "chip", type: "button", "data-nobeep": "", "aria-pressed": String(tapSoundOn() === on), onclick: (e) => {
+    try { localStorage.setItem(TAP_KEY, on ? "on" : "off"); } catch (err) {}
+    e.currentTarget.parentNode.querySelectorAll(".chip").forEach((c, i) => c.setAttribute("aria-pressed", String(i === (on ? 0 : 1)))); if (on) tapBeep(); } }, label);
+  return h("div", { class: "tap-pick" }, el("div", "section-title", "Button sounds"), h("div", { class: "chips" }, chip(true, "On"), chip(false, "Off")));
 }
 document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("[data-lang]"); if (b) langPick(b.dataset.lang); });
 document.querySelectorAll("[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(window.I18N && I18N.lang === b.dataset.lang)));
