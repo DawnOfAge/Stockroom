@@ -1,9 +1,8 @@
 {
-  "version": 148,
+  "version": 149,
   "date": "2026-12-10",
   "notes": [
-    "Write-ups: after you sign and issue one, choose how the employee signs: Collect signature now (they read and sign on your phone) or They'll sign in the app.",
-    "Any write-up that's still waiting has a Collect signature in person button. The record shows it was signed in person and who witnessed it."
+    "Computers and wide screens now show the Trucks | Trailers | Machines switch at the top of Trucks, so you can add trailers and machines there too."
   ],
   "releases": [
     {

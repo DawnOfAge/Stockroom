@@ -723,7 +723,8 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); }
   #itemList.list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fab { right: max(24px, calc((100vw - 1180px) / 2 + 16px)); }
   /* Trucks: Tools, Hand tools and Consumables side by side instead of swiping. */
-  .page-tabs { display: none; }
+  .page-tabs:not(.fleet-kinds) { display: none; }
+  .fleet-kinds { max-width: 560px; }
   .pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; overflow: visible; scroll-snap-type: none; }
   .page { scroll-snap-align: none; }
   .page-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; font-size: 1.05rem; }
