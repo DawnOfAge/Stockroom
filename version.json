@@ -1,8 +1,9 @@
 {
-  "version": 149,
+  "version": 150,
   "date": "2026-12-10",
   "notes": [
-    "Computers and wide screens now show the Trucks | Trailers | Machines switch at the top of Trucks, so you can add trailers and machines there too."
+    "Trailers and machines: licence plate on machines too, and a Maintenance section on each one: a service schedule (by date, and by hour meter for machines) and E1 forms.",
+    "E1 forms for trailers and machines go in the same E1 list as the trucks. Foremen can file them from the E1 button."
   ],
   "releases": [
     {

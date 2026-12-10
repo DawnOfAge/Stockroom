@@ -1,4 +1,4 @@
-// stockroom-rules v102: check this line in the Firebase console to see which version is live.
+// stockroom-rules v103: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -240,15 +240,16 @@ service cloud.firestore {
     // Trailers and machines (v147): listed beside the trucks. Office staff (admin, restocker, field manager) add and edit them.
     function okEquip(d) {
       return d.keys().hasOnly(['kind', 'name', 'unit', 'vehicle', 'serial', 'type', 'plate', 'plateProv', 'gvwr', 'hours', 'hoursAt', 'photo',
-            'assignedUid', 'assignedName', 'truckId', 'truckName', 'location', 'notes', 'active', 'createdAt', 'updatedAt', 'updatedBy'])
+            'assignedUid', 'assignedName', 'truckId', 'truckName', 'location', 'notes', 'active', 'service', 'createdAt', 'updatedAt', 'updatedBy'])
         && d.kind in ['trailer', 'machine']
         && d.name is string && d.name.size() > 0 && d.name.size() <= 60
         && (d.get('photo', null) == null || (d.photo is string && d.photo.size() <= 400000))
         && (d.get('notes', '') is string && d.get('notes', '').size() <= 1000)
-        && d.active is bool;
+        && d.active is bool
+        && (d.get('service', []) is list && d.get('service', []).size() <= 30);
     }
     match /wfEquip/{id} {
-      allow read: if isStaff();
+      allow read: if active();   // v103: foremen too, to file E1 forms on trailers and machines
       allow create: if isStaff() && okEquip(request.resource.data);
       allow update: if isStaff() && okEquip(request.resource.data) && request.resource.data.kind == resource.data.kind;
       allow delete: if isStaff();
