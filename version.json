@@ -1,10 +1,9 @@
 {
-  "version": 147,
+  "version": 148,
   "date": "2026-12-10",
   "notes": [
-    "Trucks now has three sections: Trucks, Trailers and Machines (excavators, skid steers and the like). Tap Trailers or Machines at the top, then Add trailer or Add machine.",
-    "Each one has a name, unit #, type, year/make/model, serial or VIN, photo, who has it, where it's kept and notes. Trailers also have plate, GVWR and the truck that usually pulls them; machines have an hour meter.",
-    "Download a list of trailers or machines as a spreadsheet (CSV)."
+    "Write-ups: after you sign and issue one, choose how the employee signs: Collect signature now (they read and sign on your phone) or They'll sign in the app.",
+    "Any write-up that's still waiting has a Collect signature in person button. The record shows it was signed in person and who witnessed it."
   ],
   "releases": [
     {

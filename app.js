@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 147; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 148; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -6213,7 +6213,7 @@ function startTimeOffData() {
       const fresh = S.toLoaded && S.toReqs.some((r) => r.status === "pending" && !before.has(r.id)); S.toLoaded = true;
       if (["home", "admintools"].includes(S.view)) render(); toMaybePrompt(fresh); noticesCheck(); });
   listen(isAdmin() || isFieldMgr() ? fb.query(col("writeUps"), fb.orderBy("createdAt", "desc"), fb.limit(600)) : fb.query(col("writeUps"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools", "fieldmgr"].includes(S.view)) render(); wuMaybeForce(); tcResume(); });
+    (s) => { S.writeUps = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.incidentDate || "").localeCompare(a.incidentDate || "") || b.createdAt - a.createdAt); if (["home", "admintools", "fieldmgr"].includes(S.view)) render(); wuGateDone(); wuMaybeForce(); tcResume(); });
 }
 // Vacation days for a person in a year: approved, waiting, and what's left.
 function vacation(uid, year) {
@@ -6563,6 +6563,7 @@ function wuCard(w, admin) {
     el("div", "t2", `${wuNumber(w)} · issued by ${w.createdByName || "admin"} · ${fmtWhen(w.createdAt)}`),
     h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "View full write-up ›"),
       admin && isAdmin() && wuNeedsOffice(w) ? h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "Sign to complete ›") : null,
+      admin && isAdmin() && w.status !== "void" && !w.signedAt ? h("button", { class: "linkish", type: "button", onclick: () => wuCollectSig(w, admin) }, "Collect signature in person ›") : null,
       admin && isAdmin() && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
 }
 // The write-up as a document: used on screen, in the sign screen and for printing.
@@ -6583,7 +6584,7 @@ function wuDocument(w) {
       h("div", { class: "wd-sig" }, el("div", "wd-h", "Issued by"), w.issuerSignature ? h("img", { src: w.issuerSignature, alt: "Signature of " + (w.issuerSignedBy || w.createdByName || "issuer") }) : el("div", "wd-blank", w.status === "void" ? "—" : "Not signed by the office yet"),
         el("div", "t2", w.issuerSignedBy ? `${w.issuerSignedBy} (office) · ${fmtWhen(w.issuerSignedAt)}${w.auto ? " · issued by " + (w.createdByName || "the time clock") : ""}` : `${w.createdByName || ""} · ${fmtWhen(w.createdAt)}`)),
       h("div", { class: "wd-sig" }, el("div", "wd-h", "Employee"), w.employeeSignature ? h("img", { src: w.employeeSignature, alt: "Signature of " + w.name }) : el("div", "wd-blank", w.status === "void" ? "Withdrawn before signing" : "Not signed yet"),
-        el("div", "t2", w.signedAt ? `${w.name} · ${fmtWhen(w.signedAt)}` : w.name))),
+        el("div", "t2", w.signedAt ? `${w.name} · ${fmtWhen(w.signedAt)}${w.signedInPerson ? " · signed in person, witnessed by " + (w.witnessedBy || "the office") : ""}` : w.name))),
     w.signedAt ? sec("Employee comments", w.employeeComment || "No comments.") : null,
     w.signedAt ? h("p", { class: "wd-ack", text: WU_ACK }) : null);
 }
@@ -6601,8 +6602,12 @@ function openWriteUpDoc(w, admin) {
         catch (x) { err.textContent = errText(x); err.hidden = false; e.currentTarget.disabled = false; } } }, "Sign to complete")));
     requestAnimationFrame(() => requestAnimationFrame(() => pad.fit()));
   }
+  const collect = isAdmin() && w.status !== "void" && !w.signedAt
+    ? h("div", { class: "wd-office" }, el("div", "section-title", "Employee's signature"),
+      h("p", { class: "note", text: `${w.name} hasn't signed yet. If they're with you, they can read and sign it on this device now. Otherwise they're asked to sign the next time they open the app.` }),
+      h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: () => wuCollectSig(w, admin) }, "Collect signature in person"))) : null;
   openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => admin ? openPersonWriteUps(S.users.find((u) => u.id === w.uid) || { id: w.uid, name: w.name }) : openWriteUps() }, "‹ Back"),
-    wuDocument(w), signBox,
+    wuDocument(w), signBox, collect,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printWriteUp(w) }, "Print / Save PDF"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 function printWriteUp(w) {
@@ -6618,6 +6623,12 @@ function printWriteUp(w) {
 // ---- The employee must sign a new write-up before using the app.
 const wuSignedHere = new Set(); // signed on this device; the database confirms a moment later
 const wuPending = () => (S.me ? S.writeUps.filter((w) => w.uid === S.user.uid && w.status !== "void" && !w.signedAt && !wuSignedHere.has(w.id)).sort((a, b) => a.createdAt - b.createdAt) : []);
+// Signed in person on the office's device while the sign screen was open here: close it.
+function wuGateDone() {
+  const g = $("pwu"); if (!g) return;
+  const w = S.writeUps.find((x) => x.id === g.dataset.wu);
+  if (w && (w.signedAt || w.status === "void")) { g.remove(); if (w.signedInPerson) toast(`Signed in person with ${w.witnessedBy || "the office"}.`, 3000); }
+}
 function wuMaybeForce() {
   if (!S.me || $("app").hidden || $("pwu")) return;
   const pending = wuPending(); if (!pending.length) return;
@@ -6627,7 +6638,7 @@ function wuMaybeForce() {
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(wuMaybeForce, 1000); });
 function showWriteUpGate(pending) {
   const w = pending[0];
-  const box = h("div", { id: "pwu", class: "eula palert pwu", role: "dialog", "aria-modal": "true", "aria-label": "Write-up to sign" });
+  const box = h("div", { id: "pwu", class: "eula palert pwu", role: "dialog", "aria-modal": "true", "aria-label": "Write-up to sign", "data-wu": w.id });
   const scroll = h("div", { class: "eula-text pa-scroll" }, wuDocument(w), h("div", { class: "pa-end", text: "— End of write-up —" }));
   const toSign = h("button", { class: "primary", type: "button", disabled: true }, "I've read it · sign ›");
   const hint = h("p", { class: "eula-hint", text: "Read the whole write-up to continue." });
@@ -6665,6 +6676,39 @@ function showWriteUpGate(pending) {
   requestAnimationFrame(reachedEnd);
 }
 
+// v148: after issuing, the admin can collect the employee's signature in person on this device.
+function wuHowSign(w) {
+  openSheet([h("h2", { text: "Write-up issued" }),
+    h("div", { class: "wu-top" }, wuBadge(w.level), el("b", null, `${w.name} · ${(w.type ? w.type + " · " : "") + w.reason}`)),
+    h("p", { class: "note", text: `You've signed it. How will ${w.name} sign?` }),
+    h("div", { class: "wu-how" },
+      h("button", { class: "primary", type: "button", onclick: () => wuCollectSig(w, true) }, "Collect signature now", el("small", null, "They're with you: they read and sign it on this device.")),
+      h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); toast(`${w.name} will be asked to sign it the next time they open the app.`, 3500); } }, "They'll sign in the app", el("small", null, "They're asked to read and sign it the next time they open the app.")))]);
+}
+function wuCollectSig(w, admin) {
+  if (!isAdmin() || w.signedAt || w.status === "void") { openWriteUpDoc(w, admin); return; }
+  const comment = h("textarea", { rows: "3", maxlength: "2000", placeholder: "Optional: their side of what happened, or anything they want on record." });
+  const chk = h("input", { type: "checkbox" }), sig = signaturePad(), err = h("div", { class: "error", hidden: "" });
+  const save = h("button", { class: "primary", type: "button", disabled: true }, `Save ${w.name}'s signature`);
+  chk.addEventListener("change", () => { save.disabled = !chk.checked; });
+  save.onclick = async () => {
+    if (sig.isEmpty()) { err.textContent = `${w.name} needs to sign in the box first.`; err.hidden = false; return; }
+    save.disabled = true;
+    const upd = { employeeSignature: sig.toDataURL(), employeeComment: comment.value.trim(), signedAt: Date.now(), signedDevice: deviceInfo(), signedStatement: WU_ACK,
+      signedInPerson: true, witnessedBy: S.me.name, witnessedUid: S.user.uid };
+    try { await fb.updateDoc(ref("writeUps", w.id), upd); Object.assign(w, upd); toast(wuNeedsOffice(w) ? `${w.name} has signed. Sign as the office to complete it.` : `${w.name} has signed. The write-up is complete.`, 3500); openWriteUpDoc(w, admin); }
+    catch (e) { err.textContent = "The signature didn't save. " + errText(e); err.hidden = false; save.disabled = false; }
+  };
+  openSheet([h("button", { class: "linkish sds-back", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "‹ Back"),
+    h("div", { class: "wu-handover" }, el("b", null, `Hand this device to ${w.name}`), el("span", "t2", "They read the write-up, add comments if they want, tick the box and sign.")),
+    wuDocument(w),
+    h("div", { class: "wd-office" }, el("div", "section-title", `${w.name}: sign this write-up`),
+      h("label", { class: "cl-notes" }, "Your comments (optional)", comment),
+      h("label", { class: "check" }, chk, WU_ACK), sig.wrap,
+      h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => sig.clear() }, "Clear signature"), el("span", "t2", `Signing as ${w.name} · witnessed by ${S.me.name}`)), err,
+      h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "Cancel"), save))]);
+  requestAnimationFrame(() => requestAnimationFrame(() => sig.fit()));
+}
 function openWriteUpForm(person) {
   const who = h("select", {}, h("option", { value: "" }, "Choose a person"), ...S.users.filter((u) => u.active !== false && u.id !== S.user.uid && (isAdmin() || !["admin", "sub"].includes(u.role))).sort((a, b) => (a.name || "").localeCompare(b.name || "")).map((u) => h("option", { value: u.id, selected: person && person.id === u.id }, `${u.name} (${ROLE_LABEL[u.role]})`)));
   let level = 0;
@@ -6714,10 +6758,13 @@ function openWriteUpForm(person) {
       const r = newRef("writeUps"); const now = Date.now();
       const priorList = S.writeUps.filter((w) => w.uid === u.id && w.status !== "void").map((w) => `${WU_LEVEL[w.level].name} · ${w.type ? w.type + " · " : ""}${w.reason} · ${fmtDay(w.incidentDate, { month: "short", day: "numeric", year: "numeric" })}`);
       try {
-        await fb.setDoc(r, { number: "WU-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+        const wd = { number: "WU-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
           uid: u.id, name: u.name, role: u.role, level, type: type.value, violations: [...viol], reason: [...viol].join(", "), details: details.value.trim(), actionPlan: plan.value.trim(), consequences: conseq.value.trim(),
-          prior: priorList, incidentDate: date.value || dayKey(), issuerSignature: isig.toDataURL(), status: "active", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
-        toast(`${WU_LEVEL[level].name} write-up issued to ${u.name}. They'll be asked to sign it.`, 3500); S.atTab = "writeups"; closeSheet(); render();
+          prior: priorList, incidentDate: date.value || dayKey(), issuerSignature: isig.toDataURL(), status: "active", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name };
+        await fb.setDoc(r, wd);
+        S.atTab = "writeups"; render();
+        if (isAdmin()) { wuHowSign(Object.assign({ id: r.id }, wd, { serverAt: null })); return; }   // admins choose: collect it now, or let them sign in the app
+        toast(`${WU_LEVEL[level].name} write-up issued to ${u.name}. They'll be asked to sign it.`, 3500); closeSheet();
       } catch (e) { fail(errText(e)); btn.disabled = false; }
     } }, "Issue write-up"))]);
   requestAnimationFrame(() => isig.fit());
