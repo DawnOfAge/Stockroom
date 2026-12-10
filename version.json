@@ -1,10 +1,10 @@
 {
-  "version": 145,
+  "version": 146,
   "date": "2026-12-10",
   "notes": [
-    "Admin \u203a User activity now shows the IP address and device for every sign-in and app open: phone model (where the phone shares it), iOS or Android version, browser, Wi\u2011Fi or cellular, and a device code that stays the same on each phone.",
-    "Search a person's activity by IP address or device code, and the Download file has these as columns.",
-    "Older sign-ins from before this update don't have an IP address or device code."
+    "The user agreement is back, updated to version 1.2: section 7 now says the app records the IP address, device details and a device code at sign-in.",
+    "Everyone except admins is asked to read and accept it the next time they open the app. Admins aren't asked.",
+    "Admin Tools \u203a Agreements shows who has accepted; admins are marked Not required."
   ],
   "releases": [
     {
