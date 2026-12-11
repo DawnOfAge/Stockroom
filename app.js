@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 156; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 157; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11236,9 +11236,12 @@ const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The
 function startOwnRuns() { S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); }
 function startAsgData() {
   if (!canAsg()) return;
+  // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
+  if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
+    (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
   // Admins read them all. Everyone else: their own (assigneeUid), plus their crew's if they're a foreman or temp on a crew.
   const qs = isAdmin() ? [col("wfAssignments")] : [fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid))]
-    .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || isTemp()) ? [fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId))] : []);
+    .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || isTemp() || isLab()) ? [fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId))] : []);
   const sets = qs.map(() => null);
   qs.forEach((qy, i) => S.unsubs.push(fb.onSnapshot(qy, (s) => {
     sets[i] = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
@@ -11357,7 +11360,36 @@ function asgDoneSheet(a) {
   openSheet([h("h2", { text: "Mark this done?" }), h("p", { class: "note", text: "Post your after photos first. It goes to the office for review; they approve it or send it back with a note." }), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { closeSheet(); await asgSetStatus(a, "done", note.value.trim()); } }, "Mark done"))]);
 }
+// v157: labourers and temps see only the client, the address, the day and the foreman they're with. Nothing to do on it.
+const asgSlimRole = (r) => r === "labourer" || r === "temp";
+function asgSlim() {
+  if (!asgPv()) return isLab() || isTemp();
+  const v = asgViewer(), u = v && v.kind === "person" && S.users.find((x) => x.id === v.id); return !!u && asgSlimRole(u.role);
+}
+function asgForeman(a) {
+  const uid = asgPv() ? a.assigneeUid : S.user.uid, me = asgPv() ? S.users.find((x) => x.id === uid) || {} : S.me;
+  const cid = a.kind === "crew" ? a.crewId : me.crewId, c = S.crews.find((x) => x.id === cid);
+  const f = asgPv() ? S.users.filter((u) => u.role === "foreman" && u.crewId === cid && u.active !== false).map((u) => u.name || u.username).join(", ") : cid === S.me.crewId ? S.myForeman : "";
+  return { name: f || (c && c.foremanName) || "", crew: c ? c.name : "" };
+}
+function asgSlimRow(a) {
+  const f = asgForeman(a);
+  return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openAsg(a) },
+    h("span", { class: "sds-row-main" }, el("b", null, a.clientName || a.address || "Job"),
+      el("small", null, [a.clientName ? a.address : "", asgJb(a) ? "Today" : asgDates(a), f.name ? "Foreman: " + f.name : ""].filter(Boolean).join(" · "))), el("span", "chev", "›"));
+}
+function renderAsgSlim(view, a) {
+  $("viewTitle").textContent = a.clientName || "Assignment";
+  const f = asgForeman(a);
+  view.append(h("section", { class: "sj-head" }, el("div", "sj-title", a.clientName || "Client"),
+      a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : el("div", "t2", "No address yet. Ask your foreman.")),
+    h("section", { class: "sj-card asg-slim" }, h("dl", { class: "kv" },
+      h("dt", { text: "When" }), h("dd", { "data-notr": "", text: asgJb(a) ? "Today" : asgDates(a) }),
+      h("dt", { text: "Your foreman" }), h("dd", {}, el("b", null, f.name || "Not set yet"), f.crew ? el("small", "t2", " · " + f.crew) : null)),
+      h("p", { class: "note", text: "Your foreman runs the job. Ask them if you need anything." })));
+}
 function asgRow(a) {
+  if (asgSlim()) return asgSlimRow(a);
   const t = ASG_TAG[a.status] || ["", a.status];
   return h("button", { class: "row cl-hrow sj-row", type: "button", onclick: () => openAsg(a) },
     h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgJb(a) ? (a.carry && a.carry.day > 1 ? `Today · day ${a.carry.day}` : "Today") : asgDates(a)].filter(Boolean).join(" · "))),
@@ -11483,9 +11515,11 @@ function openAsgForm(old, preset) {
   const who = h("select", {}, h("option", { value: "" }, "Pick a person"), ...people.map((u) => h("option", { value: u.id, selected: old ? old.kind !== "crew" && old.assigneeUid === u.id : preset && preset.uid === u.id }, `${u.name || u.username} · ${ROLE_LABEL[u.role] || u.role}`)));
   const crew = h("select", {}, h("option", { value: "" }, "Pick a crew"), ...crews.map((c) => { const f = S.users.find((u) => u.role === "foreman" && u.crewId === c.id && u.active !== false);
     return h("option", { value: c.id, selected: old && old.kind === "crew" && old.crewId === c.id }, c.name + (f ? ` · ${f.name} (foreman)` : " · no foreman yet")); }));
-  const whoBox = h("div", {}), seg = h("div", { class: "seg" });
+  const whoBox = h("div", {}), seg = h("div", { class: "seg" }), whoHint = h("span", { class: "hint" });
+  const drawHint = () => { const u = S.users.find((x) => x.id === who.value); whoHint.textContent = u && asgSlimRole(u.role) ? "Only this person sees it. Labourers and temps only see the client, the address, the date and their foreman." : "Only this person sees it."; };
+  who.addEventListener("change", drawHint); drawHint();
   const drawWho = () => { seg.replaceChildren(...[["person", "A person"], ["crew", "A crew"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(kind === k), onclick: () => { kind = k; drawWho(); } }, l)));
-    whoBox.replaceChildren(kind === "person" ? h("label", { class: "full" }, "Person", who, h("span", { class: "hint", text: "Only this person sees it." })) : h("label", { class: "full" }, "Crew", crew, h("span", { class: "hint", text: "The crew's foreman sees it, and temps on the crew can read it." }))); };
+    whoBox.replaceChildren(kind === "person" ? h("label", { class: "full" }, "Person", who, whoHint) : h("label", { class: "full" }, "Crew", crew, h("span", { class: "hint", text: "The crew's foreman sees it, and temps on the crew can read it." }))); };
   drawWho();
   const v = (k, d) => old && old[k] != null ? old[k] : d;
   const jobs = (S.jobBook || []).filter((j) => j.jobNumber);
@@ -11612,13 +11646,14 @@ function renderAsg(view) {
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgFilter = k; render(); } }, l, el("span", "n", String(sets[k].length))))));
   if (!S.asgLoaded) { view.append(h("p", { class: "status", text: "Loading…" })); return; }
   const list = sets[f];
-  if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: f === "open" ? "Nothing assigned right now" : "Nothing here yet" }), h("p", { text: "When the office sends you work, it shows up here with the address, the dates, the instructions and any files." }))); return; }
+  if (!list.length) { view.append(h("div", { class: "empty" }, h("h2", { text: f === "open" ? "Nothing assigned right now" : "Nothing here yet" }), h("p", { text: asgSlim() ? "When there's work for you or your crew, it shows up here with the client, the address and your foreman." : "When the office sends you work, it shows up here with the address, the dates, the instructions and any files." }))); return; }
   view.append(h("div", { class: "rows sj-list" }, ...list.map(asgRow)));
 }
 function renderAsgOne(view, a) {
   if (asgPv()) asgPvBar(view, false);
   view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => openAsg(null) }, "‹ Assignments"));
   if (!a) { $("viewTitle").textContent = "Assignment"; view.append(h("div", { class: "empty" }, h("h2", { text: S.asgLoaded ? "This assignment isn't here any more" : "Loading…" }))); return; }
+  if (asgSlim()) return renderAsgSlim(view, a);
   $("viewTitle").textContent = a.title || "Assignment";
   watchAsgPhotos(a);
   const t = ASG_TAG[a.status] || ["", a.status];

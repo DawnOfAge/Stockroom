@@ -1,4 +1,4 @@
-// stockroom-rules v106: check this line in the Firebase console to see which version is live.
+// stockroom-rules v107: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -43,7 +43,9 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if active() || (signedIn() && request.auth.uid == uid);
+      allow read: if active() || (signedIn() && request.auth.uid == uid)
+        // v107: labourers and temps see their own crew's foreman (for the name on their assignments).
+        || (inApp() && me().role in ['labourer', 'temp'] && me().crewId is string && me().crewId != '' && resource.data.role == 'foreman' && resource.data.crewId == me().crewId);
       // The very first account becomes admin; after that only admins add people.
       allow create: if isAdmin()
         || (signedIn() && request.auth.uid == uid && !setupDone()
@@ -469,7 +471,7 @@ service cloud.firestore {
     match /wfFileParts/{id} {
       // Assignees (v104) read the parts of a file the office shared with them (wfShares).
       allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.fileId))
-        || (me().role in ['foreman', 'temp'] && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
+        || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['fileId', 'i', 'data']) && request.resource.data.fileId is string
         && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
@@ -481,7 +483,8 @@ service cloud.firestore {
       || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId)); }
     // v85: an assignment the office has approved is locked for the assignee; one waiting on an earlier stage (blockedBy set) can't be started or marked done.
     // v98: a temp worker reads their crew's assignments and photos (never changes them).
-    function isTempOnCrew(d) { return inApp() && me().role == 'temp' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId; }
+    // v107: labourers too, and both only read the assignment (the app shows them the client, address, date and foreman only).
+    function isTempOnCrew(d) { return inApp() && me().role in ['temp', 'labourer'] && me().crewId is string && me().crewId != '' && d.crewId == me().crewId; }
     match /wfAssignments/{id} {
       allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
       allow delete: if isAdmin();
@@ -509,7 +512,7 @@ service cloud.firestore {
     }
     // Photos the assignee posts (a shrunk JPEG as a data URL). Copies the assignment's people so reads need no lookup.
     match /wfAssignPhotos/{id} {
-      allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
+      allow read: if isAdmin() || isMyAsg(resource.data);
       allow create: if inApp() && request.resource.data.keys().hasOnly(['assignmentId', 'assigneeUid', 'crewId', 'byUid', 'byName', 'at', 'data', 'caption'])
         && request.resource.data.byUid == request.auth.uid && request.resource.data.byName is string && request.resource.data.at is int
         && request.resource.data.data is string && request.resource.data.data.size() <= 900000 && request.resource.data.caption is string && request.resource.data.caption.size() <= 300
@@ -533,7 +536,7 @@ service cloud.firestore {
     match /wfLocateFiles/{id} {
       // v106: assignees read a locate sheet the office shared with them through an assignment (wfShares), like project files.
       allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.docId))
-        || (me().role in ['foreman', 'temp'] && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.docId)))));
+        || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.docId)))));
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['docId', 'i', 'data']) && request.resource.data.docId is string
         && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
