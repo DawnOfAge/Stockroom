@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 154; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 155; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11244,6 +11244,54 @@ async function asgAddPhotos(a, files) {
   }
   if (n) toast(`${n} photo${n === 1 ? "" : "s"} posted`);
 }
+// ---- File previews (v155): a square per file. Photos show the picture, PDFs their first page, other files an icon
+// with the file type. Tap to enlarge. Files are fetched once per visit and kept as blob URLs.
+const ASG_FURL = new Map(), ASG_PDFTH = new Map();
+function asgFileUrl(f) {
+  const key = f._file || f.id;
+  if (!ASG_FURL.has(key)) {
+    const pr = f._file ? Promise.resolve(URL.createObjectURL(f._file)) : (async () => {
+      const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref("wfFileParts", `${f.id}_${i}`))));
+      if (parts.some((x) => !x.exists())) throw new Error("This file isn't there any more. Ask the office.");
+      const bin = atob(parts.map((x) => x.data().data).join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([u], { type: f.type || "application/octet-stream" }));
+    })();
+    pr.catch(() => ASG_FURL.delete(key)); ASG_FURL.set(key, pr);
+  }
+  return ASG_FURL.get(key);
+}
+function asgPdfThumb(f) {
+  const key = f._file || f.id;
+  if (!ASG_PDFTH.has(key)) {
+    const pr = (async () => { const lib = await loadPdfJs(), url = await asgFileUrl(f), buf = await (await fetch(url)).arrayBuffer();
+      const doc = await lib.getDocument({ data: new Uint8Array(buf) }).promise, page = await doc.getPage(1), vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: 320 / vp0.width });
+      const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; const out = c.toDataURL("image/jpeg", 0.8); doc.destroy(); return out; })();
+    pr.catch(() => ASG_PDFTH.delete(key)); ASG_PDFTH.set(key, pr);
+  }
+  return ASG_PDFTH.get(key);
+}
+const asgExt = (f) => ((String(f.name || "").match(/\.([a-z0-9]{1,5})$/i) || [])[1] || ({ pdf: "PDF", photo: "IMG", sheet: "XLS", doc: "DOC" }[f.kind] || "FILE")).toUpperCase();
+async function asgOpenTile(f, all, btn) {
+  if (btn) btn.classList.add("busy");
+  try {
+    if (f.kind === "photo") { const photos = all.filter((x) => x.kind === "photo"), urls = await Promise.all(photos.map(asgFileUrl)); openPhotoViewer(urls, Math.max(0, photos.indexOf(f))); }
+    else if (f.kind === "pdf") openPdf(await asgFileUrl(f), f.name);
+    else { const x = h("a", { href: await asgFileUrl(f), download: f.name }); document.body.append(x); x.click(); x.remove(); }
+  } catch (e) { toast(asgErrText(e)); }
+  if (btn) btn.classList.remove("busy");
+}
+function asgFileTile(f, all, onRemove, sub) {
+  const sq = h("button", { class: "sj-ph-img af-sq", type: "button", "aria-label": f.name, title: f.name, onclick: (e) => asgOpenTile(f, all, e.currentTarget) });
+  const badge = el("span", "af-ext", asgExt(f));
+  if (f.kind === "photo" || f.kind === "pdf") {
+    sq.append(el("span", "af-wait", "…"));
+    (f.kind === "photo" ? asgFileUrl(f) : asgPdfThumb(f)).then((u) => { sq.replaceChildren(...[h("img", { src: u, alt: "" }), f.kind === "pdf" ? badge : null].filter(Boolean)); })
+      .catch(() => sq.replaceChildren(el("span", "af-ic", f.kind === "pdf" ? "📄" : "🖼"), badge));
+  } else sq.append(el("span", "af-ic", "📄"), badge);
+  return h("div", { class: "sj-ph af" }, sq, el("small", null, f.name), sub ? el("small", null, sub) : null,
+    onRemove ? h("button", { type: "button", class: "co-x", "aria-label": "Remove " + f.name, onclick: onRemove }, "×") : null);
+}
 async function asgOpenFile(f, btn) {
   if (btn) btn.disabled = true;
   try {
@@ -11386,9 +11434,10 @@ function openAsgForm(old, preset) {
   fromJob.onclick = () => { const j = findJob(); if (!j) return; items.length = 0; (j.lineItems || []).slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); };
   // Files: the ones already on it (old) and new ones picked now.
   const keepFiles = (old ? old.files || [] : []).slice(), newFiles = [];
-  const fileList = h("div", { class: "rows" });
-  const drawFiles = () => fileList.replaceChildren(...keepFiles.map((f, i) => h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", f.name), el("div", "t2", asgFSize(f.size || 0))), h("button", { class: "linkish danger", type: "button", onclick: () => { keepFiles.splice(i, 1); drawFiles(); } }, "Remove"))),
-    ...newFiles.map((f, i) => h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", f.name), el("div", "t2", asgFSize(f.size) + (asgFKind(f) === "photo" && f.size > 600 * 1024 ? " · will be made smaller" : ""))), h("button", { class: "linkish danger", type: "button", onclick: () => { newFiles.splice(i, 1); drawFiles(); } }, "Remove"))));
+  const fileList = h("div", { class: "sj-photos af-grid" });
+  const drawFiles = () => { const loc = newFiles.map((f) => ({ id: "", _file: f, name: f.name, kind: asgFKind(f), type: f.type, size: f.size })), all = keepFiles.concat(loc);
+    fileList.replaceChildren(...keepFiles.map((f, i) => asgFileTile(f, all, () => { keepFiles.splice(i, 1); drawFiles(); }, asgFSize(f.size || 0))),
+      ...loc.map((f, i) => asgFileTile(f, all, () => { newFiles.splice(i, 1); drawFiles(); }, asgFSize(f.size) + (f.kind === "photo" && f.size > 600 * 1024 ? " · will be made smaller" : "")))); };
   const pick = h("input", { type: "file", multiple: "", hidden: "", accept: "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" });
   pick.addEventListener("change", () => { [...pick.files].forEach((f) => { if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; } if (keepFiles.length + newFiles.length >= 30) return; newFiles.push(f); }); pick.value = ""; drawFiles(); });
   drawFiles();
@@ -11521,9 +11570,7 @@ function renderAsgOne(view, a) {
   // Files
   const fs = a.files || [];
   view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fs.length ? ` (${fs.length})` : ""}`),
-    fs.length ? h("div", { class: "rows" }, ...fs.map((f) => h("button", { class: "row cl-hrow", type: "button", onclick: (e) => asgOpenFile(f, e.currentTarget) },
-      h("span", { class: "sds-row-main" }, el("b", null, f.name), el("small", null, [{ pdf: "PDF", photo: "Photo", sheet: "Spreadsheet", doc: "Document" }[f.kind] || "File", f.size ? (f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(f.size / 1024)) + " KB") : ""].filter(Boolean).join(" · "))),
-      el("span", "chev", "›")))) : h("p", { class: "note", text: "The office hasn't shared any files for this one." })));
+    fs.length ? h("div", { class: "sj-photos af-grid" }, ...fs.map((f) => asgFileTile(f, fs))) : h("p", { class: "note", text: "The office hasn't shared any files for this one." })));
   // Photos
   const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
   file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });

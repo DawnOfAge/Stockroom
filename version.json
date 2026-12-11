@@ -1,9 +1,8 @@
 {
-  "version": 154,
+  "version": 155,
   "date": "2026-12-11",
   "notes": [
-    "New assignment now has Checklists: tap the ones the person or crew fills in. They fill them in from the assignment and can't mark it done until each one is sent. The office sees which are sent.",
-    "Labourers and temps can fill in checklists on their own assignments."
+    "Files on an assignment now show as little preview squares: photos show the picture, PDFs their first page, other files their type. Tap one to see it big (photos can be flipped through). The New assignment form shows the same previews."
   ],
   "releases": [
     {
