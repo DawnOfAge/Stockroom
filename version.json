@@ -1,9 +1,9 @@
 {
-  "version": 170,
+  "version": 171,
   "date": "2026-12-11",
   "notes": [
-    "Temp workers no longer see ProCore's name or logo. Once a temp signs in on a phone, that phone shows a neutral name and logo everywhere from then on, the sign-in screen and app icon included.",
-    "It goes back to ProCore when anyone else signs in on that phone. The logo is a placeholder until the real one is supplied."
+    "Temp workers now see the Aurora Aevi name and logo (sign-in screen, header, app icon and app name) instead of the placeholder.",
+    "Fixed: after a temp's phone reloaded, the browser tab icon and install name could still be ProCore's."
   ],
   "releases": [
     {

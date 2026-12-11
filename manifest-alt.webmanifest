@@ -1,12 +1,12 @@
 {
-  "name": "Field Toolkit",
-  "short_name": "Toolkit",
-  "description": "Field toolkit: assignments, checklists and job information.",
+  "name": "Aurora Aevi",
+  "short_name": "Aurora Aevi",
+  "description": "Aurora Aevi: assignments, checklists and job information.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#17212b",
-  "theme_color": "#17212b",
+  "background_color": "#121211",
+  "theme_color": "#121211",
   "icons": [
     { "src": "brand/alt-icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "brand/alt-icon-512.png", "sizes": "512x512", "type": "image/png" },

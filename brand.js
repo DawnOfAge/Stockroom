@@ -3,18 +3,18 @@
    device, that device shows a neutral name and logo everywhere, from
    then on (the sign-in screen too), instead of ProCore's. It goes
    back to ProCore when anyone else signs in on it.
-   Logo files: brand/alt-logo-dark.svg (light screens),
-   brand/alt-logo-white.svg (dark screens), brand/alt-mark.svg (the
+   Logo files: brand/alt-logo-dark.png (light screens),
+   brand/alt-logo-white.png (dark screens), brand/alt-mark.png (the
    square mark) and brand/alt-icon-180/192/512.png (app icons).
    Replace those files with the real logo; the name is ALT_NAME below.
    ================================================================ */
 (function () {
   "use strict";
-  var KEY = "stockroom.altBrand", ALT_NAME = "Field Toolkit";
+  var KEY = "stockroom.altBrand", ALT_NAME = "Aurora Aevi";
   var on = false; try { on = localStorage.getItem(KEY) === "1"; } catch (e) {}
   var lang = "en"; try { lang = localStorage.getItem("procore.lang") || "en"; } catch (e) {}
   var EMP = { fr: "votre employeur", es: "su empleador" }[lang] || "your employer";
-  var IMG = { "procore-logo-dark.png": "brand/alt-logo-dark.svg", "procore-logo-white.png": "brand/alt-logo-white.svg", "procore-mark.png": "brand/alt-mark.svg" };
+  var IMG = { "procore-logo-dark.png": "brand/alt-logo-dark.png", "procore-logo-white.png": "brand/alt-logo-white.png", "procore-mark.png": "brand/alt-mark.png" };
   var B = window.BRAND = { alt: on, name: ALT_NAME };
   var HIT = /procore|foundation repair/i;
   function fix(s) {
@@ -41,6 +41,7 @@
   function links() {
     var set = function (sel, attr, v) { var l = document.querySelector(sel); if (l) l.setAttribute(attr, v); };
     set('link[rel="manifest"]', "href", "manifest-alt.webmanifest"); set('link[rel="apple-touch-icon"]', "href", "brand/alt-icon-180.png"); set('link[rel="icon"]', "href", "brand/alt-icon-192.png");
+    set('meta[name="apple-mobile-web-app-title"]', "content", ALT_NAME);
     document.title = fix(document.title);
   }
   var mo = null;
@@ -48,6 +49,7 @@
     if (mo) return;
     document.documentElement.classList.add("alt-brand");
     links(); walk(document.documentElement);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { links(); walk(document.documentElement); });   // the icon and manifest tags come after this file
     mo = new MutationObserver(function (ms) {
       for (var i = 0; i < ms.length; i++) { var m = ms[i];
         if (m.type === "childList") for (var j = 0; j < m.addedNodes.length; j++) walk(m.addedNodes[j]);
