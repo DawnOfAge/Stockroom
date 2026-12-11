@@ -1,9 +1,9 @@
 {
-  "version": 169,
+  "version": 170,
   "date": "2026-12-11",
   "notes": [
-    "Conduct change order is now turned on per person: Employees \u203a the employee \u203a Permissions. (It moved out of Admin Tools.)",
-    "Only foremen with an app account can have it; others show why the switch is off."
+    "Temp workers no longer see ProCore's name or logo. Once a temp signs in on a phone, that phone shows a neutral name and logo everywhere from then on, the sign-in screen and app icon included.",
+    "It goes back to ProCore when anyone else signs in on that phone. The logo is a placeholder until the real one is supplied."
   ],
   "releases": [
     {

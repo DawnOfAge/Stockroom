@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 169; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 170; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -263,6 +263,7 @@ function onAuth(user) {
     const roleChanged = !S.me || S.me.role !== me.role;
     if (roleChanged) feedRetries = 0;
     S.me = me;
+    if (window.BRAND) BRAND.remember(me.role === "temp");   // v170: temps' devices show the other branding from now on
     if (langFollow(me)) return;   // their saved language differs from this device's: reload in it
     if (roleChanged) startData();
     showApp();
@@ -515,6 +516,7 @@ function render() {
     return;
   }
   lastView = S.view;
+  if (window.BRAND) BRAND.show(isTemp());   // an admin trying out the Temp role sees it too
   rolePvBar();
   document.body.classList.toggle("on-home", S.view === "home");
   document.body.classList.toggle("in-section", SECTION_VIEWS.includes(S.view));
