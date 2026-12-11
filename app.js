@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 152; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 153; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -293,7 +293,7 @@ function startData() {
   }
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); return;
+    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); startAsgData(); return;
   }
   if (isAdmin()) startSubData();
   startAsgData(); startRcData(); startSiData();
@@ -381,9 +381,9 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isTemp()) return ["home", "asg"];
-  if (isLab()) return ["home", "receipts"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : []);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].concat(isForemanA() ? ["asg"] : [], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
+  if (isLab()) return ["home", "receipts", "asg"];
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
 const SECTION_VIEWS = ["supinv", "receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
@@ -421,7 +421,7 @@ function renderDeskNav() {
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
   if (isTemp()) { out.push(top("asg", "Assignments", () => openAsg(null))); box.replaceChildren(...out); return; }
-  if (isLab()) { box.replaceChildren(...out); return; }
+  if (isLab()) { if (S.asg.length) out.push(top("asg", "Assignments", () => openAsg(null), S.asg.some((a) => a.status === "assigned") ? ["out", "New"] : null)); box.replaceChildren(...out); return; }
   if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
     out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
@@ -11024,7 +11024,7 @@ function toolkitSections() {
       tag: late ? ["out", `${late} late`] : onNow ? ["acc", `${onNow} in`] : null }); }
   if (isFieldMgr() || isAdmin()) { const wait = S.writeUps.filter((w) => w.status !== "void" && !w.signedAt && w.createdByUid === S.user.uid).length;
     cl.push({ key: "fieldmgr", name: "Field Manager Tools", desc: wait ? `${wait} write-up${wait === 1 ? "" : "s"} you issued waiting for a signature` : "Write people up · see where everyone stands", go: () => go("fieldmgr"), tag: wait ? ["low", `${wait} unsigned`] : null }); }
-  if (isForemanA()) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
+  if (isForemanA() || (!isAdmin() && S.asg.length)) { const an = S.asg.filter((a) => a.status === "assigned").length, ao = S.asg.filter(asgOpen);
     cl.push({ key: "asg", name: "Assignments", desc: S.asgErr ? "Not available yet" : !S.asgLoaded ? "Loading…" : ao.length ? `${ao.length} open · next: ${ao[0].title} ${ao[0].date ? fmtDay(ao[0].date) : ""}`.trim() : "Stage work the office sends your crew, with files and photos", go: () => openAsg(null), tag: an ? ["out", `${an} new`] : null }); }
   { const nNew = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid).length + S.incidents.filter((r) => r.status === "new" && r.createdByUid !== S.user.uid).length + S.damages.filter((x) => x.status === "new" && x.createdByUid !== S.user.uid).length;
     const mineOpen = S.cos.filter((c) => c.createdByUid === S.user.uid && (c.status === "new" || c.status === "review")).length;
@@ -11185,7 +11185,7 @@ function startSubData() {
 // v116: every Restocker (stockroom role) is a field manager too.
 const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer", "temp"].includes(S.me.role))));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
-const canAsg = () => isSub() || isForemanA() || isAdmin() || (isTemp() && !!S.me.crewId);
+const canAsg = () => !!(S.me && S.me.active !== false);   // v153: anyone can be given an assignment of their own
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.
 const asgPv = () => isAdmin();
 const asgPvNo = () => { toast("Preview: nothing is saved. This is what they tap."); return true; };
@@ -11193,27 +11193,35 @@ function asgViewers() {
   const crews = S.crews.filter((c) => c.active !== false).map((c) => { const f = S.users.find((u) => u.role === "foreman" && u.crewId === c.id && u.active !== false);
     return { key: "crew:" + c.id, label: `${c.name}${f ? " · " + f.name : ""} (foreman)`, kind: "crew", id: c.id, name: f ? f.name : c.name, n: S.asg.filter((a) => a.crewId === c.id).length }; });
   const subs = S.users.filter((u) => u.role === "sub" && u.active !== false).map((u) => ({ key: "sub:" + u.id, label: `${u.name || u.username} (subcontractor)`, kind: "sub", id: u.id, name: u.name || u.username, n: S.asg.filter((a) => a.assigneeUid === u.id).length }));
-  return crews.concat(subs);
+  const ppl = S.users.filter((u) => u.role !== "sub" && S.asg.some((a) => a.kind === "person" && a.assigneeUid === u.id)).map((u) => ({ key: "person:" + u.id, label: `${u.name || u.username} (${(ROLE_LABEL[u.role] || u.role || "").toLowerCase()})`, kind: "person", id: u.id, name: u.name || u.username, n: S.asg.filter((a) => a.kind === "person" && a.assigneeUid === u.id).length }));
+  return crews.concat(subs, ppl);
 }
 function asgViewer() { const vs = asgViewers(); return vs.find((v) => v.key === S.asgAs) || vs.find((v) => v.n) || vs[0] || null; }
-const asgList = () => { if (!asgPv()) return S.asg; const v = asgViewer(); return !v ? [] : S.asg.filter((a) => v.kind === "crew" ? a.crewId === v.id : a.assigneeUid === v.id); };
+const asgList = () => { if (!asgPv()) return S.asg; const v = asgViewer(); return !v ? [] : S.asg.filter((a) => v.kind === "crew" ? a.crewId === v.id : a.assigneeUid === v.id && (v.kind === "sub" ? a.kind !== "person" : a.kind === "person")); };
 const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: ["acc", "In review"], approved: ["ok", "Approved"], cancelled: ["", "Cancelled"] };
 const asgOpen = (a) => a.status === "assigned" || a.status === "started";
 const asgDates = (a) => !a.date ? "Date to be set" : Number(a.days) > 1 && typeof schedDays === "function" ? (() => { const ks = schedDays(a.date, Number(a.days)); return `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`; })() : fmtDay(a.date);
 const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v85) before this works." : errText(e);
 function startAsgData() {
   if (!canAsg()) return;
-  const qy = isAdmin() ? col("wfAssignments") : isSub() ? fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid)) : fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId));
-  S.unsubs.push(fb.onSnapshot(qy, (s) => { S.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter((a) => a.status !== "cancelled")
-    .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; render(); },
-    (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); }));
+  // Admins read them all. Everyone else: their own (assigneeUid), plus their crew's if they're a foreman or temp on a crew.
+  const qs = isAdmin() ? [col("wfAssignments")] : [fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid))]
+    .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || isTemp()) ? [fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId))] : []);
+  const sets = qs.map(() => null);
+  qs.forEach((qy, i) => S.unsubs.push(fb.onSnapshot(qy, (s) => {
+    sets[i] = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    if (sets.some((x) => x == null)) return;
+    const m = new Map(); sets.flat().forEach((a) => m.set(a.id, a));
+    S.asg = [...m.values()].filter((a) => a.status !== "cancelled")
+      .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; render(); },
+    (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); })));
 }
 let asgPhUnsub = null;
 function stopAsgPhotos() { if (asgPhUnsub) asgPhUnsub(); asgPhUnsub = null; S.asgPhFor = null; S.asgPh = []; S.asgPhLoaded = false; }
 function watchAsgPhotos(a) {
   if (S.asgPhFor === a.id) return;
   stopAsgPhotos(); S.asgPhFor = a.id;
-  const qy = isAdmin() ? fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id)) : fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), isSub() ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
+  const qy = isAdmin() ? fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id)) : fb.query(col("wfAssignPhotos"), fb.where("assignmentId", "==", a.id), a.kind !== "crew" ? fb.where("assigneeUid", "==", S.user.uid) : fb.where("crewId", "==", S.me.crewId));
   asgPhUnsub = fb.onSnapshot(qy, (s) => { S.asgPh = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((x, y) => x.at - y.at); S.asgPhLoaded = true; if (S.view === "asg") render(); },
     (e) => { console.warn(e); S.asgPhLoaded = true; S.asgPhErr = asgErrText(e); if (S.view === "asg") render(); });
 }
@@ -11274,12 +11282,164 @@ function asgRow(a) {
     h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgJb(a) ? (a.carry && a.carry.day > 1 ? `Today · day ${a.carry.day}` : "Today") : asgDates(a)].filter(Boolean).join(" · "))),
     asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : asgOpen(a) && a.blockedBy ? el("span", "tag", "Not ready") : asgOpen(a) && a.reviewNote ? el("span", "tag out", "Sent back") : el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
 }
+// ---- Add an assignment from the app (v153). The office (admins) gives work straight to one person (any role,
+// labourers too) or to a crew's foreman: date, job number, client and address, what to do, line items (never prices)
+// and files. Files go in wfFiles / wfFileParts like Workflow's project files and are shared through wfShares.
+const ASG_LCHUNK = 700000, ASG_FILE_MAX = 5 * 1024 * 1024;
+const asgShareKey = (a) => a.kind === "crew" ? "crew_" + a.crewId : a.assigneeUid;
+const asgFKind = (f) => /^image\//.test(f.type) ? "photo" : f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : /sheet|excel|csv/i.test(f.type + f.name) ? "sheet" : /word|document|rtf|\.docx?$/i.test(f.type + f.name) ? "doc" : "file";
+const asgFSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+const asgB64 = (buf) => { const u = new Uint8Array(buf); let t = ""; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+async function asgFileData(f) {   // photos over 600 KB are made smaller; returns base64
+  if (asgFKind(f) === "photo" && f.size > 600 * 1024 && !/gif|svg/i.test(f.type)) {
+    try { const u = await shrinkImage(f, 2400); const b64 = u.split(",")[1]; return { b64, size: Math.floor(b64.length * 3 / 4), type: "image/jpeg", name: f.name.replace(/\.(heic|heif|png|webp|jpe?g)$/i, "") + ".jpg" }; } catch (e) { /* keep the original */ } }
+  const buf = await f.arrayBuffer(); return { b64: asgB64(buf), size: buf.byteLength, type: f.type || "application/octet-stream", name: f.name };
+}
+// "Waterproofing east wall (40 × $55.00)" → { name, qty }: the job list's line items with the prices taken off.
+function asgItemFromJob(t) {
+  const x = String(t || "").replace(/\s*[-–@]\s*\$[\d,.]+.*$/, "").trim();
+  const m = x.match(/^(.*?)\s*\(\s*([\d.,]+)\s*(?:[×x*]\s*\$?[\d,.]*)?\s*\)\s*$/i);
+  return m ? { name: m[1].trim().slice(0, 200), qty: m[2].replace(/,/g, ""), unit: "", note: "" } : { name: x.replace(/\$[\d,.]+/g, "").trim().slice(0, 200), qty: "", unit: "", note: "" };
+}
+function asgAdminPanel() {
+  const mine = S.asg.filter((a) => a.source === "app");
+  const f = S.asgAdmF || "open", sets = { open: mine.filter(asgOpen), review: mine.filter((a) => a.status === "done"), all: mine };
+  return h("section", { class: "sj-card asg-admin" },
+    h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments you add here"), h("button", { class: "primary", type: "button", onclick: () => openAsgForm(null) }, "+ New assignment")),
+    h("p", { class: "note", text: "Give work to one person (anyone, labourers too) or to a crew. They see it on their phone under Assignments: the date, job, address, what to do, line items and files. Never prices." }),
+    mine.length ? h("div", { class: "chips" }, ...[["open", "Open"], ["review", "To review"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgAdmF = k; render(); } }, l, el("span", "n", String(sets[k].length))))) : null,
+    mine.length ? (sets[f].length ? h("div", { class: "rows" }, ...sets[f].map((a) => { const t = ASG_TAG[a.status] || ["", a.status];
+      return h("button", { class: "row cl-hrow", type: "button", onclick: () => asgAdminSheet(a) }, h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`),
+        el("small", null, [a.assigneeName, asgDates(a), a.address].filter(Boolean).join(" · "))), el("span", "tag " + t[0], a.status === "done" ? "To review" : t[1]), el("span", "chev", "›")); }))
+      : h("p", { class: "note", text: "Nothing here." })) : null);
+}
+function asgAdminSheet(a) {
+  const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
+  const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" })); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
+  openSheet([h("h2", { text: a.title }), h("dl", { class: "kv" }, ...[["For", a.assigneeName + (a.kind === "crew" ? " (crew)" : "")], ["When", asgDates(a)], ["Job #", a.jobNumber], ["Client", a.clientName], ["Address", a.address],
+      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""]]
+      .filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": k === "Status" || k === "When" ? null : "", text: v })])),
+    a.status === "done" ? h("div", {}, el("div", "section-title", "Review"), note, h("div", { class: "actions" },
+      h("button", { class: "secondary", type: "button", onclick: () => { if (!note.value.trim()) { toast("Say what needs fixing."); note.focus(); return; } upd({ status: "started", doneAt: null, reviewNote: note.value.trim(), sentBackAt: Date.now(), sentBackBy: S.me.name || "" }, "Sent back"); } }, "Send back"),
+      h("button", { class: "primary", type: "button", onclick: () => upd({ status: "approved", approvedAt: Date.now(), approvedBy: S.me.name || "", reviewNote: "" }, "Approved") }, "Approve"))) : null,
+    h("div", { class: "actions" }, h("button", { class: "linkish danger", type: "button", onclick: () => asgAppCancel(a) }, "Cancel assignment"),
+      h("button", { class: "secondary", type: "button", onclick: () => { S.asgId = a.id; closeSheet(); render(); } }, "See it as they do"),
+      h("button", { class: "primary", type: "button", onclick: () => openAsgForm(a) }, "Edit"))]);
+}
+// Shares for the files: add the ones this assignment needs, remove the ones nothing else live still uses.
+function asgAppShares(b, a, old) {
+  const live = S.asg.filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => asgShareKey(x) === key && (x.files || []).some((f) => f.id === fid));
+  if (old) (old.files || []).forEach((f) => { const key = asgShareKey(old); if ((a.status === "cancelled" || asgShareKey(a) !== key || !(a.files || []).some((g) => g.id === f.id)) && !keep(key, f.id)) b.delete(ref("wfShares", `${key}_${f.id}`)); });
+  if (a.status !== "cancelled") (a.files || []).forEach((f) => b.set(ref("wfShares", `${asgShareKey(a)}_${f.id}`), { fileId: f.id, key: asgShareKey(a), assignmentId: a.id }));
+}
+async function asgAppCancel(a) {
+  if (!confirm(`Cancel "${a.title}" for ${a.assigneeName}? They stop seeing it and its files.`)) return;
+  const b = fb.writeBatch(db), n = Object.assign({}, a, { status: "cancelled" }); asgAppShares(b, n, a);
+  b.update(ref("wfAssignments", a.id), { status: "cancelled", updatedAt: Date.now(), updatedBy: S.me.name || "" });
+  try { await b.commit(); toast("Assignment cancelled"); closeSheet(); } catch (e) { toast(asgErrText(e)); }
+}
+function openAsgForm(old, preset) {
+  const err = h("div", { class: "error", hidden: "" });
+  const people = S.users.filter((u) => u.active !== false && u.id !== S.user.uid).sort((a, b) => (a.name || a.username || "").localeCompare(b.name || b.username || ""));
+  const crews = S.crews.filter((c) => c.active !== false);
+  let kind = old ? (old.kind === "crew" ? "crew" : "person") : "person";
+  const who = h("select", {}, h("option", { value: "" }, "Pick a person"), ...people.map((u) => h("option", { value: u.id, selected: old ? old.kind !== "crew" && old.assigneeUid === u.id : preset && preset.uid === u.id }, `${u.name || u.username} · ${ROLE_LABEL[u.role] || u.role}`)));
+  const crew = h("select", {}, h("option", { value: "" }, "Pick a crew"), ...crews.map((c) => { const f = S.users.find((u) => u.role === "foreman" && u.crewId === c.id && u.active !== false);
+    return h("option", { value: c.id, selected: old && old.kind === "crew" && old.crewId === c.id }, c.name + (f ? ` · ${f.name} (foreman)` : " · no foreman yet")); }));
+  const whoBox = h("div", {}), seg = h("div", { class: "seg" });
+  const drawWho = () => { seg.replaceChildren(...[["person", "A person"], ["crew", "A crew"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(kind === k), onclick: () => { kind = k; drawWho(); } }, l)));
+    whoBox.replaceChildren(kind === "person" ? h("label", { class: "full" }, "Person", who, h("span", { class: "hint", text: "Only this person sees it." })) : h("label", { class: "full" }, "Crew", crew, h("span", { class: "hint", text: "The crew's foreman sees it, and temps on the crew can read it." }))); };
+  drawWho();
+  const v = (k, d) => old && old[k] != null ? old[k] : d;
+  const jobs = (S.jobBook || []).filter((j) => j.jobNumber);
+  const dl = h("datalist", { id: "asg-jobs" }, ...jobs.slice(0, 400).map((j) => h("option", { value: String(j.jobNumber) }, [j.customer, j.address].filter(Boolean).join(" · "))));
+  const job = h("input", { list: "asg-jobs", maxlength: "40", value: v("jobNumber", ""), placeholder: "e.g. 1234", autocomplete: "off" });
+  const title = h("input", { maxlength: "120", value: v("title", ""), placeholder: "e.g. Waterproofing, east wall" });
+  const date = h("input", { type: "date", value: v("date", "") || (preset && preset.date) || dayKey() });
+  const days = h("input", { type: "number", inputmode: "numeric", min: "1", max: "60", step: "1", value: v("days", 1) });
+  const client = h("input", { maxlength: "120", value: v("clientName", "") }), addr = h("input", { maxlength: "200", value: v("address", ""), placeholder: "Street, city" });
+  const phone = h("input", { type: "tel", maxlength: "40", value: v("phone", ""), placeholder: "Leave blank to keep it private" });
+  const instr = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What needs doing, anything they should know" }); instr.value = v("instructions", "");
+  const jobHint = h("span", { class: "hint" });
+  const items = (old && old.lineItems ? old.lineItems : []).map((x) => Object.assign({}, x));
+  const itemsBox = h("div", { class: "asg-li-edit" });
+  const drawItems = () => itemsBox.replaceChildren(...items.map((x, i) => h("div", { class: "asg-li-row" },
+    h("input", { class: "li-name", maxlength: "200", value: x.name, placeholder: "Item", "aria-label": "Item", oninput: (e) => { x.name = e.target.value; } }),
+    h("input", { class: "li-qty", type: "number", inputmode: "decimal", min: "0", step: "any", value: x.qty, placeholder: "Qty", "aria-label": "Quantity", oninput: (e) => { x.qty = e.target.value; } }),
+    h("input", { class: "li-unit", maxlength: "20", value: x.unit, placeholder: "Unit", "aria-label": "Unit", oninput: (e) => { x.unit = e.target.value; } }),
+    h("button", { class: "linkish danger", type: "button", "aria-label": "Remove line", onclick: () => { items.splice(i, 1); drawItems(); } }, "×"),
+    h("input", { class: "li-note", maxlength: "200", value: x.note || "", placeholder: "Note (optional)", "aria-label": "Note", oninput: (e) => { x.note = e.target.value; } }))));
+  drawItems();
+  const fromJob = h("button", { class: "secondary", type: "button", hidden: "" }, "Fill line items from the job");
+  const findJob = () => jobs.find((j) => String(j.jobNumber).trim().toLowerCase() === job.value.trim().toLowerCase());
+  const onJob = (fill) => { const j = findJob(); fromJob.hidden = !(j && (j.lineItems || []).length);
+    jobHint.textContent = j ? [j.title || j.type, j.customer, j.address].filter(Boolean).join(" · ") : job.value.trim() ? "Not in the job list. That's fine, it's kept as typed." : "From the job list, or type any number.";
+    if (j && fill) { if (!client.value) client.value = j.customer || ""; if (!addr.value) addr.value = j.address || ""; if (!title.value) title.value = (j.title || j.type || "").slice(0, 120);
+      if (!instr.value && j.instructions) instr.value = String(j.instructions).slice(0, 3000); if (!items.length && (j.lineItems || []).length) { j.lineItems.slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); } } };
+  job.addEventListener("input", () => onJob(true)); onJob(false);
+  fromJob.onclick = () => { const j = findJob(); if (!j) return; items.length = 0; (j.lineItems || []).slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); };
+  // Files: the ones already on it (old) and new ones picked now.
+  const keepFiles = (old ? old.files || [] : []).slice(), newFiles = [];
+  const fileList = h("div", { class: "rows" });
+  const drawFiles = () => fileList.replaceChildren(...keepFiles.map((f, i) => h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", f.name), el("div", "t2", asgFSize(f.size || 0))), h("button", { class: "linkish danger", type: "button", onclick: () => { keepFiles.splice(i, 1); drawFiles(); } }, "Remove"))),
+    ...newFiles.map((f, i) => h("div", { class: "row" }, h("div", { class: "grow" }, el("div", "t1", f.name), el("div", "t2", asgFSize(f.size) + (asgFKind(f) === "photo" && f.size > 600 * 1024 ? " · will be made smaller" : ""))), h("button", { class: "linkish danger", type: "button", onclick: () => { newFiles.splice(i, 1); drawFiles(); } }, "Remove"))));
+  const pick = h("input", { type: "file", multiple: "", hidden: "", accept: "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" });
+  pick.addEventListener("change", () => { [...pick.files].forEach((f) => { if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; } if (keepFiles.length + newFiles.length >= 30) return; newFiles.push(f); }); pick.value = ""; drawFiles(); });
+  drawFiles();
+  const save = h("button", { class: "primary", type: "button" }, old ? "Save" : "Send");
+  save.onclick = async () => {
+    const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+    const u = kind === "person" ? people.find((x) => x.id === who.value) || (old && S.users.find((x) => x.id === who.value)) : null, c = kind === "crew" ? crews.find((x) => x.id === crew.value) : null;
+    if (kind === "person" && !u) return fail("Pick the person.");
+    if (kind === "crew" && !c) return fail("Pick the crew.");
+    if (!date.value) return fail("Choose the date.");
+    if (!job.value.trim()) return fail("Enter the job number.");
+    if (!title.value.trim()) return fail("Say what the work is (a short title).");
+    const li = items.map((x) => ({ name: String(x.name || "").trim().slice(0, 200), qty: String(x.qty ?? "").trim() === "" ? null : Math.max(0, num(x.qty)), unit: String(x.unit || "").trim().slice(0, 20), note: String(x.note || "").trim().slice(0, 200) })).filter((x) => x.name);
+    save.disabled = true; err.hidden = true;
+    try {
+      const files = keepFiles.slice(); let n = 0;
+      for (const f of newFiles) { save.textContent = `Uploading ${++n} of ${newFiles.length}…`;
+        const x = await asgFileData(f); if (x.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB, skipped.`, 5000); continue; }
+        const k = Math.ceil(x.b64.length / ASG_LCHUNK), fr = newRef("wfFiles"), b = fb.writeBatch(db), now = Date.now();
+        for (let i = 0; i < k; i++) b.set(ref("wfFileParts", `${fr.id}_${i}`), { fileId: fr.id, i, data: x.b64.slice(i * ASG_LCHUNK, (i + 1) * ASG_LCHUNK) });
+        const kd = asgFKind({ type: x.type, name: x.name });
+        b.set(fr, { clientId: "", jobId: "", jobNumber: job.value.trim(), name: x.name.slice(0, 200), type: x.type.slice(0, 100), kind: kd, size: x.size, chunks: k, note: "Added with an assignment", createdAt: now, createdBy: S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" });
+        await b.commit(); files.push({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }); }
+      save.textContent = "Saving…";
+      const r = old ? ref("wfAssignments", old.id) : newRef("wfAssignments"), now = Date.now();
+      const a = { stageId: old ? old.stageId || "" : "", jobId: old ? old.jobId || "" : "", jobNumber: job.value.trim(), kind: kind === "crew" ? "crew" : u.role === "sub" ? "sub" : "person",
+        assigneeUid: kind === "crew" ? "" : u.id, crewId: kind === "crew" ? c.id : "", assigneeName: kind === "crew" ? c.name : u.name || u.username || "",
+        title: title.value.trim(), jobTitle: (findJob() || {}).title || "", clientName: client.value.trim(), address: addr.value.trim(), phone: phone.value.trim(),
+        date: date.value, days: Math.max(1, Math.min(60, Math.round(num(days.value)) || 1)), instructions: instr.value.trim(), files, lineItems: li,
+        checklistIds: old ? old.checklistIds || [] : [], checklists: old ? old.checklists || [] : [], blockedBy: "", source: "app",
+        status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "",
+        createdAt: old ? old.createdAt || now : now, createdBy: old ? old.createdBy || "" : S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" };
+      const b = fb.writeBatch(db); a.id = r.id; asgAppShares(b, a, old); const data = Object.assign({}, a); delete data.id;
+      if (old) for (const k of ["approvedAt", "approvedBy", "reviewNote", "sentBackAt", "sentBackBy"]) if (old[k] != null) data[k] = old[k];
+      b.set(r, data); await b.commit();
+      toast(old ? "Assignment saved" : `Sent to ${a.assigneeName}`); closeSheet();
+    } catch (e) { save.disabled = false; save.textContent = old ? "Save" : "Send"; fail(String(e && e.code || "").includes("permission") ? "Publish the database rules v104 first, then try again." : asgErrText(e)); }
+  };
+  openSheet([h("h2", { text: old ? "Edit assignment" : "New assignment" }), seg, whoBox,
+    h("div", { class: "fields" },
+      h("label", {}, "Date", date), h("label", {}, "Number of days", days, h("span", { class: "hint", text: "Work days from the date" })),
+      h("label", { class: "full" }, "Job number", job, jobHint, dl), h("label", { class: "full" }, "What to do", title),
+      h("label", {}, "Client", client), h("label", {}, "Client's phone", phone), h("label", { class: "full" }, "Address", addr),
+      h("label", { class: "full" }, "Instructions / notes", instr)),
+    el("div", "section-title", "Line items"), h("p", { class: "note", text: "What to install or do, and how much. They never see prices." }), itemsBox,
+    h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => { items.push({ name: "", qty: "", unit: "", note: "" }); drawItems(); const last = itemsBox.querySelector(".asg-li-row:last-child .li-name"); if (last) last.focus(); } }, "+ Add line"), fromJob),
+    el("div", "section-title", "Files and photos"), fileList,
+    h("label", { class: "secondary file-btn" }, "+ Add files or photos", pick), h("p", { class: "note", text: "Drawings, photos, PDFs. Up to 5 MB each; photos are made smaller." }),
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();
   const sel = h("select", { "aria-label": "Viewing as", onchange: (e) => { S.asgAs = e.target.value; S.asgId = null; render(); } }, ...vs.map((x) => h("option", { value: x.key, selected: v && x.key === v.key }, `${x.label}${x.n ? ` · ${x.n}` : ""}`)));
   view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; S.asgId = null; go("admintools"); } }, "‹ Admin Tools"),
     h("section", { class: "asg-pv" }, h("div", { class: "asg-pv-t" }, el("b", null, "Preview"), el("small", null, "You're seeing exactly what they see on their phone. Buttons don't save anything.")),
       pick ? (vs.length ? h("label", { class: "asg-pv-who" }, el("span", null, "Viewing as"), sel) : el("p", "note", "No foremen with a crew and no subcontractor accounts yet.")) : v ? el("div", "asg-pv-as", "Viewing as " + v.label) : null));
+  if (pick) view.insertBefore(asgAdminPanel(), view.querySelector(".asg-pv"));
 }
 function renderAsg(view) {
   view.replaceChildren();
@@ -11319,7 +11479,7 @@ function renderAsgOne(view, a) {
   const blocked = asgOpen(a) && a.blockedBy;
   if (asgOpen(a) && a.reviewNote) when.append(h("div", { class: "asg-back" }, el("b", null, "Sent back by the office"), el("p", null, a.reviewNote), el("small", null, "Fix it, update the checklist or photos if needed, then mark it done again.")));
   if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
-  if (isTemp()) when.append(asgTempStatus(a));
+  if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
   else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." }));
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
@@ -11339,6 +11499,10 @@ function renderAsgOne(view, a) {
   // Instructions
   view.append(h("section", { class: "sj-card" }, el("h3", null, "Instructions"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No instructions from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
+  // Line items (v153): what to do and how much. Never prices.
+  if ((a.lineItems || []).length) view.append(h("section", { class: "sj-card" }, el("h3", null, `Line items (${a.lineItems.length})`),
+    h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
+      h("div", { class: "grow" }, el("div", "t1", x.name), x.note ? el("div", "t2", x.note) : null))))));
   // Files
   const fs = a.files || [];
   view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fs.length ? ` (${fs.length})` : ""}`),
@@ -11879,7 +12043,7 @@ function renderJbOne(view, a) {
     c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
   if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
-  if (isTemp()) when.append(asgTempStatus(a));
+  if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
   else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
     h("button", { class: "primary sj-checkin", type: "button", onclick: () => jbEndSheet(a) }, "End"), h("p", { class: "note", text: "End puts today's report (times, crew, checklists, photos, notes, flagged items) on the job in Jobber as a note." }));
@@ -12480,6 +12644,15 @@ function renderLabHome(view) {
     h("button", { class: "me-tile", type: "button", onclick: openMyPPE }, el("b", null, "My PPE"), el("span", "t2", "What you've been issued")),
     h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
     h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));
+  view.append(asgHomeCard("Nothing assigned to you right now."));
+}
+// Home card (labourers): open assignments.
+function asgHomeCard(empty) {
+  const sec = h("section", { class: "sj-card temp-asg" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments"), S.asg.length ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));
+  if (S.asgErr) sec.append(h("p", { class: "note", text: S.asgErr }));
+  else if (!S.asgLoaded) sec.append(h("p", { class: "note", text: "Loading…" }));
+  else { const open = S.asg.filter(asgOpen).filter(jbShow); sec.append(open.length ? h("div", { class: "rows" }, ...open.slice(0, 5).map(asgRow)) : h("p", { class: "note", text: empty })); }
+  return sec;
 }
 // ---- Language (v141): English, Français, Español. i18n.js does the translating; this is the picker.
 // The choice is kept on this device and on the person's account, so it follows them to a new phone.
@@ -12541,8 +12714,8 @@ function renderTempHome(view) {
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.temp + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   view.append(tcCard());
   const sec = h("section", { class: "sj-card temp-asg" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments"),
-    S.me.crewId ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));
-  if (!S.me.crewId) sec.append(h("p", { class: "note", text: "You're not on a crew yet. Ask the office to put you on one, then your assignments show here." }));
+    S.me.crewId || S.asg.length ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));
+  if (!S.me.crewId && S.asgLoaded && !S.asg.length) sec.append(h("p", { class: "note", text: "You're not on a crew yet. Ask the office to put you on one, then your assignments show here." }));
   else if (S.asgErr) sec.append(h("p", { class: "note", text: S.asgErr }));
   else if (!S.asgLoaded) sec.append(h("p", { class: "note", text: "Loading…" }));
   else { const open = S.asg.filter(asgOpen).filter(jbShow);

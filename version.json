@@ -1,8 +1,10 @@
 {
-  "version": 152,
+  "version": 153,
   "date": "2026-12-11",
   "notes": [
-    "On phones, the Trucks / Trailers / Machines search now stays out of the way: do a long swipe down at the top of the page and it pops up, ready to type. The \ud83d\udd0d button beside the tabs opens it too. On computers it's always shown."
+    "Admin Tools \u203a Assignments \u203a + New assignment: give work to any one person (labourers and temps too) or to a crew, with the date, number of days, job number, client, address, what to do, instructions, line items (no prices) and files or photos.",
+    "Typing a job number from the job list fills in the client, address and line items. The office approves finished work or sends it back from the same place.",
+    "Labourers now see their assignments on Home."
   ],
   "releases": [
     {

@@ -1,4 +1,4 @@
-// stockroom-rules v103: check this line in the Firebase console to see which version is live.
+// stockroom-rules v104: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -486,10 +486,13 @@ service cloud.firestore {
       allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['stageId', 'jobId', 'jobNumber', 'kind', 'assigneeUid', 'crewId', 'assigneeName', 'title', 'jobTitle', 'clientName', 'address', 'phone',
-          'date', 'days', 'instructions', 'files', 'checklistIds', 'checklists', 'blockedBy', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
-        && request.resource.data.kind in ['sub', 'crew'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string
+          'date', 'days', 'instructions', 'files', 'checklistIds', 'checklists', 'blockedBy', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
+          'lineItems', 'source', 'approvedAt', 'approvedBy', 'reviewNote', 'sentBackAt', 'sentBackBy'])
+        // v104: 'person' = one person of any role (labourers too), added from the app with line items (never prices).
+        && request.resource.data.kind in ['sub', 'crew', 'person'] && (request.resource.data.kind != 'person' || (request.resource.data.assigneeUid != '' && request.resource.data.crewId == ''))
+        && (!('lineItems' in request.resource.data) || (request.resource.data.lineItems is list && request.resource.data.lineItems.size() <= 60)) && request.resource.data.assigneeUid is string && request.resource.data.crewId is string
         && request.resource.data.files is list && request.resource.data.files.size() <= 30 && request.resource.data.status in ['assigned', 'started', 'done', 'cancelled'];
-      allow update: if (isAdmin() && request.resource.data.kind in ['sub', 'crew'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string && request.resource.data.files is list && request.resource.data.files.size() <= 30)
+      allow update: if (isAdmin() && request.resource.data.kind in ['sub', 'crew', 'person'] && request.resource.data.assigneeUid is string && request.resource.data.crewId is string && request.resource.data.files is list && request.resource.data.files.size() <= 30)
         || (isMyAsg(resource.data) && resource.data.status in ['assigned', 'started', 'done'] && resource.data.get('blockedBy', '') == ''
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'doneNote', 'updatedAt', 'updatedBy'])
             && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000))
