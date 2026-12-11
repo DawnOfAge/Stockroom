@@ -1,11 +1,10 @@
 {
-  "version": 160,
+  "version": 161,
   "date": "2026-12-11",
   "notes": [
-    "Workflow locates now have a slot for each utility: Gas, Hydro, Bell, Water and Sewer. Open a job, tap Locate sheets, and put each PDF in its slot.",
-    "The app reads the ticket and dates from each PDF and warns you if a sheet looks like it's for a different utility.",
-    "Replace a sheet by uploading a new one into its slot. Assignments show each sheet under its utility.",
-    "Older sheets carry over: Telecom counts as Bell, and Water / sewer fills both slots until you replace one."
+    "Dropdowns look better: tapping one opens a clean list instead of the phone's scroll wheel.",
+    "Long lists have a search box at the top: type a few letters to find what you need.",
+    "Your current choice is highlighted with a check mark. Tap outside or \u2715 to close without changing it."
   ],
   "releases": [
     {

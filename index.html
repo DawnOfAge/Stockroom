@@ -1817,6 +1817,30 @@ button.pr-brow { cursor: pointer; } button.pr-brow:hover { background: var(--sun
   .jc-tf { grid-template-columns: 1fr auto !important; } .jc-tf > span { display: none; } .jc-tf > .jc-n:not(:last-child) { display: none; }
   .jc-sub { padding-left: 12px; } .jc-subrow { grid-template-columns: 1fr auto; } .jc-subrow > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; color: var(--muted); }
 }
+/* Dropdowns (v161): a neat closed look, and the picker list that opens from it. */
+html select:not([multiple]) { -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a96a3' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 16px 16px; padding-right: 34px; cursor: pointer; text-overflow: ellipsis; }
+.pk-scrim { position: fixed; inset: 0; z-index: 120; background: rgba(10,16,20,.45); display: flex; align-items: flex-end; justify-content: center; animation: pk-fade .16s ease-out; }
+.pk { width: 100%; max-width: 520px; max-height: 78vh; display: flex; flex-direction: column; background: var(--surface); color: var(--fg); border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.18); padding: 6px 0 calc(10px + env(safe-area-inset-bottom)); animation: pk-up .2s cubic-bezier(.2,.8,.2,1); outline: none; }
+.pk-scrim.out { opacity: 0; transition: opacity .15s; }
+.pk-h { display: flex; align-items: center; gap: 10px; padding: 12px 16px 8px 20px; }
+.pk-h b { flex: 1; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-x { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--line); color: var(--fg); font-size: .95rem; cursor: pointer; flex: none; }
+.pk-q { margin: 2px 16px 8px; padding: 12px 14px 12px 40px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a96a3' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E") no-repeat 13px center / 18px 18px; font-size: 16px; color: var(--fg); }
+.pk-q:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.pk-list { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 10px 4px; display: flex; flex-direction: column; gap: 2px; }
+.pk-o { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 10px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--fg); text-align: left; font-size: 1rem; cursor: pointer; }
+.pk-o:hover, .pk-o:focus-visible { background: var(--line); outline: none; }
+.pk-o.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; }
+.pk-o[disabled] { opacity: .45; cursor: default; }
+.pk-o.pk-blank .pk-t { color: var(--muted); }
+.pk-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pk-ck { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; font-size: .8rem; }
+.pk-g { padding: 12px 12px 4px; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.pk-none { margin: 18px 20px; color: var(--muted); text-align: center; }
+@keyframes pk-up { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes pk-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 700px) { .pk-scrim { align-items: center; padding: 24px; } .pk { border-radius: 18px; max-height: 70vh; } }
+@media (prefers-reduced-motion: reduce) { .pk, .pk-scrim { animation: none; } }
 </style>
 </head>
 <body>

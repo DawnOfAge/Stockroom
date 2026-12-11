@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 160; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 161; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -788,6 +788,78 @@ function openSettings() {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: back }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
   if (cur === "weather" && !(wx && wx.w)) wxRefresh(false).then(() => { if (!$("sheet").hidden && $("sheetBody").querySelector(".th-grid")) openSettings(); }, () => {});
 }
+
+// ===== Dropdowns (v161): every <select> opens a picker list with a search box instead of the phone's scroll wheel.
+// The real <select> stays in the form and gets the value and its change event, so every screen works as before.
+const PK_SEARCH = 7; // a search box from this many choices
+const pkNorm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const pkUse = (s) => s && s.tagName === "SELECT" && !s.multiple && !s.disabled && !s.hasAttribute("data-native");
+let pkCur = null;
+function pkTitle(sel) {
+  const lb = sel.closest("label") || (sel.id && document.querySelector(`label[for="${sel.id}"]`));
+  if (lb) { const c = lb.cloneNode(true); c.querySelectorAll("select,input,textarea,button,.hint").forEach((x) => x.remove()); const t = c.textContent.replace(/\s+/g, " ").trim(); if (t) return t.slice(0, 80); }
+  return sel.getAttribute("aria-label") || sel.title || "Choose one";
+}
+function pkClose(back) {
+  if (!pkCur) return; const { wrap, sel, mouse } = pkCur; pkCur = null;
+  document.removeEventListener("keydown", pkKey, true); wrap.classList.add("out"); setTimeout(() => wrap.remove(), 160);
+  if (back && mouse && document.contains(sel)) sel.focus({ preventScroll: true });
+}
+function pkKey(e) {
+  if (!pkCur) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return pkClose(true); }
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const vis = [...pkCur.list.querySelectorAll(".pk-o:not([hidden]):not([disabled])")]; if (!vis.length) return;
+  e.preventDefault(); const i = vis.indexOf(document.activeElement);
+  vis[i < 0 ? (e.key === "ArrowDown" ? 0 : vis.length - 1) : Math.max(0, Math.min(vis.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))].focus();
+}
+function openPicker(sel, mouse) {
+  if (pkCur || !pkUse(sel)) return;
+  const all = [...sel.options].filter((o) => !o.hidden), many = all.length >= PK_SEARCH;
+  const pick = (o) => {
+    if (o.index !== sel.selectedIndex) { sel.selectedIndex = o.index; sel.dispatchEvent(new Event("input", { bubbles: true })); sel.dispatchEvent(new Event("change", { bubbles: true })); }
+    pkClose(true);
+  };
+  const list = h("div", { class: "pk-list", role: "listbox", "data-notr": "" }), none = h("p", { class: "pk-none", hidden: "" }, "No matches");
+  let grp = null;
+  all.forEach((o) => {
+    const g = o.parentElement && o.parentElement.tagName === "OPTGROUP" ? o.parentElement : null;
+    if (g && g !== grp) list.append(h("div", { class: "pk-g", text: g.label }));
+    grp = g;
+    const txt = (o.label || o.textContent).trim() || "—", on = o.index === sel.selectedIndex;
+    const b = h("button", { class: "pk-o" + (on ? " on" : "") + (o.value === "" ? " pk-blank" : ""), type: "button", role: "option", "aria-selected": String(on), onclick: () => pick(o) }, el("span", "pk-t", txt), on ? el("span", "pk-ck", "✓") : null);
+    if (o.disabled) b.disabled = true;
+    b.dataset.k = pkNorm(txt); list.append(b);
+  });
+  const q = many ? h("input", { class: "pk-q", type: "search", placeholder: "Search", autocomplete: "off", enterkeyhint: "go", "aria-label": "Search" }) : null;
+  if (q) {
+    q.addEventListener("input", () => {
+      const w = pkNorm(q.value).split(/\s+/).filter(Boolean); let n = 0;
+      list.querySelectorAll(".pk-o").forEach((b) => { const ok = w.every((x) => b.dataset.k.includes(x)); b.hidden = !ok; if (ok) n++; });
+      list.querySelectorAll(".pk-g").forEach((g) => { let x = g.nextElementSibling, any = false; while (x && !x.classList.contains("pk-g")) { if (!x.hidden) any = true; x = x.nextElementSibling; } g.hidden = !any; });
+      none.hidden = n > 0;
+    });
+    q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const f = list.querySelector(".pk-o:not([hidden]):not([disabled])"); if (f) f.click(); } });
+  }
+  const box = h("div", { class: "pk", role: "dialog", "aria-modal": "true", "aria-label": pkTitle(sel) },
+    h("div", { class: "pk-h" }, el("b", null, pkTitle(sel)), h("button", { class: "pk-x", type: "button", "aria-label": "Close", onclick: () => pkClose(true) }, "✕")), q, list, none);
+  const wrap = h("div", { class: "pk-scrim" }, box);
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) pkClose(true); });
+  document.body.append(wrap); pkCur = { wrap, sel, list, mouse };
+  document.addEventListener("keydown", pkKey, true);
+  const on = list.querySelector(".pk-o.on"); if (on) on.scrollIntoView({ block: "center" });
+  if (q && mouse) q.focus(); else (on || list.querySelector(".pk-o:not([disabled])") || box).focus({ preventScroll: true });
+}
+// Taps (not scrolls) on a dropdown, mouse clicks, and Space/Enter/Alt+Down from the keyboard open the picker.
+let pkTouch = null;
+document.addEventListener("touchstart", (e) => { const s = e.target.closest && e.target.closest("select"); pkTouch = pkUse(s) && e.touches.length === 1 ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true, capture: true });
+document.addEventListener("touchend", (e) => {
+  const t = pkTouch; pkTouch = null; if (!t) return; const c = e.changedTouches[0];
+  if (Math.abs(c.clientX - t.x) > 10 || Math.abs(c.clientY - t.y) > 10) return;
+  e.preventDefault(); openPicker(t.s, false);
+}, { capture: true });
+document.addEventListener("mousedown", (e) => { const s = e.target.closest && e.target.closest("select"); if (!pkUse(s) || e.button !== 0) return; e.preventDefault(); s.focus({ preventScroll: true }); openPicker(s, true); }, true);
+document.addEventListener("keydown", (e) => { const s = e.target; if (pkCur || !pkUse(s)) return; if (e.key === " " || e.key === "Enter" || (e.altKey && e.key === "ArrowDown")) { e.preventDefault(); openPicker(s, true); } }, true);
 
 function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes.flat().filter((n) => n != null && n !== false)); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
 function closeSheet() { $("sheet").hidden = true; if (S.nfPending) { S.nfPending = false; if (S.view === "newfeature") render(); } }
