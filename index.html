@@ -1400,7 +1400,11 @@ button.ji-step { border: 0; font: inherit; font-size: .78rem; cursor: pointer; }
 .cco-tbl { width: 100%; border-collapse: collapse; font-size: .9rem; } .cco-tbl th, .cco-tbl td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .cco-tbl th:not(:first-child), .cco-tbl td:not(:first-child) { text-align: right; white-space: nowrap; } .cco-tbl td small { display: block; color: var(--muted); font-size: .76rem; }
 .cco-tbl tfoot td { border-bottom: 0; padding: 4px 6px; } .cco-tbl tfoot td:first-child { text-align: right; color: var(--muted); } .cco-tbl tfoot .big td { font-weight: 800; font-size: 1.08rem; color: var(--fg); border-top: 2px solid var(--fg); padding-top: 8px; }
-label.row.cco-who { display: flex; gap: 12px; align-items: center; cursor: pointer; }
+label.row.perm-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; cursor: pointer; } .perm-row .sds-row-main { display: grid; gap: 3px; } .perm-row .sds-row-main small { white-space: normal; overflow: visible; display: block; -webkit-line-clamp: unset; text-overflow: clip; } label.row.perm-row.off { cursor: default; } label.row.perm-row.off b { color: var(--muted); }
+.perm-sw { appearance: none; -webkit-appearance: none; flex: none; width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; cursor: pointer; transition: background .15s; margin: 0; }
+.perm-sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+.perm-sw:checked { background: var(--accent); } .perm-sw:checked::after { transform: translateX(20px); } .perm-sw:disabled { opacity: .45; cursor: default; }
+.perm-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 420px) { .cco-row { grid-template-columns: 64px 1fr auto; } .cco-tbl { font-size: .82rem; } }
 .dash-date { margin: 4px 0 10px; } .dash-date small { color: var(--muted); }
 .dash-card { margin-bottom: 12px; } .dash-card h3 { margin: 0 0 10px; } .dash-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 10px; } .dash-h small, .dash-wk { color: var(--muted); }

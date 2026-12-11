@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 168; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 169; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -5923,6 +5923,7 @@ function renderEmployee(view, e) {
     h("div", { class: "emp-sec" }, el("div", "section-title", "Certifications"), h("button", { class: "linkish", type: "button", onclick: () => openCertForm(e, null) }, "+ Add")),
     (e.certs || []).length ? certs : h("p", { class: "note", text: "None yet. Add Working at Heights, WHMIS, First Aid, licences…" }),
     el("div", "section-title", "Contact"), kv.children.length ? kv : h("p", { class: "note", text: "No contact info yet. Tap Edit." }),
+    isAdmin() ? empPermissions(e) : null,
     el("div", "section-title", "Records"), seg, rec.children.length ? rec : h("p", { class: "note", text: "Nothing recorded yet." }),
     h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses", bank: "bank" }[tab], null) }, addLbl));
 }
@@ -6633,7 +6634,6 @@ function atToolGroups() {
       T("agreements", "Agreements", "Who has accepted the user agreement"),
       T("alerts", "Company alerts", "Post a ProCore alert everyone must read and sign", null, () => openAlerts())]],
     ["Jobs and checklists", [
-      T("ccoaccess", "Conduct change order", (() => { const n = ((S.ccoCfg && S.ccoCfg.uids) || []).length; return n ? `${n} foreman${n === 1 ? "" : "en"} can price and get signatures on site` : "Choose which foremen can price change orders and get the client's signature"; })()),
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
@@ -6658,7 +6658,7 @@ function atToolGroups() {
     ["App", [T("roleview", "Role view", "Open Home as each role to try it out. Nothing is saved."), T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { ccoaccess: adminCcoAccess, jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
 const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["temp", "Their crew's assignments (read-only) and the time clock, nothing else"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
@@ -11120,7 +11120,7 @@ function startWarrantyVisitData() {
 }
 /* ================================================================
    Conduct change order (v168). A foreman the office has chosen
-   (Admin Tools › Conduct change order) builds a change order on
+   (Employees › the employee › Permissions) builds a change order on
    site: the job, the extra work, line items priced from Line items
    (wfCoPrices: a copy of the active Line items with prices only, no
    costs, kept up to date by the admin's app) plus lines priced on
@@ -11295,7 +11295,7 @@ let ccoPriceUnsub = null, ccoListUnsub = null, ccoSyncT = 0;
 function startCcoData() {
   if (!S.me || isSub() || isTemp() || isLab()) return;
   const errMsg = (e) => String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v109) before change orders show here." : errText(e);
-  S.unsubs.push(fb.onSnapshot(ref("wfCoConfig", "main"), (d) => { S.ccoCfg = d.exists() ? d.data() : { uids: [] }; S.ccoCfgLoaded = true; ccoFeeds(); if (["onsite", "asg", "admintools"].includes(S.view)) render(); },
+  S.unsubs.push(fb.onSnapshot(ref("wfCoConfig", "main"), (d) => { S.ccoCfg = d.exists() ? d.data() : { uids: [] }; S.ccoCfgLoaded = true; ccoFeeds(); if (["onsite", "asg", "employees"].includes(S.view)) render(); },
     (e) => { console.warn(e); S.ccoCfg = { uids: [] }; S.ccoCfgLoaded = true; S.ccoErr = errMsg(e); ccoFeeds(); }));
   if (isAdmin() || S.me.role === "foreman") {
     const q = isAdmin() ? fb.query(col("wfCoField"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("wfCoField"), fb.where("createdByUid", "==", S.user.uid));
@@ -11325,17 +11325,20 @@ async function ccoSyncPrices() {
   try { for (let i = 0; i < ops.length; i += 400) { const bt = fb.writeBatch(db); ops.slice(i, i + 400).forEach(([k, id, d]) => k === "set" ? bt.set(ref("wfCoPrices", id), d) : bt.delete(ref("wfCoPrices", id))); await bt.commit(); } }
   catch (e) { console.warn("price copy", e); }
 }
-// Admin Tools › Conduct change order: which foremen can use it.
-function adminCcoAccess(box) {
-  const fms = S.users.filter((u) => u.active && u.role === "foreman").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-  const on = new Set((S.ccoCfg && S.ccoCfg.uids) || []), err = h("div", { class: "error", hidden: "" });
-  const saveCfg = async () => { await fb.setDoc(ref("wfCoConfig", "main"), { uids: [...on].slice(0, 100), updatedAt: Date.now(), updatedBy: S.me.name }).then(() => toast("Saved")).catch((e) => { err.textContent = errText(e); err.hidden = false; }); };
-  box.append(h("p", { class: "note", text: "Foremen you turn on here can build a change order on site, price it from Line items, show the client the prices and have the client sign it. Other foremen keep Request change order only." }),
-    fms.length ? h("div", { class: "rows" }, ...fms.map((u) => { const cb = h("input", { type: "checkbox", checked: on.has(u.id) }), id = u.id;
-      cb.addEventListener("change", () => { if (cb.checked) on.add(id); else on.delete(id); saveCfg(); });
-      const crew = S.crews.find((c) => c.id === u.crewId);
-      return h("label", { class: "row check cco-who" }, cb, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, crew ? crew.name : "No crew"))); })) : h("p", { class: "note", text: "No foremen yet. Give someone the Foreman role in App accounts." }),
-    err, h("p", { class: "note", text: `Prices they see come from Line items (${(S.pb || []).filter((b) => b.active !== false && b.price != null).length} active with a price). Costs are never shown. Lines priced on site are marked for you.` }));
+// Employees › an employee › Permissions (admins). v169: the Conduct change order switch lives here.
+async function ccoSetAccess(uid, on) {
+  const ids = new Set((S.ccoCfg && S.ccoCfg.uids) || []); if (on) ids.add(uid); else ids.delete(uid);
+  await fb.setDoc(ref("wfCoConfig", "main"), { uids: [...ids].slice(0, 100), updatedAt: Date.now(), updatedBy: S.me.name });
+}
+function empPermissions(e) {
+  const u = e.userUid ? S.users.find((x) => x.id === e.userUid) : null, err = h("div", { class: "error", hidden: "" });
+  const sw = (name, desc, on, ok, why, set) => { const cb = h("input", { type: "checkbox", class: "perm-sw", role: "switch", "aria-label": name }); cb.checked = on; cb.disabled = !ok;
+    cb.addEventListener("change", async () => { cb.disabled = true; try { await set(cb.checked); toast(cb.checked ? `${name}: on` : `${name}: off`); } catch (ex) { cb.checked = !cb.checked; err.textContent = errText(ex); err.hidden = false; } cb.disabled = !ok; });
+    return h("label", { class: "row perm-row" + (ok ? "" : " off") }, h("span", { class: "sds-row-main" }, el("b", null, name), el("small", null, ok ? desc : why)), cb); };
+  const isFore = u && u.role === "foreman", on = !!u && ((S.ccoCfg && S.ccoCfg.uids) || []).includes(u.id);
+  return h("div", {}, el("div", "section-title", "Permissions"),
+    h("div", { class: "rows" }, sw("Conduct change order", "Build a change order on site, price it from Line items, show the client the prices and get their signature. Costs are never shown.",
+      on, !!isFore || on, !u ? "Needs an app account linked to this employee." : "Only foremen can use it. Change their role to Foreman in App accounts first.", (v) => ccoSetAccess(u.id, v))), err);
 }
 let drPromptedAt = 0;
 function drMaybePrompt(force) {

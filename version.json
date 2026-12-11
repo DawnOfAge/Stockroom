@@ -1,11 +1,9 @@
 {
-  "version": 168,
+  "version": 169,
   "date": "2026-12-11",
   "notes": [
-    "New: Conduct change order. A foreman the office has turned on builds the change order on site, prices it from Line items (plus lines priced on site), shows the client the price with HST and gets the client's and foreman's signatures.",
-    "Admin Tools \u203a Conduct change order: choose which foremen can use it. Costs are never shown to them.",
-    "Signed change orders show in Onsite Tools \u203a Change orders for the office, with Print / Save PDF, Mark entered and Void.",
-    "Needs rules v109."
+    "Conduct change order is now turned on per person: Employees \u203a the employee \u203a Permissions. (It moved out of Admin Tools.)",
+    "Only foremen with an app account can have it; others show why the switch is off."
   ],
   "releases": [
     {
