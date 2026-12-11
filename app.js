@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 166; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 167; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -469,9 +469,9 @@ function go(v) {
   if (S.view === "cledit" && v !== "clfill") S.ckEdit = null;
   if (v === "trucks" && S.view === "trucks") S.truckId = null; S.view = v; prefs.set("view", v); window.scrollTo(0, 0); render(); }
 
-// ===== Onsite Tools + button (v166): bottom right, opens the quick list of Onsite Tools from anywhere.
-const OS_FAB_OFF = ["onsite", "clfill", "cledit", "inspect", "warranty", "jiform", "newfeature"];   // its own screen and full-screen forms (on the catalog, Add item moves up above it)
-const osFabOk = () => !!S.me && !isSub() && !isTemp() && !OS_FAB_OFF.includes(S.view);
+// ===== Onsite Tools + button (v166): bottom right, opens the quick list of Onsite Tools.
+// v167: only inside an open assignment, not across the app.
+const osFabOk = () => !!S.me && !isSub() && !isTemp() && S.view === "asg" && !!S.asgId && S.asg.some((x) => x.id === S.asgId);
 function osFabSync() {
   const b = $("osFab"); if (!b) return; const on = osFabOk(); b.hidden = !on; document.body.classList.toggle("os-fab-on", on);
   const nav = document.querySelector("nav.tabs"), r = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect() : null;
