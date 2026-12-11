@@ -1,4 +1,4 @@
-// stockroom-rules v108: check this line in the Firebase console to see which version is live.
+// stockroom-rules v109: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -593,6 +593,36 @@ service cloud.firestore {
         && request.resource.data.outcome in ['done', 'return', 'further', 'none'] && request.resource.data.photos is list;
       allow update: if false;
       allow delete: if isAdmin();
+    }
+    // Conduct change order (v168). The office picks which foremen can use it (wfCoConfig/main.uids).
+    // wfCoPrices is the admin's copy of the active Line items: names, descriptions and prices, never costs.
+    // A signed change order (wfCoField) is never edited by the foreman; admins mark it entered or void it.
+    function coCfg() { return get(/databases/$(database)/documents/wfCoConfig/main).data; }
+    function coAllowed() { return isAdmin() || (active() && me().role == 'foreman' && exists(/databases/$(database)/documents/wfCoConfig/main) && request.auth.uid in coCfg().uids); }
+    match /wfCoConfig/{id} {
+      allow read: if self();
+      allow create, update: if isAdmin() && id == 'main' && request.resource.data.keys().hasOnly(['uids', 'updatedAt', 'updatedBy'])
+        && request.resource.data.uids is list && request.resource.data.uids.size() <= 100 && request.resource.data.updatedAt is int;
+      allow delete: if false;
+    }
+    match /wfCoPrices/{id} {
+      allow read: if coAllowed();
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'desc', 'category', 'price', 'per', 'taxable'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 200 && request.resource.data.desc is string && request.resource.data.desc.size() <= 1500
+        && request.resource.data.price is number && request.resource.data.taxable is bool;
+      allow delete: if isAdmin();
+    }
+    match /wfCoField/{id} {
+      allow read: if isAdmin() || (self() && resource.data.createdByUid == request.auth.uid);
+      allow create: if coAllowed() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.status == 'signed'
+        && request.resource.data.clientSig is string && request.resource.data.clientSig.size() > 0 && request.resource.data.foremanSig is string
+        && request.resource.data.clientSignName is string && request.resource.data.clientSignName.size() > 0
+        && request.resource.data.lines is list && request.resource.data.lines.size() >= 1 && request.resource.data.lines.size() <= 80
+        && request.resource.data.photos is list && request.resource.data.photos.size() <= 4
+        && request.resource.data.total is number && request.resource.data.subtotal is number && request.resource.data.tax is number;
+      allow update: if isAdmin() && request.resource.data.status in ['signed', 'done', 'void']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'voidReason', 'reviewedAt', 'reviewedBy']);
+      allow delete: if false;
     }
     // Jobsite inspection form versions: admins publish, Field Managers read the one in use. Never edited.
     match /wfForms/{id} {

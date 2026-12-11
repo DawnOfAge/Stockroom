@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when any file changes.
-const VERSION = "stockroom-v167";
+const VERSION = "stockroom-v168";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-180.png", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png", "./vendor/html5-qrcode.min.js", "./app.js", "./i18n.js", "./lang/fr.js", "./lang/es.js", "./config.js", "./vendor/firebase.js", "./brand/procore-logo-white.png", "./brand/procore-logo-dark.png", "./sds/library.js", "./manuals/library.js", "./newfeature.js", "./music.js", "./brand/procore-mark.png"];
 
 self.addEventListener("install", (e) => {

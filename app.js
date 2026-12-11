@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 167; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 168; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -269,7 +269,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -313,6 +313,7 @@ function startData() {
   startOnsiteData();
   startInspectionData();
   startWarrantyVisitData();
+  startCcoData();
   startIncidentData();
   startSchedData();
   startFleetData();
@@ -382,18 +383,18 @@ function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
   if (isTemp()) return ["home", "asg", "clfill"];
   if (isLab()) return ["home", "receipts", "asg", "clfill"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "ccoform", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "ccoform", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["supinv", "receipts", "warranty", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["supinv", "receipts", "warranty", "ccoform", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { ccoform: "onsite", warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -485,6 +486,7 @@ function openOsQuick() {
   const item = (icon, name, desc, fn) => h("button", { class: "osq-b", type: "button", onclick: () => { closeSheet(); fn(); } }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", {}, el("b", null, name), el("small", null, desc)));
   openSheet([h("h2", { text: "Onsite Tools" }), onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
     h("div", { class: "osq" },
+      ccoOk() ? item("changeorder", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
       item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
       item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
       item("damage", "Report damage", "Something got damaged at a job", () => onJob ? osFormFor(a, "dr") : openDamageForm()),
@@ -504,7 +506,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform" || S.view === "ccoform") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -527,7 +529,7 @@ function render() {
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, ccoform: renderCcoForm, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -6631,6 +6633,7 @@ function atToolGroups() {
       T("agreements", "Agreements", "Who has accepted the user agreement"),
       T("alerts", "Company alerts", "Post a ProCore alert everyone must read and sign", null, () => openAlerts())]],
     ["Jobs and checklists", [
+      T("ccoaccess", "Conduct change order", (() => { const n = ((S.ccoCfg && S.ccoCfg.uids) || []).length; return n ? `${n} foreman${n === 1 ? "" : "en"} can price and get signatures on site` : "Choose which foremen can price change orders and get the client's signature"; })()),
       T("pricebook", "Line items", S.pb.length ? `${S.pb.filter((b) => b.active !== false).length} products and services · prices, costs, pictures` : "Products and services with prices, costs and pictures"),
       V("joblist", "joblist", "Job List", op.length ? `${op.length} open jobs · ${money(op.reduce((n, j) => n + num(j.value), 0), 0)}` : "Jobs by type, value and days of work"),
       V("asg", "asg", "Assignments", (() => { const o = S.asg.filter(asgOpen).length; return o ? `${o} open · see exactly what foremen and subcontractors see` : "See exactly what foremen and subcontractors see"; })(), null, () => { S.asgId = null; }),
@@ -6655,7 +6658,7 @@ function atToolGroups() {
     ["App", [T("roleview", "Role view", "Open Home as each role to try it out. Nothing is saved."), T("bugs", "Bug reports", bugs ? `${bugs} new` : "Problems people reported in the app", bugs ? ["acc", `${bugs} new`] : null)]],
   ];
 }
-const AT_INLINE = { jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
+const AT_INLINE = { ccoaccess: adminCcoAccess, jobber: adminJobber, jiform: adminJiForm, roleview: adminRoleView, pricebook: adminPriceBook, subjobs: adminSubJobs, subinv: adminSubInvoices, users: adminUsers, activity: adminUserActivity, agreements: adminAgreements, bugs: adminBugReports };
 // Role view: the admin sees the app exactly as another role would, then comes back.
 const PV_ROLES = [["staff", "Stockroom, checklists given to them, write-ups"], ["fieldmgr", "Dashboard, restocker, timesheets, crew reports, inspections and trucks"], ["foreman", "Dashboard, their crew's assignments, checklists, time clock, onsite tools"], ["temp", "Their crew's assignments (read-only) and the time clock, nothing else"], ["labourer", "Their own profile: time off, write-ups, PPE, damage"], ["sub", "Their own jobs, assignments and invoices"]];
 function adminRoleView(box) {
@@ -7463,6 +7466,7 @@ function renderOnsite(view) {
     h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", cta || "Start ›"));
   const isFore = S.me && S.me.role === "foreman";
   view.append(h("div", { class: "onsite-tiles" },
+    ccoOk() ? tile("changeorder", "Conduct change order", ccoDraft() ? "You have one in progress. Tap to carry on." : "Price the extra work from Line items, show the client and have them sign it.", () => ccoStart(null)) : null,
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
@@ -7476,7 +7480,7 @@ function renderOnsite(view) {
     if (isFM()) view.prepend(h("button", { class: "linkish at-back", type: "button", onclick: () => go("fieldmgr") }, "‹ Field Manager Tools"));
     if (isFM()) view.append(h("p", { class: "note", text: "You can read every report the crews send. Only the office can answer, complete or close them." }));
     const tab = ["ir", "dr", "ji", "ws"].includes(S.onsiteTab) ? S.onsiteTab : "co";
-    const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length, nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
+    const nCo = S.cos.filter((c) => c.status === "new" || c.status === "review").length + (isAdmin() ? (S.ccoList || []).filter((x) => x.status === "signed").length : 0), nIr = S.incidents.filter((r) => r.status !== "closed").length, nDr = S.damages.filter((x) => x.status !== "done").length;
     view.append(h("div", { class: "seg onsite-tabs" },
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "co"), onclick: () => { S.onsiteTab = "co"; render(); } }, `Change orders${nCo ? ` (${nCo})` : ""}`),
       h("button", { class: "chip", type: "button", "aria-pressed": String(tab === "ir"), onclick: () => { S.onsiteTab = "ir"; render(); } }, `Incidents${nIr ? ` (${nIr})` : ""}`),
@@ -7508,7 +7512,7 @@ function renderOnsite(view) {
       const seg = h("div", { class: "seg" });
       [["open", "To handle"], ["approved", "Approved"], ["declined", "Declined"], ["all", "All"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.coFilter = k; render(); } }, l)));
       const list = S.cos.filter((c) => f === "all" || (f === "open" ? c.status === "new" || c.status === "review" : c.status === f));
-      view.append(el("div", "section-title", "Change order requests"), seg,
+      view.append(ccoSection() || "", el("div", "section-title", "Change order requests"), seg,
         list.length ? h("div", { class: "rows" }, ...list.map((c) => coRow(c, true))) : h("p", { class: "note", text: "Nothing here." }));
     } else {
       const f = S.irFilter || "open";
@@ -7526,7 +7530,7 @@ function renderOnsite(view) {
     }
   } else {
     const mine = S.cos.filter((c) => c.createdByUid === S.user.uid), myIr = S.incidents.filter((r) => r.createdByUid === S.user.uid);
-    view.append(el("div", "section-title", "My change order requests"),
+    view.append(ccoSection() || "", el("div", "section-title", "My change order requests"),
       mine.length ? h("div", { class: "rows" }, ...mine.map((c) => coRow(c))) : h("p", { class: "note", text: "Requests you send show here with the office's answer." }),
       el("div", "section-title", "My incident reports"),
       myIr.length ? h("div", { class: "rows" }, ...myIr.map((r) => irRow(r))) : h("p", { class: "note", text: "Reports you send show here with the office's follow-up." }),
@@ -8194,7 +8198,7 @@ const pbPer = (b) => b && b.per && !["lump"].includes(b.per) ? " / " + ({ hr: "h
 function startPriceBookData() {
   if (!isAdmin()) return;
   listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null;
-    jbItemsBackfill(); if (S.view === "jobview" || S.view === "newfeature" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
+    jbItemsBackfill(); ccoSyncSoon(); if (S.view === "jobview" || S.view === "newfeature" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
 }
 let pbIndex = null;
 function pbFind(name) {
@@ -11113,6 +11117,225 @@ function startWarrantyVisitData() {
   S.unsubs.push(fb.onSnapshot(fb.query(col("wfWarrantyVisits"), fb.orderBy("createdAt", "desc"), fb.limit(300)), (s) => { S.wsv = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.wsvLoaded = true; S.wsvErr = null;
     if (["onsite", "fieldmgr"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); },
     (e) => { console.warn(e); S.wsvLoaded = true; S.wsvErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v92) before warranty reports show here." : errText(e); if (S.view === "onsite") render(); }));
+}
+/* ================================================================
+   Conduct change order (v168). A foreman the office has chosen
+   (Admin Tools › Conduct change order) builds a change order on
+   site: the job, the extra work, line items priced from Line items
+   (wfCoPrices: a copy of the active Line items with prices only, no
+   costs, kept up to date by the admin's app) plus lines priced on
+   site, HST, and the client's and foreman's signatures.
+   Saved in wfCoField. Admins see them all in Onsite Tools ›
+   Change orders; a foreman sees their own.
+   ================================================================ */
+const CCO_STEPS = [["job", "1. Job"], ["work", "2. Extra work"], ["price", "3. Pricing"], ["sign", "4. Client signs"]];
+const CCO_HST = 13, CCO_MAXPH = 4;
+const CCO_ST = { signed: ["acc", "Signed"], done: ["ok", "Entered"], void: ["", "Voided"] };
+const ccoKey = () => "ccoDraft." + (S.user ? S.user.uid : "");
+function ccoSave() { try { localStorage.setItem("stockroom." + ccoKey(), JSON.stringify(S.cco)); } catch (e) { toast("This device is out of room for the draft. Remove a photo."); } }
+function ccoLoad() { try { const v = localStorage.getItem("stockroom." + ccoKey()); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+const ccoDraft = () => S.cco || ccoLoad();
+const ccoOk = () => !!S.me && (isAdmin() || (S.me.role === "foreman" && !!S.ccoCfg && (S.ccoCfg.uids || []).includes(S.user.uid)));
+// Prices the form can use: the admin's own Line items, everyone else the copy.
+const ccoBook = () => (isAdmin() && S.pbLoaded ? S.pb.filter((b) => b.active !== false && b.price != null) : S.ccoPrices || []);
+const ccoTotals = (lines) => { const sub = r2(lines.reduce((n, l) => n + num(l.total), 0)), taxable = r2(lines.filter((l) => l.taxable !== false).reduce((n, l) => n + num(l.total), 0));
+  const tax = r2(taxable * CCO_HST / 100); return { subtotal: sub, tax, total: r2(sub + tax) }; };
+function ccoStart(a) {
+  const old = ccoLoad();
+  if (old && a && old.asgId && old.asgId !== a.id && !confirm("You have a change order in progress for another job. Throw it away and start one for this job?")) { S.cco = old; go("ccoform"); return; }
+  if (old && (!a || !old.asgId || old.asgId === a.id)) { S.cco = old; go("ccoform"); return; }
+  S.cco = { step: "job", max: 0, asgId: a ? a.id : "", jobId: a ? "asg:" + a.id : "", clientName: a ? a.clientName || "" : "", jobNumber: a ? a.jobNumber || "" : "", address: a ? a.address || "" : "",
+    work: "", photos: [], lines: [], clientSignName: a ? a.clientName || "" : "", from: S.view, startedAt: Date.now() };
+  ccoSave(); go("ccoform");
+}
+function ccoDiscard() { if (!confirm("Throw away this change order? Nothing has been saved yet.")) return; const back = (S.cco && S.cco.from) || "onsite"; S.cco = null; prefs.del(ccoKey()); go(back === "ccoform" ? "onsite" : back); }
+function renderCcoForm(view) {
+  const D = S.cco = ccoDraft();
+  if (!D || !Array.isArray(D.lines) || !ccoOk()) { S.cco = null; go("onsite"); return; }
+  $("viewTitle").textContent = "Conduct change order";
+  const keep = window.scrollY, save = () => ccoSave(), redraw = (top) => { ccoSave(); renderCcoForm(view); window.scrollTo(0, top ? 0 : keep); };
+  const goStep = (k) => { D.step = k; D.max = Math.max(D.max || 0, CCO_STEPS.findIndex(([x]) => x === k)); redraw(true); };
+  const back = D.from && D.from !== "ccoform" ? D.from : "onsite";
+  view.replaceChildren(h("button", { class: "linkish at-back", type: "button", onclick: () => { ccoSave(); go(back); } }, back === "asg" ? "‹ Assignment" : "‹ Onsite Tools"),
+    h("div", { class: "ji-steps" }, ...CCO_STEPS.map(([k, l], i) => h("button", { type: "button", class: "ji-step" + (D.step === k ? " on" : ""), disabled: i > (D.max || 0) ? "" : null, onclick: () => goStep(k) }, l))));
+  const err = h("div", { class: "error", hidden: "" }); const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
+  const nav = (bk, next, label, check) => h("div", { class: "actions" }, bk ? h("button", { class: "secondary", type: "button", onclick: () => goStep(bk) }, "‹ Back") : h("button", { class: "linkish danger-link", type: "button", onclick: ccoDiscard }, "Discard"),
+    h("button", { class: "primary", type: "button", onclick: (ev) => { const m = check(ev); if (m) return fail(m); if (next) goStep(next); } }, label));
+  const T = (key, attrs) => jiInput(attrs || { type: "text", maxlength: "120" }, D[key], (v) => { D[key] = v; save(); });
+  if (D.step === "job") {
+    const jobs = osJobs();
+    const pick = h("select", {}, h("option", { value: "" }, osAsgMode() ? "Choose the assignment" : "Find the job (optional)"), ...jobs.map((j) => h("option", { value: j.id, selected: j.id === D.jobId ? "" : null }, j.po ? `${j.po} · ${j.name}` : j.name)));
+    pick.addEventListener("change", () => { D.jobId = pick.value; const j = jobs.find((x) => x.id === D.jobId);
+      if (j && j._a) { const a = j._a; D.asgId = a.id; D.jobNumber = a.jobNumber || D.jobNumber; D.address = a.address || D.address; D.clientName = a.clientName || D.clientName; if (!D.clientSignName) D.clientSignName = D.clientName; }
+      else if (j) { D.asgId = ""; D.jobNumber = j.po || D.jobNumber; const jb = j.po ? (S.jobBook || []).find((x) => String(x.jobNumber) === String(j.po).trim()) : null; if (jb) { D.clientName = jb.clientName || D.clientName; D.address = jb.address || D.address; } }
+      redraw(); });
+    view.append(h("div", { class: "ji-form-h" }, el("b", null, "Change order"), el("small", null, "Price the extra work and have the client sign it")),
+      h("section", { class: "sj-card" }, el("h3", null, "1. Job"), jobs.length ? h("label", { class: "cl-notes" }, osAsgMode() ? "Which job (your assignments)" : "Job", pick) : null, osNoAsg(),
+        h("div", { class: "fields" }, h("label", {}, "Client name", T("clientName", { type: "text", maxlength: "100" })), h("label", {}, "Job number", T("jobNumber", { type: "text", maxlength: "30" }))),
+        h("label", { class: "cl-notes" }, "Address", T("address", { type: "text", maxlength: "160" }))),
+      err, nav(null, "work", "Next: extra work ›", () => {
+        if (osAsgMode() && !D.asgId) return "Choose the assignment."; if (!(D.clientName || "").trim()) return "Enter the client's name."; if (!(D.address || "").trim()) return "Enter the address."; }));
+    return;
+  }
+  view.append(h("section", { class: "sj-card ji-head" }, h("div", { class: "ji-head-t" }, el("b", null, [D.jobNumber, D.clientName].filter(Boolean).join(" · ")), h("button", { class: "linkish", type: "button", onclick: () => goStep("job") }, "Change")), el("small", null, D.address || "")));
+  if (D.step === "work") {
+    const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+    file.addEventListener("change", async () => { const fs = [...(file.files || [])].slice(0, CCO_MAXPH - D.photos.length); for (const f of fs) { try { D.photos.push(await shrinkImage(f, 900)); } catch (e) { toast("Couldn't read a photo."); } } redraw(); });
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "2. Extra work"), h("p", { class: "note", text: "What changes from the original job, in words the client understands." }),
+      T("work", { tag: "textarea", rows: "6", maxlength: "3000", placeholder: "e.g. A second crack on the north wall was found during excavation. It will be injected and the membrane extended 3 m." }),
+      el("div", "section-title", `Pictures (optional, up to ${CCO_MAXPH})`),
+      h("div", { class: "co-photos edit" }, ...D.photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { D.photos.splice(i, 1); redraw(); } }, "×"))),
+        D.photos.length < CCO_MAXPH ? h("button", { type: "button", class: "co-add", onclick: () => file.click() }, h("span", { text: "+" }), el("small", null, "Add photos")) : null), file),
+      err, nav("job", "price", "Next: pricing ›", () => { if ((D.work || "").trim().length < 10) return "Describe the extra work."; }));
+    return;
+  }
+  if (D.step === "price") {
+    const box = h("div", { class: "cco-edit" }), tot = h("div", { class: "cco-tot" });
+    const sums = () => { const t = ccoTotals(D.lines); tot.replaceChildren(h("div", {}, el("span", null, "Subtotal"), el("b", null, money(t.subtotal))), h("div", {}, el("span", null, `HST ${CCO_HST}%`), el("b", null, money(t.tax))), h("div", { class: "big" }, el("span", null, "Total"), el("b", null, money(t.total)))); };
+    const draw = () => { box.replaceChildren(...D.lines.map((x, i) => {
+        const qty = h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", "aria-label": "Quantity", value: x.qty }), totEl = el("b", "cco-lt", money(x.total));
+        const unit = x.custom ? h("input", { type: "number", min: "0", step: "0.01", inputmode: "decimal", "aria-label": "Unit price", value: x.unit }) : el("span", "cco-u", money(x.unit) + (x.per ? pbPer(x) : ""));
+        const upd = () => { x.qty = qty.value === "" ? 0 : num(qty.value); if (x.custom) x.unit = unit.value === "" ? 0 : r2(unit.value); x.total = r2(x.qty * x.unit); totEl.textContent = money(x.total); save(); sums(); };
+        qty.addEventListener("input", upd); if (x.custom) unit.addEventListener("input", upd);
+        const nm = x.custom ? jiInput({ type: "text", maxlength: "160", placeholder: "What is it", "aria-label": "Line name" }, x.name, (v) => { x.name = v; save(); }) : h("div", {}, el("b", null, x.name), x.desc ? el("small", "t2", String(x.desc).split("\n")[0].slice(0, 120)) : null);
+        return h("div", { class: "cco-row" + (x.custom ? " custom" : "") }, h("div", { class: "cco-nm" }, nm, x.custom ? el("small", "t2", "Priced on site") : null),
+          h("label", {}, "Qty", qty), h("label", {}, "Unit price", unit), h("div", { class: "cco-tc" }, el("small", null, "Total"), totEl),
+          h("button", { class: "linkish", type: "button", "aria-label": "Remove " + (x.name || "line"), onclick: () => { D.lines.splice(i, 1); redraw(); } }, "Remove")); }));
+      if (!D.lines.length) box.append(h("p", { class: "note", text: "No lines yet. Search Line items below, or add a line priced on site." })); sums(); };
+    const book = ccoBook();
+    const q = inp("search", "", { class: "ji-in", placeholder: book.length ? `Search ${book.length} line items…` : "No line items from the office yet" }), res = h("div", { class: "rows pb-pick" });
+    q.addEventListener("input", () => { const t = normName(q.value); res.replaceChildren(...(t.length < 2 ? [] : ccoBook().filter((b) => normName(b.name + " " + (b.desc || "")).includes(t)).slice(0, 10).map((b) =>
+      h("button", { class: "row", type: "button", onclick: () => { D.lines.push({ pbId: b.id, name: b.name, desc: String(b.desc || "").slice(0, 600), qty: 1, unit: r2(b.price), per: b.per || "", taxable: b.taxable !== false, total: r2(b.price), custom: false }); q.value = ""; redraw(); } },
+        h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, [b.category, String(b.desc || "").split("\n")[0].slice(0, 80)].filter(Boolean).join(" · "))), el("span", "tc-hrs", money(b.price) + pbPer(b)))))); });
+    view.append(h("section", { class: "ji-sec" }, el("h3", null, "3. Pricing"), box, tot,
+      el("div", "section-title", "Add from Line items"), q, res,
+      h("button", { class: "secondary", type: "button", onclick: () => { D.lines.push({ pbId: "", name: "", desc: "", qty: 1, unit: 0, per: "", taxable: true, total: 0, custom: true }); redraw(); } }, "+ Add a line priced on site")),
+      err, nav("work", "sign", "Next: client signs ›", () => {
+        if (!D.lines.length) return "Add at least one line."; if (D.lines.some((l) => l.custom && !(l.name || "").trim())) return "Name every line priced on site.";
+        if (D.lines.some((l) => !(num(l.qty) > 0))) return "Every line needs a quantity."; if (D.lines.some((l) => l.custom && !(num(l.unit) > 0))) return "Enter the price of every line priced on site."; }));
+    draw(); return;
+  }
+  // 4. The client reads it and signs. Nothing here redraws, so a signature stays.
+  const cPad = signaturePad(), fPad = signaturePad();
+  view.append(h("section", { class: "ji-sec" }, el("h3", null, "4. Client signs"), h("p", { class: "note", text: "Hand the phone to the client to read it over." }), ccoDocument(ccoPreview(D))),
+    h("section", { class: "ji-sec" }, el("h3", null, "Signatures"),
+      h("label", { class: "cl-notes" }, "Client name", T("clientSignName", { type: "text", maxlength: "100" })),
+      el("h4", null, "Client signature"), h("p", { class: "note", text: "By signing, the client approves the extra work and the price above." }), cPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => cPad.clear() }, "Clear"),
+      el("h4", null, `Foreman: ${S.me.name}`), fPad.wrap, h("button", { class: "linkish", type: "button", onclick: () => fPad.clear() }, "Clear")),
+    err, nav("price", null, "Save signed change order", (ev) => {
+      if (!(D.clientSignName || "").trim()) return "Enter the client's name."; if (cPad.isEmpty()) return "The client needs to sign."; if (fPad.isEmpty()) return "Sign as the foreman.";
+      ccoSubmit(D, ev.currentTarget, cPad.toDataURL(), fPad.toDataURL(), fail); }));
+  requestAnimationFrame(() => { cPad.fit(); fPad.fit(); });
+}
+const ccoLinesOut = (lines) => lines.map((l) => ({ pbId: l.pbId || "", name: String(l.name || "").trim().slice(0, 200), desc: String(l.desc || "").slice(0, 600), qty: num(l.qty), unit: r2(l.unit), per: l.per || "", taxable: l.taxable !== false, total: r2(num(l.qty) * num(l.unit)), custom: !!l.custom }));
+function ccoPreview(D) { const lines = ccoLinesOut(D.lines), t = ccoTotals(lines);
+  return Object.assign({ number: "", jobNumber: D.jobNumber, clientName: D.clientName, address: D.address, work: D.work, photos: D.photos, lines, taxRate: CCO_HST, createdByName: S.me.name, date: dayKey() }, t); }
+async function ccoSubmit(D, btn, cSig, fSig, fail) {
+  const x = ccoPreview(D), size = JSON.stringify(x).length + cSig.length + fSig.length;
+  if (size > 950000) return fail("The pictures are too big together. Remove one and try again.");
+  btn.disabled = true; btn.textContent = "Saving…";
+  const a = D.asgId ? S.asg.find((y) => y.id === D.asgId) : null, r = newRef("wfCoField"), now = Date.now(), crew = S.crews.find((c) => c.id === S.me.crewId);
+  try {
+    await fb.setDoc(r, { number: "FCO-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
+      asgId: a ? a.id : "", wfJobId: a ? a.jobId || "" : "", stageId: a ? a.stageId || "" : "", jobNumber: (D.jobNumber || "").trim(), jobName: a ? a.jobTitle || a.title || "" : "",
+      clientName: D.clientName.trim(), address: D.address.trim(), work: D.work.trim(), photos: D.photos, lines: x.lines, subtotal: x.subtotal, taxRate: CCO_HST, tax: x.tax, total: x.total, date: dayKey(),
+      clientSignName: D.clientSignName.trim(), clientSig: cSig, foremanSig: fSig, foremanName: S.me.name, crewName: crew ? crew.name : "",
+      status: "signed", signedAt: now, createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name });
+    const back = D.from && D.from !== "ccoform" ? D.from : "onsite"; S.cco = null; prefs.del(ccoKey()); toast("Signed change order saved. The office can see it."); go(back);
+  } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Save signed change order"; }
+}
+// The change order as the client sees it (form, sheet and print).
+function ccoDocument(x) {
+  const bar = (n, t) => h("div", { class: "ws-bar" }, el("span", "ws-bn", String(n)), el("b", null, t));
+  const f = (k, v, wide) => h("div", { class: "ws-f" + (wide ? " w" : "") }, el("small", null, k), el("div", null, v || "—"));
+  return h("div", { class: "wd ws-doc cco-doc" },
+    h("div", { class: "ws-top" }, h("div", {}, el("div", "ws-brand", "PROCORE"), el("div", "ws-brand2", "FOUNDATION REPAIR SYSTEMS")), h("div", { class: "ws-title" }, el("b", null, "CHANGE ORDER"), el("small", null, [x.number, x.date ? fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }) : ""].filter(Boolean).join(" · ")))),
+    bar(1, "CLIENT & JOB"),
+    h("div", { class: "ws-grid" }, f("Client", x.clientName, true), f("Job number", x.jobNumber), f("Address", x.address, true), f("Foreman", x.foremanName || x.createdByName)),
+    bar(2, "EXTRA WORK"), h("div", { class: "ws-box-t", text: x.work || "—" }),
+    (x.photos || []).length ? h("div", { class: "ws-pgrid" }, ...x.photos.map((p, i) => h("figure", {}, h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(x.photos, i); } }, h("img", { src: p, alt: "" }))))) : null,
+    bar(3, "PRICE"),
+    h("table", { class: "cco-tbl" }, h("thead", {}, h("tr", {}, h("th", { text: "Item" }), h("th", { text: "Qty" }), h("th", { text: "Unit price" }), h("th", { text: "Total" }))),
+      h("tbody", {}, ...(x.lines || []).map((l) => h("tr", {}, h("td", {}, el("b", null, l.name), l.desc ? el("small", null, String(l.desc).split("\n")[0].slice(0, 160)) : null), h("td", { text: String(l.qty) }), h("td", { text: money(l.unit) + (l.per ? pbPer(l) : "") }), h("td", { text: money(l.total) })))),
+      h("tfoot", {}, h("tr", {}, h("td", { colspan: "3", text: "Subtotal" }), h("td", { text: money(x.subtotal) })), h("tr", {}, h("td", { colspan: "3", text: `HST ${x.taxRate || CCO_HST}%` }), h("td", { text: money(x.tax) })),
+        h("tr", { class: "big" }, h("td", { colspan: "3", text: "Total" }), h("td", { text: money(x.total) })))),
+    x.clientSig ? h("div", { class: "ws-signs" }, h("div", {}, el("small", null, "Client signature"), h("img", { src: x.clientSig, alt: "Client's signature" }), el("div", null, x.clientSignName || "")),
+      h("div", {}, el("small", null, "Foreman signature"), x.foremanSig ? h("img", { src: x.foremanSig, alt: "Foreman's signature" }) : null, el("div", null, x.foremanName || "")),
+      h("div", {}, el("small", null, "Signed"), el("div", null, x.signedAt ? fmtWhen(x.signedAt) : ""))) : null,
+    el("div", "ws-foot", "PROCORE FOUNDATION REPAIR SYSTEMS | CHANGE ORDER"));
+}
+function openCco(x) {
+  const st = CCO_ST[x.status] || ["", x.status];
+  const setSt = async (status, extra) => { await fb.updateDoc(ref("wfCoField", x.id), Object.assign({ status, reviewedAt: Date.now(), reviewedBy: S.me.name }, extra || {})).then(() => { closeSheet(); toast(status === "done" ? "Marked as entered" : status === "void" ? "Voided" : "Saved"); render(); }).catch((e) => toast(errText(e))); };
+  openSheet([h("p", { class: "co-who" }, el("span", "tag " + st[0], st[1]), ` ${x.createdByName || ""}${x.crewName ? " (" + x.crewName + ")" : ""}`),
+    (x.lines || []).some((l) => l.custom) && isAdmin() ? h("p", { class: "note", text: "Some lines were priced on site, not from Line items." }) : null,
+    x.status === "void" && x.voidReason ? h("p", { class: "note", text: "Voided: " + x.voidReason }) : null,
+    ccoDocument(x),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${x.clientName || ""}`, ccoDocument(x), ".ws-doc a{pointer-events:none} .ws-doc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / Save PDF"),
+      isAdmin() && x.status === "signed" ? h("button", { class: "secondary", type: "button", onclick: () => setSt("done") }, "Mark entered") : null,
+      isAdmin() && x.status !== "void" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it voided?"); if (why && why.trim()) setSt("void", { voidReason: why.trim().slice(0, 300) }); } }, "Void") : null,
+      h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+}
+function ccoRow(x) {
+  const st = CCO_ST[x.status] || ["", x.status];
+  return h("button", { class: "row cl-hrow co-row", type: "button", onclick: () => openCco(x) },
+    h("span", { class: "sds-row-main" }, el("b", null, `${x.number} · ${[x.jobNumber, x.clientName].filter(Boolean).join(" · ")}`),
+      el("small", null, [x.signedAt ? fmtWhen(x.signedAt) : "", money(x.total), "By " + (x.createdByName || "")].filter(Boolean).join(" · "))),
+    el("span", "tag " + st[0], st[1]), el("span", "chev", "›"));
+}
+// Onsite Tools section: the button and the list.
+function ccoSection() {
+  if (!ccoOk() && !(S.ccoList || []).length) return null;
+  const list = S.ccoList || [];
+  return h("div", {}, el("div", "section-title", isAdmin() ? "Change orders signed on site" : "My signed change orders"),
+    ccoOk() ? h("button", { class: "secondary", type: "button", onclick: () => ccoStart(null) }, ccoDraft() ? "Carry on with the change order" : "+ Conduct change order") : null,
+    S.ccoErr ? h("p", { class: "note", text: S.ccoErr }) : !S.ccoLoaded ? h("p", { class: "note", text: "Loading…" }) : list.length ? h("div", { class: "rows" }, ...list.map(ccoRow)) : h("p", { class: "note", text: "None yet." }));
+}
+let ccoPriceUnsub = null, ccoListUnsub = null, ccoSyncT = 0;
+function startCcoData() {
+  if (!S.me || isSub() || isTemp() || isLab()) return;
+  const errMsg = (e) => String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v109) before change orders show here." : errText(e);
+  S.unsubs.push(fb.onSnapshot(ref("wfCoConfig", "main"), (d) => { S.ccoCfg = d.exists() ? d.data() : { uids: [] }; S.ccoCfgLoaded = true; ccoFeeds(); if (["onsite", "asg", "admintools"].includes(S.view)) render(); },
+    (e) => { console.warn(e); S.ccoCfg = { uids: [] }; S.ccoCfgLoaded = true; S.ccoErr = errMsg(e); ccoFeeds(); }));
+  if (isAdmin() || S.me.role === "foreman") {
+    const q = isAdmin() ? fb.query(col("wfCoField"), fb.orderBy("createdAt", "desc"), fb.limit(300)) : fb.query(col("wfCoField"), fb.where("createdByUid", "==", S.user.uid));
+    ccoListUnsub = fb.onSnapshot(q, (s) => { S.ccoList = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => b.createdAt - a.createdAt); S.ccoLoaded = true; S.ccoErr = null; if (S.view === "onsite" || S.view === "admintools") render(); },
+      (e) => { console.warn(e); S.ccoLoaded = true; S.ccoErr = errMsg(e); if (S.view === "onsite") render(); });
+    S.unsubs.push(() => { if (ccoListUnsub) ccoListUnsub(); ccoListUnsub = null; });
+  }
+  S.unsubs.push(() => { if (ccoPriceUnsub) ccoPriceUnsub(); ccoPriceUnsub = null; });
+}
+// The price copy is read only by people who can use it.
+function ccoFeeds() {
+  const want = ccoOk();
+  if (want && !ccoPriceUnsub) ccoPriceUnsub = fb.onSnapshot(col("wfCoPrices"), (s) => { S.ccoPrices = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.ccoPricesLoaded = true; ccoSyncSoon(); },
+    (e) => { console.warn(e); S.ccoPricesLoaded = false; });
+  else if (!want && ccoPriceUnsub) { ccoPriceUnsub(); ccoPriceUnsub = null; S.ccoPrices = []; S.ccoPricesLoaded = false; }
+}
+// Admin: keep wfCoPrices the same as the active Line items (names, descriptions and prices only, never costs).
+const ccoPriceDoc = (b) => ({ name: String(b.name || "").slice(0, 200), desc: String(b.desc || "").slice(0, 1500), category: b.category || "", price: r2(b.price), per: b.per || "", taxable: b.taxable !== false });
+function ccoSyncSoon() { if (!isAdmin()) return; clearTimeout(ccoSyncT); ccoSyncT = setTimeout(ccoSyncPrices, 1500); }
+async function ccoSyncPrices() {
+  if (!isAdmin() || !S.pbLoaded || !S.ccoPricesLoaded) return;
+  const want = new Map(S.pb.filter((b) => b.active !== false && b.price != null).map((b) => [b.id, ccoPriceDoc(b)])), have = new Map((S.ccoPrices || []).map((p) => [p.id, p]));
+  const ops = [];
+  want.forEach((d, id) => { const o = have.get(id); if (!o || Object.keys(d).some((k) => o[k] !== d[k])) ops.push(["set", id, d]); });
+  have.forEach((o, id) => { if (!want.has(id)) ops.push(["del", id]); });
+  if (!ops.length) return;
+  try { for (let i = 0; i < ops.length; i += 400) { const bt = fb.writeBatch(db); ops.slice(i, i + 400).forEach(([k, id, d]) => k === "set" ? bt.set(ref("wfCoPrices", id), d) : bt.delete(ref("wfCoPrices", id))); await bt.commit(); } }
+  catch (e) { console.warn("price copy", e); }
+}
+// Admin Tools › Conduct change order: which foremen can use it.
+function adminCcoAccess(box) {
+  const fms = S.users.filter((u) => u.active && u.role === "foreman").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const on = new Set((S.ccoCfg && S.ccoCfg.uids) || []), err = h("div", { class: "error", hidden: "" });
+  const saveCfg = async () => { await fb.setDoc(ref("wfCoConfig", "main"), { uids: [...on].slice(0, 100), updatedAt: Date.now(), updatedBy: S.me.name }).then(() => toast("Saved")).catch((e) => { err.textContent = errText(e); err.hidden = false; }); };
+  box.append(h("p", { class: "note", text: "Foremen you turn on here can build a change order on site, price it from Line items, show the client the prices and have the client sign it. Other foremen keep Request change order only." }),
+    fms.length ? h("div", { class: "rows" }, ...fms.map((u) => { const cb = h("input", { type: "checkbox", checked: on.has(u.id) }), id = u.id;
+      cb.addEventListener("change", () => { if (cb.checked) on.add(id); else on.delete(id); saveCfg(); });
+      const crew = S.crews.find((c) => c.id === u.crewId);
+      return h("label", { class: "row check cco-who" }, cb, h("span", { class: "sds-row-main" }, el("b", null, u.name), el("small", null, crew ? crew.name : "No crew"))); })) : h("p", { class: "note", text: "No foremen yet. Give someone the Foreman role in App accounts." }),
+    err, h("p", { class: "note", text: `Prices they see come from Line items (${(S.pb || []).filter((b) => b.active !== false && b.price != null).length} active with a price). Costs are never shown. Lines priced on site are marked for you.` }));
 }
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
