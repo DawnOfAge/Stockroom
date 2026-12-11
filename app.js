@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 165; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 166; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -469,6 +469,33 @@ function go(v) {
   if (S.view === "cledit" && v !== "clfill") S.ckEdit = null;
   if (v === "trucks" && S.view === "trucks") S.truckId = null; S.view = v; prefs.set("view", v); window.scrollTo(0, 0); render(); }
 
+// ===== Onsite Tools + button (v166): bottom right, opens the quick list of Onsite Tools from anywhere.
+const OS_FAB_OFF = ["onsite", "clfill", "cledit", "inspect", "warranty", "jiform", "newfeature"];   // its own screen and full-screen forms (on the catalog, Add item moves up above it)
+const osFabOk = () => !!S.me && !isSub() && !isTemp() && !OS_FAB_OFF.includes(S.view);
+function osFabSync() {
+  const b = $("osFab"); if (!b) return; const on = osFabOk(); b.hidden = !on; document.body.classList.toggle("os-fab-on", on);
+  const nav = document.querySelector("nav.tabs"), r = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect() : null;
+  document.body.classList.toggle("has-tabs", !!(r && r.height && r.top > innerHeight / 2));
+}
+addEventListener("resize", () => { if (S.me) osFabSync(); });
+function openOsQuick() {
+  // On an assignment, a foreman's reports are filed on that job, like the Onsite Tools card there.
+  const a = S.view === "asg" && S.asgId && (isForemanA() || isAdmin()) ? S.asg.find((x) => x.id === S.asgId && x.source !== "jobber") : null, onJob = a && !asgPv();
+  const isFore = S.me && S.me.role === "foreman";
+  const item = (icon, name, desc, fn) => h("button", { class: "osq-b", type: "button", onclick: () => { closeSheet(); fn(); } }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", {}, el("b", null, name), el("small", null, desc)));
+  openSheet([h("h2", { text: "Onsite Tools" }), onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
+    h("div", { class: "osq" },
+      item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
+      item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
+      item("damage", "Report damage", "Something got damaged at a job", () => onJob ? osFormFor(a, "dr") : openDamageForm()),
+      isOversee() ? item("inspect", "Jobsite inspection", jiDraft() ? "Carry on with the one in progress" : "Go through the list with the foreman", jiStart) : null,
+      isFore || isFM() ? item("e1", "E1 maintenance form", "A truck, trailer or machine needs a repair", openE1Pick) : null,
+      isFore ? item("safety", "Safety Data Sheets", "Hazards, PPE and first aid by product", openSafety) : null,
+      item("faq", "Technician FAQ", "Answers from the office", openFaq)),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); go("onsite"); } }, "All Onsite Tools"))]);
+}
+$("osFab").addEventListener("click", openOsQuick);
+
 function render() {
   if (!S.me || $("app").hidden) return;
   // Don't rebuild the screen under someone who is typing or signing; just refresh what's safe.
@@ -495,6 +522,7 @@ function render() {
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
+  osFabSync();
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;

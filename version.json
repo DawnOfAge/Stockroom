@@ -1,9 +1,10 @@
 {
-  "version": 165,
+  "version": 166,
   "date": "2026-12-11",
   "notes": [
-    "Assignments: the Start button (and Mark done / End) now sits right under the job's name and address, so you don't have to scroll for it.",
-    "Checklists, locates and yesterday's notes from Jobber come after it."
+    "New orange + button in the bottom right opens Onsite Tools: change order, incident, damage, inspection, E1, Safety Data Sheets and the Technician FAQ.",
+    "On a job you've started, forms from the + button are filed on that job.",
+    "All Onsite Tools opens the full screen. The button is hidden on forms and for subs and temps."
   ],
   "releases": [
     {

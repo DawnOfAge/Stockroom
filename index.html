@@ -1841,6 +1841,22 @@ html select:not([multiple]) { -webkit-appearance: none; appearance: none; backgr
 @keyframes pk-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (min-width: 700px) { .pk-scrim { align-items: center; padding: 24px; } .pk { border-radius: 18px; max-height: 70vh; } }
 @media (prefers-reduced-motion: reduce) { .pk, .pk-scrim { animation: none; } }
+/* Onsite Tools + button (v166), bottom right on every screen */
+.os-fab { position: fixed; right: max(18px, calc(env(safe-area-inset-right) + 18px)); bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 7; width: 60px; height: 60px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-fg); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0,0,0,.22), 0 2px 4px rgba(0,0,0,.12); cursor: pointer; transition: transform .15s ease; -webkit-tap-highlight-color: transparent; }
+.os-fab svg { width: 28px; height: 28px; }
+.os-fab:active { transform: scale(.94); }
+body.has-tabs .os-fab { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 16px); }
+body.os-fab-on main { padding-bottom: calc(env(safe-area-inset-bottom) + 96px); }
+body.has-tabs.os-fab-on main { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px); }
+.osq { display: grid; gap: 8px; margin: 4px 0 6px; }
+.osq-b { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); text-align: left; font-size: 1rem; cursor: pointer; }
+.osq-b:hover { background: var(--line); }
+.osq-b .sr-icon { flex: none; }
+.osq-b b { display: block; } .osq-b small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.osq-job { margin: -4px 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); font-size: .85rem; }
+body.os-fab-on #addBtn { bottom: calc(env(safe-area-inset-bottom) + 92px); }
+body.has-tabs.os-fab-on #addBtn { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 88px); }
+@media print { .os-fab { display: none !important; } }
 </style>
 </head>
 <body>
@@ -1875,6 +1891,7 @@ html select:not([multiple]) { -webkit-appearance: none; appearance: none; backgr
   </header>
   <main class="wrap" id="view"></main>
   <button class="fab" id="addBtn" type="button" hidden><span>+</span> Add item</button>
+  <button class="os-fab" id="osFab" type="button" aria-label="Onsite Tools" title="Onsite Tools" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <nav class="tabs" aria-label="Sections">
     <div class="side-brand"><img class="logo-l" src="brand/procore-logo-dark.png" alt="ProCore" width="480" height="119"><img class="logo-d" src="brand/procore-logo-white.png" alt="ProCore" width="480" height="119"><span>Toolkit</span></div>
     <div class="inner" id="tabs"></div>
