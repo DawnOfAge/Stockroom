@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 157; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 158; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11491,7 +11491,9 @@ function asgLocState(a) {
 }
 function asgLocSection(a) {
   const st = asgLocState(a), L = a.locate, ld = a.locateDocs || [];
-  if (!st && !ld.length) return null;
+  // v158: always there, so it's clear when there's no locate on file.
+  if (!st && !ld.length) return h("section", { class: "sj-card asg-loc none" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Locates"), el("span", "tag", "None on file")),
+    h("p", { class: "note", text: isAdmin() ? "No locate on this job in Workflow. Record it on the job (Locates & permits) and it shows here on its own, green when valid, red when not." : "No locate on file for this job. If there's digging, don't dig until the office adds one." }));
   const bad = st && !st.ok;
   return h("section", { class: "sj-card asg-loc " + (!st ? "" : bad ? "bad" : "good") },
     h("div", { class: "sj-sec-h" }, el("h3", null, "Locates"), st ? el("span", "tag " + (bad ? "out" : "ok"), bad ? "Not valid" : "Valid") : null),

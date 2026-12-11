@@ -1,9 +1,8 @@
 {
-  "version": 157,
+  "version": 158,
   "date": "2026-12-11",
   "notes": [
-    "Labourers and temp workers see a simple assignment: the client, the address (tap for directions), the date and their foreman. Nothing else.",
-    "Labourers now see their crew's jobs too, not only the ones sent to them by name."
+    "The Locates section always shows on an assignment (foremen, subcontractors, the office). With no locate on the job it says so, instead of being hidden."
   ],
   "releases": [
     {
