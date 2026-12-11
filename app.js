@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 153; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 154; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -289,11 +289,11 @@ function startData() {
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isTemp()) {   // temp workers: crew names, their crew's assignments and their own punches
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startAsgData(); startPunchData(); return;
+    startAsgData(); startPunchData(); startOwnRuns(); return;
   }
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); startAsgData(); return;
+    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); startAsgData(); startOwnRuns(); return;
   }
   if (isAdmin()) startSubData();
   startAsgData(); startRcData(); startSiData();
@@ -380,8 +380,8 @@ const ICONS = {
 };
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
-  if (isTemp()) return ["home", "asg"];
-  if (isLab()) return ["home", "receipts", "asg"];
+  if (isTemp()) return ["home", "asg", "clfill"];
+  if (isLab()) return ["home", "receipts", "asg", "clfill"];
   if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
@@ -4532,7 +4532,7 @@ function renderCkFill(view) {
   const saved = preview ? null : S.ckRuns.find((r) => r.id === runId);
   const locked = saved && saved.status !== "draft";
   if (locked) { view.append(ckRunDoc(saved), h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => go(F.back === "asg" ? "asg" : "checklist") }, F.back === "asg" ? "‹ Assignment" : "‹ My checklists"))); return; }
-  const stageRun = !preview && String(F.period || "").startsWith("od-wf");
+  const stageRun = !preview && ckAsgPer(F.period);
   const w = preview ? null : c.freq === "ondemand" || stageRun ? { period: F.period, start: dayKey(), end: null } : ckExpected(S.me, c, dayKey());
   if (!preview && c.freq !== "ondemand" && !stageRun && (!w || w.period !== F.period)) { view.append(h("p", { class: "note", text: "That checklist's time has passed." }), h("button", { class: "secondary", type: "button", onclick: () => go("checklist") }, "‹ My checklists")); return; }
   const items = saved && saved.items && saved.items.length && saved.status === "draft" ? c.items : c.items; // drafts follow the current version
@@ -4771,7 +4771,7 @@ async function ckSaveRun(c, w, d, status, signature) {
   const flagList = ckQuestions(c.items).filter((it) => ckIsFlag(it, d.answers[it.id])).map((it) => ({ id: it.id, label: it.label, value: ckAnswerText(it, d.answers[it.id]), note: (d.answers[it.id] || {}).note || "", alert: !!it.alert }));
   const data = { checklistId: c.id, name: c.name, uid: S.user.uid, userName: S.me.name || "", role: S.me.role, crewId: S.me.crewId || "", period: w.period, date: w.start, end: w.end || null, freq: c.freq,
     status, answers: d.answers, notes: d.notes || "", items: ckSnap(c.items), assignmentId: (S.ckFill && S.ckFill.asgId) || "", flags: flagList.length, flagList, alert: flagList.some((f) => f.alert), startedAt: d.startedAt || Date.now(), updatedAt: Date.now(), savedAt: fb.serverTimestamp() };
-  if (status === "complete") { const due = c.freq === "ondemand" || String(w.period).startsWith("od-wf") ? null : ckDueAt(c, w); Object.assign(data, { completedAt: Date.now(), dueAt: due, late: !!due && Date.now() > due, signature: signature || null }); }
+  if (status === "complete") { const due = c.freq === "ondemand" || ckAsgPer(w.period) ? null : ckDueAt(c, w); Object.assign(data, { completedAt: Date.now(), dueAt: due, late: !!due && Date.now() > due, signature: signature || null }); }
   if (JSON.stringify(data).length > 990000) { toast("Too many photos to send. Remove a few and try again."); return false; }
   return fb.setDoc(ref("checklistRuns", ckRunId(c.id, S.user.uid, w.period)), data).then(() => true).catch((e) => { toast(errText(e)); return false; });
 }
@@ -11202,6 +11202,8 @@ const ASG_TAG = { assigned: ["out", "New"], started: ["acc", "Started"], done: [
 const asgOpen = (a) => a.status === "assigned" || a.status === "started";
 const asgDates = (a) => !a.date ? "Date to be set" : Number(a.days) > 1 && typeof schedDays === "function" ? (() => { const ks = schedDays(a.date, Number(a.days)); return `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`; })() : fmtDay(a.date);
 const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The office needs to publish the latest rules (v85) before this works." : errText(e);
+// Labourers and temps (v154): their own checklist fill-ins, for the checklists on their assignments.
+function startOwnRuns() { S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); }
 function startAsgData() {
   if (!canAsg()) return;
   // Admins read them all. Everyone else: their own (assigneeUid), plus their crew's if they're a foreman or temp on a crew.
@@ -11264,8 +11266,11 @@ async function asgSetStatus(a, status, note) {
   if (status === "started" && a.blockedBy) return toast(`Not ready yet: waiting on ${a.blockedBy}.`, 5000);
   try { await fb.updateDoc(ref("wfAssignments", a.id), d); toast(status === "done" ? "Sent to the office for review." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
 }
+// The checklist "period" of an assignment: its Workflow stage, or (v154, added in the app) the assignment itself.
+const asgPeriod = (a) => a.stageId ? "od-wf" + a.stageId : "od-asg" + a.id;
+const ckAsgPer = (p) => /^od-(wf|asg)/.test(String(p || ""));
 function asgChecklists(a) {
-  return (a.checklistIds || []).map((id) => { const c = ckById(id); if (!c) return null; const runs = S.ckRuns.filter((r) => r.checklistId === id && r.period === "od-wf" + a.stageId);
+  return (a.checklistIds || []).map((id) => { const c = ckById(id); if (!c) return null; const runs = S.ckRuns.filter((r) => r.checklistId === id && r.period === asgPeriod(a));
     return { id, name: c.name || "Checklist", done: runs.find((r) => r.status === "complete"), draft: runs.find((r) => r.status === "draft") }; }).filter(Boolean);
 }
 function asgDoneSheet(a) {
@@ -11317,7 +11322,8 @@ function asgAdminSheet(a) {
   const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
   const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" })); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
   openSheet([h("h2", { text: a.title }), h("dl", { class: "kv" }, ...[["For", a.assigneeName + (a.kind === "crew" ? " (crew)" : "")], ["When", asgDates(a)], ["Job #", a.jobNumber], ["Client", a.clientName], ["Address", a.address],
-      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""]]
+      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""],
+      ["Checklists", (a.checklistIds || []).map((id) => { const c = ckById(id), run = S.ckRuns.find((r) => r.checklistId === id && r.period === asgPeriod(a) && r.status === "complete"); return `${c ? c.name : "Checklist"}: ${run ? "sent " + fmtWhen(run.completedAt) : "not sent yet"}`; }).join(" · ")]]
       .filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": k === "Status" || k === "When" ? null : "", text: v })])),
     a.status === "done" ? h("div", {}, el("div", "section-title", "Review"), note, h("div", { class: "actions" },
       h("button", { class: "secondary", type: "button", onclick: () => { if (!note.value.trim()) { toast("Say what needs fixing."); note.focus(); return; } upd({ status: "started", doneAt: null, reviewNote: note.value.trim(), sentBackAt: Date.now(), sentBackBy: S.me.name || "" }, "Sent back"); } }, "Send back"),
@@ -11386,6 +11392,13 @@ function openAsgForm(old, preset) {
   const pick = h("input", { type: "file", multiple: "", hidden: "", accept: "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" });
   pick.addEventListener("change", () => { [...pick.files].forEach((f) => { if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; } if (keepFiles.length + newFiles.length >= 30) return; newFiles.push(f); }); pick.value = ""; drawFiles(); });
   drawFiles();
+  // Checklists (v154): picked from the checklist builder; a copy goes with the assignment so anyone can fill it.
+  const ckPicked = new Set(old ? old.checklistIds || [] : []);
+  const ckList = ckActive().slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  const ckBox = h("div", { class: "chips wrap asg-cks-pick" });
+  const drawCks = () => ckBox.replaceChildren(...(ckList.length ? ckList.map((c) => h("button", { class: "chip", type: "button", "aria-pressed": String(ckPicked.has(c.id)), onclick: () => { ckPicked.has(c.id) ? ckPicked.delete(c.id) : ckPicked.add(c.id); drawCks(); } }, c.name || "Checklist"))
+    : [h("p", { class: "note", text: "No checklists yet. Build them in Admin Tools › Checklists." })]));
+  drawCks();
   const save = h("button", { class: "primary", type: "button" }, old ? "Save" : "Send");
   save.onclick = async () => {
     const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); };
@@ -11412,7 +11425,8 @@ function openAsgForm(old, preset) {
         assigneeUid: kind === "crew" ? "" : u.id, crewId: kind === "crew" ? c.id : "", assigneeName: kind === "crew" ? c.name : u.name || u.username || "",
         title: title.value.trim(), jobTitle: (findJob() || {}).title || "", clientName: client.value.trim(), address: addr.value.trim(), phone: phone.value.trim(),
         date: date.value, days: Math.max(1, Math.min(60, Math.round(num(days.value)) || 1)), instructions: instr.value.trim(), files, lineItems: li,
-        checklistIds: old ? old.checklistIds || [] : [], checklists: old ? old.checklists || [] : [], blockedBy: "", source: "app",
+        ...(() => { const ids = [...ckPicked].filter((id) => ckById(id)).slice(0, 10); return { checklistIds: ids, checklists: ids.map((id) => { const c = JSON.parse(JSON.stringify(ckById(id))); ["audience", "createdAt", "createdBy", "updatedAt", "updatedBy", "active"].forEach((k) => delete c[k]); return c; }) }; })(),
+        blockedBy: "", source: "app",
         status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "",
         createdAt: old ? old.createdAt || now : now, createdBy: old ? old.createdBy || "" : S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" };
       const b = fb.writeBatch(db); a.id = r.id; asgAppShares(b, a, old); const data = Object.assign({}, a); delete data.id;
@@ -11429,6 +11443,7 @@ function openAsgForm(old, preset) {
       h("label", { class: "full" }, "Instructions / notes", instr)),
     el("div", "section-title", "Line items"), h("p", { class: "note", text: "What to install or do, and how much. They never see prices." }), itemsBox,
     h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => { items.push({ name: "", qty: "", unit: "", note: "" }); drawItems(); const last = itemsBox.querySelector(".asg-li-row:last-child .li-name"); if (last) last.focus(); } }, "+ Add line"), fromJob),
+    el("div", "section-title", "Checklists"), h("p", { class: "note", text: "Tap the ones they fill in. They can't mark it done until each one is sent." }), ckBox,
     el("div", "section-title", "Files and photos"), fileList,
     h("label", { class: "secondary file-btn" }, "+ Add files or photos", pick), h("p", { class: "note", text: "Drawings, photos, PDFs. Up to 5 MB each; photos are made smaller." }),
     err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
@@ -11489,7 +11504,7 @@ function renderAsgOne(view, a) {
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = isTemp() ? [] : asgChecklists(a);
   if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
-    h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { if (asgPv()) { const d = ckById(x.id); if (d) { S.ckFill = { preview: JSON.parse(JSON.stringify(d)), back: "asg", stage: "fill", d: null, page: null }; go("clfill"); } return; } S.ckFill = { cid: x.id, period: "od-wf" + a.stageId, back: "asg", asgId: a.id }; go("clfill"); } },
+    h("div", { class: "rows" }, ...cks.map((x) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { if (asgPv()) { const d = ckById(x.id); if (d) { S.ckFill = { preview: JSON.parse(JSON.stringify(d)), back: "asg", stage: "fill", d: null, page: null }; go("clfill"); } return; } S.ckFill = { cid: x.id, period: asgPeriod(a), back: "asg", asgId: a.id }; go("clfill"); } },
       h("span", { class: "sds-row-main" }, el("b", null, x.name), el("small", null, x.done ? `Sent ${fmtWhen(x.done.completedAt)}${x.done.userName && x.done.uid !== S.user.uid ? " by " + x.done.userName : ""}` : x.draft ? "Started, not sent yet" : "Fill in and send")),
       el("span", "tag " + (x.done ? "ok" : x.draft ? "acc" : "out"), x.done ? "Done" : x.draft ? "Draft" : "To do"), el("span", "chev", "›"))))));
   else ckSlot.remove();

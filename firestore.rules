@@ -1,4 +1,4 @@
-// stockroom-rules v104: check this line in the Firebase console to see which version is live.
+// stockroom-rules v105: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -807,15 +807,18 @@ service cloud.firestore {
     // and mark flagged ones reviewed.
     // A subcontractor fills the checklists of a stage sent to them (v105): the run names the assignment, which must be theirs,
     // for that stage (period od-wf<stageId>) and list the checklist.
-    function subRunOk(d) { return isSub() && d.uid == request.auth.uid && d.assignmentId is string && d.assignmentId != ''
+    // v105: anyone with an assignment of their own (labourers and temps too) fills its checklists the same way.
+    // The period is od-wf<stageId> for a Workflow stage, or od-asg<assignmentId> for one added in the app.
+    function asgDoc(d) { return get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data; }
+    function subRunOk(d) { return inApp() && d.uid == request.auth.uid && d.assignmentId is string && d.assignmentId != ''
       && exists(/databases/$(database)/documents/wfAssignments/$(d.assignmentId))
-      && get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data.assigneeUid == request.auth.uid
-      && get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data.status in ['assigned', 'started', 'done']
-      && d.period == 'od-wf' + get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data.stageId
-      && d.checklistId in get(/databases/$(database)/documents/wfAssignments/$(d.assignmentId)).data.checklistIds
+      && asgDoc(d).assigneeUid == request.auth.uid
+      && asgDoc(d).status in ['assigned', 'started', 'done']
+      && ((asgDoc(d).stageId != '' && d.period == 'od-wf' + asgDoc(d).stageId) || (asgDoc(d).stageId == '' && d.period == 'od-asg' + d.assignmentId))
+      && d.checklistId in asgDoc(d).checklistIds
       && !('reviewedAt' in d); }
     match /checklistRuns/{id} {
-      allow read: if isAdmin() || isFM() || (active() && resource.data.uid == request.auth.uid) || (isSub() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin() || isFM() || (inApp() && resource.data.uid == request.auth.uid);
       allow create: if isAdmin() || (active() && request.resource.data.uid == request.auth.uid
         && id == request.resource.data.checklistId + '__' + request.auth.uid + '__' + request.resource.data.period
         && exists(/databases/$(database)/documents/checklists/$(request.resource.data.checklistId))
@@ -823,7 +826,7 @@ service cloud.firestore {
         && !('reviewedAt' in request.resource.data))
         || (subRunOk(request.resource.data) && id == request.resource.data.checklistId + '__' + request.auth.uid + '__' + request.resource.data.period
           && request.resource.data.status in ['draft', 'complete']);
-      allow update: if (isSub() && resource.data.uid == request.auth.uid && resource.data.status == 'draft' && subRunOk(request.resource.data)
+      allow update: if (inApp() && resource.data.uid == request.auth.uid && resource.data.status == 'draft' && subRunOk(request.resource.data)
           && request.resource.data.checklistId == resource.data.checklistId && request.resource.data.period == resource.data.period
           && request.resource.data.status in ['draft', 'complete', 'incomplete'])
         || isAdmin() || (active() && resource.data.uid == request.auth.uid && resource.data.status == 'draft'

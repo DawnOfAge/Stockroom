@@ -1,10 +1,9 @@
 {
-  "version": 153,
+  "version": 154,
   "date": "2026-12-11",
   "notes": [
-    "Admin Tools \u203a Assignments \u203a + New assignment: give work to any one person (labourers and temps too) or to a crew, with the date, number of days, job number, client, address, what to do, instructions, line items (no prices) and files or photos.",
-    "Typing a job number from the job list fills in the client, address and line items. The office approves finished work or sends it back from the same place.",
-    "Labourers now see their assignments on Home."
+    "New assignment now has Checklists: tap the ones the person or crew fills in. They fill them in from the assignment and can't mark it done until each one is sent. The office sees which are sent.",
+    "Labourers and temps can fill in checklists on their own assignments."
   ],
   "releases": [
     {
