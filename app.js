@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 175; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 176; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11400,10 +11400,12 @@ function chatPerson(uid) {
 const chatOthers = (c) => (c.members || []).filter((m) => m !== S.user.uid);
 const chatFirst = (n) => String(n || "").split(" ")[0];
 function chatTitle(c) {
+  if (c.type === "overseer") return dispOk() ? `Overseer · ${c.name || "Crew"}` : "Overseer";
   if (c.type === "group") return c.name || chatOthers(c).map((m) => chatFirst(chatPerson(m).name)).slice(0, 4).join(", ") + (chatOthers(c).length > 4 ? "…" : "") || "Group";
   return chatPerson(chatOthers(c)[0]).name || "Chat";
 }
 function chatAvatar(c, cls) {
+  if (c.type === "overseer") return h("span", { class: "emp-av im-av im-ov " + (cls || ""), "aria-hidden": "true" }, svgIc(IC_OV));
   const o = chatOthers(c);
   if (c.type !== "group") return avatar(chatPerson(o[0]), "im-av " + (cls || ""));
   const a = o.slice(0, 2).map((m) => avatar(chatPerson(m), "im-av"));
@@ -11437,9 +11439,9 @@ async function chatDirSync() {
     if (u.role === "temp" || u.active === false) continue;
     const e = S.employees.find((x) => x.userUid === u.id), src = (e && e.photo) || u.photo || "", pv = src ? chatHash(src) : "";
     const crew = (S.crews.find((c) => c.id === u.crewId) || {}).name || "", o = have.get(u.id);
-    if (o && o.name === (u.name || "") && o.role === (u.role || "") && o.crew === crew && (o.pv || "") === pv && o.active === true) continue;
+    if (o && o.name === (u.name || "") && o.role === (u.role || "") && o.crew === crew && (o.crewId || "") === (u.crewId || "") && (o.pv || "") === pv && o.active === true) continue;
     const photo = !src ? null : o && o.pv === pv && o.photo ? o.photo : await chatThumb(src, 112);
-    ops.push(["set", u.id, { name: String(u.name || "").slice(0, 120), role: u.role || "", crew, photo, pv, active: true, updatedAt: Date.now() }]);
+    ops.push(["set", u.id, { name: String(u.name || "").slice(0, 120), role: u.role || "", crew, crewId: u.crewId || "", photo, pv, active: true, updatedAt: Date.now() }]);
   }
   const keep = new Set(S.users.filter((u) => u.role !== "temp" && u.active !== false).map((u) => u.id));
   have.forEach((p, id) => { if (!keep.has(id)) ops.push(["del", id]); });
@@ -11511,6 +11513,7 @@ function chatRefresh(toEnd) {
   chatDrawThread(c, toEnd);
   chatMarkRead(c);
 }
+const IC_OV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const IC_COMPOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z"/></svg>';
 const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
 const IC_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
@@ -11534,7 +11537,7 @@ function chatDrawList(root) {
     el("span", null, q ? "Try another name." : "Send a message or a picture to anyone on the team, or start a group."),
     q ? null : h("button", { class: "primary", type: "button", onclick: chatNewSheet }, "New message")));
   box.replaceChildren(...list.map((c) => {
-    const un = chatIsUnread(c), who = c.type === "group" && c.lastBy && c.lastBy !== S.user.uid ? chatFirst(c.lastByName) + ": " : c.lastBy === S.user.uid ? "You: " : "";
+    const un = chatIsUnread(c), who = c.type !== "dm" && c.lastBy && c.lastBy !== S.user.uid && c.lastBy !== "overseer" ? chatFirst(c.lastByName) + ": " : c.lastBy === S.user.uid ? "You: " : "";
     return h("button", { class: "im-row" + (un ? " unread" : ""), type: "button", onclick: () => chatOpen(c) },
       h("span", { class: "im-dot", "aria-label": un ? "Unread" : null }), chatAvatar(c),
       h("span", { class: "im-mid" },
@@ -11563,7 +11566,7 @@ function chatBuildThread(root, c) {
   const bar = h("div", { class: "im-bar" },
     h("button", { class: "im-back", type: "button", onclick: chatBack }, "‹ Messages"),
     h("button", { class: "im-who", type: "button", onclick: () => c.type === "group" ? chatInfoSheet() : null }, chatAvatar(c, "sm"),
-      h("span", { class: "im-who-t", "data-notr": "" }, chatTitle(c)), c.type === "group" ? el("span", "im-who-s", `${(c.members || []).length} people`) : el("span", "im-who-s", [ROLE_LABEL[chatPerson(others[0]).role] || "", chatPerson(others[0]).crew || ""].filter(Boolean).join(" · "))),
+      h("span", { class: "im-who-t", "data-notr": "" }, chatTitle(c)), c.type === "overseer" ? el("span", "im-who-s", dispOk() ? "Automatic check-ins to this crew" : "Automatic check-ins · replies go to dispatch") : c.type === "group" ? el("span", "im-who-s", `${(c.members || []).length} people`) : el("span", "im-who-s", [ROLE_LABEL[chatPerson(others[0]).role] || "", chatPerson(others[0]).crew || ""].filter(Boolean).join(" · "))),
     info);
   const thread = h("div", { class: "im-thread", role: "log", "aria-live": "polite" });
   const comp = h("div", { class: "im-comp" }, pic, h("div", { class: "im-pill" }, ta, send), file);
@@ -11577,23 +11580,23 @@ function chatDrawThread(c, toEnd) {
   const msgs = c.isNew ? [] : S.chatMsgs || [];
   const nodes = [];
   if (c.isNew || (S.chatMsgsLoaded && !msgs.length)) nodes.push(h("div", { class: "im-start" }, chatAvatar(c, "lg"), el("b", null, chatTitle(c)),
-    el("span", null, c.type === "group" ? chatOthers(c).map((m) => chatPerson(m).name).join(", ") : "Say hello. Messages stay inside the app.")));
+    el("span", null, c.type === "overseer" ? "Check-ins when the crew isn't at the job on time or stops somewhere else." : c.type === "group" ? chatOthers(c).map((m) => chatPerson(m).name).join(", ") : "Say hello. Messages stay inside the app.")));
   else if (!S.chatMsgsLoaded) nodes.push(h("p", { class: "note", text: "Loading…" }));
   const photos = msgs.filter((m) => m.photo).map((m) => m.photo);
-  const others = chatOthers(c), lastMine = [...msgs].reverse().find((m) => m.by === uid);
+  const others = chatOthers(c), lastMine = [...msgs].reverse().find((m) => m.by === uid && !m.bot);
   msgs.forEach((m, i) => {
-    const prev = msgs[i - 1], next = msgs[i + 1], mine = m.by === uid;
+    const prev = msgs[i - 1], next = msgs[i + 1], mine = m.by === uid && !m.bot, who = (y) => y.bot ? "ov" : y.by;
     if (!prev || m.at - prev.at > 15 * 60e3) nodes.push(el("div", "im-stamp", chatStamp(m.at)));
-    const startRun = !prev || prev.by !== m.by || m.at - prev.at > 15 * 60e3, endRun = !next || next.by !== m.by || next.at - m.at > 15 * 60e3;
-    if (c.type === "group" && !mine && startRun) nodes.push(h("div", { class: "im-from", "data-notr": "" }, chatFirst(chatPerson(m.by).name || m.byName)));
+    const startRun = !prev || who(prev) !== who(m) || m.at - prev.at > 15 * 60e3, endRun = !next || who(next) !== who(m) || next.at - m.at > 15 * 60e3;
+    if (c.type !== "dm" && !mine && startRun) nodes.push(h("div", { class: "im-from", "data-notr": "" }, m.bot ? "Overseer" : chatFirst(chatPerson(m.by).name || m.byName)));
     const parts = [];
     if (m.photo) { const k = photos.indexOf(m.photo); parts.push(h("button", { class: "im-photo", type: "button", "aria-label": "Open picture", onclick: () => openPhotoViewer(photos, k) }, h("img", { src: m.photo, alt: "Picture" }))); }
     if (m.text) parts.push(h("div", { class: "im-bub", "data-notr": "" }, m.text));
-    const line = h("div", { class: "im-line " + (mine ? "me" : "them") + (endRun ? " end" : "") + (m._pending ? " pending" : ""), title: new Date(m.at).toLocaleString("en-CA") },
-      c.type === "group" && !mine ? (endRun ? avatar(chatPerson(m.by), "im-av xs") : el("span", "im-av-sp")) : null, h("div", { class: "im-stack" }, ...parts));
+    const line = h("div", { class: "im-line " + (mine ? "me" : "them") + (m.bot ? " bot" : "") + (endRun ? " end" : "") + (m._pending ? " pending" : ""), title: new Date(m.at).toLocaleString("en-CA") },
+      c.type !== "dm" && !mine ? (endRun ? (m.bot ? h("span", { class: "emp-av im-av xs im-ov", "aria-hidden": "true" }, svgIc(IC_OV)) : avatar(chatPerson(m.by), "im-av xs")) : el("span", "im-av-sp")) : null, h("div", { class: "im-stack" }, ...parts));
     nodes.push(line);
-    if (m === lastMine && (!next || msgs.slice(i + 1).every((x) => x.by === uid))) {
-      const rd = c.type !== "group" ? (c.reads || {})[others[0]] || 0 : 0;
+    if (m === lastMine && (!next || msgs.slice(i + 1).every((x) => x.by === uid && !x.bot))) {
+      const rd = c.type === "dm" ? (c.reads || {})[others[0]] || 0 : 0;
       nodes.push(el("div", "im-rcpt", m._pending ? "Sending…" : rd >= m.at ? `Read ${chatWhen(rd).includes(":") ? new Date(rd).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : chatWhen(rd)}` : "Delivered"));
     }
   });
@@ -11678,7 +11681,7 @@ function locFix(p) {
   const c = p.coords, now = Date.now(), pt = { lat: r5(c.latitude), lng: r5(c.longitude) };
   if (!locAnchor || tcDist(locAnchor, pt) > 120) locAnchor = { lat: pt.lat, lng: pt.lng, at: now };
   const spd = c.speed != null && c.speed >= 0 ? c.speed : locLast ? tcDist(locLast, pt) / Math.max(1, (now - locLast.at) / 1000) : 0;
-  locLast = { lat: pt.lat, lng: pt.lng, at: now };
+  locLast = { lat: pt.lat, lng: pt.lng, at: now, spd, acc: Math.round(c.accuracy || 0) };
   const moved = !locLastW || tcDist(locLastW, pt) > 150;
   if (now - locWriteAt < 20000 || (!moved && now - locWriteAt < 60000)) return;
   locWriteAt = now; locLastW = pt;
@@ -11706,10 +11709,10 @@ function dpJobPt(job) {
 const DP_COLORS = ["#2a7de1", "#e0484f", "#1f9d74", "#9b59d0", "#e08a1e", "#0aa2b5", "#c2417e", "#6b8e23"];
 const dpColor = (crew) => crew.color || DP_COLORS[Math.max(0, schedCrews().findIndex((c) => c.id === crew.id)) % DP_COLORS.length];
 const DP_ST = { route: ["On route", "route"], site: ["On site", "site"], yard: ["In the yard", "yard"], stop: ["Stopped", "stop"], off: ["Offline", "off"] };
-function dpStatus(crew) {
+function dpStatus(crew, locsIn) {
   const now = Date.now(), job = schedAt(dayKey(), crew.id), jp = dpJobPt(job);
   const members = (S.users || []).filter((u) => u.crewId === crew.id && u.active !== false), fm = members.find((u) => u.role === "foreman") || null;
-  const locs = (S.locs || []).filter((l) => l.crewId === crew.id || members.some((m) => m.id === l.id)).sort((a, b) => b.at - a.at);
+  const locs = (locsIn || S.locs || []).filter((l) => l.crewId === crew.id || members.some((m) => m.id === l.id)).sort((a, b) => b.at - a.at);
   const fresh = locs.filter((l) => now - l.at < DP_FRESH), loc = (fm && fresh.find((l) => l.id === fm.id)) || fresh[0] || null;
   const truck = (S.trucks || []).find((t) => t.assignedUid && (loc ? t.assignedUid === loc.id : members.some((m) => m.id === t.assignedUid))) || null;
   const out = { crew, job, jp, fm, members, loc, last: locs[0] || null, truck, color: dpColor(crew), key: "off" };
@@ -11727,7 +11730,7 @@ function dpStatus(crew) {
 const dpAgo = (ms) => { const m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : fmtDay(dayKey(new Date(ms))); };
 const dpMins = (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 const dpKm = (km) => km < 10 ? km.toFixed(1) + " km" : Math.round(km) + " km";
-function dpAll() { return schedCrews().map(dpStatus); }
+function dpAll() { return schedCrews().map((c) => dpStatus(c)); }
 // Dispatcher's home: only Dispatch and Messages.
 function renderDispHome(view) {
   $("viewTitle").textContent = "ProCore Toolkit";
@@ -11760,7 +11763,7 @@ function renderDispatch(view) {
   const mapBox = h("div", { class: "dp-map", role: "region", "aria-label": "Map of crews" });
   const root = h("div", { class: "dp" },
     h("div", { class: "dp-top" }, h("div", {}, el("h2", "dp-h", "Dispatch"), el("div", "dp-date", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" }))),
-      h("span", { class: "dp-live" }, el("i"), el("span", "dp-live-t", "Live"))),
+      h("div", { class: "dp-topr" }, isAdmin() ? h("button", { class: "secondary dp-ovbtn", type: "button", onclick: ovSettingsSheet }, "Overseer") : null, h("span", { class: "dp-live" }, el("i"), el("span", "dp-live-t", "Live")))),
     h("div", { class: "dp-kpis", role: "group", "aria-label": "Filter by status" }),
     h("div", { class: "dp-main" }, h("div", { class: "dp-mapwrap" }, mapBox, el("div", "dp-legend")), h("div", { class: "dp-list" })));
   view.replaceChildren(root);
@@ -11846,6 +11849,88 @@ function dpFocus(x) {
   D.mapBox.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 setInterval(() => { if (S.view === "dispatch" && !document.hidden) dpRefresh(); }, 30e3);
+// ===== Overseer (v176): automatic check-ins to a crew, in their "Overseer" chat (dispatchers and admins are in it too).
+//  - not at today's job by the check time (8:30 unless changed)
+//  - truck stopped for a few minutes (5 unless changed) somewhere that isn't the yard or the job
+// Runs on the crew's own phone (while it shares its location) and on any open Dispatch screen. The log entry and the message
+// are saved together, so the same check-in is never sent twice.
+const ovSet = () => { const t = tcSet(); return { on: t.ovOn !== false, time: t.ovTime || "08:30", stop: Math.max(1, num(t.ovStop) || 5) }; };
+const ovTried = new Set();
+const OV_KIND = { fast_food: "a fast-food restaurant", restaurant: "a restaurant", cafe: "a coffee shop", fuel: "a gas station", bar: "a bar", pub: "a bar", supermarket: "a grocery store",
+  convenience: "a convenience store", doityourself: "a hardware store", hardware: "a hardware store", parking: "a parking lot", bank: "a bank", pharmacy: "a pharmacy", mall: "a shopping mall" };
+async function ovPlace(lat, lng) {
+  try {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${lat}&lon=${lng}`, { signal: ctrl.signal, headers: { "Accept-Language": "en-CA" } });
+    clearTimeout(t); if (!r.ok) return null; const j = await r.json();
+    const a = j.address || {}, street = [a.house_number, a.road].filter(Boolean).join(" ");
+    return { name: j.name || "", kind: OV_KIND[j.type] || "", street };
+  } catch (e) { return null; }
+}
+async function ovSend(crew, kind, text) {
+  const date = dayKey(), key = `${date}_${crew.id}_${kind}`;
+  if (ovTried.has(key) || S.rolePv) return; ovTried.add(key);
+  const uid = S.user.uid, now = Date.now(), cid = "ov_" + crew.id, ex = (S.chats || []).find((c) => c.id === cid);
+  const members = [...new Set([uid, ...(S.chatPeople || []).filter((p) => p.active !== false && ((p.crewId === crew.id && p.role !== "temp") || p.role === "dispatch" || p.role === "admin")).map((p) => p.id)])].slice(0, 80);
+  const last = { lastAt: now, lastText: text.slice(0, 160), lastBy: "overseer", lastByName: "Overseer" };
+  const bt = fb.writeBatch(db);
+  bt.set(ref("wfOverseer", key), { crewId: crew.id, date, kind, at: now, by: uid, text: text.slice(0, 1000) });
+  if (ex) bt.update(ref("wfChats", cid), Object.assign({}, last, { members, name: String(crew.name || "").slice(0, 80) }));
+  else bt.set(ref("wfChats", cid), Object.assign({ type: "overseer", crewId: crew.id, members, name: String(crew.name || "").slice(0, 80), createdBy: uid, createdAt: now, reads: {} }, last));
+  bt.set(fb.doc(fb.collection(db, "wfChats", cid, "msgs")), { by: uid, byName: "Overseer", bot: "overseer", text: text.slice(0, 4000), photo: null, at: now, serverAt: fb.serverTimestamp() });
+  try { await bt.commit(); } catch (e) { if (!String(e.code || "").includes("permission")) { console.warn("overseer", e); ovTried.delete(key); } }
+}
+function ovLateText(x) {
+  const j = x.job, where = `today's job (${schedLabel(j)}${j.address ? ", " + j.address : ""})`;
+  return x.key === "off" ? `${x.crew.name}: it's ${tcClock(Date.now())} and we can't see you at ${where}. Is everything OK? Reply here to let dispatch know.`
+    : `${x.crew.name}: it's ${tcClock(Date.now())} and you're not at ${where} yet.${x.min != null ? ` You're about ${dpKm(x.km)} away (about ${dpMins(x.min)}).` : ""} Is everything OK? Reply here to let dispatch know.`;
+}
+async function ovStopText(x) {
+  const p = await ovPlace(x.loc.lat, x.loc.lng), mins = Math.max(1, Math.round((Date.now() - x.loc.still) / 60e3));
+  const at = !p ? "" : p.name ? ` at ${p.name}${p.kind ? ` (${p.kind})` : ""}` : p.kind ? ` at ${p.kind}${p.street ? " on " + p.street : ""}` : p.street ? ` near ${p.street}` : "";
+  return `${x.crew.name}: the truck has been stopped for ${mins} minutes${at}${x.km != null ? `, ${dpKm(x.km)} from today's job` : ""}. Just checking in. Is everything OK? Reply here to let dispatch know.`;
+}
+// One crew's checks. late: only between the check time and 2 hours after it.
+async function ovCheck(x, canLate) {
+  const o = ovSet(), now = Date.now(), tAt = tcAt(dayKey(), o.time);
+  if (canLate && x.job && x.key !== "site" && now >= tAt && now < tAt + 2 * 3600e3) await ovSend(x.crew, "late", ovLateText(x));
+  if (x.key === "stop" && x.loc && now - x.loc.still >= o.stop * 60e3) { const k = "stop" + x.loc.still; if (!ovTried.has(`${dayKey()}_${x.crew.id}_${k}`)) await ovSend(x.crew, k, await ovStopText(x)); }
+}
+let ovBusy = false;
+async function ovTick() {
+  if (ovBusy || !S.me || !S.user || !ovSet().on || !navigator.onLine) return; ovBusy = true;
+  try {
+    // The crew's own phone, while it shares its location.
+    if (locWatch != null && locLast && tcOpen()) {
+      const crew = S.crews.find((c) => c.id === S.me.crewId);
+      if (crew) {
+        const me = { id: S.user.uid, lat: locLast.lat, lng: locLast.lng, acc: locLast.acc || 0, spd: locLast.spd || 0, at: Date.now(), still: locAnchor ? locAnchor.at : Date.now(), crewId: crew.id };
+        const x = dpStatus(crew, [me]);
+        if (x.key === "site") prefs.set("ovSite." + dayKey(), "1");
+        await ovCheck(x, !prefs.get("ovSite." + dayKey()));
+      }
+    }
+    // An open Dispatch screen covers crews whose phone isn't sharing (late) and stops it can see.
+    if (dispOk() && S.locsLoaded && !S.locErr) for (const x of dpAll()) {
+      if (x.key === "off" && !(x.members || []).some((m) => m.role !== "temp")) continue;
+      await ovCheck(x, x.key === "off");
+    }
+  } finally { ovBusy = false; }
+}
+setInterval(ovTick, 60e3);
+function ovSettingsSheet() {
+  const o = ovSet(), err = h("div", { class: "error", hidden: "" });
+  const on = h("input", { type: "checkbox", class: "perm-sw", role: "switch", "aria-label": "Overseer on" }); on.checked = o.on;
+  const time = h("input", { type: "time", value: o.time }), stop = inp("number", String(o.stop), { min: "1", max: "120", step: "1" });
+  const save = h("button", { class: "primary", type: "button" }, "Save");
+  save.onclick = async () => { save.disabled = true;
+    try { await fb.setDoc(ref("timeclock", "settings"), { ovOn: on.checked, ovTime: time.value || "08:30", ovStop: Math.max(1, Math.min(120, Math.round(num(stop.value) || 5))) }, { merge: true }); toast("Overseer settings saved"); closeSheet(); }
+    catch (e) { err.textContent = errText(e); err.hidden = false; save.disabled = false; } };
+  openSheet([el("h2", null, "Overseer"), el("p", "hint", "Automatic check-ins sent to a crew in their Overseer chat. Dispatchers and admins are in each chat and see the replies."),
+    h("label", { class: "row perm-row" }, h("span", { class: "sds-row-main" }, el("b", null, "Send check-ins"), el("small", null, "Turn off to stop all automatic messages.")), on),
+    field("Must be at the job by", time), field("Ask after a truck is stopped somewhere else for (minutes)", stop), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -13338,7 +13423,7 @@ function jbReturn() {
    Shifts of 5 hours or more lose 30 minutes for lunch. Admins review, fix and add punches in
    Home › Timesheets. punches/{id}, timeclock/settings.
    ================================================================ */
-const TC_DEF = { shopName: "Shop", shopAddress: "1030 rue de Vernon", radius: 300, start: "07:00" };
+const TC_DEF = { shopName: "Shop", shopAddress: "1030 rue de Vernon", radius: 300, start: "07:00", ovOn: true, ovTime: "08:30", ovStop: 5 };
 const TC_LUNCH_AFTER = 5 * 60, TC_LUNCH = 30, TC_GEO_KEY = "stockroom.geo.v1";
 const tcSet = () => Object.assign({}, TC_DEF, S.tc || {});
 const tcMine = () => S.punches.filter((p) => p.uid === S.user.uid);

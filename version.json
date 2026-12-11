@@ -1,10 +1,9 @@
 {
-  "version": 175,
+  "version": 176,
   "date": "2026-12-11",
   "notes": [
-    "New: Dispatch. A live map and board showing each crew as in the yard, on route, on site, stopped or offline, with distance and time to today's job.",
-    "New role: Dispatcher. They see only Dispatch and Messages.",
-    "Foremen and truck drivers: while you're on the clock and the app is open, your phone shares its location with dispatch. It stops when you punch out."
+    "New: the Overseer. It checks in with a crew in Messages when they aren't at today's job by 8:30, or when the truck is stopped for 5 minutes somewhere that isn't the yard or the job (it names the place when the map knows it, e.g. a fast-food restaurant).",
+    "Dispatchers and admins are in each crew's Overseer chat and see the replies. Admins can change the time and minutes on the Dispatch board (Overseer button)."
   ],
   "releases": [
     {

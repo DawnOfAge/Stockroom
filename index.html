@@ -514,7 +514,7 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .dp-kpi.on { background: color-mix(in srgb, var(--c) 12%, var(--surface)); border-color: var(--c); }
 .st-route { --c: var(--st-route); } .st-site { --c: var(--st-site); } .st-yard { --c: var(--st-yard); } .st-stop { --c: var(--st-stop); } .st-off { --c: var(--st-off); }
 .dp-main { display: grid; gap: 12px; }
-.dp-mapwrap { position: relative; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--sunk); }
+.dp-mapwrap { position: relative; isolation: isolate; z-index: 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: var(--sunk); }
 .dp-map { height: 44vh; min-height: 260px; z-index: 0; } .dp-nomap { padding: 24px; }
 .dp-map.dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6); }
 .dp-map .leaflet-container, .dp-map { font: inherit; }
@@ -545,6 +545,9 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .dp-btns { display: flex; flex-wrap: wrap; gap: 6px; } .dp-btns button { padding: 7px 12px; font-size: .85rem; min-height: 0; }
 @media (max-width: 560px) { .dp-kpis { grid-template-columns: repeat(5, minmax(64px, 1fr)); overflow-x: auto; } .dp-kpi { padding: 8px; } .dp-kpi b { font-size: 1.25rem; } .dp-kpi span { font-size: .68rem; } .dp-h { font-size: 1.6rem; } }
 @media (min-width: 1000px) { .dp-main { grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); align-items: start; } .dp-mapwrap { position: sticky; top: calc(var(--hdr-h, 70px) + 10px); } .dp-map { height: calc(100vh - var(--hdr-h, 70px) - 190px); min-height: 420px; } .dp-list { max-height: none; } }
+.emp-av.im-ov { background: var(--fg); color: var(--accent); } .emp-av.im-ov .im-ic, .emp-av.im-ov svg { width: 58%; height: 58%; }
+.im-line.them.bot .im-bub { background: color-mix(in srgb, var(--accent) 14%, var(--sunk)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
+.dp-topr { display: flex; align-items: center; gap: 8px; } .dp-ovbtn { padding: 6px 12px; min-height: 0; font-size: .85rem; }
 .palert { z-index: 85; }
 .pa-card.urgent { border-top: 6px solid var(--out-fill); }
 .pa-head { display: flex; gap: 12px; align-items: center; padding: 14px 18px; background: var(--out-fill); color: #fff; }
