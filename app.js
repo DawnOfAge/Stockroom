@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 158; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 159; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -637,6 +637,158 @@ function renderItemList() {
 }
 
 // ---------- item detail ----------
+/* ================================================================
+   Themes (v159). Saved on this phone. data-scheme (light/dark) drives the colours; data-theme adds a look;
+   data-wx is the weather for the Weather theme. An animated background (canvas behind the app) for the
+   themes that have one; off when the phone asks for reduced motion, or when turned off in Settings.
+   The Weather theme asks the phone for its location (rounded to about 1 km) and gets the current weather
+   from Open-Meteo (free, no account). Without location it uses Ottawa.
+   ================================================================ */
+const TH_KEY = "stockroom.theme", FX_KEY = "stockroom.fx", WX_KEY = "stockroom.wx";
+const THEMES = [
+  { k: "system", name: "Match my phone", desc: "Light or dark, like your phone", sw: ["#eef1f3", "#ffffff", "#11171c", "#f7941e"], em: "📱" },
+  { k: "light", name: "Light", desc: "Always light", sw: ["#eef1f3", "#ffffff", "#d3dae0", "#f7941e"] },
+  { k: "dark", name: "Dark", desc: "Always dark", sw: ["#11171c", "#1a2229", "#2d3943", "#f7941e"] },
+  { k: "darkout", name: "Dark out", desc: "Pure black, easy on the battery", sw: ["#000000", "#0b0b0c", "#232326", "#f7941e"] },
+  { k: "hitek", name: "Hi-tek", desc: "Neon grid, moving", sw: ["#040a13", "#0a1524", "#17365a", "#00e5ff"], em: "⚡" },
+  { k: "xmas", name: "Christmas", desc: "Red and green, falling snow", sw: ["#0a1e14", "#112c1e", "#22472f", "#d8232e"], em: "🎄" },
+  { k: "halloween", name: "Halloween", desc: "Orange and purple, bats", sw: ["#110a18", "#1c1127", "#362348", "#ff7518"], em: "🎃" },
+  { k: "weather", name: "Weather", desc: "Changes with the weather outside: rain, sun, snow…", sw: ["#dae4ee", "#ffffff", "#0c1422", "#f7941e"], em: "🌦" }];
+const thGet = () => { try { const t = localStorage.getItem(TH_KEY); return THEMES.some((x) => x.k === t) ? t : "system"; } catch (e) { return "system"; } };
+const fxOn = () => { try { return localStorage.getItem(FX_KEY) !== "off"; } catch (e) { return true; } };
+const thMq = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null, rmMq = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+// WMO weather codes → what we show.
+const WX_TXT = { 0: "Clear sky", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle",
+  61: "Light rain", 63: "Rain", 65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains", 80: "Showers", 81: "Showers", 82: "Heavy showers",
+  85: "Snow showers", 86: "Heavy snow showers", 95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail" };
+const wxKindOf = (c) => c == null ? "clouds" : c <= 1 ? "sun" : c <= 3 ? "clouds" : c <= 48 ? "fog" : c <= 67 || (c >= 80 && c <= 82) ? "rain" : c <= 77 || c === 85 || c === 86 ? "snow" : c >= 95 ? "storm" : "clouds";
+const wxGet = () => { try { return JSON.parse(localStorage.getItem(WX_KEY) || "null"); } catch (e) { return null; } };
+function wxNow() { const w = wxGet(), kind = wxKindOf(w ? w.code : null), night = w ? !w.isDay : new Date().getHours() < 6 || new Date().getHours() >= 18;
+  return { w, kind, night, scheme: night || kind === "storm" ? "dark" : "light" }; }
+let wxBusy = null;
+function wxRefresh(force) {
+  const w = wxGet(); if (!force && w && Date.now() - w.at < 30 * 60 * 1000) return Promise.resolve(w);
+  if (wxBusy) return wxBusy;
+  const pos = () => new Promise((res) => { if (!navigator.geolocation) return res(null); navigator.geolocation.getCurrentPosition((p) => res(p.coords), () => res(null), { enableHighAccuracy: false, timeout: 9000, maximumAge: 3600000 }); });
+  wxBusy = pos().then(async (c) => {
+    const lat = c ? Math.round(c.latitude * 100) / 100 : 45.42, lon = c ? Math.round(c.longitude * 100) / 100 : -75.7;
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=weather_code,is_day,temperature_2m&timezone=auto`);
+    if (!r.ok) throw new Error("weather " + r.status); const d = (await r.json()).current || {};
+    const out = { at: Date.now(), code: d.weather_code, isDay: d.is_day !== 0, temp: d.temperature_2m, here: !!c };
+    try { localStorage.setItem(WX_KEY, JSON.stringify(out)); } catch (e) {}
+    return out; }).finally(() => { wxBusy = null; });
+  return wxBusy.then((x) => { if (thGet() === "weather") themeApply(); return x; });
+}
+function themeApply() {
+  const t = thGet(), r = document.documentElement, wx = t === "weather" ? wxNow() : null;
+  const scheme = t === "light" ? "light" : ["dark", "darkout", "hitek", "xmas", "halloween"].includes(t) ? "dark" : wx ? wx.scheme : thMq && thMq.matches ? "dark" : "light";
+  r.dataset.scheme = scheme;
+  if (["darkout", "hitek", "xmas", "halloween", "weather"].includes(t)) r.dataset.theme = t; else delete r.dataset.theme;
+  if (wx) { r.dataset.wx = wx.kind; try { localStorage.setItem("stockroom.wxScheme", scheme); localStorage.setItem("stockroom.wxKind", wx.kind); } catch (e) {} } else delete r.dataset.wx;
+  const mc = document.getElementById("themeColor"); if (mc) mc.content = getComputedStyle(r).getPropertyValue("--bg").trim() || (scheme === "dark" ? "#11171c" : "#eef1f3");
+  fxStart(t === "hitek" ? "hitek" : t === "xmas" ? "snow" : t === "halloween" ? "bats" : wx ? (wx.night && (wx.kind === "sun" || wx.kind === "clouds") ? (wx.kind === "sun" ? "stars" : "clouds") : wx.kind) : "");
+}
+function themeSet(k) { try { localStorage.setItem(TH_KEY, k); } catch (e) {} themeApply(); if (k === "weather") wxRefresh(false).catch(() => {}); }
+if (thMq && thMq.addEventListener) thMq.addEventListener("change", () => { if (thGet() === "system") themeApply(); });
+if (rmMq && rmMq.addEventListener) rmMq.addEventListener("change", themeApply);
+setInterval(() => { if (thGet() === "weather" && !document.hidden) wxRefresh(false).catch(() => {}); }, 10 * 60 * 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && thGet() === "weather") wxRefresh(false).catch(() => {}); });
+
+// ---- Animated background: a canvas behind everything. ~30 frames a second, stops when the app is hidden.
+const FX = { kind: "", raf: 0, cv: null, ctx: null, w: 0, h: 0, p: [], last: 0, t0: 0, flash: 0, nextFlash: 0 };
+function fxStop() { cancelAnimationFrame(FX.raf); FX.raf = 0; FX.kind = ""; if (FX.cv) FX.cv.hidden = true; document.documentElement.classList.remove("fx-on"); }
+function fxSize() { if (!FX.cv) return; const d = Math.min(window.devicePixelRatio || 1, 1.5); FX.w = innerWidth; FX.h = innerHeight; FX.cv.width = Math.round(FX.w * d); FX.cv.height = Math.round(FX.h * d); FX.ctx.setTransform(d, 0, 0, d, 0, 0); }
+const rnd = (a, b) => a + Math.random() * (b - a);
+function fxInit() {
+  const { w, h, kind } = FX, area = w * h, P = [];
+  if (kind === "rain" || kind === "storm") for (let i = 0; i < Math.min(170, area / 7000); i++) P.push({ x: rnd(0, w), y: rnd(-20, h), l: rnd(10, 22), v: rnd(11, 17) });
+  if (kind === "snow") for (let i = 0; i < Math.min(170, area / 5500); i++) P.push({ x: rnd(0, w), y: rnd(-10, h), r: rnd(1.2, 3.8), v: rnd(.4, 1.2), ph: rnd(0, 6.3) });
+  if (kind === "stars") for (let i = 0; i < Math.min(120, area / 6000); i++) P.push({ x: rnd(0, w), y: rnd(0, h * .8), r: rnd(.5, 1.6), ph: rnd(0, 6.3), s: rnd(.6, 1.6) });
+  if (kind === "clouds" || kind === "fog") for (let i = 0; i < (kind === "fog" ? 7 : 5); i++) P.push({ x: rnd(-w * .3, w), y: kind === "fog" ? rnd(h * .1, h) : rnd(0, h * .55), s: rnd(.6, 1.4) * Math.max(160, w / 3), v: rnd(.08, .25) });
+  if (kind === "sun") for (let i = 0; i < 22; i++) P.push({ x: rnd(0, w), y: rnd(0, h), r: rnd(1, 2.5), v: rnd(.1, .35), ph: rnd(0, 6.3) });
+  if (kind === "bats") for (let i = 0; i < Math.max(6, Math.min(10, w / 120)); i++) P.push({ x: rnd(-w * .3, w), y: rnd(h * .05, h * .7), s: rnd(12, 22), v: rnd(.6, 1.4), ph: rnd(0, 6.3) });
+  if (kind === "hitek") for (let i = 0; i < Math.min(40, w / 16); i++) P.push({ x: Math.round(rnd(0, w) / 24) * 24, y: rnd(-h, h), l: rnd(30, 90), v: rnd(1.5, 4) });
+  FX.p = P;
+}
+function fxStart(kind) {
+  if (!kind || !fxOn() || (rmMq && rmMq.matches)) return fxStop();
+  if (!FX.cv) { FX.cv = document.createElement("canvas"); FX.cv.id = "fx"; FX.cv.setAttribute("aria-hidden", "true"); FX.ctx = FX.cv.getContext("2d"); document.body.prepend(FX.cv);
+    addEventListener("resize", () => { if (FX.kind) { fxSize(); fxInit(); } });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { cancelAnimationFrame(FX.raf); FX.raf = 0; } else if (FX.kind && !FX.raf) FX.raf = requestAnimationFrame(fxLoop); }); }
+  FX.cv.hidden = false; document.documentElement.classList.add("fx-on");
+  // Rain, snow and bats fall over the screen (see-through, taps go through); glows, clouds and grids stay behind the cards.
+  FX.cv.className = ["rain", "storm", "snow", "bats"].includes(kind) ? "fx-over" : "";
+  if (FX.kind === kind && FX.raf) return;
+  FX.kind = kind; fxSize(); fxInit(); FX.t0 = performance.now(); FX.nextFlash = FX.t0 + rnd(4000, 9000);
+  cancelAnimationFrame(FX.raf); FX.raf = requestAnimationFrame(fxLoop);
+}
+function fxLoop(now) {
+  FX.raf = requestAnimationFrame(fxLoop);
+  if (now - FX.last < 32) return; const dt = Math.min(3, (now - FX.last) / 16.7 || 1); FX.last = now;
+  const { ctx: c, w, h, p, kind } = FX, dark = document.documentElement.dataset.scheme === "dark", t = (now - FX.t0) / 1000;
+  c.clearRect(0, 0, w, h);
+  if (kind === "rain" || kind === "storm") {
+    c.strokeStyle = dark ? "rgba(170,200,235,.38)" : "rgba(60,95,140,.30)"; c.lineWidth = 1.2; c.beginPath();
+    for (const d of p) { d.y += d.v * dt; d.x += d.v * .18 * dt; if (d.y > h) { d.y = rnd(-40, -10); d.x = rnd(-50, w); } c.moveTo(d.x, d.y); c.lineTo(d.x - d.l * .18, d.y - d.l); }
+    c.stroke();
+    if (kind === "storm") { if (now > FX.nextFlash) { FX.flash = 1; FX.nextFlash = now + rnd(5000, 13000); }
+      if (FX.flash > 0) { c.fillStyle = `rgba(220,230,255,${FX.flash * .22})`; c.fillRect(0, 0, w, h); FX.flash -= .07 * dt; } }
+  } else if (kind === "snow") {
+    c.fillStyle = dark ? "rgba(255,255,255,.85)" : "rgba(120,150,185,.55)"; c.beginPath();
+    for (const s of p) { s.y += s.v * dt; s.ph += .02 * dt; s.x += Math.sin(s.ph) * .45 * dt; if (s.y > h + 5) { s.y = -5; s.x = rnd(0, w); } c.moveTo(s.x + s.r, s.y); c.arc(s.x, s.y, s.r, 0, 6.283); }
+    c.fill();
+  } else if (kind === "stars") {
+    for (const s of p) { const a = .35 + .55 * (0.5 + 0.5 * Math.sin(t * s.s + s.ph)); c.fillStyle = `rgba(255,255,240,${a})`; c.beginPath(); c.arc(s.x, s.y, s.r, 0, 6.283); c.fill(); }
+  } else if (kind === "sun") {
+    const cx = w - Math.min(90, w * .15), cy = 70, R = Math.max(w, h) * .55, g = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g.addColorStop(0, "rgba(255,200,80,.40)"); g.addColorStop(.25, "rgba(255,190,90,.14)"); g.addColorStop(1, "rgba(255,190,90,0)"); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.save(); c.translate(cx, cy); c.rotate(t * .04); c.fillStyle = "rgba(255,190,70,.07)";
+    for (let i = 0; i < 12; i++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(R, -R * .06); c.lineTo(R, R * .06); c.closePath(); c.fill(); } c.restore();
+    for (const m of p) { m.y -= m.v * dt; m.ph += .01 * dt; m.x += Math.sin(m.ph) * .3; if (m.y < -5) { m.y = h + 5; m.x = rnd(0, w); } c.fillStyle = "rgba(255,200,110,.35)"; c.beginPath(); c.arc(m.x, m.y, m.r, 0, 6.283); c.fill(); }
+  } else if (kind === "clouds" || kind === "fog") {
+    for (const k of p) { k.x += k.v * dt; if (k.x - k.s > w) k.x = -k.s * 1.5;
+      const a = kind === "fog" ? (dark ? .07 : .22) : (dark ? .06 : .35), col = dark ? "200,210,225" : "255,255,255";
+      for (const [ox, oy, rr] of [[0, 0, 1], [k.s * .5, k.s * .08, .75], [-k.s * .45, k.s * .1, .7], [k.s * .15, -k.s * .2, .7]]) {
+        const g = c.createRadialGradient(k.x + ox, k.y + oy, 0, k.x + ox, k.y + oy, k.s * .5 * rr); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+        c.fillStyle = g; c.fillRect(k.x + ox - k.s, k.y + oy - k.s, k.s * 2, k.s * 2); } }
+  } else if (kind === "bats") {
+    const fg = c.createLinearGradient(0, h * .7, 0, h); fg.addColorStop(0, "rgba(120,60,170,0)"); fg.addColorStop(1, `rgba(120,60,170,${.18 + .05 * Math.sin(t * .7)})`); c.fillStyle = fg; c.fillRect(0, h * .7, w, h * .3);
+    c.fillStyle = "rgba(255,125,30,.55)";
+    for (const b of p) { b.x += b.v * dt; b.ph += .22 * dt; const y = b.y + Math.sin(b.x / 60) * 14, f = Math.sin(b.ph) * b.s * .55, s = b.s; if (b.x > w + 40) { b.x = rnd(-200, -40); b.y = rnd(h * .05, h * .7); }
+      c.beginPath(); c.ellipse(b.x, y, s * .16, s * .26, 0, 0, 6.283); c.fill();
+      c.beginPath(); c.moveTo(b.x, y); c.quadraticCurveTo(b.x - s * .5, y - f - s * .2, b.x - s, y - f * .6); c.quadraticCurveTo(b.x - s * .6, y - f * .2 + s * .12, b.x - s * .3, y + s * .12); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(b.x, y); c.quadraticCurveTo(b.x + s * .5, y - f - s * .2, b.x + s, y - f * .6); c.quadraticCurveTo(b.x + s * .6, y - f * .2 + s * .12, b.x + s * .3, y + s * .12); c.closePath(); c.fill(); }
+  } else if (kind === "hitek") {
+    const off = (t * 18) % 32; c.strokeStyle = "rgba(0,229,255,.07)"; c.lineWidth = 1; c.beginPath();
+    for (let x = 0; x < w; x += 32) { c.moveTo(x + .5, 0); c.lineTo(x + .5, h); } for (let y = off; y < h; y += 32) { c.moveTo(0, y + .5); c.lineTo(w, y + .5); } c.stroke();
+    for (const d of p) { d.y += d.v * dt; if (d.y - d.l > h) { d.y = rnd(-120, -20); d.x = Math.round(rnd(0, w) / 32) * 32; }
+      const g = c.createLinearGradient(0, d.y - d.l, 0, d.y); g.addColorStop(0, "rgba(0,229,255,0)"); g.addColorStop(1, "rgba(0,229,255,.45)"); c.strokeStyle = g; c.beginPath(); c.moveTo(d.x + .5, d.y - d.l); c.lineTo(d.x + .5, d.y); c.stroke(); }
+    const sy = (t * 60) % (h + 200) - 100, sg = c.createLinearGradient(0, sy - 60, 0, sy); sg.addColorStop(0, "rgba(0,229,255,0)"); sg.addColorStop(1, "rgba(0,229,255,.06)"); c.fillStyle = sg; c.fillRect(0, sy - 60, w, 60);
+  }
+}
+themeApply(); if (thGet() === "weather") wxRefresh(false).catch(() => {});
+
+// ---- Settings sheet (profile badge › Settings).
+function settingsRow() { return h("button", { class: "secondary me-settings", type: "button", onclick: openSettings }, "⚙ Settings"); }
+function openSettings() {
+  const cur = thGet(), wx = cur === "weather" ? wxNow() : null;
+  const wxLine = wx ? h("div", { class: "th-wx" }, wx.w ? h("b", {}, ...[wx.night ? "Night" : null, WX_TXT[wx.w.code] || "Weather", wx.w.temp != null ? `${Math.round(wx.w.temp)}°C` : null, wx.w.here ? null : "Ottawa (location is off)"].filter(Boolean).flatMap((x, i) => i ? [" · ", el("span", null, x)] : [el("span", null, x)])) : el("b", null, "Getting the weather…"),
+    h("button", { class: "linkish", type: "button", onclick: (e) => { e.currentTarget.textContent = "Updating…"; wxRefresh(true).then(openSettings, () => { toast("Couldn't get the weather. Check your connection."); openSettings(); }); } }, "Update now")) : null;
+  const back = isSub() ? openSubMe : isTemp() ? openTempMe : () => $("meBtn").click();
+  openSheet([h("h2", { text: "Settings" }),
+    el("div", "section-title", "Theme"),
+    h("div", { class: "th-grid" }, ...THEMES.map((x) => h("button", { class: "th-tile", type: "button", "aria-pressed": String(cur === x.k), onclick: () => { themeSet(x.k); openSettings(); } },
+      h("span", { class: "th-sw", style: `background:${x.sw[0]}` }, h("i", { style: `background:${x.sw[1]}` }), h("i", { style: `background:${x.sw[2]}` }), h("i", { style: `background:${x.sw[3]}` }), x.em ? el("span", "th-em", x.em) : null),
+      el("b", null, x.name), el("small", null, x.desc)))),
+    wxLine,
+    el("div", "section-title", "Animated background"),
+    h("label", { class: "set-row" }, h("span", {}, "Moving background", el("small", null, rmMq && rmMq.matches ? "Your phone is set to reduce motion, so it stays still." : "For Hi-tek, Christmas, Halloween and Weather. Turn off to save battery.")),
+      h("input", { type: "checkbox", checked: fxOn(), onchange: (e) => { try { localStorage.setItem(FX_KEY, e.target.checked ? "on" : "off"); } catch (er) {} themeApply(); } })),
+    h("p", { class: "note", text: cur === "weather" ? "Saved on this phone. The weather uses your phone's location, rounded to about a kilometre, and updates every 30 minutes." : "Saved on this phone." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: back }, "‹ Back"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
+  if (cur === "weather" && !(wx && wx.w)) wxRefresh(false).then(() => { if (!$("sheet").hidden && $("sheetBody").querySelector(".th-grid")) openSettings(); }, () => {});
+}
+
 function openSheet(nodes) { $("sheetBody").replaceChildren(el("div", "grip"), ...nodes.flat().filter((n) => n != null && n !== false)); $("sheet").hidden = false; $("sheetBody").scrollTop = 0; }
 function closeSheet() { $("sheet").hidden = true; if (S.nfPending) { S.nfPending = false; if (S.view === "newfeature") render(); } }
 // Workflow screens redraw on data changes, but not under an open sheet (that would throw away what's being typed): wait for it to close.
@@ -12916,7 +13068,7 @@ function renderTempHome(view) {
   view.append(sec);
 }
 function openTempMe() {
-  openSheet([h("h2", { text: S.me.name || S.me.username || "" }), langRow(),
+  openSheet([h("h2", { text: S.me.name || S.me.username || "" }), langRow(), settingsRow(),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout", { noLocation: true, wait: true })); } }, "Sign out"))]);
 }
 // ---- The subcontractor's Home: two sections, like the Toolkit Home.
@@ -13216,7 +13368,7 @@ function openSubMe() {
     catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
   };
   openSheet([h("h2", { text: S.me.name }),
-    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })), langRow(),
+    h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL.sub })), langRow(), settingsRow(),
     el("div", "section-title", "Change password"),
     h("div", { class: "fields" }, h("label", { class: "full" }, "Current password", cur), h("label", { class: "full" }, "New password", nw)), err, h("div", { class: "actions" }, change),
     h("div", { class: "actions" }, h("button", { class: "danger confirm", type: "button", style: "flex:1", onclick: async () => { closeSheet(); await signOutClean(() => recordSession("signout")); } }, "Sign out")),
@@ -13352,7 +13504,7 @@ $("meBtn").onclick = () => {
       closeSheet(); toast("Password changed");
     } catch (e) { err.textContent = String(e.code || "").includes("credential") || String(e.code || "").includes("wrong-password") ? "Your current password isn't right." : errText(e); err.hidden = false; change.disabled = false; }
   };
-  openSheet([h("h2", { text: S.me.name }), profilePhotoBox(), langRow(),
+  openSheet([h("h2", { text: S.me.name }), profilePhotoBox(), langRow(), settingsRow(),
     h("dl", { class: "kv" }, h("dt", { text: "Username" }), h("dd", { text: "@" + S.me.username }), h("dt", { text: "Role" }), h("dd", { text: ROLE_LABEL[S.me.role] }), crew ? h("dt", { text: "Crew" }) : null, crew ? h("dd", { text: crew.name }) : null),
     el("div", "section-title", "Time off & write-ups"),
     (() => { const v = vacation(S.user.uid); const pn = v.pending; const lvl = wuCurrent(S.user.uid);

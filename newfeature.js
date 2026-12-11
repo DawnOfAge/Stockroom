@@ -3530,7 +3530,7 @@ function asgPanel(s) {
 const CSS = `
 .nf { --nf-info: #1f62d0; --nf-info-soft: #e5eefc; --nf-violet: #6a4cc9; --nf-violet-soft: #eee9fb; --nf-teal: #0d8072; --nf-teal-soft: #dcf2ee; --nf-r: 14px; --nf-shadow: 0 1px 2px rgba(16,24,32,.05), 0 2px 8px rgba(16,24,32,.04);
   --nf-lab: #257de0; --nf-mat: #f47230; --nf-left: #00b894; --nf-dmg: #c2347a; font-variant-numeric: tabular-nums; padding-bottom: 32px; }
-@media (prefers-color-scheme: dark) { .nf { --nf-info: #7aa9ff; --nf-info-soft: #182841; --nf-violet: #b19cff; --nf-violet-soft: #272040; --nf-teal: #4fd1bf; --nf-teal-soft: #12302c; --nf-shadow: 0 1px 2px rgba(0,0,0,.35); --nf-dmg: #d94a8f; --nf-lab: #338ced; --nf-mat: #e76624; --nf-left: #00a888; } }
+:root[data-scheme="dark"] .nf { --nf-info: #7aa9ff; --nf-info-soft: #182841; --nf-violet: #b19cff; --nf-violet-soft: #272040; --nf-teal: #4fd1bf; --nf-teal-soft: #12302c; --nf-shadow: 0 1px 2px rgba(0,0,0,.35); --nf-dmg: #d94a8f; --nf-lab: #338ced; --nf-mat: #e76624; --nf-left: #00a888; }
 .nf * { box-sizing: border-box; }
 .nf-ic { display: inline-flex; width: 18px; height: 18px; flex: none; } .nf-ic svg { width: 100%; height: 100%; }
 .t-requests { color: var(--nf-violet); } .t-quotes { color: var(--nf-info); } .t-jobs { color: var(--accent-ink); } .t-visits { color: var(--nf-teal); } .t-invoices { color: var(--ok); } .t-changeOrders { color: var(--low); } .t-clients, .t-properties { color: var(--muted); }

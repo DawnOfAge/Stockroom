@@ -1,8 +1,10 @@
 {
-  "version": 158,
+  "version": 159,
   "date": "2026-12-11",
   "notes": [
-    "The Locates section always shows on an assignment (foremen, subcontractors, the office). With no locate on the job it says so, instead of being hidden."
+    "Settings: tap your badge at the top, then \u2699 Settings.",
+    "Themes: Match my phone, Light, Dark, Dark out (pure black), Hi-tek, Christmas, Halloween, and Weather, which changes with the weather outside.",
+    "Animated backgrounds: rain, snow, sun, clouds, fog, storms and stars for Weather; snow for Christmas; bats for Halloween; a neon grid for Hi-tek. You can turn the movement off."
   ],
   "releases": [
     {
