@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 162; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 163; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11694,18 +11694,20 @@ function asgAppShares(b, a, old) {
   if (a.status !== "cancelled") now.forEach((id) => b.set(ref("wfShares", `${asgShareKey(a)}_${id}`), { fileId: id, key: asgShareKey(a), assignmentId: a.id }));
 }
 // ---- Locates and job photos from Workflow (v156). The assignment carries a copy, because crews can't read the job in Workflow.
-const ASG_UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+const ASG_UTIL_ALL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+// v163: Water and Sewer are switched off for now, as in Workflow (newfeature.js UTIL_OFF).
+const ASG_UTIL_OFF = ["water", "sewer"], ASG_UTIL = ASG_UTIL_ALL.filter(([k]) => !ASG_UTIL_OFF.includes(k));
 // v160: five slots, like Workflow. Older data: telecom = Bell, and one "water / sewer" box counts for both.
 const asgUtilMap = (u) => { u = u || {}; return { gas: !!u.gas, hydro: !!u.hydro, bell: !!(u.bell ?? u.telecom), water: !!u.water, sewer: !!(u.sewer ?? u.water) }; };
 const asgDocUtils = (d) => d && Array.isArray(d.slots) ? d.slots : [...new Set((d && d.utilities || []).flatMap((k) => k === "telecom" ? ["bell"] : k === "water" && !(d.utilities || []).includes("sewer") ? ["water", "sewer"] : [k]))];
-const asgUtilNames = (d) => asgDocUtils(d).map((k) => (ASG_UTIL.find((u) => u[0] === k) || [k, k])[1]).join(", ");
+const asgUtilNames = (d) => asgDocUtils(d).map((k) => (ASG_UTIL_ALL.find((u) => u[0] === k) || [k, k])[1]).join(", ");
 const asgAddDay = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
 // x: { loc (the job's locate in Workflow), locateDays, ldocs (its locate sheets), files (its project files), digs }
 function asgExtrasFrom(x) {
   const L = x.loc && (x.loc.ticket || x.loc.marked) ? x.loc : null, util = asgUtilMap(L && L.utilities);
   const locate = L || x.digs ? { ticket: L ? String(L.ticket || "").slice(0, 60) : "", requested: (L && L.requested) || "", marked: (L && L.marked) || "",
     until: L ? L.expires || (L.marked ? asgAddDay(L.marked, Number(x.locateDays) || 60) : "") : "", utilities: Object.fromEntries(ASG_UTIL.map(([k]) => [k, !!util[k]])), digs: !!x.digs } : null;
-  const slotAt = (d) => { const i = ASG_UTIL.findIndex((u) => u[0] === asgDocUtils(d)[0]); return i < 0 ? 9 : i; };
+  const slotAt = (d) => { const i = ASG_UTIL_ALL.findIndex((u) => u[0] === asgDocUtils(d)[0]); return i < 0 ? 9 : i; };
   const locateDocs = (x.ldocs || []).slice().sort((a, b) => slotAt(a) - slotAt(b) || String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 20)
     .map((d) => ({ id: d.id, name: String(d.name || "Locate sheet").slice(0, 200), kind: "pdf", type: "application/pdf", src: "loc", chunks: d.chunks, size: d.size || 0, marked: d.marked || "", expires: d.expires || "", utilities: asgDocUtils(d).slice(0, 5), slots: asgDocUtils(d).slice(0, 5) }));
   const jobPhotos = (x.files || []).filter((f) => f.kind === "photo").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 60)

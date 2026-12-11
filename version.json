@@ -1,10 +1,9 @@
 {
-  "version": 162,
+  "version": 163,
   "date": "2026-12-11",
   "notes": [
-    "Assignments now pick up new locate sheets reliably: when an admin opens Assignments, each open one is brought up to date with its job in Workflow.",
-    "One assignment that can't be updated no longer stops the rest. If Firebase refuses one, you get a message saying so.",
-    "Job numbers typed on an assignment are matched more loosely (spaces, capitals), and the job with the locate is used when a number is in the job list twice."
+    "Locates: Water and Sewer are switched off for now. The slots are Gas, Hydro and Bell, and a locate is valid once those three are marked.",
+    "Sheets already saved under Water or Sewer are kept and still show on the job and its assignments."
   ],
   "releases": [
     {

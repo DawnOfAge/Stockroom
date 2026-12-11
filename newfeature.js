@@ -190,7 +190,10 @@ const addYears = (k, n) => { const md = k.slice(4) === "-02-29" ? "-02-28" : k.s
 const jobOf = (s, id) => (s === db ? get("jobs", id) : s.jobs.find((x) => x.id === id));
 
 // ---------- locates (Ontario One Call) and permits: a digging stage needs a locate that's valid on its date ----------
-const UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+const UTIL_ALL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+// v163: Water and Sewer are switched off for now (no slot, not needed for a valid locate). Take them out of this list to bring them back (app.js ASG_UTIL_OFF too).
+const UTIL_OFF = ["water", "sewer"];
+const UTIL = UTIL_ALL.filter(([k]) => !UTIL_OFF.includes(k));
 // v160: five slots. Before that there were four boxes: "Telecom / cable" (now Bell) and "Water / sewer" (counts for both).
 const utilMap = (u) => { u = u || {}; return { gas: !!u.gas, hydro: !!u.hydro, bell: !!(u.bell ?? u.telecom), water: !!u.water, sewer: !!(u.sewer ?? u.water) }; };
 // The slots a locate sheet fills: its slot, or (older sheets) the boxes ticked on it.
@@ -1743,9 +1746,9 @@ function runChecks() {
         ticketDate: locateState(s, fj({ ticket: "T2", requested: addDays(t, -10), marked: addDays(t, -3), expires: addDays(t, 5), utilities: all }), t),
         valid: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), t),
         farOut: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), addDays(t, 70)),
-        partial: locateState(s, fj({ ticket: "T4", requested: addDays(t, -2), marked: addDays(t, -1), utilities: { gas: true, hydro: true, bell: true, water: false, sewer: true } }), t) };
+        partial: locateState(s, fj({ ticket: "T4", requested: addDays(t, -2), marked: addDays(t, -1), utilities: { gas: true, hydro: false, bell: true, water: true, sewer: true } }), t) };
       ok("Digging needs a locate that's valid on the day", loc.refused && loc.done && st.expired === "expired" && st.ticketDate === "expiring" && st.valid === "valid" && st.farOut === "expired" && st.partial === "requested" && loc.booked,
-        `Excavation with no ticket: completing refused (${loc.refused ? "yes" : "NO"}); booking it was still allowed (${loc.booked ? "yes" : "NO"}). With ticket OOC-TEST-1 marked 2 days ago it completed (${loc.done ? "yes" : "NO"}). Marked 70 days ago: ${st.expired}. The ticket's own expiry in 5 days: ${st.ticketDate}. Marked 3 days ago: ${st.valid} today, ${st.farOut} for a dig 70 days out. Water not marked yet: ${st.partial}.`); }
+        `Excavation with no ticket: completing refused (${loc.refused ? "yes" : "NO"}); booking it was still allowed (${loc.booked ? "yes" : "NO"}). With ticket OOC-TEST-1 marked 2 days ago it completed (${loc.done ? "yes" : "NO"}). Marked 70 days ago: ${st.expired}. The ticket's own expiry in 5 days: ${st.ticketDate}. Marked 3 days ago: ${st.valid} today, ${st.farOut} for a dig 70 days out. Hydro not marked yet: ${st.partial}.`); }
     { const nj = s.jobs.find((j) => j.clientId === "cl_north"), n0 = s.warranties.length; A.completeJob(s, nj); const w = s.warranties.find((x) => x.jobId === nj.id);
       let twice = false; try { A.completeJob(s, nj); } catch (e) { twice = true; }
       const names = w ? w.items.map((it) => `${it.name}: ${wtyText(it)}${it.transferable ? " (transferable)" : ""}`) : [];
@@ -3237,7 +3240,7 @@ function parseLocate(text, locateDays) {
 const LDOC_MAX = 5 * 1024 * 1024, LCHUNK = 700000;
 const jobLocDocs = (j) => (L.ldocs || []).filter((d) => d.jobId === j.id).sort((a, b) => String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0));
 const b64of = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-const utilNames = (ks) => (ks || []).map((k) => (UTIL.find((u) => u[0] === k) || [k, k])[1]).join(", ") || "—";
+const utilNames = (ks) => (ks || []).map((k) => (UTIL_ALL.find((u) => u[0] === k) || [k, k])[1]).join(", ") || "—";
 const ldErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v108), then try again." : e.message || String(e));
 // The job's locate, rebuilt from its sheets: marked when the last utility marked, valid until the first one runs out.
 function locFromDocs(j, docs, removed) {
@@ -3270,7 +3273,7 @@ function locUploadSheet(j) {
     const why = el("small", "nf-muted"), r = { f, buf, p, tk, mk, ex, rq, why, auto: p.expiresFrom !== "ticket", found };
     const setWhy = () => fill(why, !ex.value ? "No expiry yet: enter the marked date." : r.auto ? `${days} days from marking (no expiry date found on the sheet)` : "From the sheet");
     mk.addEventListener("input", () => { if (r.auto && mk.value) ex.value = addDays(mk.value, p.days || days); setWhy(); }); ex.addEventListener("input", () => { r.auto = false; setWhy(); }); setWhy();
-    const other = p.utilities.length && !p.utilities.includes(k) ? utilNames(p.utilities) : "";
+    const pu = p.utilities.filter((x) => UTIL.some((u) => u[0] === x)), other = pu.length && !pu.includes(k) ? utilNames(pu) : "";
     r.info = !found ? callout("warn", "alert", el("p", null, "This PDF has no text in it (a scan or a picture), so nothing could be read. Enter the dates from the sheet."))
       : other ? callout("warn", "alert", el("p", null, `This sheet mentions ${other}, not ${utilNames([k])}. Check it's in the right slot.`))
       : callout(p.marked ? "info" : "warn", p.marked ? "check" : "alert", el("p", null, p.marked ? `Read from the PDF: ${[p.ticket ? "ticket " + p.ticket : "", "marked " + fmtD(p.marked), p.expires && p.expiresFrom === "ticket" ? "expires " + fmtD(p.expires) : ""].filter(Boolean).join(" · ")}. Check it before saving.` : "No locate date found in this PDF. Enter the dates from the sheet."));
@@ -3337,7 +3340,7 @@ function locDocEditSheet(j, d) {
         try { await b.commit(); C.closeSheet(); C.toast(rest.length ? "Deleted" : "Deleted. The locate on the job is unchanged; edit it if it no longer applies."); } catch (e) { C.toast(ldErr(e), 6000); } } }, "Delete"),
       h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
         if (!mk.value || !ex.value) return C.toast("Enter the marked and valid-until dates."); ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db);
-        const upd = stamp2({ ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value, expires: ex.value, utilities: ub.filter((x) => x.b.checked).map((x) => x.k) }); upd.slots = upd.utilities;
+        const upd = stamp2({ ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value, expires: ex.value, utilities: ub.filter((x) => x.b.checked).map((x) => x.k).concat(docUtils(d).filter((k) => UTIL_OFF.includes(k))) }); upd.slots = upd.utilities;
         if (!upd.slots.length) { ev.currentTarget.disabled = false; return C.toast("Tick the slot this sheet is in."); }
         b.update(fb.doc(C.db, "wfLocateDocs", d.id), upd); locBatch(b, j, locFromDocs(j, jobLocDocs(j).map((x) => x.id === d.id ? Object.assign({}, x, upd) : x), { slots: docUtils(d).filter((k) => !upd.slots.includes(k)) }));
         try { await b.commit(); C.closeSheet(); } catch (e) { ev.currentTarget.disabled = false; C.toast(ldErr(e), 6000); } } }, "Save"))]);
