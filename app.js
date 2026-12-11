@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 151; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 152; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9540,7 +9540,8 @@ function fleetKindTabs(view) {
   const ek = S.fleetKind || "trucks", eq = S.equip || [];
   const nOf = (k) => eq.filter((x) => x.kind === k && x.active !== false).length;
   view.append(h("div", { class: "chips page-tabs fleet-kinds", role: "tablist" }, ...[["trucks", "Trucks", S.trucks.filter((t) => t.active !== false).length], ["trailer", "Trailers", nOf("trailer")], ["machine", "Machines", nOf("machine")]]
-    .map(([k, l, n]) => h("button", { class: "chip", type: "button", role: "tab", "aria-pressed": String(ek === k), onclick: () => { S.fleetKind = k; window.scrollTo(0, 0); render(); } }, l, el("span", "n", String(n))))));
+    .map(([k, l, n]) => h("button", { class: "chip", type: "button", role: "tab", "aria-pressed": String(ek === k), onclick: () => { S.fleetKind = k; window.scrollTo(0, 0); render(); } }, l, el("span", "n", String(n)))),
+    h("button", { class: "chip fs-chip", type: "button", "aria-label": "Search the fleet", title: "Search (or swipe down)", onclick: fsOpen }, "🔍")));
   if (fleetSearchBar(view)) return true;
   if (ek === "trucks") return false;
   renderEquip(view, ek); return true;
@@ -9562,10 +9563,43 @@ function fleetSearchBar(view) {
     drawFleetSearch(res);
   });
   q.addEventListener("keydown", (e) => { if (e.key === "Escape" && q.value) { e.preventDefault(); S.fleetQ = ""; render(); } });
-  view.append(h("div", { class: "toolbar fleet-search" }, q), res);
+  // v152: on phones the box stays tucked away until a long swipe down at the top of the page (or the 🔍 chip).
+  q.addEventListener("blur", () => setTimeout(() => { const i = $("fleet-q"); if (i && document.activeElement !== i && !i.value.trim()) fsClose(); }, 150));
+  view.append(h("div", { class: "toolbar fleet-search" + (S.fleetSearchOpen || (S.fleetQ || "").trim() ? "" : " fs-closed") }, q), res);
   if (!(S.fleetQ || "").trim()) return false;
   drawFleetSearch(res); return true;
 }
+function fsOpen() {
+  const i = $("fleet-q"); if (!i) return;
+  S.fleetSearchOpen = true; i.closest(".fleet-search").classList.remove("fs-closed");
+  window.scrollTo(0, 0); i.focus();
+  try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+}
+function fsClose() { if ((S.fleetQ || "").trim()) return; S.fleetSearchOpen = false; const i = $("fleet-q"); if (i) i.closest(".fleet-search").classList.add("fs-closed"); }
+// Long swipe down from the top of a page with a tucked-away search box opens it.
+const FS_PULL = 130;
+(function fsPullGesture() {
+  let y0 = null, x0 = 0, dy = 0, tip = null;
+  const box = () => { const i = $("fleet-q"); const b = i && i.closest(".fleet-search.fs-closed"); return b && b.offsetParent === null ? b : null; };
+  const showTip = () => { if (!tip) { tip = h("div", { class: "fs-pull", "aria-hidden": "true" }); document.body.append(tip); }
+    const p = Math.min(dy / FS_PULL, 1); const msg = p >= 1 ? "Let go to search" : "Keep pulling to search"; if (tip.dataset.msg !== msg) { tip.dataset.msg = msg; tip.replaceChildren(el("span", "fs-pull-ic", "🔍"), el("span", null, msg)); }
+    tip.style.transform = `translate(-50%, ${Math.min(dy * 0.55, 80) - 50}px)`; tip.style.opacity = String(Math.min(1, p * 1.4)); tip.classList.toggle("ready", p >= 1); };
+  const hideTip = () => { if (tip) { tip.remove(); tip = null; } };
+  document.addEventListener("touchstart", (e) => {
+    y0 = null; dy = 0;
+    if (e.touches.length !== 1 || window.scrollY > 2 || !$("sheet").hidden || !box()) return;
+    if (e.target.closest("input, textarea, select, .pages")) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (y0 == null) return;
+    const t = e.touches[0]; dy = t.clientY - y0;
+    if (dy <= 0 || Math.abs(t.clientX - x0) > dy || window.scrollY > 2) { dy = 0; hideTip(); if (window.scrollY > 2) y0 = null; return; }
+    if (dy > 20) showTip();
+  }, { passive: true });
+  const end = () => { if (y0 != null && dy >= FS_PULL && box()) fsOpen(); y0 = null; dy = 0; hideTip(); };
+  document.addEventListener("touchend", end); document.addEventListener("touchcancel", () => { y0 = null; dy = 0; hideTip(); });
+})();
 function drawFleetSearch(box) {
   const words = fsFold(S.fleetQ).split(/\s+/).filter(Boolean);
   const hint = (m) => m && m.length ? el("small", "fs-hit", `Matched: ${m.join(", ")}`) : null;
@@ -9586,7 +9620,7 @@ function drawFleetSearch(box) {
     ...sect("E1 forms", e1s, ([f]) => e1Row(f)),
   ];
   box.replaceChildren(...(out.length ? out.filter(Boolean) : [h("div", { class: "empty" }, h("h2", { text: "Nothing found" }), h("p", { text: "Try a name, unit #, plate, VIN or serial #, a person, or an E1 number." }))]),
-    h("button", { class: "linkish", type: "button", onclick: () => { S.fleetQ = ""; render(); } }, "Clear search"));
+    h("button", { class: "linkish", type: "button", onclick: () => { S.fleetQ = ""; S.fleetSearchOpen = false; render(); } }, "Clear search"));
 }
 const EQ = {
   trailer: { one: "trailer", One: "Trailer", many: "Trailers", types: ["Dump", "Flatbed / deck", "Enclosed / cargo", "Equipment / float", "Utility"] },

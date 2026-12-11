@@ -1,8 +1,8 @@
 {
-  "version": 151,
-  "date": "2026-12-10",
+  "version": 152,
+  "date": "2026-12-11",
   "notes": [
-    "Trucks, Trailers and Machines now have a search box: find any truck, trailer, machine or E1 form by name, unit #, plate, VIN or serial #, make, person, where it's kept, notes or E1 number. Type several words to narrow it down."
+    "On phones, the Trucks / Trailers / Machines search now stays out of the way: do a long swipe down at the top of the page and it pops up, ready to type. The \ud83d\udd0d button beside the tabs opens it too. On computers it's always shown."
   ],
   "releases": [
     {
