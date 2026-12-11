@@ -1,4 +1,4 @@
-// stockroom-rules v105: check this line in the Firebase console to see which version is live.
+// stockroom-rules v106: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -487,7 +487,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['stageId', 'jobId', 'jobNumber', 'kind', 'assigneeUid', 'crewId', 'assigneeName', 'title', 'jobTitle', 'clientName', 'address', 'phone',
           'date', 'days', 'instructions', 'files', 'checklistIds', 'checklists', 'blockedBy', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
-          'lineItems', 'source', 'approvedAt', 'approvedBy', 'reviewNote', 'sentBackAt', 'sentBackBy'])
+          'lineItems', 'source', 'approvedAt', 'approvedBy', 'reviewNote', 'sentBackAt', 'sentBackBy', 'locate', 'locateDocs', 'jobPhotos'])
+        // v106: a copy of the job's locate (map or null), its locate sheets and its photos, from Workflow.
+        && (request.resource.data.get('locate', null) == null || request.resource.data.get('locate', null) is map)
+        && request.resource.data.get('locateDocs', []) is list && request.resource.data.get('locateDocs', []).size() <= 20
+        && request.resource.data.get('jobPhotos', []) is list && request.resource.data.get('jobPhotos', []).size() <= 60
         // v104: 'person' = one person of any role (labourers too), added from the app with line items (never prices).
         && request.resource.data.kind in ['sub', 'crew', 'person'] && (request.resource.data.kind != 'person' || (request.resource.data.assigneeUid != '' && request.resource.data.crewId == ''))
         && (!('lineItems' in request.resource.data) || (request.resource.data.lineItems is list && request.resource.data.lineItems.size() <= 60)) && request.resource.data.assigneeUid is string && request.resource.data.crewId is string
@@ -527,7 +531,10 @@ service cloud.firestore {
         && request.resource.data.utilities is list && request.resource.data.utilities.size() <= 4 && request.resource.data.marked is string && request.resource.data.expires is string;
     }
     match /wfLocateFiles/{id} {
-      allow read, delete: if isAdmin();
+      // v106: assignees read a locate sheet the office shared with them through an assignment (wfShares), like project files.
+      allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.docId))
+        || (me().role in ['foreman', 'temp'] && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.docId)))));
+      allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['docId', 'i', 'data']) && request.resource.data.docId is string
         && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 10 && request.resource.data.data is string && request.resource.data.data.size() <= 700000;
       allow update: if false;

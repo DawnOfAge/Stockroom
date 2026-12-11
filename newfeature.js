@@ -1795,7 +1795,7 @@ function liveStart() {
   C.unsubs.push(fb.onSnapshot(fb.doc(C.db, "wfSettings", "main"), (d) => { L.settings = d.exists() ? upgradeSettings(Object.assign({ stages: [], workTypes: [] }, d.data())) : null; L.sOk = true; redraw(); }, sfail));
   // Jobs and stages (step 3) fail on their own too.
   const jfail = (e) => { L.jerr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v78), then reload." : String(e && e.message || e); redraw(); };
-  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfJobs"), (s) => { L.jobs = new Map(s.docs.map((d) => [d.id, d.data()])); L.jOk = true; redraw(); }, jfail));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfJobs"), (s) => { L.jobs = new Map(s.docs.map((d) => [d.id, d.data()])); L.jOk = true; redraw(); asgSyncSoon(); }, jfail));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfStages"), (s) => { L.stages = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.stOk = true; redraw(); asgSyncSoon(); }, jfail));
   // Sign-offs and warranties (step 4) fail on their own too.
   const wfail = (e) => { L.sgErr = String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v79), then reload." : String(e && e.message || e); redraw(); };
@@ -1810,9 +1810,9 @@ function liveStart() {
   // Assignments (v104) fail on their own too.
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfAssignments"), (s) => { L.asg = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.aOk = true; redraw(); asgSyncSoon(); }, (e) => { L.aErr = aErr(e); L.aOk = true; redraw(); }));
   // Project files (v102) fail on their own too.
-  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFiles"), (s) => { L.files = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.fOk = true; redraw(); }, (e) => { L.fErr = fErr(e); L.fOk = true; redraw(); }));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfFiles"), (s) => { L.files = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.fOk = true; redraw(); asgSyncSoon(); }, (e) => { L.fErr = fErr(e); L.fOk = true; redraw(); }));
   // Locate sheets (v96) fail on their own too.
-  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfLocateDocs"), (s) => { L.ldocs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.ldOk = true; redraw(); }, (e) => { L.ldErr = ldErr(e); L.ldOk = true; redraw(); }));
+  C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfLocateDocs"), (s) => { L.ldocs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); L.ldOk = true; redraw(); asgSyncSoon(); }, (e) => { L.ldErr = ldErr(e); L.ldOk = true; redraw(); }));
   C.unsubs.push(fb.onSnapshot(fb.collection(C.db, "wfItems"), (s) => { L.extras = new Map(s.docs.map((d) => [d.id, d.data()])); L.xOk = true; redraw(); }, sfail));
 }
 // Same Jobber CSV import as Admin Tools › Job List (it updates the Job List; linking to clients is the next step here).
@@ -3410,7 +3410,7 @@ const aErr = (e) => quota(e) ? QUOTA_MSG : (String(e && e.code || e).includes("p
 const ASG_ST = { assigned: ["info", "Sent"], started: ["accent", "Started"], done: ["warn", "Done · for review"], approved: ["ok", "Approved"], cancelled: ["neutral", "Cancelled"] };
 const asgBadge = (a) => { const b = ASG_ST[a.status] || ["neutral", a.status]; return h("span", { class: "nf-badge " + b[0] }, el("i"), b[1]); };
 const asgOf = (s) => (L.asg || []).filter((a) => a.stageId === s.id).sort((a, b) => (a.status === "cancelled") - (b.status === "cancelled") || (b.createdAt || 0) - (a.createdAt || 0));
-const shareKey = (a) => a.kind === "sub" ? a.assigneeUid : "crew_" + a.crewId;
+const shareKey = (a) => a.kind === "crew" ? "crew_" + a.crewId : a.assigneeUid; // sub or one person (v153): their own uid
 const APH = new Map();
 // The stage's checklists go with the assignment: their ids (the rules check them) and a copy of each one, because subcontractors can't read the checklist library.
 const asgCkIds = (s) => ((s.checklistIds || []).filter((id) => ((C.ckDefs ? C.ckDefs() : []) || []).some((c) => c.id === id)));
@@ -3429,19 +3429,34 @@ function asgSyncSoon() { clearTimeout(asgSyncT); asgSyncT = setTimeout(asgSync, 
 async function asgSync() {
   if (!L || !L.aOk || !L.stOk || L.aErr || !C.fb) return;
   const fb = C.fb, b = fb.writeBatch(C.db); let n = 0;
-  (L.asg || []).filter((a) => a.status === "assigned" || a.status === "started").forEach((a) => { const s = L.stages.find((x) => x.id === a.stageId); if (!s) return;
-    const want = stBlocker(s) ? stLabelN(stBlocker(s)) : "", d = {};
-    if ((a.blockedBy || "") !== want) d.blockedBy = want;
-    // v114: an open assignment always carries the stage's current checklists (older ones were sent without them).
-    if (C.ckLoaded && C.ckLoaded() && asgCkStale(s, a)) { d.checklistIds = asgCkIds(s); d.checklists = asgCkCopies(s); }
+  const exOk = L.jOk && L.fOk && L.ldOk && L.sOk && !L.fErr && !L.ldErr;
+  (L.asg || []).filter((a) => a.status === "assigned" || a.status === "started").forEach((a) => { const s = a.stageId ? L.stages.find((x) => x.id === a.stageId) : null; if (a.stageId && !s) return;
+    const d = {};
+    if (s) { const want = stBlocker(s) ? stLabelN(stBlocker(s)) : "";
+      if ((a.blockedBy || "") !== want) d.blockedBy = want;
+      // v114: an open assignment always carries the stage's current checklists (older ones were sent without them).
+      if (C.ckLoaded && C.ckLoaded() && asgCkStale(s, a)) { d.checklistIds = asgCkIds(s); d.checklists = asgCkCopies(s); } }
+    // v156: and the job's current locate, locate sheets and photos.
+    const ex = exOk ? asgExtrasL(a, s) : null;
+    if (ex && C.asgExtrasSame && !C.asgExtrasSame(a, ex)) { Object.assign(d, ex); if (n < 380) { asgShares(b, Object.assign({}, a, ex), a); n += 4; } }
     if (Object.keys(d).length && n < 400) { b.update(fb.doc(C.db, "wfAssignments", a.id), d); n++; } });
   if (n) try { await b.commit(); } catch (e) { console.warn(e); }
 }
 // Write the shares an assignment needs, and remove the ones no other live assignment for the same person/crew still uses.
+// v156: the job's photos and locate sheets are shared the same way as the chosen files.
+const shIds = (a) => [...new Set([...(a.files || []), ...(a.jobPhotos || []), ...(a.locateDocs || [])].map((f) => f.id).filter(Boolean))];
 function asgShares(b, a, oldA) {
-  const fb = C.fb, live = (L.asg || []).filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => shareKey(x) === key && (x.files || []).some((f) => f.id === fid));
-  if (oldA) (oldA.files || []).forEach((f) => { const key = shareKey(oldA); if ((a.status === "cancelled" || shareKey(a) !== key || !(a.files || []).some((g) => g.id === f.id)) && !keep(key, f.id)) b.delete(fb.doc(C.db, "wfShares", `${key}_${f.id}`)); });
-  if (a.status !== "cancelled") (a.files || []).forEach((f) => b.set(fb.doc(C.db, "wfShares", `${shareKey(a)}_${f.id}`), { fileId: f.id, key: shareKey(a), assignmentId: a.id }));
+  const fb = C.fb, live = (L.asg || []).filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => shareKey(x) === key && shIds(x).includes(fid)), now = shIds(a);
+  if (oldA) shIds(oldA).forEach((id) => { const key = shareKey(oldA); if ((a.status === "cancelled" || shareKey(a) !== key || !now.includes(id)) && !keep(key, id)) b.delete(fb.doc(C.db, "wfShares", `${key}_${id}`)); });
+  if (a.status !== "cancelled") now.forEach((id) => b.set(fb.doc(C.db, "wfShares", `${shareKey(a)}_${id}`), { fileId: id, key: shareKey(a), assignmentId: a.id }));
+}
+// v156: the job's locate, locate sheets and photos go with every assignment on it, kept up to date (app.js builds the copy).
+const asgJobOf = (a) => jbById(a.jobId) || liveJobs().find((j) => String(j.jobNumber) === String(a.jobNumber || "")) || null;
+function asgExtrasL(a, s) {
+  const j = asgJobOf(a); if (!j || !C.asgExtras) return null;
+  return C.asgExtras({ loc: wfJob(j).locate, locateDays: (L.settings && L.settings.locateDays) || 60, ldocs: (L.ldocs || []).filter((d) => d.jobId === j.id || String(d.jobNumber || "") === String(j.jobNumber)),
+    files: (L.files || []).filter((f) => f.jobId === j.id || (f.jobNumber && String(f.jobNumber) === String(j.jobNumber))),
+    digs: s ? !!s.needsLocate : jobStagesL(j.jobNumber).some((x) => x.needsLocate && x.status !== "done") });
 }
 function asgSheet(s, old) {
   const j = jbById(s.jobId) || {}, subs = (C.subUsers ? C.subUsers() : []) || [];
@@ -3468,7 +3483,7 @@ function asgSheet(s, old) {
       title: s.name || "Stage", jobTitle: j.title || s.title || "", clientName: s.clientName || j.customer || "", address: s.address || j.address || "", phone: phone.checked ? s.clientPhone || "" : "",
       date: s.date || "", days: Number(s.days) || 1, instructions: instr.value.trim().slice(0, 3000),
       files: files.filter((d) => picked.has(d.id)).map((d) => ({ id: d.id, name: d.name, kind: d.kind || "file", type: d.type || "", chunks: d.chunks, size: d.size })),
-      checklistIds: asgCkIds(s), checklists: asgCkCopies(s), blockedBy: stBlocker(s) ? stLabelN(stBlocker(s)) : "",
+      checklistIds: asgCkIds(s), checklists: asgCkCopies(s), ...(asgExtrasL({ jobId: s.jobId, jobNumber: s.jobNumber }, s) || {}), blockedBy: stBlocker(s) ? stLabelN(stBlocker(s)) : "",
       status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "" }, !old);
     a.id = ref.id;
     const b = fb.writeBatch(C.db); asgShares(b, a, old); const data = Object.assign({}, a); delete data.id;
@@ -3481,6 +3496,10 @@ function asgSheet(s, old) {
       h("label", { class: "nf-check full" }, phone, el("span", null, s.clientPhone ? `Share the client's phone (${s.clientPhone})` : "Share the client's phone (none on this stage)"))),
     el("div", "section-title", "Files they can open"), fl,
     el("div", "section-title", "Checklists"), asgCkIds(s).length ? el("p", "nf-muted", `Goes with it: ${asgCkIds(s).map((id) => (C.ckDefs().find((c) => c.id === id) || {}).name).join(", ")}. They fill it in on their phone and it shows on this stage.`) : el("p", "nf-muted", "This stage has no checklist."),
+    (() => { const ex = asgExtrasL({ jobId: s.jobId, jobNumber: s.jobNumber }, s); if (!ex) return null; const lc = ex.locate;
+      const okL = lc && lc.ticket && lc.marked && Object.values(lc.utilities).every(Boolean) && (!lc.until || lc.until >= (s.date && s.date > today() ? s.date : today()));
+      return h("div", {}, el("div", "section-title", "Locate and job photos"), lc ? callout(okL ? "info" : "danger", okL ? "check" : "alert", el("p", null, okL ? `Locate ${lc.ticket} goes with it: valid${lc.until ? " until " + fmtD(lc.until) : ""}. They see it green.` : "They'll see the locate in red: it isn't valid yet. Record or renew it on the job.")) : el("p", "nf-muted", "No locate on this job."),
+        el("p", "nf-muted", [ex.locateDocs.length ? `${ex.locateDocs.length} locate sheet${ex.locateDocs.length === 1 ? "" : "s"}` : "", ex.jobPhotos.length ? `${ex.jobPhotos.length} photo${ex.jobPhotos.length === 1 ? "" : "s"} of the job` : ""].filter(Boolean).join(" and ") + (ex.locateDocs.length || ex.jobPhotos.length ? " go with it too. New ones are added on their own." : "No job photos yet. Photos you add to the job's files go with it on their own."))); })(),
     el("p", "nf-muted", "They see the job, address, dates, your instructions and these files. Never prices, pay or billing."),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), save)]);
 }

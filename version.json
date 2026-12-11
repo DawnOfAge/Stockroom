@@ -1,8 +1,10 @@
 {
-  "version": 155,
+  "version": 156,
   "date": "2026-12-11",
   "notes": [
-    "Files on an assignment now show as little preview squares: photos show the picture, PDFs their first page, other files their type. Tap one to see it big (photos can be flipped through). The New assignment form shows the same previews."
+    "Assignments show the job's locate from Workflow: green when it's valid for the work days, red when it isn't, with each utility and the locate sheets.",
+    "Assignments show the photos of the job from Workflow under Files. New job photos and locate changes are added on their own.",
+    "Tap a photo or file and swipe left or right to go through them all, PDFs included."
   ],
   "releases": [
     {

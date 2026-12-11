@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 155; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 156; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -7294,14 +7294,44 @@ function coDetail(c) {
     c.measureNotes ? h("p", { class: "note", text: c.measureNotes }) : null,
     c.photos && c.photos.length ? h("div", {}, el("div", "section-title", `Photos (${c.photos.length})`), h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
 }
-function openPhotoViewer(list, i) {
-  const img = h("img", { src: list[i], alt: "" });
-  const box = h("div", { class: "pdf-viewer co-viewer", role: "dialog" },
-    h("div", { class: "pdf-bar" }, h("button", { class: "secondary", type: "button", onclick: () => box.remove() }, "Close"), el("b", "pdf-title", `Photo ${i + 1} of ${list.length}`),
-      h("div", { class: "pdf-zbtns" }, h("button", { class: "icon-btn", type: "button", "aria-label": "Previous", disabled: i ? null : "", onclick: () => { box.remove(); openPhotoViewer(list, i - 1); } }, "‹"),
-        h("button", { class: "icon-btn", type: "button", "aria-label": "Next", disabled: i < list.length - 1 ? null : "", onclick: () => { box.remove(); openPhotoViewer(list, i + 1); } }, "›"))),
-    h("div", { class: "pdf-pages" }, img));
-  document.body.append(box);
+function openPhotoViewer(list, i) { openGallery(list.map((u) => ({ kind: "photo", name: "", url: u })), i, (x) => Promise.resolve(x.url)); }
+// v156: one viewer for photos, PDFs and other files. Swipe left or right (or use the arrows / arrow keys) to go through them.
+function openGallery(items, i, getUrl) {
+  const n = items.length; let cur = Math.max(0, Math.min(n - 1, i || 0)), tok = 0;
+  const title = el("b", "pdf-title", ""), stage = h("div", { class: "gal-stage" }), dots = h("div", { class: "gal-dots" });
+  const prev = h("button", { class: "icon-btn", type: "button", "aria-label": "Previous", onclick: () => show(cur - 1, "r") }, "‹");
+  const next = h("button", { class: "icon-btn", type: "button", "aria-label": "Next", onclick: () => show(cur + 1, "l") }, "›");
+  const close = () => { box.remove(); document.removeEventListener("keydown", onKey); };
+  const box = h("div", { class: "pdf-viewer co-viewer gal", role: "dialog" },
+    h("div", { class: "pdf-bar" }, h("button", { class: "secondary", type: "button", onclick: close }, "Close"), title, h("div", { class: "pdf-zbtns" }, prev, next)), stage, n > 1 ? dots : null);
+  const onKey = (e) => { if (!box.isConnected) return document.removeEventListener("keydown", onKey); if (e.key === "ArrowLeft") show(cur - 1, "r"); else if (e.key === "ArrowRight") show(cur + 1, "l"); else if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  async function show(k, dir) {
+    if (k < 0 || k >= n) { stage.classList.remove("gal-bump"); void stage.offsetWidth; stage.classList.add("gal-bump"); return; }
+    cur = k; const t = ++tok, it = items[cur], photos = items.every((x) => x.kind === "photo");
+    title.textContent = photos ? `Photo ${cur + 1} of ${n}` : n > 1 ? `${cur + 1} of ${n} · ${it.name || ""}` : it.name || "";
+    prev.disabled = cur === 0; next.disabled = cur === n - 1;
+    dots.replaceChildren(...(n <= 30 ? items.map((_, j) => el("i", j === cur ? "on" : "")) : [el("small", null, `${cur + 1} / ${n}`)]));
+    const slide = h("div", { class: "gal-slide" + (dir ? " in-" + dir : "") }, h("p", { class: "pdf-msg", text: "Opening…" })); stage.replaceChildren(slide);
+    try {
+      const url = await getUrl(it); if (t !== tok) return;
+      if (it.kind === "photo") slide.replaceChildren(h("img", { src: url, alt: it.name || "" }));
+      else if (it.kind === "pdf") {
+        const lib = await loadPdfJs(), doc = await lib.getDocument({ data: new Uint8Array(await (await fetch(url)).arrayBuffer()) }).promise; if (t !== tok) return;
+        const pages = h("div", { class: "gal-pdf" }); slide.replaceChildren(pages, h("button", { class: "secondary gal-zoom", type: "button", onclick: () => openPdf(url, it.name || "PDF") }, "Zoom"));
+        const w = Math.min(stage.clientWidth - 16, 1000), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        for (let p = 1; p <= Math.min(doc.numPages, 40); p++) { if (t !== tok) return; const pg = await doc.getPage(p), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: (w / v0.width) * dpr });
+          const c = h("canvas", { class: "pdf-page" }); c.width = vp.width; c.height = vp.height; c.style.width = Math.round(vp.width / dpr) + "px"; pages.append(c); await pg.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise; }
+      } else slide.replaceChildren(h("div", { class: "gal-file" }, el("span", "af-ic", "📄"), el("b", null, it.name || "File"), el("small", null, "This kind of file opens in another app."), h("a", { class: "primary btn", href: url, download: it.name || "file" }, "Download")));
+    } catch (e) { if (t === tok) slide.replaceChildren(h("p", { class: "pdf-msg", text: (e && e.message) || "Couldn't open this one." })); }
+  }
+  // Swipe: one finger, mostly sideways, and not while zoomed in with two fingers.
+  let sx = null, sy = 0;
+  stage.addEventListener("touchstart", (e) => { sx = e.touches.length === 1 && !(window.visualViewport && window.visualViewport.scale > 1.02) ? e.touches[0].clientX : null; sy = e.touches[0].clientY; }, { passive: true });
+  stage.addEventListener("touchmove", (e) => { if (e.touches.length > 1) sx = null; }, { passive: true });
+  stage.addEventListener("touchend", (e) => { if (sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) show(cur + (dx < 0 ? 1 : -1), dx < 0 ? "l" : "r"); }, { passive: true });
+  document.body.append(box); show(cur);
 }
 function openChangeOrder(c) {
   const st = CO_STATUS[c.status] || ["", c.status];
@@ -11113,7 +11143,7 @@ function renderNewFeatureView(view) {
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
     crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, ji: S.insp, ws: S.wsv, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
-    subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false),
+    subUsers: () => S.users.filter((u) => u.role === "sub" && u.active !== false), asgExtras: asgExtrasFrom, asgExtrasSame,
     completeJob: async (j) => { const data = { status: "completed", completedDate: dayKey(), cancelledDate: null, statusSource: "manual", updatedAt: Date.now() }; const b = fb.writeBatch(db); b.set(ref("jobBook", j.id), data, { merge: true }); jbSyncJobs(b, Object.assign({}, j, data)); await b.commit(); },
     pdfText: async (buf) => { const lib = await loadPdfJs(), doc = await lib.getDocument({ data: buf }).promise; let out = ""; for (let i = 1; i <= Math.min(doc.numPages, 20); i++) { const tc = await (await doc.getPage(i)).getTextContent(); out += tc.items.map((x) => x.str).join(" ") + "\n"; } return out; },
     openPdf: (url, title) => openPdf(url, title),
@@ -11251,7 +11281,7 @@ function asgFileUrl(f) {
   const key = f._file || f.id;
   if (!ASG_FURL.has(key)) {
     const pr = f._file ? Promise.resolve(URL.createObjectURL(f._file)) : (async () => {
-      const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref("wfFileParts", `${f.id}_${i}`))));
+      const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref(f.src === "loc" ? "wfLocateFiles" : "wfFileParts", `${f.id}_${i}`))));
       if (parts.some((x) => !x.exists())) throw new Error("This file isn't there any more. Ask the office.");
       const bin = atob(parts.map((x) => x.data().data).join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
       return URL.createObjectURL(new Blob([u], { type: f.type || "application/octet-stream" }));
@@ -11275,9 +11305,7 @@ const asgExt = (f) => ((String(f.name || "").match(/\.([a-z0-9]{1,5})$/i) || [])
 async function asgOpenTile(f, all, btn) {
   if (btn) btn.classList.add("busy");
   try {
-    if (f.kind === "photo") { const photos = all.filter((x) => x.kind === "photo"), urls = await Promise.all(photos.map(asgFileUrl)); openPhotoViewer(urls, Math.max(0, photos.indexOf(f))); }
-    else if (f.kind === "pdf") openPdf(await asgFileUrl(f), f.name);
-    else { const x = h("a", { href: await asgFileUrl(f), download: f.name }); document.body.append(x); x.click(); x.remove(); }
+    await asgFileUrl(f); openGallery(all, Math.max(0, all.indexOf(f)), asgFileUrl);
   } catch (e) { toast(asgErrText(e)); }
   if (btn) btn.classList.remove("busy");
 }
@@ -11370,7 +11398,8 @@ function asgAdminSheet(a) {
   const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
   const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" })); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
   openSheet([h("h2", { text: a.title }), h("dl", { class: "kv" }, ...[["For", a.assigneeName + (a.kind === "crew" ? " (crew)" : "")], ["When", asgDates(a)], ["Job #", a.jobNumber], ["Client", a.clientName], ["Address", a.address],
-      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""],
+      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""], ["Job photos", (a.jobPhotos || []).length ? String(a.jobPhotos.length) : ""],
+      ["Locate", (() => { const st = asgLocState(a); return st ? (st.ok ? "✓ " : "✗ ") + st.head : ""; })()],
       ["Checklists", (a.checklistIds || []).map((id) => { const c = ckById(id), run = S.ckRuns.find((r) => r.checklistId === id && r.period === asgPeriod(a) && r.status === "complete"); return `${c ? c.name : "Checklist"}: ${run ? "sent " + fmtWhen(run.completedAt) : "not sent yet"}`; }).join(" · ")]]
       .filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": k === "Status" || k === "When" ? null : "", text: v })])),
     a.status === "done" ? h("div", {}, el("div", "section-title", "Review"), note, h("div", { class: "actions" },
@@ -11381,10 +11410,64 @@ function asgAdminSheet(a) {
       h("button", { class: "primary", type: "button", onclick: () => openAsgForm(a) }, "Edit"))]);
 }
 // Shares for the files: add the ones this assignment needs, remove the ones nothing else live still uses.
+// v156: the job's photos and locate sheets are shared the same way as the files.
+const asgShIds = (a) => [...new Set([...(a.files || []), ...(a.jobPhotos || []), ...(a.locateDocs || [])].map((f) => f.id).filter(Boolean))];
 function asgAppShares(b, a, old) {
-  const live = S.asg.filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => asgShareKey(x) === key && (x.files || []).some((f) => f.id === fid));
-  if (old) (old.files || []).forEach((f) => { const key = asgShareKey(old); if ((a.status === "cancelled" || asgShareKey(a) !== key || !(a.files || []).some((g) => g.id === f.id)) && !keep(key, f.id)) b.delete(ref("wfShares", `${key}_${f.id}`)); });
-  if (a.status !== "cancelled") (a.files || []).forEach((f) => b.set(ref("wfShares", `${asgShareKey(a)}_${f.id}`), { fileId: f.id, key: asgShareKey(a), assignmentId: a.id }));
+  const live = S.asg.filter((x) => x.id !== a.id && x.status !== "cancelled"), keep = (key, fid) => live.some((x) => asgShareKey(x) === key && asgShIds(x).includes(fid)), now = asgShIds(a);
+  if (old) asgShIds(old).forEach((id) => { const key = asgShareKey(old); if ((a.status === "cancelled" || asgShareKey(a) !== key || !now.includes(id)) && !keep(key, id)) b.delete(ref("wfShares", `${key}_${id}`)); });
+  if (a.status !== "cancelled") now.forEach((id) => b.set(ref("wfShares", `${asgShareKey(a)}_${id}`), { fileId: id, key: asgShareKey(a), assignmentId: a.id }));
+}
+// ---- Locates and job photos from Workflow (v156). The assignment carries a copy, because crews can't read the job in Workflow.
+const ASG_UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["water", "Water / sewer"], ["telecom", "Telecom / cable"]];
+const asgAddDay = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
+// x: { loc (the job's locate in Workflow), locateDays, ldocs (its locate sheets), files (its project files), digs }
+function asgExtrasFrom(x) {
+  const L = x.loc && (x.loc.ticket || x.loc.marked) ? x.loc : null, util = (L && L.utilities) || {};
+  const locate = L || x.digs ? { ticket: L ? String(L.ticket || "").slice(0, 60) : "", requested: (L && L.requested) || "", marked: (L && L.marked) || "",
+    until: L ? L.expires || (L.marked ? asgAddDay(L.marked, Number(x.locateDays) || 60) : "") : "", utilities: Object.fromEntries(ASG_UTIL.map(([k]) => [k, !!util[k]])), digs: !!x.digs } : null;
+  const locateDocs = (x.ldocs || []).slice().sort((a, b) => String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 20)
+    .map((d) => ({ id: d.id, name: String(d.name || "Locate sheet").slice(0, 200), kind: "pdf", type: "application/pdf", src: "loc", chunks: d.chunks, size: d.size || 0, marked: d.marked || "", expires: d.expires || "", utilities: (d.utilities || []).slice(0, 4) }));
+  const jobPhotos = (x.files || []).filter((f) => f.kind === "photo").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 60)
+    .map((f) => ({ id: f.id, name: String(f.name || "Photo").slice(0, 200), kind: "photo", type: f.type || "image/jpeg", chunks: f.chunks, size: f.size || 0 }));
+  return { locate, locateDocs, jobPhotos };
+}
+const asgExtrasSame = (a, e) => JSON.stringify([a.locate || null, a.locateDocs || [], a.jobPhotos || []]) === JSON.stringify([e.locate, e.locateDocs, e.jobPhotos]);
+// Read the job from Workflow (admins). Anything that can't be read is left out rather than stopping the send.
+async function asgExtrasFetch(jobNumber, stageId) {
+  const n = String(jobNumber || "").trim(); if (!n || !isAdmin()) return { locate: null, locateDocs: [], jobPhotos: [] };
+  const ids = (S.jobBook || []).filter((j) => String(j.jobNumber).trim() === n).map((j) => j.id).slice(0, 10), soft = (p) => p.catch(() => null);
+  const docs = (q) => q ? q.docs.map((d) => Object.assign({ id: d.id }, d.data())) : [];
+  const [wj, st, ldN, ldI, fN, fI, sg] = await Promise.all([Promise.all(ids.map((id) => soft(fb.getDoc(ref("wfJobs", id))))), soft(fb.getDoc(ref("wfSettings", "main"))),
+    soft(fb.getDocs(fb.query(col("wfLocateDocs"), fb.where("jobNumber", "==", n)))), ids.length ? soft(fb.getDocs(fb.query(col("wfLocateDocs"), fb.where("jobId", "in", ids)))) : null,
+    soft(fb.getDocs(fb.query(col("wfFiles"), fb.where("jobNumber", "==", n)))), ids.length ? soft(fb.getDocs(fb.query(col("wfFiles"), fb.where("jobId", "in", ids)))) : null,
+    soft(fb.getDocs(fb.query(col("wfStages"), fb.where("jobNumber", "==", n))))]);
+  const uniq = (l) => [...new Map(l.map((x) => [x.id, x])).values()], stages = docs(sg);
+  const job = wj.map((d) => d && d.exists() ? d.data() : null).find((d) => d && d.locate) || {};
+  const me = stageId ? stages.find((x) => x.id === stageId) : null;
+  return asgExtrasFrom({ loc: job.locate, locateDays: st && st.exists() ? st.data().locateDays : 60, ldocs: uniq(docs(ldN).concat(docs(ldI))), files: uniq(docs(fN).concat(docs(fI))),
+    digs: me ? !!me.needsLocate : stages.some((x) => x.needsLocate && x.status !== "done" && x.status !== "cancelled") });
+}
+// The locate on the days of the work: ok (green) or not (red), with why.
+function asgLocState(a) {
+  const L = a.locate; if (!L) return null;
+  const today = dayKey(), on = a.date && a.date > today ? a.date : today, last = a.date ? asgAddDay(a.date, Math.max(1, Number(a.days) || 1) - 1) : on;
+  const miss = ASG_UTIL.filter(([k]) => !(L.utilities || {})[k]).map((u) => u[1]);
+  if (!L.ticket && !L.marked) return { ok: false, head: "No locate yet", miss };
+  if (!L.marked || miss.length) return { ok: false, head: "Not all utilities are marked yet", miss };
+  if (L.until && on > L.until) return { ok: false, head: `Locate expired ${fmtDay(L.until)}`, miss };
+  return { ok: true, head: L.until ? `Locate valid until ${fmtDay(L.until)}` : "Locate valid", miss, short: L.until && last > L.until ? L.until : null };
+}
+function asgLocSection(a) {
+  const st = asgLocState(a), L = a.locate, ld = a.locateDocs || [];
+  if (!st && !ld.length) return null;
+  const bad = st && !st.ok;
+  return h("section", { class: "sj-card asg-loc " + (!st ? "" : bad ? "bad" : "good") },
+    h("div", { class: "sj-sec-h" }, el("h3", null, "Locates"), st ? el("span", "tag " + (bad ? "out" : "ok"), bad ? "Not valid" : "Valid") : null),
+    st ? h("div", { class: "asg-loc-main" }, el("span", "asg-loc-ic", bad ? "!" : "✓"), h("div", {}, el("b", null, st.head),
+      el("small", null, bad ? (L.digs ? "Don't dig. Call the office." : "Don't dig until it's valid. Call the office.") : st.short ? `It runs out before the last day of work. Don't dig after ${fmtDay(st.short)}.` : "Every utility is marked."))) : null,
+    L && (L.ticket || L.marked) ? h("dl", { class: "kv" }, ...[["Ticket", L.ticket], ["Marked", L.marked ? fmtDay(L.marked) : ""], ["Good until", L.until ? fmtDay(L.until) : ""]].filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": "", text: v })])) : null,
+    L ? h("div", { class: "asg-util" }, ...ASG_UTIL.map(([k, l]) => el("span", "asg-u " + ((L.utilities || {})[k] ? "y" : "n"), ((L.utilities || {})[k] ? "✓ " : "✗ ") + l))) : null,
+    ld.length ? h("div", {}, el("div", "asg-sub", `Locate sheets (${ld.length})`), h("div", { class: "sj-photos af-grid" }, ...ld.map((f) => asgFileTile(f, ld, null, f.expires ? "Until " + fmtDay(f.expires) : "")))) : null);
 }
 async function asgAppCancel(a) {
   if (!confirm(`Cancel "${a.title}" for ${a.assigneeName}? They stop seeing it and its files.`)) return;
@@ -11431,6 +11514,13 @@ function openAsgForm(old, preset) {
     if (j && fill) { if (!client.value) client.value = j.customer || ""; if (!addr.value) addr.value = j.address || ""; if (!title.value) title.value = (j.title || j.type || "").slice(0, 120);
       if (!instr.value && j.instructions) instr.value = String(j.instructions).slice(0, 3000); if (!items.length && (j.lineItems || []).length) { j.lineItems.slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); } } };
   job.addEventListener("input", () => onJob(true)); onJob(false);
+  // v156: what comes with it from Workflow (locate, locate sheets, job photos), checked when the job number changes.
+  const wfNote = h("p", { class: "note asg-wf-note" }); let wfT = null, wfTok = 0;
+  const wfCheck = () => { clearTimeout(wfT); wfT = setTimeout(async () => { const t = ++wfTok, n = job.value.trim(); if (!n) { wfNote.textContent = ""; return; }
+    const e = await asgExtrasFetch(n, old && old.stageId).catch(() => null); if (t !== wfTok || !e) return; const st = asgLocState({ locate: e.locate, date: date.value, days: days.value });
+    const bits = [st ? (st.ok ? "✓ " : "✗ ") + st.head : "No locate on this job", e.locateDocs.length ? `${e.locateDocs.length} locate sheet${e.locateDocs.length === 1 ? "" : "s"}` : "", e.jobPhotos.length ? `${e.jobPhotos.length} job photo${e.jobPhotos.length === 1 ? "" : "s"}` : ""].filter(Boolean);
+    wfNote.className = "note asg-wf-note" + (st ? (st.ok ? " ok" : " bad") : ""); wfNote.textContent = "From Workflow, goes with it: " + bits.join(" · "); }, 500); };
+  job.addEventListener("input", wfCheck); date.addEventListener("change", wfCheck); wfCheck();
   fromJob.onclick = () => { const j = findJob(); if (!j) return; items.length = 0; (j.lineItems || []).slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); };
   // Files: the ones already on it (old) and new ones picked now.
   const keepFiles = (old ? old.files || [] : []).slice(), newFiles = [];
@@ -11469,12 +11559,14 @@ function openAsgForm(old, preset) {
         b.set(fr, { clientId: "", jobId: "", jobNumber: job.value.trim(), name: x.name.slice(0, 200), type: x.type.slice(0, 100), kind: kd, size: x.size, chunks: k, note: "Added with an assignment", createdAt: now, createdBy: S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" });
         await b.commit(); files.push({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }); }
       save.textContent = "Saving…";
+      const ex = await asgExtrasFetch(job.value.trim(), old && old.stageId);
       const r = old ? ref("wfAssignments", old.id) : newRef("wfAssignments"), now = Date.now();
       const a = { stageId: old ? old.stageId || "" : "", jobId: old ? old.jobId || "" : "", jobNumber: job.value.trim(), kind: kind === "crew" ? "crew" : u.role === "sub" ? "sub" : "person",
         assigneeUid: kind === "crew" ? "" : u.id, crewId: kind === "crew" ? c.id : "", assigneeName: kind === "crew" ? c.name : u.name || u.username || "",
         title: title.value.trim(), jobTitle: (findJob() || {}).title || "", clientName: client.value.trim(), address: addr.value.trim(), phone: phone.value.trim(),
         date: date.value, days: Math.max(1, Math.min(60, Math.round(num(days.value)) || 1)), instructions: instr.value.trim(), files, lineItems: li,
         ...(() => { const ids = [...ckPicked].filter((id) => ckById(id)).slice(0, 10); return { checklistIds: ids, checklists: ids.map((id) => { const c = JSON.parse(JSON.stringify(ckById(id))); ["audience", "createdAt", "createdBy", "updatedAt", "updatedBy", "active"].forEach((k) => delete c[k]); return c; }) }; })(),
+        locate: ex.locate, locateDocs: ex.locateDocs, jobPhotos: ex.jobPhotos,
         blockedBy: "", source: "app",
         status: old ? old.status : "assigned", startedAt: old ? old.startedAt || null : null, doneAt: old ? old.doneAt || null : null, doneNote: old ? old.doneNote || "" : "",
         createdAt: old ? old.createdAt || now : now, createdBy: old ? old.createdBy || "" : S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" };
@@ -11482,12 +11574,12 @@ function openAsgForm(old, preset) {
       if (old) for (const k of ["approvedAt", "approvedBy", "reviewNote", "sentBackAt", "sentBackBy"]) if (old[k] != null) data[k] = old[k];
       b.set(r, data); await b.commit();
       toast(old ? "Assignment saved" : `Sent to ${a.assigneeName}`); closeSheet();
-    } catch (e) { save.disabled = false; save.textContent = old ? "Save" : "Send"; fail(String(e && e.code || "").includes("permission") ? "Publish the database rules v104 first, then try again." : asgErrText(e)); }
+    } catch (e) { save.disabled = false; save.textContent = old ? "Save" : "Send"; fail(String(e && e.code || "").includes("permission") ? "Publish the database rules v106 first, then try again." : asgErrText(e)); }
   };
   openSheet([h("h2", { text: old ? "Edit assignment" : "New assignment" }), seg, whoBox,
     h("div", { class: "fields" },
       h("label", {}, "Date", date), h("label", {}, "Number of days", days, h("span", { class: "hint", text: "Work days from the date" })),
-      h("label", { class: "full" }, "Job number", job, jobHint, dl), h("label", { class: "full" }, "What to do", title),
+      h("label", { class: "full" }, "Job number", job, jobHint, dl, wfNote), h("label", { class: "full" }, "What to do", title),
       h("label", {}, "Client", client), h("label", {}, "Client's phone", phone), h("label", { class: "full" }, "Address", addr),
       h("label", { class: "full" }, "Instructions / notes", instr)),
     el("div", "section-title", "Line items"), h("p", { class: "note", text: "What to install or do, and how much. They never see prices." }), itemsBox,
@@ -11550,6 +11642,7 @@ function renderAsgOne(view, a) {
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
   if (!asgJb(a)) view.append(when);
+  const loc = asgLocSection(a); if (loc) view.append(loc);
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = isTemp() ? [] : asgChecklists(a);
   if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
@@ -11568,9 +11661,10 @@ function renderAsgOne(view, a) {
     h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
       h("div", { class: "grow" }, el("div", "t1", x.name), x.note ? el("div", "t2", x.note) : null))))));
   // Files
-  const fs = a.files || [];
-  view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fs.length ? ` (${fs.length})` : ""}`),
-    fs.length ? h("div", { class: "sj-photos af-grid" }, ...fs.map((f) => asgFileTile(f, fs))) : h("p", { class: "note", text: "The office hasn't shared any files for this one." })));
+  const fs = a.files || [], jp = a.jobPhotos || [], fall = fs.concat(jp);
+  view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fall.length ? ` (${fall.length})` : ""}`),
+    fs.length ? h("div", { class: "sj-photos af-grid" }, ...fs.map((f) => asgFileTile(f, fall))) : jp.length ? null : h("p", { class: "note", text: "The office hasn't shared any files for this one." }),
+    jp.length ? h("div", {}, el("div", "asg-sub", `Photos of the job (${jp.length})`), h("div", { class: "sj-photos af-grid" }, ...jp.map((f) => asgFileTile(f, fall)))) : null));
   // Photos
   const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
   file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });
