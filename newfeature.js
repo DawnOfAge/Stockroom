@@ -194,6 +194,12 @@ const UTIL_ALL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water"
 // v163: Water and Sewer are switched off for now (no slot, not needed for a valid locate). Take them out of this list to bring them back (app.js ASG_UTIL_OFF too).
 const UTIL_OFF = ["water", "sewer"];
 const UTIL = UTIL_ALL.filter(([k]) => !UTIL_OFF.includes(k));
+// v164: a utility can be "cleared" (the locator found nothing of theirs, or the note says it's clear): no sheet, and it counts as marked.
+// Stored on the job's locate as cleared{ gas: "2026-12-10" } next to utilities{ gas: true }.
+const clrOf = (L, k) => (L && L.cleared && L.cleared[k]) || "";
+// Written with every utility spelled out (false when not cleared), because the job is saved with merge and a missing key wouldn't remove an old one.
+const clrAll = (L) => Object.fromEntries(UTIL_ALL.map(([k]) => [k, clrOf(L, k) || false]));
+const utilLbl = (L, k, l) => clrOf(L, k) ? l + " · cleared" : l;
 // v160: five slots. Before that there were four boxes: "Telecom / cable" (now Bell) and "Water / sewer" (counts for both).
 const utilMap = (u) => { u = u || {}; return { gas: !!u.gas, hydro: !!u.hydro, bell: !!(u.bell ?? u.telecom), water: !!u.water, sewer: !!(u.sewer ?? u.water) }; };
 // The slots a locate sheet fills: its slot, or (older sheets) the boxes ticked on it.
@@ -2271,16 +2277,18 @@ function liveLocatePanel(j) {
   return panel("Locate", { icon: "map", sub: dig ? "This job digs: Ontario One Call" : "No digging stage on this job", action: btn(Lc.ticket ? "Edit" : "Record", () => locateSheetL(j), "ghost", { icon: "edit" }) },
     h("div", { class: "nf-locline" }, badge("loc_" + st), Lc.ticket ? el("span", null, "Ticket " + Lc.ticket) : null),
     kv([["Requested", Lc.requested ? fmtD(Lc.requested) : null], ["Marked", Lc.marked ? fmtD(Lc.marked) : null], ["Good until", exp ? fmtY(exp) : null]]),
-    Lc.ticket ? h("div", { class: "nf-inline" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util " + (utilMap(Lc.utilities)[k] ? "ok" : "pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "") + l))) : null);
+    Lc.ticket ? h("div", { class: "nf-inline" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util " + (utilMap(Lc.utilities)[k] ? "ok" : "pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "") + utilLbl(Lc, k, l)))) : null);
 }
 function locateSheetL(j) {
   const Lc = wfJob(j).locate || {}, tk = h("input", { type: "text", value: Lc.ticket || "", placeholder: "One Call ticket number" }), rq = h("input", { type: "date", value: Lc.requested || "" }), mk = h("input", { type: "date", value: Lc.marked || "" }), ex = h("input", { type: "date", value: Lc.expires || "" });
-  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: utilMap(Lc.utilities)[k] }), l }));
+  const boxes = UTIL.map(([k, l]) => ({ k, l, b: h("select", { "aria-label": l }, ...[["", "Not marked yet"], ["m", "Marked"], ["c", "Cleared"]].map(([v, t]) => h("option", { value: v, selected: (clrOf(Lc, k) ? "c" : utilMap(Lc.utilities)[k] ? "m" : "") === v }, t))) }));
   C.openSheet([h("h2", { text: "Locate · Job " + j.jobNumber }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked", mk), h("label", { class: "full" }, `Ticket's own expiry (if it says one; otherwise ${(L.settings && L.settings.locateDays) || 60} days from marking)`, ex)),
-    el("div", "section-title", "Utilities marked"), ...boxes.map((x) => h("label", { class: "check" }, x.b, " " + x.l)),
+    el("div", "section-title", "Utilities"), h("div", { class: "fields" }, ...boxes.map((x) => h("label", {}, x.l, x.b))),
     el("p", "note", "Digging stages can only be marked done while every utility is marked and the locate hasn't expired."),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
-      const loc = { ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value || null, expires: ex.value || null, utilities: Object.fromEntries(boxes.map((x) => [x.k, x.b.checked])) };
+      const loc = { ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value || null, expires: ex.value || null, utilities: Object.fromEntries(boxes.map((x) => [x.k, !!x.b.value])),
+        cleared: Object.fromEntries(boxes.filter((x) => x.b.value === "c").map((x) => [x.k, clrOf(Lc, x.k) || mk.value || today()])) };
+      if (Object.values(loc.cleared).some(Boolean) && !loc.marked) loc.marked = today(); loc.cleared = clrAll(loc);
       if (!loc.ticket && (loc.marked || loc.requested)) return C.toast("Enter the ticket number.");
       ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), until = locUntilMs(loc);
       b.set(fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), locate: loc }, !L.jobs.has(j.id)), { merge: true });
@@ -3065,7 +3073,7 @@ function liveLocPermitPanel(j, ss) {
     action: [btn("Locate sheets", () => locUploadSheet(j), "secondary", { icon: "file" }), btn(Lc && Lc.ticket ? "Edit locate" : "Add locate", () => locateSheetL(j), "ghost", { icon: "edit" }), btn(P ? "Edit permit" : "Permit", () => permitSheetL(j), "ghost")] }, msg, locDocsBlock(j),
     kv([["Locate ticket", Lc && Lc.ticket ? h("span", { class: "nf-inline" }, el("b", null, Lc.ticket), dig.length ? badge("loc_" + state) : null) : "None"], ["Requested", Lc && Lc.requested ? fmtD(Lc.requested) : null], ["Marked", Lc && Lc.marked ? fmtD(Lc.marked) : null],
       ["Valid until", exp ? `${fmtD(exp)} ${Lc.fromDocs && Lc.expires ? "(first sheet to run out)" : Lc.expires ? "(date on the ticket)" : `(${(L.settings && L.settings.locateDays) || 60} days from marking)`}` : null],
-      ["Utilities", Lc && Lc.ticket ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + (utilMap(Lc.utilities)[k] ? " ok" : " pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "Waiting · ") + l))) : null],
+      ["Utilities", Lc && Lc.ticket ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + (utilMap(Lc.utilities)[k] ? " ok" : " pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "Waiting · ") + utilLbl(Lc, k, l)))) : null],
       ["Permit", P ? h("span", { class: "nf-inline" }, h("span", { class: "nf-badge " + pk[0] }, el("i"), pk[1]), P.number ? el("span", null, P.number + (P.issued ? " · issued " + fmtD(P.issued) : "")) : null) : "Not recorded"]]));
 }
 // v113: change orders, incidents and damage reports from Onsite Tools filed on this job. Completed damage counts in Job costing.
@@ -3246,19 +3254,19 @@ const ldErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebas
 function locFromDocs(j, docs, removed) {
   const cur = Object.assign({ utilities: {} }, wfJob(j).locate || {}); if (!docs.length) return cur;
   const mk = docs.map((d) => d.marked).filter(Boolean).sort(), ex = docs.map((d) => d.expires).filter(Boolean).sort(), rq = docs.map((d) => d.requested).filter(Boolean).sort();
-  const util = utilMap(cur.utilities); if (removed) docUtils(removed).forEach((k) => { util[k] = false; }); docs.forEach((d) => docUtils(d).forEach((k) => { if (d.marked) util[k] = true; }));
-  return { ticket: cur.ticket || (docs.find((d) => d.ticket) || {}).ticket || "", requested: cur.requested || rq[0] || null, marked: mk.length ? mk[mk.length - 1] : cur.marked || null, expires: ex.length ? ex[0] : cur.expires || null, utilities: util, fromDocs: true };
+  const util = utilMap(cur.utilities); if (removed) docUtils(removed).forEach((k) => { if (!clrOf(cur, k)) util[k] = false; }); docs.forEach((d) => docUtils(d).forEach((k) => { if (d.marked) util[k] = true; }));
+  return { ticket: cur.ticket || (docs.find((d) => d.ticket) || {}).ticket || "", requested: cur.requested || rq[0] || null, marked: mk.length ? mk[mk.length - 1] : cur.marked || null, expires: ex.length ? ex[0] : cur.expires || null, utilities: util, cleared: Object.assign({}, cur.cleared || {}), fromDocs: true };
 }
 // Save the job's locate and carry its last valid moment onto the digging stages, in one write.
 function locBatch(b, j, loc) {
-  const fb = C.fb, until = locUntilMs(loc);
+  const fb = C.fb, until = locUntilMs(loc); loc = Object.assign({}, loc, { cleared: clrAll(loc) });
   b.set(fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), locate: loc }, !L.jobs.has(j.id)), { merge: true });
   jobStagesL(j.jobNumber).filter((s) => s.needsLocate && s.status !== "done").forEach((s) => b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ locateUntilMs: until })));
 }
 // v160: one slot per utility (Gas, Hydro, Bell, Water, Sewer). A PDF goes into a slot, so the utility on it is always right when it goes to an assignment.
 const slotDoc = (j, k) => { const ds = jobLocDocs(j).filter((d) => docUtils(d).includes(k)); return ds[ds.length - 1] || null; };
 function locUploadSheet(j) {
-  const days = (L.settings && L.settings.locateDays) || 60, staged = {}, box = h("div", { class: "nf-slots" }), t = today(), jt = (wfJob(j).locate || {}).ticket || "";
+  const days = (L.settings && L.settings.locateDays) || 60, staged = {}, box = h("div", { class: "nf-slots" }), t = today(), cur = wfJob(j).locate || {}, jt = cur.ticket || "";
   const saveBtn = h("button", { class: "primary", type: "button", disabled: true }, "Save");
   const upd = () => { saveBtn.disabled = !Object.keys(staged).length; fill(box, ...UTIL.map(([k, l]) => slotRow(k, l))); };
   async function pick(k, f) {
@@ -3279,13 +3287,19 @@ function locUploadSheet(j) {
       : callout(p.marked ? "info" : "warn", p.marked ? "check" : "alert", el("p", null, p.marked ? `Read from the PDF: ${[p.ticket ? "ticket " + p.ticket : "", "marked " + fmtD(p.marked), p.expires && p.expiresFrom === "ticket" ? "expires " + fmtD(p.expires) : ""].filter(Boolean).join(" · ")}. Check it before saving.` : "No locate date found in this PDF. Enter the dates from the sheet."));
     staged[k] = r; upd();
   }
+  // v164: "Cleared" instead of a sheet: the date it was cleared (and the ticket, when the job has none yet).
+  const clearIt = (k) => { const dt = h("input", { type: "date", value: t }), tk = jt || jobLocDocs(j).some((d) => d.ticket) ? null : h("input", { type: "text", placeholder: "Ticket number", maxlength: "60" });
+    staged[k] = { cleared: true, dt, tk }; upd(); };
+  const unclear = (k) => { staged[k] = { uncleared: true }; upd(); };
   function slotRow(k, l) {
-    const d = slotDoc(j, k), r = staged[k], inp = h("input", { type: "file", accept: "application/pdf,.pdf" });
+    const d = slotDoc(j, k), r = staged[k], inp = h("input", { type: "file", accept: "application/pdf,.pdf" }), cl = clrOf(cur, k);
+    if (r && (r.cleared || r.uncleared)) return clearRow(k, l, d, r, inp);
     inp.addEventListener("change", () => { const f = inp.files[0]; inp.value = ""; if (f) pick(k, f); });
     const bad = d && d.expires && d.expires < t, soon = d && d.expires && !bad && daysBetween(t, d.expires) <= 10, others = d ? docUtils(d).filter((x) => x !== k) : [];
+    if (!r && cl) return clearRow(k, l, d, null, inp, cl);
     const state = r ? el("span", "nf-chip util ok", "New sheet") : !d ? el("span", "nf-chip util pend", "Empty") : el("span", "nf-chip util " + (bad ? "bad" : soon ? "pend" : "ok"), bad ? "Ran out " + fmtD(d.expires) : d.expires ? "Until " + fmtD(d.expires) : "On file");
     return h("div", { class: "nf-slot" + (r ? " new" : d ? (bad ? " bad" : " full") : " empty"), "data-slot": k },
-      h("div", { class: "nf-slot-h" }, el("b", null, l), state, h("label", { class: "nf-slot-pick" }, ico("file"), r ? "Pick another" : d ? "Replace" : "Upload PDF", inp)),
+      h("div", { class: "nf-slot-h" }, el("b", null, l), state, h("span", { class: "nf-slot-acts" }, !r ? h("button", { class: "nf-slot-pick nf-slot-clr", type: "button", onclick: () => clearIt(k) }, "Mark cleared") : null, h("label", { class: "nf-slot-pick" }, ico("file"), r ? "Pick another" : d ? "Replace" : "Upload PDF", inp))),
       r ? (r.reading ? el("small", "nf-muted", `Reading ${r.f.name}…`) : h("div", { class: "nf-slot-b" }, h("div", { class: "nf-ldoc-h" }, el("b", null, r.f.name), el("small", "nf-muted", `${Math.round(r.f.size / 1024)} KB`),
           h("button", { class: "nf-link", type: "button", onclick: () => { delete staged[k]; upd(); } }, "Remove")), r.info,
         d ? el("small", "nf-muted", `Replaces ${d.name}${others.length ? ` in this slot only (it stays in ${utilNames(others)})` : ""}.`) : null,
@@ -3294,10 +3308,25 @@ function locUploadSheet(j) {
           el("small", null, [d.ticket ? "Ticket " + d.ticket : "", d.marked ? "marked " + fmtD(d.marked) : "", others.length ? "also in " + utilNames(others) : ""].filter(Boolean).join(" · ")))))
       : null);
   }
+  function clearRow(k, l, d, r, inp, cl) {
+    inp.addEventListener("change", () => { const f = inp.files[0]; inp.value = ""; if (f) pick(k, f); });
+    const undo = r && r.uncleared, pick2 = h("label", { class: "nf-slot-pick" }, ico("file"), d ? "Replace" : "Upload PDF", inp);
+    return h("div", { class: "nf-slot " + (undo ? "empty" : r ? "new" : "full"), "data-slot": k },
+      h("div", { class: "nf-slot-h" }, el("b", null, l), el("span", "nf-chip util " + (undo ? "pend" : "ok"), undo ? "Not cleared" : cl ? "Cleared " + fmtD(cl) : "Cleared"), h("span", { class: "nf-slot-acts" }, pick2)),
+      r && r.cleared ? h("div", { class: "nf-slot-b" }, el("small", "nf-muted", "No sheet needed: this utility counts as marked." + (d ? ` ${d.name} stays on the job.` : "")),
+          h("div", { class: "fields" }, h("label", { class: r.tk ? "" : "full" }, "Cleared on", r.dt), r.tk ? h("label", {}, "Ticket number", r.tk) : null),
+          h("button", { class: "nf-link", type: "button", onclick: () => { delete staged[k]; upd(); } }, "Cancel"))
+      : undo ? h("div", { class: "nf-slot-b" }, el("small", "nf-muted", d ? `Back to the sheet: ${d.name}.` : "This utility will need a sheet or to be cleared again."), h("button", { class: "nf-link", type: "button", onclick: () => { delete staged[k]; upd(); } }, "Keep it cleared"))
+      : h("div", { class: "nf-slot-b" }, el("small", "nf-muted", "Cleared: no sheet needed." + (d ? ` (${d.name} is also on file.)` : "")), h("button", { class: "nf-link", type: "button", onclick: () => unclear(k) }, "Not cleared after all")));
+  }
   saveBtn.onclick = async () => {
-    const ks = UTIL.map((u) => u[0]).filter((k) => staged[k]); if (!ks.length) return;
+    const all = UTIL.map((u) => u[0]).filter((k) => staged[k]); if (!all.length) return;
+    const ks = all.filter((k) => !staged[k].cleared && !staged[k].uncleared), cks = all.filter((k) => staged[k].cleared), uks = all.filter((k) => staged[k].uncleared);
     if (ks.some((k) => staged[k].reading)) return C.toast("Still reading a PDF. Try again in a moment.");
     if (ks.some((k) => !staged[k].mk.value || !staged[k].ex.value)) return C.toast("Each new sheet needs its marked date and valid-until date.");
+    if (cks.some((k) => !staged[k].dt.value)) return C.toast("Enter the date it was cleared.");
+    const ctk = (cks.map((k) => staged[k].tk && staged[k].tk.value.trim()).find(Boolean) || "").slice(0, 60);
+    if (cks.length && !jt && !ctk && !ks.some((k) => staged[k].tk.value.trim())) return C.toast("Enter the locate ticket number, so the locate counts.");
     saveBtn.disabled = true; const fb = C.fb, made = [], gone = new Set(), changed = new Map();
     try {
       for (const k of ks) {
@@ -3313,12 +3342,19 @@ function locUploadSheet(j) {
         if (!left.length) { gone.add(d.id); b.delete(fb.doc(C.db, "wfLocateDocs", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfLocateFiles", `${d.id}_${i}`)); }
         else { const u = stamp2({ slots: left, utilities: left }); changed.set(d.id, u); b.update(fb.doc(C.db, "wfLocateDocs", d.id), u); }
       });
-      locBatch(b, j, locFromDocs(j, jobLocDocs(j).filter((d) => !gone.has(d.id) && !made.some((m) => m.id === d.id)).map((d) => changed.has(d.id) ? Object.assign({}, d, changed.get(d.id)) : d).concat(made))); await b.commit();
-      C.closeSheet(); C.toast(`${made.length} locate sheet${made.length === 1 ? "" : "s"} saved`);
+      const docsNow = jobLocDocs(j).filter((d) => !gone.has(d.id) && !made.some((m) => m.id === d.id)).map((d) => changed.has(d.id) ? Object.assign({}, d, changed.get(d.id)) : d).concat(made);
+      const loc = JSON.parse(JSON.stringify(locFromDocs(j, docsNow))); loc.utilities = utilMap(loc.utilities); loc.cleared = Object.assign({}, loc.cleared || {});
+      ks.forEach((k) => { delete loc.cleared[k]; });   // a sheet put in the slot takes over from "cleared"
+      cks.forEach((k) => { loc.cleared[k] = staged[k].dt.value; loc.utilities[k] = true; if (!loc.marked || loc.marked < staged[k].dt.value) loc.marked = staged[k].dt.value; });
+      uks.forEach((k) => { delete loc.cleared[k]; loc.utilities[k] = docsNow.some((d) => d.marked && docUtils(d).includes(k)); });
+      if (!loc.ticket && ctk) loc.ticket = ctk;
+      if (cks.length || uks.length) { loc.requested = loc.requested || null; loc.expires = loc.expires || null; }
+      locBatch(b, j, loc); await b.commit();
+      C.closeSheet(); C.toast([made.length ? `${made.length} locate sheet${made.length === 1 ? "" : "s"} saved` : "", cks.length ? `${utilNames(cks)} cleared` : "", uks.length ? `${utilNames(uks)} no longer cleared` : ""].filter(Boolean).join(" · "));
     } catch (e) { saveBtn.disabled = false; upd(); C.toast(ldErr(e), 7000); }
   };
   upd();
-  C.openSheet([h("h2", { text: "Locate sheets · Job " + j.jobNumber }), el("p", "note", "One slot per utility. Put each PDF from Ontario One Call or the locator in its slot; the app reads the ticket and dates, check them, then save. The job's relocate date is the first sheet to run out, and assignments get each sheet under its utility."),
+  C.openSheet([h("h2", { text: "Locate sheets · Job " + j.jobNumber }), el("p", "note", "One slot per utility. Put each PDF from Ontario One Call or the locator in its slot; the app reads the ticket and dates, check them, then save. If a utility was cleared (in the Jobber note, say), tap Mark cleared instead: no sheet needed. The job's relocate date is the first sheet to run out, and assignments get each sheet under its utility."),
     box, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Close"), saveBtn)]);
 }
 async function openLocDoc(d) {
@@ -3846,7 +3882,7 @@ const CSS = `
 .nf-slots { display: grid; gap: 10px; margin: 8px 0 4px; } .nf-slot { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
 .nf-slot.full { border-left-color: var(--ok); } .nf-slot.bad { border-left-color: var(--out, #c0392b); } .nf-slot.new { border-left-color: var(--accent); } .nf-slot-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-slot-h > b { min-width: 52px; font-size: 1rem; }
 .nf-slot .nf-slot-pick { margin: 0 0 0 auto; flex-direction: row; font-size: .9rem; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); font-weight: 600; cursor: pointer; background: var(--surface); } .nf-slot-pick input { display: none; }
-.nf-slot-b { display: grid; gap: 8px; } .nf-chip.util.bad { background: color-mix(in srgb, var(--out, #c0392b) 14%, var(--surface)); color: var(--out, #c0392b); }
+.nf-slot-b { display: grid; gap: 8px; justify-items: start; } .nf-slot-b .fields, .nf-slot-b .nf-callout { justify-self: stretch; } .nf-slot-acts { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; } .nf-slot .nf-slot-acts .nf-slot-pick { margin: 0; } .nf-slot-clr { color: var(--ok); } .nf-chip.util.bad { background: color-mix(in srgb, var(--out, #c0392b) 14%, var(--surface)); color: var(--out, #c0392b); }
 .nf-ldocs-new { display: grid; gap: 12px; } .nf-ldoc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-ldoc-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-ldoc-h b { overflow-wrap: anywhere; } .nf-ldoc-h .nf-link { margin-left: auto; }
 .nf-frow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; } .nf-frow > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .nf-frow b { overflow-wrap: anywhere; } .nf-frow small { color: var(--muted); }
 .nf-ftile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--sunk, #eef1f4); flex: none; } .nf-ftile.k-photo { color: #2f7d4f; } .nf-ftile.k-pdf { color: #c0392b; } .nf-ftile.k-sheet { color: #2f7d4f; } .nf-ftile.k-doc { color: #2c5fa8; }

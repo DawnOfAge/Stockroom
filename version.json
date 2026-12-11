@@ -1,9 +1,10 @@
 {
-  "version": 163,
+  "version": 164,
   "date": "2026-12-11",
   "notes": [
-    "Locates: Water and Sewer are switched off for now. The slots are Gas, Hydro and Bell, and a locate is valid once those three are marked.",
-    "Sheets already saved under Water or Sewer are kept and still show on the job and its assignments."
+    "Locates: a utility can now be marked Cleared (when the Jobber note or the locator says it's clear). No sheet needed, and it counts as marked, so the locate isn't red.",
+    "In Workflow, open a job, tap Locate sheets, then Mark cleared on that utility. Edit locate has a Not marked yet / Marked / Cleared choice for each utility too.",
+    "Cleared utilities show as \"\u2713 Bell \u00b7 cleared\" on the job and on its assignments."
   ],
   "releases": [
     {

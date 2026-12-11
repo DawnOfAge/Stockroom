@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 163; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 164; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11706,7 +11706,7 @@ const asgAddDay = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); 
 function asgExtrasFrom(x) {
   const L = x.loc && (x.loc.ticket || x.loc.marked) ? x.loc : null, util = asgUtilMap(L && L.utilities);
   const locate = L || x.digs ? { ticket: L ? String(L.ticket || "").slice(0, 60) : "", requested: (L && L.requested) || "", marked: (L && L.marked) || "",
-    until: L ? L.expires || (L.marked ? asgAddDay(L.marked, Number(x.locateDays) || 60) : "") : "", utilities: Object.fromEntries(ASG_UTIL.map(([k]) => [k, !!util[k]])), digs: !!x.digs } : null;
+    until: L ? L.expires || (L.marked ? asgAddDay(L.marked, Number(x.locateDays) || 60) : "") : "", utilities: Object.fromEntries(ASG_UTIL.map(([k]) => [k, !!util[k]])), cleared: Object.fromEntries(ASG_UTIL.filter(([k]) => L && L.cleared && L.cleared[k]).map(([k]) => [k, true])), digs: !!x.digs } : null;
   const slotAt = (d) => { const i = ASG_UTIL_ALL.findIndex((u) => u[0] === asgDocUtils(d)[0]); return i < 0 ? 9 : i; };
   const locateDocs = (x.ldocs || []).slice().sort((a, b) => slotAt(a) - slotAt(b) || String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 20)
     .map((d) => ({ id: d.id, name: String(d.name || "Locate sheet").slice(0, 200), kind: "pdf", type: "application/pdf", src: "loc", chunks: d.chunks, size: d.size || 0, marked: d.marked || "", expires: d.expires || "", utilities: asgDocUtils(d).slice(0, 5), slots: asgDocUtils(d).slice(0, 5) }));
@@ -11751,7 +11751,7 @@ function asgLocSection(a) {
     st ? h("div", { class: "asg-loc-main" }, el("span", "asg-loc-ic", bad ? "!" : "✓"), h("div", {}, el("b", null, st.head),
       el("small", null, bad ? (L.digs ? "Don't dig. Call the office." : "Don't dig until it's valid. Call the office.") : st.short ? `It runs out before the last day of work. Don't dig after ${fmtDay(st.short)}.` : "Every utility is marked."))) : null,
     L && (L.ticket || L.marked) ? h("dl", { class: "kv" }, ...[["Ticket", L.ticket], ["Marked", L.marked ? fmtDay(L.marked) : ""], ["Good until", L.until ? fmtDay(L.until) : ""]].filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": "", text: v })])) : null,
-    L ? h("div", { class: "asg-util" }, ...ASG_UTIL.map(([k, l]) => { const y = asgUtilMap(L.utilities)[k]; return el("span", "asg-u " + (y ? "y" : "n"), (y ? "✓ " : "✗ ") + l); })) : null,
+    L ? h("div", { class: "asg-util" }, ...ASG_UTIL.map(([k, l]) => { const y = asgUtilMap(L.utilities)[k]; return el("span", "asg-u " + (y ? "y" : "n"), (y ? "✓ " : "✗ ") + l + (y && L.cleared && L.cleared[k] ? " · cleared" : "")); })) : null,
     ld.length ? h("div", {}, el("div", "asg-sub", `Locate sheets (${ld.length})`), h("div", { class: "sj-photos af-grid" }, ...ld.map((f) => asgFileTile(f, ld, null, [asgUtilNames(f), f.expires ? "until " + fmtDay(f.expires) : ""].filter(Boolean).join(" · "))))) : null);
 }
 async function asgAppCancel(a) {
