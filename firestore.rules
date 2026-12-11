@@ -1,4 +1,4 @@
-// stockroom-rules v110: check this line in the Firebase console to see which version is live.
+// stockroom-rules v111: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -6,7 +6,8 @@ rules_version = '2';
 // foreman (view items, check out for themselves, see their own checkouts),
 // labourer (their own profile records only: time off, write-ups, PPE, damage and warranty),
 // temp (temp worker: their crew's assignments, read-only, and their own punches),
-// sub (subcontractor: only their own subJobs and subInvoices).
+// sub (subcontractor: only their own subJobs and subInvoices),
+// dispatch (dispatcher, v111: the Dispatch board and Messages only; no prices, pay or stock).
 // Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -17,7 +18,10 @@ service cloud.firestore {
     // inApp: any signed-in, turned-on account. active: everyone except subcontractors, who only
     // see their own subcontractor jobs and invoices (and their own profile).
     function inApp() { return signedIn() && exists(profilePath()) && me().active == true; }
-    function active() { return inApp() && !(me().role in ['sub', 'labourer', 'temp']); }
+    function active() { return inApp() && !(me().role in ['sub', 'labourer', 'temp', 'dispatch']); }
+    // v111: dispatchers see crews, trucks, today's schedule and where the crews are. Nothing else.
+    function isDispatch() { return inApp() && me().role == 'dispatch'; }
+    function dispView() { return isAdmin() || isDispatch(); }
     // self: anyone on the team (labourers too, not subcontractors), for reading and answering their OWN records.
     function self() { return inApp() && me().role != 'sub'; }
     function isSub() { return inApp() && me().role == 'sub'; }
@@ -43,7 +47,7 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
-      allow read: if active() || (signedIn() && request.auth.uid == uid)
+      allow read: if active() || isDispatch() || (signedIn() && request.auth.uid == uid)
         // v107: labourers and temps see their own crew's foreman (for the name on their assignments).
         || (inApp() && me().role in ['labourer', 'temp'] && me().crewId is string && me().crewId != '' && resource.data.role == 'foreman' && resource.data.crewId == me().crewId);
       // The very first account becomes admin; after that only admins add people.
@@ -678,6 +682,18 @@ service cloud.firestore {
       }
     }
 
+    // v111: where the crews are. Each phone writes its own spot while its person is on the clock
+    // (crew phones only; the app deletes it at punch out). Dispatch and admins read them.
+    match /wfLoc/{uid} {
+      allow read: if dispView() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if self() && request.auth.uid == uid && !(me().role in ['admin', 'staff', 'fieldmgr', 'dispatch'])
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'acc', 'spd', 'hdg', 'at', 'still', 'crewId', 'name', 'truck'])
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && request.resource.data.at is int && request.resource.data.at <= request.time.toMillis() + 300000
+        && request.resource.data.crewId == me().get('crewId', '');
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+
     // Jobsite inspection form versions: admins publish, Field Managers read the one in use. Never edited.
     match /wfForms/{id} {
       allow read: if isAdmin() || isFM();
@@ -780,7 +796,7 @@ service cloud.firestore {
     // Job schedule: one job per crew per day. Everyone signed in sees it; admins plan it.
     match /schedule/{id} {
       // Labourers read only their own crew's days (the time clock checks today's job address).
-      allow read: if active() || (self() && resource.data.crewId == me().crewId);
+      allow read: if active() || isDispatch() || (self() && resource.data.crewId == me().crewId);
       allow write: if isAdmin();
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
@@ -862,14 +878,14 @@ service cloud.firestore {
 
     // ProCore alerts: admins post them; everyone signed in reads them. Not deletable.
     match /alerts/{id} {
-      allow read: if active();
+      allow read: if active() || isDispatch();
       allow create, update: if isAdmin();
       allow delete: if false;
     }
     // Signed copies of alerts, one per person per alert ({alertId}_{uid}). Permanent.
     match /alertSigns/{id} {
-      allow read: if isAdmin() || (active() && resource.data.uid == request.auth.uid);
-      allow create: if active() && request.resource.data.uid == request.auth.uid
+      allow read: if isAdmin() || ((active() || isDispatch()) && resource.data.uid == request.auth.uid);
+      allow create: if (active() || isDispatch()) && request.resource.data.uid == request.auth.uid
         && id == request.resource.data.alertId + '_' + request.auth.uid
         && exists(/databases/$(database)/documents/alerts/$(request.resource.data.alertId));
       allow update, delete: if false;
@@ -992,7 +1008,7 @@ service cloud.firestore {
     }
 
     match /trucks/{t} {
-      allow read: if isStaff() || (active() && resource.data.assignedUid == request.auth.uid);
+      allow read: if isStaff() || isDispatch() || (active() && resource.data.assignedUid == request.auth.uid);
       allow create, delete: if isStaff();
       // The truck's driver may update the odometer reading, nothing else.
       allow update: if isStaff()

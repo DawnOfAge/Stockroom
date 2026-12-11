@@ -1,9 +1,10 @@
 {
-  "version": 174,
+  "version": 175,
   "date": "2026-12-11",
   "notes": [
-    "New: Messages. Send messages and pictures to anyone on the team, one-on-one or in a group. Tap the speech bubble at the top, or Messages on Home.",
-    "Profile pictures come from the Employees picture. Temp workers don't have Messages."
+    "New: Dispatch. A live map and board showing each crew as in the yard, on route, on site, stopped or offline, with distance and time to today's job.",
+    "New role: Dispatcher. They see only Dispatch and Messages.",
+    "Foremen and truck drivers: while you're on the clock and the app is open, your phone shares its location with dispatch. It stops when you punch out."
   ],
   "releases": [
     {

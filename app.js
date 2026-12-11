@@ -18,9 +18,9 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 174; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 175; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
-const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
+const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
 // ---------- small helpers ----------
 function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
@@ -270,7 +270,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -288,6 +288,14 @@ function listen(q, fn) {
 function startData() {
   stopData();
   startChatData();
+  if (isDispatch()) {   // dispatchers: crews, people, trucks, the schedule and where the crews are. Nothing else.
+    const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); dpRefresh(); if (S.view === "home") render(); });
+    listen(col("users"), (s) => { S.users = docs(s); dpRefresh(); if (S.view !== "dispatch" && S.view !== "messages") render(); });
+    listen(col("trucks"), (s) => { S.trucks = docs(s); dpRefresh(); });
+    listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; dpRefresh(); });
+    startSchedData(); startAlertData(); startDispatchData(); return;
+  }
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isTemp()) {   // temp workers: crew names, their crew's assignments and their own punches
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
@@ -316,6 +324,7 @@ function startData() {
   startInspectionData();
   startWarrantyVisitData();
   startCcoData();
+  startDispatchData();
   startIncidentData();
   startSchedData();
   startFleetData();
@@ -327,7 +336,7 @@ function startData() {
     (s) => { S.toolLoans = docs(s).sort((a, b) => b.at - a.at); });
   const truckSort = (a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true });
   listen(isStaff() ? col("trucks") : fb.query(col("trucks"), fb.where("assignedUid", "==", S.user.uid)),
-    (s) => { S.trucks = docs(s).sort(truckSort); render(); });
+    (s) => { S.trucks = docs(s).sort(truckSort); locSync(); render(); });
   if (!isSub() && !isTemp() && !isLab()) S.unsubs.push(fb.onSnapshot(col("wfEquip"), (s) => { S.equip = docs(s).sort(truckSort); S.equipErr = ""; if (S.view === "fleet" || S.view === "trucks" || (S.view === "admintools" && S.atTab === "trucks")) render(); eqSheetRefresh(); },
     (e) => { console.warn(e); S.equipErr = String(e.code || "").includes("permission") ? "rules" : "load"; }));
   if (isStaff()) {
@@ -384,19 +393,20 @@ const ICONS = {
 function allowedViews() {
   if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill", "messages"];
   if (isTemp()) return ["home", "asg", "clfill"];
+  if (isDispatch()) return ["home", "dispatch", "messages"];
   if (isLab()) return ["home", "receipts", "asg", "clfill", "messages"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "ccoform", "messages", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "ccoform", "messages", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() ? ["dispatch"] : [], isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
   return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "ccoform", "messages", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["messages", "supinv", "receipts", "warranty", "ccoform", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["dispatch", "messages", "supinv", "receipts", "warranty", "ccoform", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { messages: "home", ccoform: "onsite", warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { dispatch: "dispatch", messages: "messages", ccoform: "onsite", warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -424,8 +434,10 @@ function renderDeskNav() {
   const sub = (label, onclick, active, tag) => h("button", { type: "button", class: "dn-sub", "aria-current": active ? "page" : null, onclick }, el("span", "dn-l", label), tagEl(tag));
   const out = [top("home", "Home", () => go("home"))];
   if (isTemp()) { out.push(top("asg", "Assignments", () => openAsg(null))); box.replaceChildren(...out); return; }
-  if (isLab()) { if (S.asg.length) out.push(top("asg", "Assignments", () => openAsg(null), S.asg.some((a) => a.status === "assigned") ? ["out", "New"] : null)); box.replaceChildren(...out); return; }
-  if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); box.replaceChildren(...out); return; }
+  const msgTop = () => { const un = chatUnread(); return top("messages", "Messages", () => { S.chatId = null; S.chatDraft = null; go("messages"); }, un ? ["acc", String(un)] : null); };
+  if (isDispatch()) { out.push(top("dispatch", "Dispatch", () => go("dispatch")), msgTop()); box.replaceChildren(...out); return; }
+  if (isLab()) { if (S.asg.length) out.push(top("asg", "Assignments", () => openAsg(null), S.asg.some((a) => a.status === "assigned") ? ["out", "New"] : null)); out.push(msgTop()); box.replaceChildren(...out); return; }
+  if (isSub()) { subSections().forEach((x) => out.push(h("button", { type: "button", class: "dn-item", "aria-current": S.view === x.key || (S.view === "subjob" && x.key === "subjobs") ? "page" : null, onclick: x.go }, h("span", { class: "dn-ic" }, homeIcon(x.key)), el("span", "dn-l", x.name), tagEl(x.tag)))); out.push(msgTop()); box.replaceChildren(...out); return; }
   for (const sct of toolkitSections()) {
     out.push(top(sct.key, sct.name, sct.go, sct.key === cur ? null : sct.tag));
     if (sct.key === "stockroom" && cur === "stockroom") {
@@ -508,7 +520,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform" || S.view === "ccoform" || S.view === "messages") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform" || S.view === "ccoform" || S.view === "messages" || S.view === "dispatch") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -528,11 +540,13 @@ function render() {
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
   osFabSync(); chatBadge(); if (S.view !== "messages") { document.body.classList.remove("im-open"); S.imRoot = null; S.imParts = null; }
+  if (S.view !== "dispatch") S.dp = null;
+  document.body.classList.toggle("is-disp", isDispatch());
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ messages: renderMessages, supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, ccoform: renderCcoForm, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ dispatch: renderDispatch, messages: renderMessages, supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, ccoform: renderCcoForm, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -1598,7 +1612,7 @@ function openUserForm(u) {
     if (!name) { err.textContent = "Enter their name."; err.hidden = false; return; }
     if (u) {
       const upd = { name, role: self ? "admin" : role, crewId, active: self ? true : $("u-active").checked };
-      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "temp", "admin", "staff", "fieldmgr"].includes(role);
+      if (!self && $("u-fm")) upd.fieldManager = $("u-fm").checked && !["sub", "labourer", "temp", "admin", "staff", "fieldmgr", "dispatch"].includes(role);
       fb.updateDoc(ref("users", u.id), upd).catch((e) => toast(errText(e)));
       // Keep their Employees file on the same crew (the Leaderboards and labour reports use it).
       if (isAdmin() && role !== "sub") {
@@ -9516,7 +9530,7 @@ function openCircleCheck(t) {
   locBtn.onclick = () => findLoc(true);
   (async () => { try { const s = await navigator.permissions.query({ name: "geolocation" }); if (s.state === "granted") findLoc(false); } catch (e) {} })();
   const odo = odoInput(t);
-  const drivers = S.users.filter((u) => u.active && !["sub", "labourer", "temp"].includes(u.role) && u.id !== S.user.uid).sort((a, b) => (b.id === t.assignedUid) - (a.id === t.assignedUid) || (a.name || "").localeCompare(b.name || ""));
+  const drivers = S.users.filter((u) => u.active && !["sub", "labourer", "temp", "dispatch"].includes(u.role) && u.id !== S.user.uid).sort((a, b) => (b.id === t.assignedUid) - (a.id === t.assignedUid) || (a.name || "").localeCompare(b.name || ""));
   const driver = h("select", {}, h("option", { value: "" }, "Me"), ...drivers.map((u) => h("option", { value: u.id }, u.name + (u.id === t.assignedUid ? " (assigned)" : ""))));
   const drvNote = h("p", { class: "note", hidden: "", text: "They'll be asked to review this report and countersign before they drive." });
   driver.onchange = () => { drvNote.hidden = !driver.value; };
@@ -9632,7 +9646,7 @@ function openCircleCheckDoc(c) {
       t && canCircleCheck(t) ? h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); setTimeout(() => openCircleCheck(t), 250); } }, "Do a new circle check") : null),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
-const canCircleCheck = () => !!(S.me && !["sub", "labourer", "temp"].includes(S.me.role));
+const canCircleCheck = () => !!(S.me && !["sub", "labourer", "temp", "dispatch"].includes(S.me.role));
 function openCcCountersign(c) {
   const sp = signaturePad(); const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Countersign the circle check" }), ccDocument(c),
@@ -11360,7 +11374,7 @@ function startChatData() {
     S.chats = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); S.chatsLoaded = true; S.chatErr = null;
     if (prev) for (const c of S.chats) if ((c.lastAt || 0) > (prev.get(c.id) || 0) && c.lastBy !== uid && !(S.view === "messages" && S.chatId === c.id && !document.hidden))
       toast(`${c.type === "group" ? chatTitle(c) + " · " : ""}${(c.lastByName || "").split(" ")[0]}: ${c.lastText || ""}`.slice(0, 110));
-    chatBadge(); if (S.view === "messages") chatRefresh(); else if (S.view === "home") render();
+    chatBadge(); renderDeskNav(); if (S.view === "messages") chatRefresh(); else if (S.view === "home") render();
   }, (e) => { console.warn(e); S.chatsLoaded = true; S.chatErr = chatErrMsg(e); chatRefresh(); }));
   S.unsubs.push(() => { if (chatMsgUnsub) chatMsgUnsub(); chatMsgUnsub = null; chatMsgFor = null; S.chatMsgs = []; });
 }
@@ -11641,6 +11655,197 @@ function chatInfoSheet() {
     h("div", { class: "im-plist" }, ...(c.members || []).map((m) => { const p = chatPerson(m); return h("div", { class: "im-prow static" }, avatar(p, "im-av"), h("span", { class: "im-mid" }, h("span", { class: "im-name", "data-notr": "" }, m === S.user.uid ? `${p.name} (you)` : p.name), el("span", "im-prev", [ROLE_LABEL[p.role] || "", p.crew].filter(Boolean).join(" · ")))); })),
     err, h("div", { class: "actions" }, add, leave, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))));
 }
+// ===== Dispatch (v175). Crew phones share where they are while their person is on the clock (foremen and truck drivers),
+// and the Dispatch board shows each crew's status (in the yard, on route, on site, stopped, offline) and how far they are from today's job.
+const isDispatch = () => !!(S.me && S.me.role === "dispatch");
+const dispOk = () => !!S.me && (isAdmin() || isDispatch());
+const DP_SPEED = 45, DP_ROAD = 1.3, DP_FRESH = 12 * 60e3, DP_STILL = 5 * 60e3;   // average km/h in town, road vs straight line, how old a spot can be
+const r5 = (x) => Math.round(x * 1e5) / 1e5;
+let locWatch = null, locAnchor = null, locLast = null, locLastW = null, locWriteAt = 0;
+const locShares = () => !!S.me && !!S.user && !S.rolePv && !["admin", "staff", "fieldmgr", "dispatch", "sub"].includes(S.me.role)
+  && (S.me.role === "foreman" || (S.trucks || []).some((t) => t.assignedUid === S.user.uid));
+function locSync() {
+  const on = locShares() && S.punchLoaded && !!tcOpen() && !!navigator.geolocation;
+  if (on && locWatch == null) locWatch = navigator.geolocation.watchPosition(locFix, (e) => { if (e && e.code === 1) locStop(false); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 60000 });
+  else if (!on && locWatch != null) locStop(S.punchLoaded && !tcOpen());
+}
+function locStop(del) {
+  if (locWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(locWatch);
+  locWatch = null; locAnchor = null; locLast = null; locLastW = null; locWriteAt = 0;
+  if (del && S.user && !S.rolePv) fb.deleteDoc(ref("wfLoc", S.user.uid)).catch(() => {});
+}
+function locFix(p) {
+  const c = p.coords, now = Date.now(), pt = { lat: r5(c.latitude), lng: r5(c.longitude) };
+  if (!locAnchor || tcDist(locAnchor, pt) > 120) locAnchor = { lat: pt.lat, lng: pt.lng, at: now };
+  const spd = c.speed != null && c.speed >= 0 ? c.speed : locLast ? tcDist(locLast, pt) / Math.max(1, (now - locLast.at) / 1000) : 0;
+  locLast = { lat: pt.lat, lng: pt.lng, at: now };
+  const moved = !locLastW || tcDist(locLastW, pt) > 150;
+  if (now - locWriteAt < 20000 || (!moved && now - locWriteAt < 60000)) return;
+  locWriteAt = now; locLastW = pt;
+  const t = (S.trucks || []).find((x) => x.assignedUid === S.user.uid);
+  fb.setDoc(ref("wfLoc", S.user.uid), { lat: pt.lat, lng: pt.lng, acc: Math.round(c.accuracy || 0), spd: Math.round(spd * 10) / 10, hdg: c.heading != null && !isNaN(c.heading) ? Math.round(c.heading) : -1,
+    at: now, still: locAnchor.at, crewId: S.me.crewId || "", name: S.me.name || "", truck: t ? String(t.name || "").slice(0, 60) : "" }).catch((e) => console.warn("location", e));
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { locWriteAt = 0; locSync(); } });
+// Data for the board
+function startDispatchData() {
+  if (!dispOk()) return;
+  S.unsubs.push(fb.onSnapshot(col("wfLoc"), (s) => { S.locs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.locsLoaded = true; S.locErr = null; dpRefresh(); if (S.view === "home") render(); },
+    (e) => { console.warn(e); S.locsLoaded = true; S.locErr = String(e.code || "").includes("permission") ? "The office needs to publish the latest rules (v111) before crew locations show here." : errText(e); dpRefresh(); }));
+}
+const dpYard = () => { const t = tcSet(); return t.shopLat != null ? { lat: t.shopLat, lng: t.shopLng } : null; };
+const dpGeo = new Map();
+function dpJobPt(job) {
+  if (!job) return null;
+  if (job.lat != null && job.geoAddr === job.address) return { lat: job.lat, lng: job.lng };
+  if (!job.address) return null;
+  const k = job.address.trim().toLowerCase();
+  if (!dpGeo.has(k)) { dpGeo.set(k, null); tcGeocode(job.address).then((g) => { if (g) { dpGeo.set(k, g); dpRefresh(); } }); }
+  return dpGeo.get(k) || (job.lat != null ? { lat: job.lat, lng: job.lng } : null);
+}
+const DP_COLORS = ["#2a7de1", "#e0484f", "#1f9d74", "#9b59d0", "#e08a1e", "#0aa2b5", "#c2417e", "#6b8e23"];
+const dpColor = (crew) => crew.color || DP_COLORS[Math.max(0, schedCrews().findIndex((c) => c.id === crew.id)) % DP_COLORS.length];
+const DP_ST = { route: ["On route", "route"], site: ["On site", "site"], yard: ["In the yard", "yard"], stop: ["Stopped", "stop"], off: ["Offline", "off"] };
+function dpStatus(crew) {
+  const now = Date.now(), job = schedAt(dayKey(), crew.id), jp = dpJobPt(job);
+  const members = (S.users || []).filter((u) => u.crewId === crew.id && u.active !== false), fm = members.find((u) => u.role === "foreman") || null;
+  const locs = (S.locs || []).filter((l) => l.crewId === crew.id || members.some((m) => m.id === l.id)).sort((a, b) => b.at - a.at);
+  const fresh = locs.filter((l) => now - l.at < DP_FRESH), loc = (fm && fresh.find((l) => l.id === fm.id)) || fresh[0] || null;
+  const truck = (S.trucks || []).find((t) => t.assignedUid && (loc ? t.assignedUid === loc.id : members.some((m) => m.id === t.assignedUid))) || null;
+  const out = { crew, job, jp, fm, members, loc, last: locs[0] || null, truck, color: dpColor(crew), key: "off" };
+  if (!loc) return out;
+  const yard = dpYard(), rad = num(tcSet().radius) || 300, tol = Math.min(loc.acc || 0, 150);
+  out.dJob = jp ? tcDist(loc, jp) : null; out.dYard = yard ? tcDist(loc, yard) : null;
+  if (out.dJob != null && out.dJob <= rad + tol) out.key = "site";
+  else if (out.dYard != null && out.dYard <= rad + tol) out.key = "yard";
+  else if (now - (loc.still || loc.at) > DP_STILL && (loc.spd || 0) < 2) out.key = "stop";
+  else out.key = "route";
+  if (out.dJob != null && out.key !== "site") { const km = out.dJob * DP_ROAD / 1000; out.km = km; out.min = Math.max(1, Math.round(km / DP_SPEED * 60)); out.eta = now + out.min * 60e3; }
+  if (jp && yard && out.dJob != null) { const span = tcDist(yard, jp); out.prog = out.key === "site" ? 1 : span > 0 ? Math.max(0, Math.min(1, 1 - out.dJob / span)) : 0; }
+  return out;
+}
+const dpAgo = (ms) => { const m = Math.round((Date.now() - ms) / 60e3); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min ago` : fmtDay(dayKey(new Date(ms))); };
+const dpMins = (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+const dpKm = (km) => km < 10 ? km.toFixed(1) + " km" : Math.round(km) + " km";
+function dpAll() { return schedCrews().map(dpStatus); }
+// Dispatcher's home: only Dispatch and Messages.
+function renderDispHome(view) {
+  $("viewTitle").textContent = "ProCore Toolkit";
+  const hr = new Date().getHours(), all = dpAll(), n = (k) => all.filter((x) => x.key === k).length, un = chatUnread();
+  view.replaceChildren(h("section", { class: "home-hello" },
+    h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
+    h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.dispatch), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))),
+    el("div", "section-title", "Sections"),
+    h("div", { class: "section-list" },
+      h("button", { class: "section-row", type: "button", onclick: () => go("dispatch") }, h("span", { class: "sr-icon ic-dispatch" }, homeIcon("dispatch")),
+        h("span", { class: "sr-text" }, el("span", "sr-name", "Dispatch"), el("span", "sr-desc", [n("route") ? `${n("route")} on route` : "", n("site") ? `${n("site")} on site` : "", n("yard") ? `${n("yard")} in the yard` : "", n("stop") ? `${n("stop")} stopped` : ""].filter(Boolean).join(" · ") || "Where every crew is, and how long until they reach the job")),
+        n("stop") ? el("span", "tag low", `${n("stop")} stopped`) : el("span", "sr-go", "Open ›")),
+      h("button", { class: "section-row", type: "button", onclick: () => go("messages") }, h("span", { class: "sr-icon ic-messages" }, homeIcon("messages")),
+        h("span", { class: "sr-text" }, el("span", "sr-name", "Messages"), el("span", "sr-desc", un ? `${un} unread` : "Message the crews, one-on-one or in a group")),
+        un ? el("span", "tag acc", `${un} new`) : el("span", "sr-go", "Open ›"))));
+}
+// The board. It builds the map once and then updates markers and cards in place.
+let dpLeaflet = null;
+function dpLoadMap() {
+  if (window.L) return Promise.resolve(window.L);
+  if (dpLeaflet) return dpLeaflet;
+  dpLeaflet = new Promise((res, rej) => {
+    if (!document.querySelector('link[href="vendor/leaflet/leaflet.css"]')) document.head.append(h("link", { rel: "stylesheet", href: "vendor/leaflet/leaflet.css" }));
+    const s = h("script", { src: "vendor/leaflet/leaflet.js" }); s.onload = () => res(window.L); s.onerror = () => { dpLeaflet = null; rej(new Error("map")); }; document.head.append(s);
+  });
+  return dpLeaflet;
+}
+function renderDispatch(view) {
+  $("viewTitle").textContent = "Dispatch";
+  const mapBox = h("div", { class: "dp-map", role: "region", "aria-label": "Map of crews" });
+  const root = h("div", { class: "dp" },
+    h("div", { class: "dp-top" }, h("div", {}, el("h2", "dp-h", "Dispatch"), el("div", "dp-date", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" }))),
+      h("span", { class: "dp-live" }, el("i"), el("span", "dp-live-t", "Live"))),
+    h("div", { class: "dp-kpis", role: "group", "aria-label": "Filter by status" }),
+    h("div", { class: "dp-main" }, h("div", { class: "dp-mapwrap" }, mapBox, el("div", "dp-legend")), h("div", { class: "dp-list" })));
+  view.replaceChildren(root);
+  S.dp = { root, mapBox, map: null, layers: null, fitted: false, filter: S.dp && S.dp.filter || "" };
+  dpRefresh();
+  dpLoadMap().then((L) => {
+    if (!S.dp || S.dp.mapBox !== mapBox || !mapBox.isConnected) return;
+    const map = L.map(mapBox, { zoomControl: true, attributionControl: true, scrollWheelZoom: true }).setView([45.42, -75.69], 10);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
+    S.dp.map = map; S.dp.layers = L.layerGroup().addTo(map);
+    const lum = (() => { const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); return m ? (+m[0] * 299 + +m[1] * 587 + +m[2] * 114) / 1000 : 255; })();
+    mapBox.classList.toggle("dark", lum < 100);
+    dpRefresh(); setTimeout(() => map.invalidateSize(), 200);
+  }).catch(() => { mapBox.replaceChildren(h("p", { class: "note dp-nomap", text: "The map couldn't load. The crew list below still updates." })); });
+}
+function dpRefresh() {
+  const D = S.dp; if (S.view !== "dispatch" || !D || !D.root.isConnected) return;
+  const all = dpAll(), cnt = (k) => all.filter((x) => x.key === k).length;
+  // Status chips (they filter the list)
+  D.root.querySelector(".dp-kpis").replaceChildren(...["route", "site", "yard", "stop", "off"].map((k) => h("button", { class: "dp-kpi st-" + k + (D.filter === k ? " on" : ""), type: "button", "aria-pressed": D.filter === k ? "true" : "false",
+    onclick: () => { D.filter = D.filter === k ? "" : k; dpRefresh(); } }, el("b", null, String(cnt(k))), el("span", null, DP_ST[k][0]))));
+  const latest = Math.max(0, ...(S.locs || []).map((l) => l.at));
+  D.root.querySelector(".dp-live-t").textContent = latest ? `Live · last update ${dpAgo(latest)}` : "Live";
+  D.root.querySelector(".dp-live").classList.toggle("on", !!latest && Date.now() - latest < DP_FRESH);
+  const list = D.root.querySelector(".dp-list");
+  const order = { stop: 0, route: 1, yard: 2, site: 3, off: 4 };
+  const rows = all.filter((x) => !D.filter || x.key === D.filter).sort((a, b) => order[a.key] - order[b.key] || (a.min || 0) - (b.min || 0) || (a.crew.name || "").localeCompare(b.crew.name || ""));
+  const msgs = [];
+  if (S.locErr) msgs.push(h("p", { class: "error", text: S.locErr }));
+  if (!dpYard()) msgs.push(h("p", { class: "note", text: isAdmin() ? "Pin the shop (yard) in Timesheets › Time clock settings so the board knows when a crew is in the yard." : "The office hasn't pinned the yard yet, so \"In the yard\" can't show." }));
+  if (!schedCrews().length) msgs.push(h("p", { class: "note", text: "No crews yet." }));
+  list.replaceChildren(...msgs, ...rows.map(dpCard), rows.length || !all.length ? null : h("p", { class: "note", text: "No crews with this status right now." }));
+  dpDrawMap(all);
+}
+function dpCard(x) {
+  const st = DP_ST[x.key], job = x.job, who = x.fm ? x.fm.name : (x.members[0] || {}).name;
+  const ago = x.loc ? dpAgo(x.loc.at) : x.last ? `last seen ${dpAgo(x.last.at)}` : "not sharing yet";
+  let big = null;
+  if (x.key === "route" && x.min != null) big = h("div", { class: "dp-eta" }, h("div", {}, el("b", null, dpMins(x.min)), el("span", null, " away")),
+    el("small", null, `${dpKm(x.km)} by road · arrives about ${tcClock(x.eta)}`));
+  else if (x.key === "site") big = h("div", { class: "dp-eta ok" }, h("div", {}, el("b", null, "On site")), el("small", null, x.loc.still ? `since ${tcClock(x.loc.still)}` : ""));
+  else if (x.key === "stop") big = h("div", { class: "dp-eta low" }, h("div", {}, el("b", null, `Stopped ${dpMins(Math.max(1, Math.round((Date.now() - x.loc.still) / 60e3)))}`)),
+    el("small", null, x.km != null ? `${dpKm(x.km)} from the job · about ${dpMins(x.min)} away` : "Not at the yard or a job"));
+  else if (x.key === "yard") big = h("div", { class: "dp-eta" }, h("div", {}, el("b", null, "In the yard")), el("small", null, x.km != null ? `Job is ${dpKm(x.km)} away · about ${dpMins(x.min)} drive` : ""));
+  else big = h("div", { class: "dp-eta off" }, h("div", {}, el("b", null, "No location")), el("small", null, x.last ? `Last seen ${dpAgo(x.last.at)}` : "Shows once the foreman punches in with the app open"));
+  const prog = x.prog != null && x.key !== "off" ? h("div", { class: "dp-track", "aria-hidden": "true" }, el("span", "dp-yard", "Yard"), h("div", { class: "dp-bar" }, h("i", { style: `width:${Math.round(x.prog * 100)}%` }), h("em", { style: `left:${Math.round(x.prog * 100)}%` })), el("span", "dp-jobend", "Job")) : null;
+  const msg = x.fm && x.fm.id !== S.user.uid ? h("button", { class: "secondary", type: "button", onclick: () => chatStartWith([x.fm.id]) }, "Message") : null;
+  const dir = job && job.address ? h("button", { class: "secondary", type: "button", onclick: () => window.open("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(job.address), "_blank", "noopener") }, "Directions") : null;
+  const show = x.loc || x.jp ? h("button", { class: "secondary", type: "button", onclick: () => dpFocus(x) }, "Show on map") : null;
+  return h("article", { class: "dp-card st-" + st[1], style: `--crew:${x.color}` },
+    h("div", { class: "dp-c1" }, h("span", { class: "dp-crew" }, el("i"), x.crew.name), x.truck ? el("span", "dp-truck", "🚚 " + (x.truck.name || "Truck")) : null, el("span", "dp-pill st-" + st[1], st[0])),
+    el("div", "dp-c2", [who, ago].filter(Boolean).join(" · ")),
+    job ? h("div", { class: "dp-job" }, el("b", null, schedLabel(job)), el("span", null, job.address || "No address")) : h("div", { class: "dp-job none" }, el("span", null, "No job scheduled today")),
+    big, prog, h("div", { class: "dp-btns" }, msg, show, dir));
+}
+function dpIcon(L, html, cls, size) { return L.divIcon({ html, className: "dp-ic " + cls, iconSize: size, iconAnchor: [size[0] / 2, size[1] / 2] }); }
+function dpDrawMap(all) {
+  const D = S.dp; if (!D || !D.map || !window.L) return;
+  const L = window.L, g = D.layers, pts = []; g.clearLayers();
+  const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const yard = dpYard();
+  if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>', "dp-yardmk", [34, 34]), title: "Yard", keyboard: false, zIndexOffset: -100 }).bindTooltip(esc(tcSet().shopName || "Yard")).addTo(g); pts.push([yard.lat, yard.lng]); }
+  for (const x of all) {
+    if (D.filter && x.key !== D.filter) continue;
+    const ini = esc((x.crew.name || "?").replace(/crew/i, "").trim().slice(0, 2) || "?");
+    if (x.jp) { L.marker([x.jp.lat, x.jp.lng], { icon: L.divIcon({ html: `<span style="--crew:${x.color}"><b>${ini}</b></span>`, className: "dp-ic dp-pin", iconSize: [30, 40], iconAnchor: [15, 38] }), keyboard: false })
+      .bindTooltip(`${esc(x.crew.name)}: ${esc(schedLabel(x.job))}<br>${esc(x.job.address)}`).addTo(g); pts.push([x.jp.lat, x.jp.lng]); }
+    if (x.loc) {
+      if (x.jp && (x.key === "route" || x.key === "stop")) L.polyline([[x.loc.lat, x.loc.lng], [x.jp.lat, x.jp.lng]], { color: x.color, weight: 3, opacity: .8, dashArray: "6 8" }).addTo(g);
+      const arrow = x.key === "route" && x.loc.hdg >= 0 ? `<i style="transform:rotate(${x.loc.hdg}deg)"></i>` : "";
+      L.marker([x.loc.lat, x.loc.lng], { icon: dpIcon(L, `<span class="st-${x.key}" style="--crew:${x.color}">${arrow}<b>${ini}</b></span>`, "dp-truckmk", [40, 40]), zIndexOffset: 500, keyboard: false })
+        .bindTooltip(`<b>${esc(x.crew.name)}</b> · ${DP_ST[x.key][0]}${x.min != null && x.key !== "site" ? `<br>${dpMins(x.min)} from the job (${dpKm(x.km)})` : ""}<br>${esc(dpAgo(x.loc.at))}`).addTo(g);
+      pts.push([x.loc.lat, x.loc.lng]);
+    }
+  }
+  if (!D.fitted && pts.length) { D.fitted = true; if (pts.length === 1) D.map.setView(pts[0], 13); else D.map.fitBounds(pts, { padding: [36, 36], maxZoom: 14 }); }
+  D.root.querySelector(".dp-legend").replaceChildren(...["route", "site", "yard", "stop"].map((k) => h("span", { class: "st-" + k }, el("i"), DP_ST[k][0])), h("span", { class: "pin" }, el("i"), "Today's job"));
+}
+function dpFocus(x) {
+  const D = S.dp; if (!D || !D.map) return;
+  const p = x.loc && x.jp && x.key !== "site" ? null : x.loc || x.jp;
+  if (p) D.map.setView([p.lat, p.lng], 15); else D.map.fitBounds([[x.loc.lat, x.loc.lng], [x.jp.lat, x.jp.lng]], { padding: [40, 40] });
+  D.mapBox.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+setInterval(() => { if (S.view === "dispatch" && !document.hidden) dpRefresh(); }, 30e3);
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -11765,6 +11970,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  dispatch: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   messages: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9.4 9.4 0 0 1-3.6-.7L3 21l1.6-4.4A7.9 7.9 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/>',
   dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
   e1: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.4-.6-.6-2.4z"/>',
@@ -11819,6 +12025,9 @@ function dashSection() {
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
   const cl = [];
+  if (isAdmin()) { const all = dpAll(), n = (k) => all.filter((x) => x.key === k).length;
+    cl.push({ key: "dispatch", name: "Dispatch", desc: [n("route") ? `${n("route")} on route` : "", n("site") ? `${n("site")} on site` : "", n("yard") ? `${n("yard")} in the yard` : ""].filter(Boolean).join(" · ") || "Live map of the crews: in the yard, on route, on site, and time to the job",
+      go: () => go("dispatch"), tag: n("stop") ? ["low", `${n("stop")} stopped`] : null }); }
   if (chatOk()) { const un = chatUnread(), last = (S.chats || [])[0];
     cl.push({ key: "messages", name: "Messages", desc: un ? `${un} unread · ${chatTitle(S.chats.find(chatIsUnread))}` : last ? `${chatTitle(last)}: ${last.lastText || ""}`.slice(0, 90) : "Message anyone on the team, one-on-one or in a group, with pictures",
       go: () => { S.chatId = null; S.chatDraft = null; go("messages"); }, tag: un ? ["acc", `${un} new`] : null }); }
@@ -11938,6 +12147,7 @@ function renderHome(view) {
   if (isSub()) return renderSubHome(view);
   if (isLab()) return renderLabHome(view);
   if (isTemp()) return renderTempHome(view);
+  if (isDispatch()) return renderDispHome(view);
   $("viewTitle").textContent = "ProCore Toolkit";
   view.replaceChildren();
   const hr = new Date().getHours();
@@ -11996,7 +12206,7 @@ function startSubData() {
 // v115: a Field manager is any team account (not a sub or labourer) an admin has ticked as one. They get the Field Manager
 // section on Home and can write people up (not admins, not themselves). Only admins can withdraw a write-up.
 // v116: every Restocker (stockroom role) is a field manager too.
-const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer", "temp"].includes(S.me.role))));
+const isFieldMgr = () => !!(S.me && S.me.active !== false && (S.me.role === "staff" || S.me.role === "fieldmgr" || (S.me.fieldManager === true && !["sub", "labourer", "temp", "dispatch"].includes(S.me.role))));
 const isForemanA = () => !!(S.me && S.me.role === "foreman" && S.me.crewId);
 const canAsg = () => !!(S.me && S.me.active !== false);   // v153: anyone can be given an assignment of their own
 // Admin preview (v111): Admin Tools › Assignments shows the foreman / subcontractor screens as one of them sees them. Nothing is saved.
@@ -13157,7 +13367,7 @@ function startPunchData() {
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
       if (["home", "timesheets", "employees", "dash"].includes(S.view) && $("sheet").hidden) render();
-      tcResume(); setTimeout(tcMaybeForgot, 1500); });
+      tcResume(); locSync(); setTimeout(tcMaybeForgot, 1500); });
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(tcMaybeForgot, 2000); if (S.view === "home" && S.me && $("sheet").hidden) render(); } });
 
@@ -13345,7 +13555,8 @@ function tcCard() {
   const hist = h("button", { class: "linkish tc-hist", type: "button", onclick: tcMySheet }, "My hours");
   if (p) { const stale = p.date < dayKey();
     return h("section", { class: "tc-card on" + (stale ? " warn" : "") }, h("div", { class: "tc-main" }, el("div", "tc-k", stale ? "Still punched in from " + fmtDay(p.date) : "Punched in"), el("div", "tc-big", tcClock(p.inAt)),
-      el("div", "t2", [p.inSite && p.inSite.label, stale ? "" : tcDur(Math.max(0, Math.round((Date.now() - p.inAt) / 60e3))) + " so far"].filter(Boolean).join(" · ")), hist),
+      el("div", "t2", [p.inSite && p.inSite.label, stale ? "" : tcDur(Math.max(0, Math.round((Date.now() - p.inAt) / 60e3))) + " so far"].filter(Boolean).join(" · ")), hist,
+      locShares() ? el("div", "tc-loc", "📍 While you're on the clock and the app is open, this phone shares its location with dispatch.") : null),
       h("button", { class: "primary tc-btn", type: "button", onclick: (ev) => tcPunchOut(ev.currentTarget) }, "Punch out")); }
   const done = today.reduce((n, x) => n + tcWorked(x), 0);
   return h("section", { class: "tc-card" }, h("div", { class: "tc-main" }, el("div", "tc-k", "Time clock"), el("div", "tc-big", today.length ? "Punched out" : "Not punched in"),
