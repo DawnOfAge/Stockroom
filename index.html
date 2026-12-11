@@ -1389,6 +1389,10 @@ button.ji-step { border: 0; font: inherit; font-size: .78rem; cursor: pointer; }
 .ws-signs { display: grid; grid-template-columns: 1fr 1fr 0.7fr; gap: 12px; margin-top: 8px; } .ws-signs > div { border-top: 1px solid var(--line); padding-top: 4px; min-width: 0; } .ws-signs small { display: block; color: var(--muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; } .ws-signs img { max-width: 100%; max-height: 70px; display: block; background: #fff; }
 .ws-foot { background: #111; color: #ccc; font-size: .7rem; padding: 8px 12px; border-top: 4px solid #f26a10; margin-top: 8px; }
 @media (max-width: 420px) { .ws-signs { grid-template-columns: 1fr 1fr; } .ws-out { grid-template-columns: 1fr; } }
+/* Other branding footer (v172): only on temps' devices */
+.alt-foot { display: none; } html.alt-brand .alt-foot { display: block; text-align: center; color: var(--muted); font-size: .76rem; letter-spacing: .02em; padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); }
+html.alt-brand .gate-card .alt-foot { padding: 22px 0 0; }
+@media print { .alt-foot { display: none !important; } }
 /* Conduct change order (v168) */
 .cco-edit { display: grid; gap: 10px; }
 .cco-row { display: grid; grid-template-columns: 1fr 84px 110px auto; gap: 8px 10px; align-items: end; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -1887,6 +1891,7 @@ body.has-tabs.os-fab-on #addBtn { bottom: calc(var(--nav-h) + env(safe-area-inse
     <img class="gate-brand logo-d" src="brand/procore-logo-white.png" alt="ProCore Foundation Repair Systems" width="480" height="119">
     <div id="gateBody"><p class="lead">Loading…</p></div>
     <div class="chips gate-lang" data-notr aria-label="Language"><button class="chip" type="button" data-lang="en" lang="en">English</button><button class="chip" type="button" data-lang="fr" lang="fr">Français</button><button class="chip" type="button" data-lang="es" lang="es">Español</button></div>
+    <div class="alt-foot" data-notr></div>
   </div>
 </section>
 
@@ -1909,6 +1914,7 @@ body.has-tabs.os-fab-on #addBtn { bottom: calc(var(--nav-h) + env(safe-area-inse
     </div>
   </header>
   <main class="wrap" id="view"></main>
+  <div class="alt-foot wrap" data-notr></div>
   <button class="fab" id="addBtn" type="button" hidden><span>+</span> Add item</button>
   <button class="os-fab" id="osFab" type="button" aria-label="Onsite Tools" title="Onsite Tools" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <nav class="tabs" aria-label="Sections">

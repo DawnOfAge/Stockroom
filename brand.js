@@ -42,6 +42,8 @@
     var set = function (sel, attr, v) { var l = document.querySelector(sel); if (l) l.setAttribute(attr, v); };
     set('link[rel="manifest"]', "href", "manifest-alt.webmanifest"); set('link[rel="apple-touch-icon"]', "href", "brand/alt-icon-180.png"); set('link[rel="icon"]', "href", "brand/alt-icon-192.png");
     set('meta[name="apple-mobile-web-app-title"]', "content", ALT_NAME);
+    var ft = "\u00a9 " + new Date().getFullYear() + " " + ALT_NAME + " Technologies\u2122";
+    Array.prototype.forEach.call(document.querySelectorAll(".alt-foot"), function (e) { if (e.textContent !== ft) e.textContent = ft; });
     document.title = fix(document.title);
   }
   var mo = null;
