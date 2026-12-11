@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 161; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 162; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11638,8 +11638,28 @@ function asgItemFromJob(t) {
   const m = x.match(/^(.*?)\s*\(\s*([\d.,]+)\s*(?:[×x*]\s*\$?[\d,.]*)?\s*\)\s*$/i);
   return m ? { name: m[1].trim().slice(0, 200), qty: m[2].replace(/,/g, ""), unit: "", note: "" } : { name: x.replace(/\$[\d,.]+/g, "").trim().slice(0, 200), qty: "", unit: "", note: "" };
 }
+// v162: when an admin looks at assignments, bring each open one up to date with its job in Workflow
+// (new locate sheets, a renewed locate, new photos), so it doesn't depend on Workflow being open.
+const asgFreshAt = new Map(); let asgFreshWarned = false;
+async function asgRefreshExtras(list, gap) {
+  if (!isAdmin()) return; const now = Date.now();
+  const due = list.filter((a) => (a.status === "assigned" || a.status === "started") && a.source !== "jobber" && String(a.jobNumber || "").trim() && now - (asgFreshAt.get(a.id) || 0) > gap).slice(0, 25);
+  due.forEach((a) => asgFreshAt.set(a.id, now));
+  for (const a of due) {
+    try {
+      const e = await asgExtrasFetch(a.jobNumber, a.stageId); if (!e || asgExtrasSame(a, e)) continue;
+      // Nothing found in Workflow (or it couldn't be read): keep what the assignment already has.
+      if (!e.locate && !e.locateDocs.length && !e.jobPhotos.length) continue;
+      const cur = S.asg.find((x) => x.id === a.id); if (!cur) continue;
+      const b = fb.writeBatch(db), n = Object.assign({}, cur, e); asgAppShares(b, n, cur);
+      b.update(ref("wfAssignments", a.id), { locate: e.locate, locateDocs: e.locateDocs, jobPhotos: e.jobPhotos, updatedAt: Date.now(), updatedBy: S.me.name || "" });
+      await b.commit();
+    } catch (err) { if (!asgFreshWarned) { asgFreshWarned = true; toast(String(err && err.code || err).includes("permission") ? "Couldn't update an assignment with the job's latest locate: Firebase refused it. Publish the latest rules file (stockroom-rules v108)." : "Couldn't update an assignment with the job's latest locate. Try again in a moment.", 9000); } }
+  }
+}
 function asgAdminPanel() {
   const mine = S.asg.filter((a) => a.source === "app");
+  asgRefreshExtras(mine, 120000);
   const f = S.asgAdmF || "open", sets = { open: mine.filter(asgOpen), review: mine.filter((a) => a.status === "done"), all: mine };
   return h("section", { class: "sj-card asg-admin" },
     h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments you add here"), h("button", { class: "primary", type: "button", onclick: () => openAsgForm(null) }, "+ New assignment")),
@@ -11885,6 +11905,7 @@ function renderAsgOne(view, a) {
   view.append(h("button", { class: "linkish ft-back", type: "button", onclick: () => openAsg(null) }, "‹ Assignments"));
   if (!a) { $("viewTitle").textContent = "Assignment"; view.append(h("div", { class: "empty" }, h("h2", { text: S.asgLoaded ? "This assignment isn't here any more" : "Loading…" }))); return; }
   if (asgSlim()) return renderAsgSlim(view, a);
+  asgRefreshExtras([a], 30000);
   $("viewTitle").textContent = a.title || "Assignment";
   watchAsgPhotos(a);
   const t = ASG_TAG[a.status] || ["", a.status];

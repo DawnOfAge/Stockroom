@@ -3454,9 +3454,11 @@ function asgPhotos(a) {
 // Keep each open assignment's "not ready yet" note and its checklists in step with the stages (v112, v114). Runs after the stages or assignments change.
 let asgSyncT = null;
 function asgSyncSoon() { clearTimeout(asgSyncT); asgSyncT = setTimeout(asgSync, 900); }
+let asgSyncRun = false, asgSyncWarned = false; const asgSyncFail = new Map(); // id → the change Firebase refused (not retried until it changes)
 async function asgSync() {
   if (!L || !L.aOk || !L.stOk || L.aErr || !C.fb) return;
-  const fb = C.fb, b = fb.writeBatch(C.db); let n = 0;
+  if (asgSyncRun) return asgSyncSoon(); asgSyncRun = true;
+  const fb = C.fb, todo = [];
   const exOk = L.jOk && L.fOk && L.ldOk && L.sOk && !L.fErr && !L.ldErr;
   (L.asg || []).filter((a) => a.status === "assigned" || a.status === "started").forEach((a) => { const s = a.stageId ? L.stages.find((x) => x.id === a.stageId) : null; if (a.stageId && !s) return;
     const d = {};
@@ -3466,9 +3468,17 @@ async function asgSync() {
       if (C.ckLoaded && C.ckLoaded() && asgCkStale(s, a)) { d.checklistIds = asgCkIds(s); d.checklists = asgCkCopies(s); } }
     // v156: and the job's current locate, locate sheets and photos.
     const ex = exOk ? asgExtrasL(a, s) : null;
-    if (ex && C.asgExtrasSame && !C.asgExtrasSame(a, ex)) { Object.assign(d, ex); if (n < 380) { asgShares(b, Object.assign({}, a, ex), a); n += 4; } }
-    if (Object.keys(d).length && n < 400) { b.update(fb.doc(C.db, "wfAssignments", a.id), d); n++; } });
-  if (n) try { await b.commit(); } catch (e) { console.warn(e); }
+    if (ex && C.asgExtras && !C.asgExtrasSame(a, ex)) Object.assign(d, ex);
+    if (Object.keys(d).length) todo.push([a, d]); });
+  // v162: one write per assignment, so one that Firebase refuses doesn't stop all the others; and say so when it happens.
+  let bad = 0, why = "";
+  for (const [a, d] of todo.filter(([a, d]) => asgSyncFail.get(a.id) !== JSON.stringify(d)).slice(0, 150)) {
+    const b = fb.writeBatch(C.db); if ("locateDocs" in d || "jobPhotos" in d) asgShares(b, Object.assign({}, a, d), a);
+    b.update(fb.doc(C.db, "wfAssignments", a.id), d);
+    try { await b.commit(); asgSyncFail.delete(a.id); } catch (e) { bad++; why = String(e && e.code || e); asgSyncFail.set(a.id, JSON.stringify(d)); console.warn("assignment sync", a.id, e); }
+  }
+  asgSyncRun = false;
+  if (bad && !asgSyncWarned) { asgSyncWarned = true; C.toast(`${bad} assignment${bad === 1 ? "" : "s"} couldn't get the job's latest locate and photos${why.includes("permission") ? ": Firebase refused it. Publish the latest rules file (stockroom-rules v108)." : ". Try again in a moment."}`, 9000); }
 }
 // Write the shares an assignment needs, and remove the ones no other live assignment for the same person/crew still uses.
 // v156: the job's photos and locate sheets are shared the same way as the chosen files.
@@ -3479,11 +3489,14 @@ function asgShares(b, a, oldA) {
   if (a.status !== "cancelled") now.forEach((id) => b.set(fb.doc(C.db, "wfShares", `${shareKey(a)}_${id}`), { fileId: id, key: shareKey(a), assignmentId: a.id }));
 }
 // v156: the job's locate, locate sheets and photos go with every assignment on it, kept up to date (app.js builds the copy).
-const asgJobOf = (a) => jbById(a.jobId) || liveJobs().find((j) => String(j.jobNumber) === String(a.jobNumber || "")) || null;
+const jnKey = (x) => String(x == null ? "" : x).trim().toLowerCase();
+// v162: the job number typed on an assignment, matched loosely; where a number is in the job list more than once, the one with the locate wins.
+const asgJobOf = (a) => { const k = jnKey(a.jobNumber), byId = jbById(a.jobId); if (byId || !k) return byId || null;
+  const js = liveJobs().filter((j) => jnKey(j.jobNumber) === k); return js.find((j) => (wfJob(j).locate || {}).ticket) || js.find((j) => L.jobs.has(j.id)) || js[0] || null; };
 function asgExtrasL(a, s) {
   const j = asgJobOf(a); if (!j || !C.asgExtras) return null;
-  return C.asgExtras({ loc: wfJob(j).locate, locateDays: (L.settings && L.settings.locateDays) || 60, ldocs: (L.ldocs || []).filter((d) => d.jobId === j.id || String(d.jobNumber || "") === String(j.jobNumber)),
-    files: (L.files || []).filter((f) => f.jobId === j.id || (f.jobNumber && String(f.jobNumber) === String(j.jobNumber))),
+  return C.asgExtras({ loc: wfJob(j).locate, locateDays: (L.settings && L.settings.locateDays) || 60, ldocs: (L.ldocs || []).filter((d) => d.jobId === j.id || jnKey(d.jobNumber) === jnKey(j.jobNumber)),
+    files: (L.files || []).filter((f) => f.jobId === j.id || (f.jobNumber && jnKey(f.jobNumber) === jnKey(j.jobNumber))),
     digs: s ? !!s.needsLocate : jobStagesL(j.jobNumber).some((x) => x.needsLocate && x.status !== "done") });
 }
 function asgSheet(s, old) {

@@ -1,10 +1,10 @@
 {
-  "version": 161,
+  "version": 162,
   "date": "2026-12-11",
   "notes": [
-    "Dropdowns look better: tapping one opens a clean list instead of the phone's scroll wheel.",
-    "Long lists have a search box at the top: type a few letters to find what you need.",
-    "Your current choice is highlighted with a check mark. Tap outside or \u2715 to close without changing it."
+    "Assignments now pick up new locate sheets reliably: when an admin opens Assignments, each open one is brought up to date with its job in Workflow.",
+    "One assignment that can't be updated no longer stops the rest. If Firebase refuses one, you get a message saying so.",
+    "Job numbers typed on an assignment are matched more loosely (spaces, capitals), and the job with the locate is used when a number is in the job list twice."
   ],
   "releases": [
     {
