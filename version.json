@@ -1,10 +1,9 @@
 {
-  "version": 164,
+  "version": 165,
   "date": "2026-12-11",
   "notes": [
-    "Locates: a utility can now be marked Cleared (when the Jobber note or the locator says it's clear). No sheet needed, and it counts as marked, so the locate isn't red.",
-    "In Workflow, open a job, tap Locate sheets, then Mark cleared on that utility. Edit locate has a Not marked yet / Marked / Cleared choice for each utility too.",
-    "Cleared utilities show as \"\u2713 Bell \u00b7 cleared\" on the job and on its assignments."
+    "Assignments: the Start button (and Mark done / End) now sits right under the job's name and address, so you don't have to scroll for it.",
+    "Checklists, locates and yesterday's notes from Jobber come after it."
   ],
   "releases": [
     {

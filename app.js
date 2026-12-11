@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 164; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 165; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11917,10 +11917,9 @@ function renderAsgOne(view, a) {
     a.clientName ? el("div", "sj-cust", a.clientName) : null,
     a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null));
   if (asgJb(a)) { renderJbOne(view, a); }
-  const ckSlot = h("div", {}); view.append(ckSlot);
-  // When + what to do next
+  const ckSlot = h("div", {});
+  // When + what to do next (v165: Start / Mark done sits right under the job's name and address, before the checklists)
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, Number(a.days) > 1 ? `When · ${a.days} days` : "When"), el("b", null, asgDates(a)))));
-  if (a.phone) when.append(h("p", { class: "note" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone)));
   const blocked = asgOpen(a) && a.blockedBy;
   if (asgOpen(a) && a.reviewNote) when.append(h("div", { class: "asg-back" }, el("b", null, "Sent back by the office"), el("p", null, a.reviewNote), el("small", null, "Fix it, update the checklist or photos if needed, then mark it done again.")));
   if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
@@ -11930,8 +11929,10 @@ function renderAsgOne(view, a) {
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
+  if (a.phone) when.append(h("p", { class: "note" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone)));
   if (!asgJb(a)) view.append(when);
   const loc = asgLocSection(a); if (loc) view.append(loc);
+  view.append(ckSlot);
   // Checklists from the stage (filled like any other checklist; the office sees them on the stage)
   const cks = isTemp() ? [] : asgChecklists(a);
   if (cks.length) ckSlot.replaceWith(h("section", { class: "sj-card asg-cks" + (cks.every((x) => x.done) ? "" : " todo") }, h("div", { class: "sj-sec-h" }, el("h3", null, "Checklists to complete"), el("span", "tag " + (cks.every((x) => x.done) ? "ok" : "out"), `${cks.filter((x) => x.done).length} of ${cks.length} sent`)),
@@ -12479,15 +12480,14 @@ function jbBar() {
     h("button", { class: "linkish", type: "button", onclick: (e) => jbLoad(e.currentTarget) }, S.jbLoadedAt ? "Reload" : "Load from Jobber"));
 }
 function renderJbOne(view, a) {
-  const c = a.carry;
-  if (c) view.append(h("section", { class: "sj-card jb-carry" }, h("div", { class: "sj-sec-h" }, el("h3", null, c.final ? "Marked finished before" : `Day ${c.day}: keep going`), el("span", "tag acc", `From ${fmtDay(c.fromDate)}`)),
+  const c = a.carry, carry = h("div", {}); view.append(carry);   // v165: filled in below, so Start / End sits above it
+  if (c) carry.replaceWith(h("section", { class: "sj-card jb-carry" }, h("div", { class: "sj-sec-h" }, el("h3", null, c.final ? "Marked finished before" : `Day ${c.day}: keep going`), el("span", "tag acc", `From ${fmtDay(c.fromDate)}`)),
     c.final ? h("p", { class: "note", text: "The last report said this job was finished. Jobber still has you scheduled today: check with the office if you're not sure." }) : null,
     c.left ? h("div", {}, el("small", null, "What was left"), h("p", { class: "sj-scope", text: c.left })) : null,
     c.note ? h("div", {}, el("small", null, "Notes"), h("p", { "data-notr": true, text: c.note })) : null,
     c.crew && c.crew.length ? el("small", null, "On site last time: " + c.crew.join(", ")) : null,
     c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
-  if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
   if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
   else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
@@ -12495,7 +12495,8 @@ function renderJbOne(view, a) {
   else when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `${a.endKind === "final" ? "Job finished" : "Day ended"} ${fmtWhen(a.doneAt)}`)),
     h("p", { class: "note", text: a.jobberNoteId ? "Today's report is on the job in Jobber." : "Today's report was made." }),
     a.reportKey ? h("a", { class: "secondary jb-rep", href: jbReportUrl(a.reportKey), target: "_blank", rel: "noopener" }, "View today's report (PDF)") : null);
-  view.append(when);
+  if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
+  (carry.isConnected ? carry : view.querySelector(".jb-carry")).before(when);
 }
 function jbEndSheet(a) {
   if (asgPv()) return asgPvNo();
