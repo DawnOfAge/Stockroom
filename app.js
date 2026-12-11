@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 159; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 160; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -11602,15 +11602,20 @@ function asgAppShares(b, a, old) {
   if (a.status !== "cancelled") now.forEach((id) => b.set(ref("wfShares", `${asgShareKey(a)}_${id}`), { fileId: id, key: asgShareKey(a), assignmentId: a.id }));
 }
 // ---- Locates and job photos from Workflow (v156). The assignment carries a copy, because crews can't read the job in Workflow.
-const ASG_UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["water", "Water / sewer"], ["telecom", "Telecom / cable"]];
+const ASG_UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+// v160: five slots, like Workflow. Older data: telecom = Bell, and one "water / sewer" box counts for both.
+const asgUtilMap = (u) => { u = u || {}; return { gas: !!u.gas, hydro: !!u.hydro, bell: !!(u.bell ?? u.telecom), water: !!u.water, sewer: !!(u.sewer ?? u.water) }; };
+const asgDocUtils = (d) => d && Array.isArray(d.slots) ? d.slots : [...new Set((d && d.utilities || []).flatMap((k) => k === "telecom" ? ["bell"] : k === "water" && !(d.utilities || []).includes("sewer") ? ["water", "sewer"] : [k]))];
+const asgUtilNames = (d) => asgDocUtils(d).map((k) => (ASG_UTIL.find((u) => u[0] === k) || [k, k])[1]).join(", ");
 const asgAddDay = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
 // x: { loc (the job's locate in Workflow), locateDays, ldocs (its locate sheets), files (its project files), digs }
 function asgExtrasFrom(x) {
-  const L = x.loc && (x.loc.ticket || x.loc.marked) ? x.loc : null, util = (L && L.utilities) || {};
+  const L = x.loc && (x.loc.ticket || x.loc.marked) ? x.loc : null, util = asgUtilMap(L && L.utilities);
   const locate = L || x.digs ? { ticket: L ? String(L.ticket || "").slice(0, 60) : "", requested: (L && L.requested) || "", marked: (L && L.marked) || "",
     until: L ? L.expires || (L.marked ? asgAddDay(L.marked, Number(x.locateDays) || 60) : "") : "", utilities: Object.fromEntries(ASG_UTIL.map(([k]) => [k, !!util[k]])), digs: !!x.digs } : null;
-  const locateDocs = (x.ldocs || []).slice().sort((a, b) => String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 20)
-    .map((d) => ({ id: d.id, name: String(d.name || "Locate sheet").slice(0, 200), kind: "pdf", type: "application/pdf", src: "loc", chunks: d.chunks, size: d.size || 0, marked: d.marked || "", expires: d.expires || "", utilities: (d.utilities || []).slice(0, 4) }));
+  const slotAt = (d) => { const i = ASG_UTIL.findIndex((u) => u[0] === asgDocUtils(d)[0]); return i < 0 ? 9 : i; };
+  const locateDocs = (x.ldocs || []).slice().sort((a, b) => slotAt(a) - slotAt(b) || String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 20)
+    .map((d) => ({ id: d.id, name: String(d.name || "Locate sheet").slice(0, 200), kind: "pdf", type: "application/pdf", src: "loc", chunks: d.chunks, size: d.size || 0, marked: d.marked || "", expires: d.expires || "", utilities: asgDocUtils(d).slice(0, 5), slots: asgDocUtils(d).slice(0, 5) }));
   const jobPhotos = (x.files || []).filter((f) => f.kind === "photo").sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 60)
     .map((f) => ({ id: f.id, name: String(f.name || "Photo").slice(0, 200), kind: "photo", type: f.type || "image/jpeg", chunks: f.chunks, size: f.size || 0 }));
   return { locate, locateDocs, jobPhotos };
@@ -11635,7 +11640,7 @@ async function asgExtrasFetch(jobNumber, stageId) {
 function asgLocState(a) {
   const L = a.locate; if (!L) return null;
   const today = dayKey(), on = a.date && a.date > today ? a.date : today, last = a.date ? asgAddDay(a.date, Math.max(1, Number(a.days) || 1) - 1) : on;
-  const miss = ASG_UTIL.filter(([k]) => !(L.utilities || {})[k]).map((u) => u[1]);
+  const U = asgUtilMap(L.utilities), miss = ASG_UTIL.filter(([k]) => !U[k]).map((u) => u[1]);
   if (!L.ticket && !L.marked) return { ok: false, head: "No locate yet", miss };
   if (!L.marked || miss.length) return { ok: false, head: "Not all utilities are marked yet", miss };
   if (L.until && on > L.until) return { ok: false, head: `Locate expired ${fmtDay(L.until)}`, miss };
@@ -11652,8 +11657,8 @@ function asgLocSection(a) {
     st ? h("div", { class: "asg-loc-main" }, el("span", "asg-loc-ic", bad ? "!" : "✓"), h("div", {}, el("b", null, st.head),
       el("small", null, bad ? (L.digs ? "Don't dig. Call the office." : "Don't dig until it's valid. Call the office.") : st.short ? `It runs out before the last day of work. Don't dig after ${fmtDay(st.short)}.` : "Every utility is marked."))) : null,
     L && (L.ticket || L.marked) ? h("dl", { class: "kv" }, ...[["Ticket", L.ticket], ["Marked", L.marked ? fmtDay(L.marked) : ""], ["Good until", L.until ? fmtDay(L.until) : ""]].filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": "", text: v })])) : null,
-    L ? h("div", { class: "asg-util" }, ...ASG_UTIL.map(([k, l]) => el("span", "asg-u " + ((L.utilities || {})[k] ? "y" : "n"), ((L.utilities || {})[k] ? "✓ " : "✗ ") + l))) : null,
-    ld.length ? h("div", {}, el("div", "asg-sub", `Locate sheets (${ld.length})`), h("div", { class: "sj-photos af-grid" }, ...ld.map((f) => asgFileTile(f, ld, null, f.expires ? "Until " + fmtDay(f.expires) : "")))) : null);
+    L ? h("div", { class: "asg-util" }, ...ASG_UTIL.map(([k, l]) => { const y = asgUtilMap(L.utilities)[k]; return el("span", "asg-u " + (y ? "y" : "n"), (y ? "✓ " : "✗ ") + l); })) : null,
+    ld.length ? h("div", {}, el("div", "asg-sub", `Locate sheets (${ld.length})`), h("div", { class: "sj-photos af-grid" }, ...ld.map((f) => asgFileTile(f, ld, null, [asgUtilNames(f), f.expires ? "until " + fmtDay(f.expires) : ""].filter(Boolean).join(" · "))))) : null);
 }
 async function asgAppCancel(a) {
   if (!confirm(`Cancel "${a.title}" for ${a.assigneeName}? They stop seeing it and its files.`)) return;

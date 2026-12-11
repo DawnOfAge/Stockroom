@@ -1,4 +1,4 @@
-// stockroom-rules v107: check this line in the Firebase console to see which version is live.
+// stockroom-rules v108: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -526,12 +526,14 @@ service cloud.firestore {
     // Locate sheets (v96): one record per uploaded PDF, and the PDF itself in pieces of up to 700,000 characters. Admins only.
     match /wfLocateDocs/{id} {
       allow read, delete: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['jobId', 'jobNumber', 'name', 'size', 'chunks', 'ticket', 'utilities', 'marked', 'expires', 'requested', 'expiresFrom', 'textFound', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
+      allow create: if isAdmin() && request.resource.data.keys().hasOnly(['jobId', 'jobNumber', 'name', 'size', 'chunks', 'ticket', 'slots', 'utilities', 'marked', 'expires', 'requested', 'expiresFrom', 'textFound', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'])
         && request.resource.data.jobId is string && request.resource.data.name is string && request.resource.data.name.size() <= 200
         && request.resource.data.chunks is int && request.resource.data.chunks >= 1 && request.resource.data.chunks <= 10
-        && request.resource.data.utilities is list && request.resource.data.utilities.size() <= 4 && request.resource.data.marked is string && request.resource.data.expires is string;
-      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ticket', 'utilities', 'marked', 'expires', 'requested', 'updatedAt', 'updatedBy'])
-        && request.resource.data.utilities is list && request.resource.data.utilities.size() <= 4 && request.resource.data.marked is string && request.resource.data.expires is string;
+        && request.resource.data.utilities is list && request.resource.data.utilities.size() <= 5 && (!('slots' in request.resource.data) || (request.resource.data.slots is list && request.resource.data.slots.size() <= 5))
+        && request.resource.data.marked is string && request.resource.data.expires is string;
+      // v108: the sheet's slots (gas, hydro, bell, water, sewer).
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ticket', 'slots', 'utilities', 'marked', 'expires', 'requested', 'updatedAt', 'updatedBy'])
+        && request.resource.data.utilities is list && request.resource.data.utilities.size() <= 5 && (!('slots' in request.resource.data) || (request.resource.data.slots is list && request.resource.data.slots.size() <= 5)) && request.resource.data.marked is string && request.resource.data.expires is string;
     }
     match /wfLocateFiles/{id} {
       // v106: assignees read a locate sheet the office shared with them through an assignment (wfShares), like project files.

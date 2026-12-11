@@ -1,10 +1,11 @@
 {
-  "version": 159,
+  "version": 160,
   "date": "2026-12-11",
   "notes": [
-    "Settings: tap your badge at the top, then \u2699 Settings.",
-    "Themes: Match my phone, Light, Dark, Dark out (pure black), Hi-tek, Christmas, Halloween, and Weather, which changes with the weather outside.",
-    "Animated backgrounds: rain, snow, sun, clouds, fog, storms and stars for Weather; snow for Christmas; bats for Halloween; a neon grid for Hi-tek. You can turn the movement off."
+    "Workflow locates now have a slot for each utility: Gas, Hydro, Bell, Water and Sewer. Open a job, tap Locate sheets, and put each PDF in its slot.",
+    "The app reads the ticket and dates from each PDF and warns you if a sheet looks like it's for a different utility.",
+    "Replace a sheet by uploading a new one into its slot. Assignments show each sheet under its utility.",
+    "Older sheets carry over: Telecom counts as Bell, and Water / sewer fills both slots until you replace one."
   ],
   "releases": [
     {

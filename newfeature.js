@@ -81,7 +81,7 @@ const nextNo = (store, k) => { store.counters[k] = (store.counters[k] || 0) + 1;
    catalog     { id, name, unit, price, desc, materials[{ matId, qty }] }   ← the master list of line items: today's prices, materials per 1 unit
    settings.materials [{ id, name, unit, cost }]                             ← what line items use (in the real app: Stockroom items)
    audit       [{ at, by, type, ref, text }]
-   jobs also   locate{ ticket, requested, marked, expires, utilities{gas,hydro,water,telecom} }|null, permit{ required, number, issued }|null, signoff{ name, at, img, by }|null
+   jobs also   locate{ ticket, requested, marked, expires, utilities{gas,hydro,bell,water,sewer} (older: telecom = bell, water = water and sewer) }|null, permit{ required, number, issued }|null, signoff{ name, at, img, by }|null
    warranties  { id, number, jobId, clientId, propertyId, start, holder, items[{ name, term, years, transferable, ends, endedAt }], transfers[{ date, from, to }], claims[{ id, issue, requestId, status, outcome }] }
    followups   { "kind:id": { snooze, log[{ at, by, how }] } }   clients.leadSource · requests.leadSource, warrantyId, at · catalog.warranty{ term, years, transferable }
    jobber      { payload, index{ "account:type:id": localId }, snap{ key: lastSyncedFields }, runs[] }   */
@@ -190,7 +190,11 @@ const addYears = (k, n) => { const md = k.slice(4) === "-02-29" ? "-02-28" : k.s
 const jobOf = (s, id) => (s === db ? get("jobs", id) : s.jobs.find((x) => x.id === id));
 
 // ---------- locates (Ontario One Call) and permits: a digging stage needs a locate that's valid on its date ----------
-const UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["water", "Water / sewer"], ["telecom", "Telecom / cable"]];
+const UTIL = [["gas", "Gas"], ["hydro", "Hydro"], ["bell", "Bell"], ["water", "Water"], ["sewer", "Sewer"]];
+// v160: five slots. Before that there were four boxes: "Telecom / cable" (now Bell) and "Water / sewer" (counts for both).
+const utilMap = (u) => { u = u || {}; return { gas: !!u.gas, hydro: !!u.hydro, bell: !!(u.bell ?? u.telecom), water: !!u.water, sewer: !!(u.sewer ?? u.water) }; };
+// The slots a locate sheet fills: its slot, or (older sheets) the boxes ticked on it.
+const docUtils = (d) => d && Array.isArray(d.slots) ? d.slots : [...new Set((d && d.utilities || []).flatMap((k) => k === "telecom" ? ["bell"] : k === "water" && !(d.utilities || []).includes("sewer") ? ["water", "sewer"] : [k]))];
 const digs = (s, v) => !!(s.settings.stages.find((x) => x.id === v.stageId) || {}).needsLocate;
 const locExpiry = (s, L) => !L ? null : L.expires || (L.marked ? addDays(L.marked, s.settings.locateDays || 60) : null);
 const LOCTXT = { missing: "no locate ticket yet", requested: "requested, not all utilities marked", expired: "the locate has expired", expiring: "expires soon", valid: "valid" };
@@ -199,7 +203,7 @@ const LOCRANK = ["missing", "expired", "requested", "expiring", "valid"];
 function locateState(s, j, on) {
   const L = j && j.locate, d = on || dayKey(Date.now());
   if (!L || !L.ticket) return "missing";
-  if (!L.marked || L.marked > d || UTIL.some(([k]) => !(L.utilities || {})[k])) return "requested";
+  if (!L.marked || L.marked > d || UTIL.some(([k]) => !utilMap(L.utilities)[k])) return "requested";
   const exp = locExpiry(s, L);
   if (exp < d) return "expired";
   return exp <= addDays(d, 10) ? "expiring" : "valid";
@@ -374,7 +378,7 @@ const A = {
   setLocate(s, j, L) {
     if (!L.ticket) throw new Error("Enter the locate ticket number.");
     if (L.marked && L.requested && L.marked < L.requested) throw new Error("Marked can't be before requested.");
-    j.locate = { ticket: L.ticket, requested: L.requested || null, marked: L.marked || null, expires: L.expires || null, utilities: Object.assign({ gas: false, hydro: false, water: false, telecom: false }, L.utilities) };
+    j.locate = { ticket: L.ticket, requested: L.requested || null, marked: L.marked || null, expires: L.expires || null, utilities: utilMap(L.utilities) };
     audit(s, "job", j.id, `Locate ${L.ticket} saved on ${jLabel(j)}${L.marked ? ", marked " + fmtD(L.marked) + ", valid until " + fmtD(locExpiry(s, j.locate)) : ", not marked yet"}`);
   },
   setPermit(s, j, P) { j.permit = { required: !!P.required, number: P.number || "", issued: P.issued || null }; audit(s, "job", j.id, P.required ? `Permit ${P.number || "(no number yet)"} recorded on ${jLabel(j)}` : `${jLabel(j)}: no permit needed`); },
@@ -542,7 +546,7 @@ function seed() {
   // Its stages came from the lines: Excavation, Crack injection, Pier installation, Backfill. The first is done.
   const stg = stagesOf(s, job.id), v1 = stg[0];
   Object.assign(v1, { date: addDays(today(), -6), crewId: s.crews[0].id, arrival: "7:30–8:00 a.m.", confirmedAt: Date.now() - 864e5 * 8 });
-  A.setLocate(s, job, { ticket: "OOC 261121-4821", requested: addDays(today(), -12), marked: addDays(today(), -8), utilities: { gas: true, hydro: true, water: true, telecom: true } });
+  A.setLocate(s, job, { ticket: "OOC 261121-4821", requested: addDays(today(), -12), marked: addDays(today(), -8), utilities: { gas: true, hydro: true, bell: true, water: true, sewer: true } });
   A.setPermit(s, job, { required: true, number: "26-118734 BLD", issued: addDays(today(), -15) });
   v1.checklist.forEach((c, i) => A.tick(s, v1, i, true, "Sample Foreman")); A.completeStage(s, v1);
   Object.assign(stg[1], { date: addDays(today(), 1), crewId: (s.crews[1] || s.crews[0]).id });
@@ -597,7 +601,7 @@ function bulk(s, total = 1000) {
   const leadFor = (kind) => (chance(0.06) ? null : wpick(kind === "request" || kind === "quote" ? SRC_OPEN : SRC_WON));
   // Locates: "good" is marked a few days before the dig, "old" was marked about two months back, "req" isn't marked yet.
   const giveLocate = (j, on, mode) => { const marked = mode === "req" ? null : addDays(on, -(mode === "old" ? int(52, 75) : int(2, 6))), requested = marked ? addDays(marked, -int(3, 6)) : addDays(t0, -int(1, 5));
-    j.locate = { ticket: `OOC ${requested.replace(/-/g, "").slice(2)}-${int(1000, 9999)}`, requested, marked, expires: null, utilities: mode === "req" ? { gas: chance(0.6), hydro: chance(0.5), water: chance(0.6), telecom: false } : { gas: true, hydro: true, water: true, telecom: true } }; };
+    j.locate = { ticket: `OOC ${requested.replace(/-/g, "").slice(2)}-${int(1000, 9999)}`, requested, marked, expires: null, utilities: mode === "req" ? { gas: chance(0.6), hydro: chance(0.5), bell: false, water: chance(0.6), sewer: chance(0.6) } : { gas: true, hydro: true, bell: true, water: true, sewer: true } }; };
   const CLAIMS = ["Damp spot where the crack was injected", "Water at the floor by the repaired wall", "Sump pump not starting", "New crack near the piers", "Window well cover cracked", "Discharge line came loose"];
   const used = new Set(), realNow = Date.now; let clock = realNow();
   Date.now = () => clock;
@@ -1348,7 +1352,7 @@ function planTab(v) {
 const LOCCALL = { missing: "danger", expired: "danger", requested: "warn", expiring: "warn" };
 function locatePanel(j, vs) {
   const dig = vs.filter((x) => digs(db, x)), L = j.locate, P = j.permit, jl = jobLocate(db, j, vs), exp = locExpiry(db, L);
-  const util = L ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + ((L.utilities || {})[k] ? " ok" : " pend"), ((L.utilities || {})[k] ? "✓ " : "Waiting · ") + l))) : null;
+  const util = L ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + (utilMap(L.utilities)[k] ? " ok" : " pend"), (utilMap(L.utilities)[k] ? "✓ " : "Waiting · ") + l))) : null;
   const msg = jl && jl.state !== "valid" ? callout(LOCCALL[jl.state], "alert", el("b", null, jl.state === "missing" ? "No locate yet" : jl.state === "expired" ? "Locate not valid for the dig date" : jl.state === "requested" ? "Waiting for the utilities to mark" : "Locate expires soon"),
     el("p", null, `${jl.v.name}${jl.v.date ? " is booked " + fmtD(jl.v.date) : " isn't scheduled yet"}. ${jl.state === "expiring" ? `The locate is good until ${fmtD(exp)}.` : "Digging stages can be booked, but they can't be completed until there's a locate valid on that day."}`)) : null;
   return panel("Locates & permits", { icon: "alert", sub: dig.length ? "Needed for: " + dig.map((x) => x.name).join(", ") : "No stage on this job digs, so no locate is needed.",
@@ -1359,7 +1363,7 @@ function locatePanel(j, vs) {
 }
 function locateSheet(j) {
   const L = j.locate || {}, ticket = h("input", { type: "text", value: L.ticket || "", placeholder: "Ontario One Call ticket number" }), req = h("input", { type: "date", value: L.requested || today() }), mk = h("input", { type: "date", value: L.marked || "" }), ex = h("input", { type: "date", value: L.expires || "" });
-  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: !!(L.utilities || {})[k] }), l }));
+  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: utilMap(L.utilities)[k] }), l }));
   C.openSheet([h("h2", { text: "Locate · " + j.title }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", ticket), h("label", {}, "Requested", req), h("label", {}, "Marked / cleared", mk), h("label", { class: "full" }, "Expires (leave blank to use the default)", ex)),
     el("p", "note", `Without an expiry date, a locate counts as valid for ${db.settings.locateDays} days from marking. Check the ticket: its own expiry date wins.`),
     el("div", "section-title", "Utilities marked or cleared"), ...boxes.map((x) => h("label", { class: "check" }, x.b, " " + x.l)),
@@ -1701,7 +1705,7 @@ function runChecks() {
       `Jobs ${jobs.map((j) => $m(A.jobBudget(s, j))).join(" + ")} = ${$m(jobSum)} = approved subtotal ${$m(q.approved.subtotal)}. Second conversion refused: ${twice ? "yes" : "NO"}. Deposit ${$m(q.approved.deposit.amount)} applied ${$m(applied)} in total across both invoices.`);
     const vs = stagesOf(s, jobs[1].id), loc = {}; { const warn = A.moveStage(s, vs[0], today(), s.crews[0].id); loc.booked = vs[0].date === today() && !!warn; } vs[0].checklist.forEach((c, i) => A.tick(s, vs[0], i, true));
     try { A.completeStage(s, vs[0]); } catch (e) { loc.refused = /locate/i.test(e.message) && !vs[0].completedAt; }
-    A.setLocate(s, jobs[1], { ticket: "OOC-TEST-1", requested: addDays(today(), -5), marked: addDays(today(), -2), utilities: { gas: true, hydro: true, water: true, telecom: true } }); A.completeStage(s, vs[0]); loc.done = !!vs[0].completedAt;
+    A.setLocate(s, jobs[1], { ticket: "OOC-TEST-1", requested: addDays(today(), -5), marked: addDays(today(), -2), utilities: { gas: true, hydro: true, bell: true, water: true, sewer: true } }); A.completeStage(s, vs[0]); loc.done = !!vs[0].completedAt;
     ok("A job with several stages stays open after the first stage", jobs[1].status === "open" && vs.length === 3 && !!vs[0].completedAt, `${vs.length} stages, "${vs[0].name}" completed → job is "${jobs[1].status}".`);
     const names = (j) => stagesOf(s, j.id).map((x) => x.name), exc = s.settings.stages.find((x) => x.id === "st_exc"), before = { a: names(jobs[0]), b: names(jobs[1]) };
     const co = A.changeOrder(s, jobs[1], [{ id: "cot", name: "Exterior drain tile, north wall", qty: 1, unit: 2600, total: 2600 }]); A.approveCO(s, co, "Gina Test");
@@ -1733,13 +1737,13 @@ function runChecks() {
     const count = () => ["clients", "properties", "requests", "quotes", "jobs", "visits", "invoices", "payments"].map((t) => s[t].length).join(",");
     const c0 = count(), r1 = syncApply(s, syncPlan(s)), r2x = syncApply(s, syncPlan(s));
     ok("Running the same import twice creates no duplicates", r1.insert === 0 && r2x.insert === 0 && r2x.update === 0 && count() === c0, `Record counts ${c0} before and after; runs: ${r1.insert} new / ${r2x.insert} new, ${r2x.update} updates.`);
-    { const t = today(), all = { gas: true, hydro: true, water: true, telecom: true }, fj = (L) => ({ id: "fake", status: "open", locate: L });
+    { const t = today(), all = { gas: true, hydro: true, bell: true, water: true, sewer: true }, fj = (L) => ({ id: "fake", status: "open", locate: L });
       const st = {
         expired: locateState(s, fj({ ticket: "T1", requested: addDays(t, -75), marked: addDays(t, -70), utilities: all }), t),
         ticketDate: locateState(s, fj({ ticket: "T2", requested: addDays(t, -10), marked: addDays(t, -3), expires: addDays(t, 5), utilities: all }), t),
         valid: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), t),
         farOut: locateState(s, fj({ ticket: "T3", requested: addDays(t, -10), marked: addDays(t, -3), utilities: all }), addDays(t, 70)),
-        partial: locateState(s, fj({ ticket: "T4", requested: addDays(t, -2), marked: addDays(t, -1), utilities: { gas: true, hydro: true, water: false, telecom: true } }), t) };
+        partial: locateState(s, fj({ ticket: "T4", requested: addDays(t, -2), marked: addDays(t, -1), utilities: { gas: true, hydro: true, bell: true, water: false, sewer: true } }), t) };
       ok("Digging needs a locate that's valid on the day", loc.refused && loc.done && st.expired === "expired" && st.ticketDate === "expiring" && st.valid === "valid" && st.farOut === "expired" && st.partial === "requested" && loc.booked,
         `Excavation with no ticket: completing refused (${loc.refused ? "yes" : "NO"}); booking it was still allowed (${loc.booked ? "yes" : "NO"}). With ticket OOC-TEST-1 marked 2 days ago it completed (${loc.done ? "yes" : "NO"}). Marked 70 days ago: ${st.expired}. The ticket's own expiry in 5 days: ${st.ticketDate}. Marked 3 days ago: ${st.valid} today, ${st.farOut} for a dig 70 days out. Water not marked yet: ${st.partial}.`); }
     { const nj = s.jobs.find((j) => j.clientId === "cl_north"), n0 = s.warranties.length; A.completeJob(s, nj); const w = s.warranties.find((x) => x.jobId === nj.id);
@@ -2133,7 +2137,7 @@ const wfJob = (j) => (j && L.jobs.get(j.id)) || {};
 const locS = (j, on) => locateState({ settings: L.settings || { locateDays: 60 } }, { locate: wfJob(j).locate }, on);
 const dayEnd = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 23, 59, 59, 999).getTime(); };
 // Last moment a dig may be completed: the end of the day the locate expires; null unless every utility is marked.
-const locUntilMs = (loc) => { if (!loc || !loc.ticket || !loc.marked || UTIL.some(([k]) => !(loc.utilities || {})[k])) return null; const e = locExpiry({ settings: L.settings || { locateDays: 60 } }, loc); return e ? dayEnd(e) : null; };
+const locUntilMs = (loc) => { if (!loc || !loc.ticket || !loc.marked || UTIL.some(([k]) => !utilMap(loc.utilities)[k])) return null; const e = locExpiry({ settings: L.settings || { locateDays: 60 } }, loc); return e ? dayEnd(e) : null; };
 const stDays = (s) => (s.date ? (C.schedDays ? C.schedDays(s.date, s.days || 1) : [s.date]) : []);
 const stLocOk = (s, on) => !s.needsLocate || (s.locateUntilMs != null && dayEnd(on || today()) - 1 <= s.locateUntilMs && (on || today()) >= ((wfJob(jbById(s.jobId)).locate || {}).marked || "9999"));
 const crewsL = () => (C.crewsF ? C.crewsF() : C.crews) || [];
@@ -2264,11 +2268,11 @@ function liveLocatePanel(j) {
   return panel("Locate", { icon: "map", sub: dig ? "This job digs: Ontario One Call" : "No digging stage on this job", action: btn(Lc.ticket ? "Edit" : "Record", () => locateSheetL(j), "ghost", { icon: "edit" }) },
     h("div", { class: "nf-locline" }, badge("loc_" + st), Lc.ticket ? el("span", null, "Ticket " + Lc.ticket) : null),
     kv([["Requested", Lc.requested ? fmtD(Lc.requested) : null], ["Marked", Lc.marked ? fmtD(Lc.marked) : null], ["Good until", exp ? fmtY(exp) : null]]),
-    Lc.ticket ? h("div", { class: "nf-inline" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util " + ((Lc.utilities || {})[k] ? "ok" : "pend"), ((Lc.utilities || {})[k] ? "✓ " : "") + l))) : null);
+    Lc.ticket ? h("div", { class: "nf-inline" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util " + (utilMap(Lc.utilities)[k] ? "ok" : "pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "") + l))) : null);
 }
 function locateSheetL(j) {
   const Lc = wfJob(j).locate || {}, tk = h("input", { type: "text", value: Lc.ticket || "", placeholder: "One Call ticket number" }), rq = h("input", { type: "date", value: Lc.requested || "" }), mk = h("input", { type: "date", value: Lc.marked || "" }), ex = h("input", { type: "date", value: Lc.expires || "" });
-  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: !!(Lc.utilities || {})[k] }), l }));
+  const boxes = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: utilMap(Lc.utilities)[k] }), l }));
   C.openSheet([h("h2", { text: "Locate · Job " + j.jobNumber }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked", mk), h("label", { class: "full" }, `Ticket's own expiry (if it says one; otherwise ${(L.settings && L.settings.locateDays) || 60} days from marking)`, ex)),
     el("div", "section-title", "Utilities marked"), ...boxes.map((x) => h("label", { class: "check" }, x.b, " " + x.l)),
     el("p", "note", "Digging stages can only be marked done while every utility is marked and the locate hasn't expired."),
@@ -3055,10 +3059,10 @@ function liveLocPermitPanel(j, ss) {
     el("p", null, `${bad.name}${bad.date ? " is booked " + fmtD(bad.date) : " isn't booked yet"}. Digging stages can be booked, but they can't be completed until there's a locate valid on that day.`)) : null;
   const pk = P ? (PERMIT[P.status] || PERMIT.none) : null;
   return panel("Locates & permits", { icon: "alert", sub: dig.length ? "Needed for: " + dig.map((x) => x.name).join(", ") : "No stage on this job digs, so no locate is needed.",
-    action: [btn("Upload locate PDFs", () => locUploadSheet(j), "secondary", { icon: "file" }), btn(Lc && Lc.ticket ? "Edit locate" : "Add locate", () => locateSheetL(j), "ghost", { icon: "edit" }), btn(P ? "Edit permit" : "Permit", () => permitSheetL(j), "ghost")] }, msg, locDocsBlock(j),
+    action: [btn("Locate sheets", () => locUploadSheet(j), "secondary", { icon: "file" }), btn(Lc && Lc.ticket ? "Edit locate" : "Add locate", () => locateSheetL(j), "ghost", { icon: "edit" }), btn(P ? "Edit permit" : "Permit", () => permitSheetL(j), "ghost")] }, msg, locDocsBlock(j),
     kv([["Locate ticket", Lc && Lc.ticket ? h("span", { class: "nf-inline" }, el("b", null, Lc.ticket), dig.length ? badge("loc_" + state) : null) : "None"], ["Requested", Lc && Lc.requested ? fmtD(Lc.requested) : null], ["Marked", Lc && Lc.marked ? fmtD(Lc.marked) : null],
       ["Valid until", exp ? `${fmtD(exp)} ${Lc.fromDocs && Lc.expires ? "(first sheet to run out)" : Lc.expires ? "(date on the ticket)" : `(${(L.settings && L.settings.locateDays) || 60} days from marking)`}` : null],
-      ["Utilities", Lc && Lc.ticket ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + ((Lc.utilities || {})[k] ? " ok" : " pend"), ((Lc.utilities || {})[k] ? "✓ " : "Waiting · ") + l))) : null],
+      ["Utilities", Lc && Lc.ticket ? h("div", { class: "nf-flow" }, ...UTIL.map(([k, l]) => el("span", "nf-chip util" + (utilMap(Lc.utilities)[k] ? " ok" : " pend"), (utilMap(Lc.utilities)[k] ? "✓ " : "Waiting · ") + l))) : null],
       ["Permit", P ? h("span", { class: "nf-inline" }, h("span", { class: "nf-badge " + pk[0] }, el("i"), pk[1]), P.number ? el("span", null, P.number + (P.issued ? " · issued " + fmtD(P.issued) : "")) : null) : "Not recorded"]]));
 }
 // v113: change orders, incidents and damage reports from Onsite Tools filed on this job. Completed damage counts in Job costing.
@@ -3204,7 +3208,7 @@ function liveScheduleTab(v) {
 
 // ===== Locate PDFs (v96): read the ticket, utilities and dates from an emailed locate sheet.
 const MON3 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
-const LOC_UTIL = [["gas", /enbridge|union gas|\bgas\b|natural gas/i], ["hydro", /hydro|electric|power|\bhol\b|alectra|\bhydro one\b/i], ["water", /water|sewer|storm|city of ottawa|municipal/i], ["telecom", /\bbell\b|rogers|telus|videotron|cogeco|cable|fib(?:re|er)|telecom|communications/i]];
+const LOC_UTIL = [["gas", /enbridge|union gas|\bgas\b|natural gas/i], ["hydro", /hydro|electric|power|\bhol\b|alectra|\bhydro one\b/i], ["bell", /\bbell\b|rogers|telus|videotron|cogeco|cable|fib(?:re|er)|telecom|communications/i], ["water", /water|city of ottawa|municipal/i], ["sewer", /sewer|storm|sanitary|city of ottawa|municipal/i]];
 const isoOk = (y, m, d) => { if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null; const t = new Date(y, m - 1, d); return t.getMonth() === m - 1 ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : null; };
 // Every date in the text, with where it sits. Numeric a/b/yyyy is read month-first (how locators print it) unless that can't be a date.
 function locDates(text) {
@@ -3234,12 +3238,12 @@ const LDOC_MAX = 5 * 1024 * 1024, LCHUNK = 700000;
 const jobLocDocs = (j) => (L.ldocs || []).filter((d) => d.jobId === j.id).sort((a, b) => String(a.marked || "").localeCompare(String(b.marked || "")) || (a.createdAt || 0) - (b.createdAt || 0));
 const b64of = (buf) => { const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 const utilNames = (ks) => (ks || []).map((k) => (UTIL.find((u) => u[0] === k) || [k, k])[1]).join(", ") || "—";
-const ldErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v81), then try again." : e.message || String(e));
+const ldErr = (e) => (String(e && e.code || e).includes("permission") ? "Firebase refused it: publish the latest rules file (stockroom-rules v108), then try again." : e.message || String(e));
 // The job's locate, rebuilt from its sheets: marked when the last utility marked, valid until the first one runs out.
 function locFromDocs(j, docs, removed) {
   const cur = Object.assign({ utilities: {} }, wfJob(j).locate || {}); if (!docs.length) return cur;
   const mk = docs.map((d) => d.marked).filter(Boolean).sort(), ex = docs.map((d) => d.expires).filter(Boolean).sort(), rq = docs.map((d) => d.requested).filter(Boolean).sort();
-  const util = Object.assign({}, cur.utilities); if (removed) (removed.utilities || []).forEach((k) => { util[k] = false; }); docs.forEach((d) => (d.utilities || []).forEach((k) => { if (d.marked) util[k] = true; }));
+  const util = utilMap(cur.utilities); if (removed) docUtils(removed).forEach((k) => { util[k] = false; }); docs.forEach((d) => docUtils(d).forEach((k) => { if (d.marked) util[k] = true; }));
   return { ticket: cur.ticket || (docs.find((d) => d.ticket) || {}).ticket || "", requested: cur.requested || rq[0] || null, marked: mk.length ? mk[mk.length - 1] : cur.marked || null, expires: ex.length ? ex[0] : cur.expires || null, utilities: util, fromDocs: true };
 }
 // Save the job's locate and carry its last valid moment onto the digging stages, in one write.
@@ -3248,49 +3252,71 @@ function locBatch(b, j, loc) {
   b.set(fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), locate: loc }, !L.jobs.has(j.id)), { merge: true });
   jobStagesL(j.jobNumber).filter((s) => s.needsLocate && s.status !== "done").forEach((s) => b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ locateUntilMs: until })));
 }
+// v160: one slot per utility (Gas, Hydro, Bell, Water, Sewer). A PDF goes into a slot, so the utility on it is always right when it goes to an assignment.
+const slotDoc = (j, k) => { const ds = jobLocDocs(j).filter((d) => docUtils(d).includes(k)); return ds[ds.length - 1] || null; };
 function locUploadSheet(j) {
-  const days = (L.settings && L.settings.locateDays) || 60, inp = h("input", { type: "file", accept: "application/pdf,.pdf", multiple: true }), list = h("div", { class: "nf-ldocs-new" }), rows = [];
+  const days = (L.settings && L.settings.locateDays) || 60, staged = {}, box = h("div", { class: "nf-slots" }), t = today(), jt = (wfJob(j).locate || {}).ticket || "";
   const saveBtn = h("button", { class: "primary", type: "button", disabled: true }, "Save");
-  inp.addEventListener("change", async () => {
-    const files = [...inp.files]; inp.value = "";
-    for (const f of files) {
-      if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") { C.toast(`${f.name} isn't a PDF.`); continue; }
-      if (f.size > LDOC_MAX) { C.toast(`${f.name} is over 5 MB. Save a smaller copy and try again.`, 6000); continue; }
-      const card = h("div", { class: "nf-ldoc" }, el("b", null, f.name), el("small", "nf-muted", "Reading…")); list.append(card);
-      const buf = await f.arrayBuffer(); let text = "";
-      try { text = C.pdfText ? await C.pdfText(buf.slice(0)) : ""; } catch (e) { text = ""; }
-      const p = parseLocate(text, days), found = text.replace(/\s/g, "").length > 30;
-      const tk = h("input", { type: "text", value: p.ticket, placeholder: "Ticket number", maxlength: "60" }), mk = h("input", { type: "date", value: p.marked || "" }), ex = h("input", { type: "date", value: p.expires || "" }), rq = h("input", { type: "date", value: p.requested || "" });
-      const ub = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: p.utilities.includes(k) }), l }));
-      const why = el("small", "nf-muted"), r = { f, buf, p, tk, mk, ex, rq, ub, auto: p.expiresFrom !== "ticket", found };
-      const setWhy = () => fill(why, !ex.value ? "No expiry yet: enter the marked date." : r.auto ? `${days} days from marking (no expiry date found on the sheet)` : "From the sheet");
-      mk.addEventListener("input", () => { if (r.auto && mk.value) ex.value = addDays(mk.value, p.days || days); setWhy(); }); ex.addEventListener("input", () => { r.auto = false; setWhy(); }); setWhy();
-      fill(card, h("div", { class: "nf-ldoc-h" }, ico("file"), el("b", null, f.name), el("small", "nf-muted", `${Math.round(f.size / 1024)} KB`), h("button", { class: "nf-link", type: "button", onclick: () => { rows.splice(rows.indexOf(r), 1); card.remove(); saveBtn.disabled = !rows.length; } }, "Remove")),
-        found ? callout(p.marked ? "info" : "warn", p.marked ? "check" : "alert", el("p", null, p.marked ? `Read from the PDF: ${[p.ticket ? "ticket " + p.ticket : "", p.utilities.length ? utilNames(p.utilities) : "", p.marked ? "marked " + fmtD(p.marked) : "", p.expires && p.expiresFrom === "ticket" ? "expires " + fmtD(p.expires) : ""].filter(Boolean).join(" · ")}. Check it before saving.` : "No locate date found in this PDF. Enter the dates from the sheet."))
-          : callout("warn", "alert", el("p", null, "This PDF has no text in it (it's a scan or a picture), so nothing could be read. Enter the dates from the sheet.")),
-        h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked (located)", mk), h("label", { class: "full" }, "Valid until (relocate by)", ex, why)),
-        el("div", "section-title", "Utilities this sheet covers"), h("div", { class: "nf-inline" }, ...ub.map((x) => h("label", { class: "check" }, x.b, " " + x.l))));
-      rows.push(r); saveBtn.disabled = false;
-    }
-  });
+  const upd = () => { saveBtn.disabled = !Object.keys(staged).length; fill(box, ...UTIL.map(([k, l]) => slotRow(k, l))); };
+  async function pick(k, f) {
+    if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") return C.toast(`${f.name} isn't a PDF.`);
+    if (f.size > LDOC_MAX) return C.toast(`${f.name} is over 5 MB. Save a smaller copy and try again.`, 6000);
+    staged[k] = { reading: true, f }; upd();
+    const buf = await f.arrayBuffer(); let text = "";
+    try { text = C.pdfText ? await C.pdfText(buf.slice(0)) : ""; } catch (e) { text = ""; }
+    if (!staged[k] || staged[k].f !== f) return;
+    const p = parseLocate(text, days), found = text.replace(/\s/g, "").length > 30;
+    const tk = h("input", { type: "text", value: p.ticket || jt, placeholder: "Ticket number", maxlength: "60" }), mk = h("input", { type: "date", value: p.marked || "" }), ex = h("input", { type: "date", value: p.expires || "" }), rq = h("input", { type: "date", value: p.requested || "" });
+    const why = el("small", "nf-muted"), r = { f, buf, p, tk, mk, ex, rq, why, auto: p.expiresFrom !== "ticket", found };
+    const setWhy = () => fill(why, !ex.value ? "No expiry yet: enter the marked date." : r.auto ? `${days} days from marking (no expiry date found on the sheet)` : "From the sheet");
+    mk.addEventListener("input", () => { if (r.auto && mk.value) ex.value = addDays(mk.value, p.days || days); setWhy(); }); ex.addEventListener("input", () => { r.auto = false; setWhy(); }); setWhy();
+    const other = p.utilities.length && !p.utilities.includes(k) ? utilNames(p.utilities) : "";
+    r.info = !found ? callout("warn", "alert", el("p", null, "This PDF has no text in it (a scan or a picture), so nothing could be read. Enter the dates from the sheet."))
+      : other ? callout("warn", "alert", el("p", null, `This sheet mentions ${other}, not ${utilNames([k])}. Check it's in the right slot.`))
+      : callout(p.marked ? "info" : "warn", p.marked ? "check" : "alert", el("p", null, p.marked ? `Read from the PDF: ${[p.ticket ? "ticket " + p.ticket : "", "marked " + fmtD(p.marked), p.expires && p.expiresFrom === "ticket" ? "expires " + fmtD(p.expires) : ""].filter(Boolean).join(" · ")}. Check it before saving.` : "No locate date found in this PDF. Enter the dates from the sheet."));
+    staged[k] = r; upd();
+  }
+  function slotRow(k, l) {
+    const d = slotDoc(j, k), r = staged[k], inp = h("input", { type: "file", accept: "application/pdf,.pdf" });
+    inp.addEventListener("change", () => { const f = inp.files[0]; inp.value = ""; if (f) pick(k, f); });
+    const bad = d && d.expires && d.expires < t, soon = d && d.expires && !bad && daysBetween(t, d.expires) <= 10, others = d ? docUtils(d).filter((x) => x !== k) : [];
+    const state = r ? el("span", "nf-chip util ok", "New sheet") : !d ? el("span", "nf-chip util pend", "Empty") : el("span", "nf-chip util " + (bad ? "bad" : soon ? "pend" : "ok"), bad ? "Ran out " + fmtD(d.expires) : d.expires ? "Until " + fmtD(d.expires) : "On file");
+    return h("div", { class: "nf-slot" + (r ? " new" : d ? (bad ? " bad" : " full") : " empty"), "data-slot": k },
+      h("div", { class: "nf-slot-h" }, el("b", null, l), state, h("label", { class: "nf-slot-pick" }, ico("file"), r ? "Pick another" : d ? "Replace" : "Upload PDF", inp)),
+      r ? (r.reading ? el("small", "nf-muted", `Reading ${r.f.name}…`) : h("div", { class: "nf-slot-b" }, h("div", { class: "nf-ldoc-h" }, el("b", null, r.f.name), el("small", "nf-muted", `${Math.round(r.f.size / 1024)} KB`),
+          h("button", { class: "nf-link", type: "button", onclick: () => { delete staged[k]; upd(); } }, "Remove")), r.info,
+        d ? el("small", "nf-muted", `Replaces ${d.name}${others.length ? ` in this slot only (it stays in ${utilNames(others)})` : ""}.`) : null,
+        h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", r.tk), h("label", {}, "Requested", r.rq), h("label", {}, "Marked (located)", r.mk), h("label", { class: "full" }, "Valid until (relocate by)", r.ex, r.why))))
+      : d ? h("div", { class: "nf-slot-b" }, h("button", { class: "nf-link nf-cell", type: "button", onclick: () => openLocDoc(d) }, h("span", {}, el("b", null, d.name),
+          el("small", null, [d.ticket ? "Ticket " + d.ticket : "", d.marked ? "marked " + fmtD(d.marked) : "", others.length ? "also in " + utilNames(others) : ""].filter(Boolean).join(" · ")))))
+      : null);
+  }
   saveBtn.onclick = async () => {
-    if (!rows.length) return; if (rows.some((r) => !r.mk.value || !r.ex.value)) return C.toast("Each sheet needs its marked date and valid-until date.");
-    if (rows.some((r) => !r.ub.some((x) => x.b.checked))) return C.toast("Tick the utilities each sheet covers.");
-    saveBtn.disabled = true; const fb = C.fb, made = [];
+    const ks = UTIL.map((u) => u[0]).filter((k) => staged[k]); if (!ks.length) return;
+    if (ks.some((k) => staged[k].reading)) return C.toast("Still reading a PDF. Try again in a moment.");
+    if (ks.some((k) => !staged[k].mk.value || !staged[k].ex.value)) return C.toast("Each new sheet needs its marked date and valid-until date.");
+    saveBtn.disabled = true; const fb = C.fb, made = [], gone = new Set(), changed = new Map();
     try {
-      for (const r of rows) {
-        const data = b64of(r.buf), n = Math.ceil(data.length / LCHUNK), ref = fb.doc(fb.collection(C.db, "wfLocateDocs")), b = fb.writeBatch(C.db);
-        const meta = stamp2({ jobId: j.id, jobNumber: String(j.jobNumber), name: r.f.name.slice(0, 200), size: r.f.size, chunks: n, ticket: r.tk.value.trim().slice(0, 60), utilities: r.ub.filter((x) => x.b.checked).map((x) => x.k), marked: r.mk.value, expires: r.ex.value, requested: r.rq.value || null, expiresFrom: r.auto ? "rule" : "ticket", textFound: r.found }, true);
+      for (const k of ks) {
+        const r = staged[k], data = b64of(r.buf), n = Math.ceil(data.length / LCHUNK), ref = fb.doc(fb.collection(C.db, "wfLocateDocs")), b = fb.writeBatch(C.db);
+        const meta = stamp2({ jobId: j.id, jobNumber: String(j.jobNumber), name: r.f.name.slice(0, 200), size: r.f.size, chunks: n, ticket: r.tk.value.trim().slice(0, 60), slots: [k], utilities: [k], marked: r.mk.value, expires: r.ex.value, requested: r.rq.value || null, expiresFrom: r.auto ? "rule" : "ticket", textFound: r.found }, true);
         for (let i = 0; i < n; i++) b.set(fb.doc(C.db, "wfLocateFiles", `${ref.id}_${i}`), { docId: ref.id, i, data: data.slice(i * LCHUNK, (i + 1) * LCHUNK) });
-        b.set(ref, meta); await b.commit(); made.push(Object.assign({ id: ref.id }, meta));
+        b.set(ref, meta); await b.commit(); made.push(Object.assign({ id: ref.id }, meta)); delete staged[k];
       }
-      const b = fb.writeBatch(C.db); locBatch(b, j, locFromDocs(j, jobLocDocs(j).filter((d) => !made.some((m) => m.id === d.id)).concat(made))); await b.commit();
+      // What was in those slots before comes out: deleted, or (a sheet that was in other slots too) taken out of these ones.
+      const b = fb.writeBatch(C.db);
+      jobLocDocs(j).filter((d) => !made.some((m) => m.id === d.id)).forEach((d) => {
+        const left = docUtils(d).filter((x) => !ks.includes(x)); if (left.length === docUtils(d).length) return;
+        if (!left.length) { gone.add(d.id); b.delete(fb.doc(C.db, "wfLocateDocs", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfLocateFiles", `${d.id}_${i}`)); }
+        else { const u = stamp2({ slots: left, utilities: left }); changed.set(d.id, u); b.update(fb.doc(C.db, "wfLocateDocs", d.id), u); }
+      });
+      locBatch(b, j, locFromDocs(j, jobLocDocs(j).filter((d) => !gone.has(d.id) && !made.some((m) => m.id === d.id)).map((d) => changed.has(d.id) ? Object.assign({}, d, changed.get(d.id)) : d).concat(made))); await b.commit();
       C.closeSheet(); C.toast(`${made.length} locate sheet${made.length === 1 ? "" : "s"} saved`);
-    } catch (e) { saveBtn.disabled = false; C.toast(ldErr(e), 7000); }
+    } catch (e) { saveBtn.disabled = false; upd(); C.toast(ldErr(e), 7000); }
   };
-  C.openSheet([h("h2", { text: "Upload locate sheets · Job " + j.jobNumber }), el("p", "note", "Add the PDFs from Ontario One Call or the locators (one per utility is fine). The app reads the ticket, utilities and dates; check them, then save. The job's relocate date is the first one to run out."),
-    h("label", { class: "nf-drop" }, ico("file"), el("b", null, "Choose PDFs"), el("small", null, "Up to 5 MB each"), inp), list,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), saveBtn)]);
+  upd();
+  C.openSheet([h("h2", { text: "Locate sheets · Job " + j.jobNumber }), el("p", "note", "One slot per utility. Put each PDF from Ontario One Call or the locator in its slot; the app reads the ticket and dates, check them, then save. The job's relocate date is the first sheet to run out, and assignments get each sheet under its utility."),
+    box, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Close"), saveBtn)]);
 }
 async function openLocDoc(d) {
   try { const fb = C.fb, parts = await Promise.all(Array.from({ length: d.chunks }, (_, i) => fb.getDoc(fb.doc(C.db, "wfLocateFiles", `${d.id}_${i}`))));
@@ -3301,17 +3327,19 @@ async function openLocDoc(d) {
 }
 function locDocEditSheet(j, d) {
   const tk = h("input", { type: "text", value: d.ticket || "", maxlength: "60" }), rq = h("input", { type: "date", value: d.requested || "" }), mk = h("input", { type: "date", value: d.marked || "" }), ex = h("input", { type: "date", value: d.expires || "" });
-  const ub = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: (d.utilities || []).includes(k) }), l }));
+  const ub = UTIL.map(([k, l]) => ({ k, b: h("input", { type: "checkbox", checked: docUtils(d).includes(k) }), l }));
   C.openSheet([h("h2", { text: d.name }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked (located)", mk), h("label", { class: "full" }, "Valid until (relocate by)", ex)),
-    el("div", "section-title", "Utilities this sheet covers"), h("div", { class: "nf-inline" }, ...ub.map((x) => h("label", { class: "check" }, x.b, " " + x.l))),
+    el("div", "section-title", "Slots this sheet is in"), h("div", { class: "nf-inline" }, ...ub.map((x) => h("label", { class: "check" }, x.b, " " + x.l))),
+    el("p", "note", "Usually one. Tick more only when one sheet covers several utilities (the City's water and sewer, say)."),
     h("div", { class: "actions" }, h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete ${d.name} from this job?`)) return; const fb = C.fb, b = fb.writeBatch(C.db);
         b.delete(fb.doc(C.db, "wfLocateDocs", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfLocateFiles", `${d.id}_${i}`));
         const rest = jobLocDocs(j).filter((x) => x.id !== d.id); if (rest.length) locBatch(b, j, locFromDocs(j, rest, d));
         try { await b.commit(); C.closeSheet(); C.toast(rest.length ? "Deleted" : "Deleted. The locate on the job is unchanged; edit it if it no longer applies."); } catch (e) { C.toast(ldErr(e), 6000); } } }, "Delete"),
       h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
         if (!mk.value || !ex.value) return C.toast("Enter the marked and valid-until dates."); ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db);
-        const upd = stamp2({ ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value, expires: ex.value, utilities: ub.filter((x) => x.b.checked).map((x) => x.k) });
-        b.update(fb.doc(C.db, "wfLocateDocs", d.id), upd); locBatch(b, j, locFromDocs(j, jobLocDocs(j).map((x) => x.id === d.id ? Object.assign({}, x, upd) : x)));
+        const upd = stamp2({ ticket: tk.value.trim().slice(0, 60), requested: rq.value || null, marked: mk.value, expires: ex.value, utilities: ub.filter((x) => x.b.checked).map((x) => x.k) }); upd.slots = upd.utilities;
+        if (!upd.slots.length) { ev.currentTarget.disabled = false; return C.toast("Tick the slot this sheet is in."); }
+        b.update(fb.doc(C.db, "wfLocateDocs", d.id), upd); locBatch(b, j, locFromDocs(j, jobLocDocs(j).map((x) => x.id === d.id ? Object.assign({}, x, upd) : x), { slots: docUtils(d).filter((k) => !upd.slots.includes(k)) }));
         try { await b.commit(); C.closeSheet(); } catch (e) { ev.currentTarget.disabled = false; C.toast(ldErr(e), 6000); } } }, "Save"))]);
 }
 // Relocate-by line and the sheets table, for the job's Locates & permits panel.
@@ -3324,7 +3352,7 @@ function locDocsBlock(j) {
     el("div", "nf-label nf-gap", "Locate sheets"),
     table([{ l: "Sheet" }, { l: "Utilities", cls: "hide-sm" }, { l: "Marked" }, { l: "Valid until" }, { l: "", cls: "chev" }],
       ds.map((d) => ({ cells: [h("button", { class: "nf-link nf-cell", type: "button", onclick: () => openLocDoc(d) }, h("span", {}, el("b", null, d.name), el("small", null, [d.ticket ? "Ticket " + d.ticket : "", d.expiresFrom === "rule" ? "expiry by the 60-day rule" : ""].filter(Boolean).join(" · ")))),
-        utilNames(d.utilities), d.marked ? fmtD(d.marked) : "—", h("span", { class: d.expires && d.expires < t ? "nf-danger-t" : d.expires && daysBetween(t, d.expires) <= 10 ? "nf-warn-t" : "" }, d.expires ? fmtD(d.expires) : "—"), btn("Edit", () => locDocEditSheet(j, d), "ghost")] })),
+        utilNames(docUtils(d)), d.marked ? fmtD(d.marked) : "—", h("span", { class: d.expires && d.expires < t ? "nf-danger-t" : d.expires && daysBetween(t, d.expires) <= 10 ? "nf-warn-t" : "" }, d.expires ? fmtD(d.expires) : "—"), btn("Edit", () => locDocEditSheet(j, d), "ghost")] })),
       "minmax(0,1.6fr) minmax(0,1fr) 100px 110px 70px"));
 }
 
@@ -3799,6 +3827,10 @@ const CSS = `
 .nf-edit-h { font-size: .74rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .nf-edit-add { display: flex; gap: 8px; flex-wrap: wrap; } .nf-edit-add select { flex: 1 1 200px; min-width: 0; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
 .nf-timeline .nf-btn { margin-top: 4px; }
 .nf-danger-t { color: var(--danger, #c0392b); font-weight: 600; } .nf-drop { display: grid; justify-items: center; gap: 4px; padding: 18px; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; margin: 8px 0 12px; text-align: center; } .nf-drop input { max-width: 100%; }
+.nf-slots { display: grid; gap: 10px; margin: 8px 0 4px; } .nf-slot { border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; }
+.nf-slot.full { border-left-color: var(--ok); } .nf-slot.bad { border-left-color: var(--out, #c0392b); } .nf-slot.new { border-left-color: var(--accent); } .nf-slot-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-slot-h > b { min-width: 52px; font-size: 1rem; }
+.nf-slot .nf-slot-pick { margin: 0 0 0 auto; flex-direction: row; font-size: .9rem; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 9px; border: 1px solid var(--line); font-weight: 600; cursor: pointer; background: var(--surface); } .nf-slot-pick input { display: none; }
+.nf-slot-b { display: grid; gap: 8px; } .nf-chip.util.bad { background: color-mix(in srgb, var(--out, #c0392b) 14%, var(--surface)); color: var(--out, #c0392b); }
 .nf-ldocs-new { display: grid; gap: 12px; } .nf-ldoc { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; gap: 10px; } .nf-ldoc-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .nf-ldoc-h b { overflow-wrap: anywhere; } .nf-ldoc-h .nf-link { margin-left: auto; }
 .nf-frow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; } .nf-frow > span:nth-child(2) { flex: 1; min-width: 0; display: grid; } .nf-frow b { overflow-wrap: anywhere; } .nf-frow small { color: var(--muted); }
 .nf-ftile { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--sunk, #eef1f4); flex: none; } .nf-ftile.k-photo { color: #2f7d4f; } .nf-ftile.k-pdf { color: #c0392b; } .nf-ftile.k-sheet { color: #2f7d4f; } .nf-ftile.k-doc { color: #2c5fa8; }
