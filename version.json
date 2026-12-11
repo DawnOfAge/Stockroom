@@ -1,8 +1,9 @@
 {
-  "version": 173,
+  "version": 174,
   "date": "2026-12-11",
   "notes": [
-    "New Aurora Aevi logo (with the square and compass) for temp workers: sign-in screen, header and app icon."
+    "New: Messages. Send messages and pictures to anyone on the team, one-on-one or in a group. Tap the speech bubble at the top, or Messages on Home.",
+    "Profile pictures come from the Employees picture. Temp workers don't have Messages."
   ],
   "releases": [
     {

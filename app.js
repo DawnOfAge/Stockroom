@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 173; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 174; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -270,7 +270,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -287,6 +287,7 @@ function listen(q, fn) {
 }
 function startData() {
   stopData();
+  startChatData();
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isTemp()) {   // temp workers: crew names, their crew's assignments and their own punches
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
@@ -301,8 +302,8 @@ function startData() {
   setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
-  listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); render(); });
-  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) { empCrewBackfill(); lbPublishSoon(); } render(); });
+  listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); chatDirSoon(); render(); });
+  listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) { empCrewBackfill(); lbPublishSoon(); chatDirSoon(); } render(); });
   if (isStaff()) listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   else startCrewJobs();
   listen(col("tools"), (s) => { S.tools = docs(s); S.toolsLoaded = true; render(); });
@@ -381,21 +382,21 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/>',
 };
 function allowedViews() {
-  if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill"];
+  if (isSub()) return ["home", "subjobs", "subinv", "subjob", "asg", "clfill", "messages"];
   if (isTemp()) return ["home", "asg", "clfill"];
-  if (isLab()) return ["home", "receipts", "asg", "clfill"];
-  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "ccoform", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
-  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "ccoform", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
+  if (isLab()) return ["home", "receipts", "asg", "clfill", "messages"];
+  if (isStaff()) return ["home", "items", "cart", "history", "trucks", "tools", "log", "admin", "checklist", "clfill", "leaders", "onsite", "ccoform", "messages", "resources", "schedule", "mytruck"].filter((v) => !(isFM() && (v === "leaders" || v === "schedule"))).concat(isAdmin() || isFieldMgr() ? ["fieldmgr"] : [], isFM() ? ["timesheets", "checkadmin", "fleet", "dash"] : [], isOversee() ? ["inspect", "warranty", "receipts"] : [], isAdmin() ? ["subjob", "prodrep", "jobview", "checkadmin", "cledit", "employees", "crews", "admintools", "joblist", "newfeature", "timesheets", "asg", "jiform", "supinv"] : ["asg"]);
+  return ["home", "items", "cart", "history", "tools", "checklist", "clfill", "leaders", "onsite", "ccoform", "messages", "resources", "schedule", "mytruck"].concat(["asg"], S.me && S.me.role === "foreman" ? ["receipts"] : [], isFieldMgr() ? ["fieldmgr"] : [], canDash() ? ["dash"] : []);
 }
 // The Stockroom's bottom bar / sidebar, unchanged. Home (the Toolkit main screen) sits above it.
-const SECTION_VIEWS = ["supinv", "receipts", "warranty", "ccoform", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
+const SECTION_VIEWS = ["messages", "supinv", "receipts", "warranty", "ccoform", "dash", "fleet", "jiform", "inspect", "fieldmgr", "asg", "timesheets", "newfeature", "prodrep", "jobview", "subjob", "subjobs", "subinv", "checklist", "clfill", "cledit", "checkadmin", "employees", "crews", "leaders", "admintools", "onsite", "resources", "joblist", "schedule", "mytruck"]; // Toolkit sections outside the Stockroom: no Stockroom bar
 function navViews() { return allowedViews().filter((v) => v !== "home" && !SECTION_VIEWS.includes(v)); }
 const VIEW_LABEL = { home: "Home", items: "Items", cart: "Checkout", history: "History", trucks: "Trucks", tools: "Tools", log: "Activity", admin: isAdminLabel() };
 function isAdminLabel() { return "Admin"; }
 // Desktop (1100px and wider, with a mouse or trackpad): the sidebar lists every Toolkit section, with the open section's pages under it.
 const DESK_MQ = window.matchMedia("(min-width: 1100px) and (pointer: fine)");
 DESK_MQ.addEventListener("change", () => render());
-const SECTION_OF = { ccoform: "onsite", warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
+const SECTION_OF = { messages: "home", ccoform: "onsite", warranty: "fieldmgr", dash: "dash", fleet: "fieldmgr", jiform: "admintools", inspect: "fieldmgr", fieldmgr: "fieldmgr", asg: "asg", timesheets: "timesheets", newfeature: "home", prodrep: "admintools", jobview: "admintools", subjob: "admintools", checklist: "checklist", clfill: "checklist", cledit: "admintools", checkadmin: "admintools", employees: "admintools", crews: "admintools", joblist: "admintools", admintools: "admintools", onsite: "onsite", resources: "onsite", schedule: "schedule", mytruck: "mytruck", leaders: "leaders" };
 function curSection() {
   if (S.view === "home") return "home";
   if (S.view === "mytruck" && S.fleetTruck) return isFM() ? "fieldmgr" : "admintools";
@@ -507,7 +508,7 @@ function render() {
   const textEntry = inApp && ((ae.tagName === "INPUT" && !/^(checkbox|radio|button|submit)$/.test(ae.type)) || ae.tagName === "TEXTAREA");
   const choosing = inApp && ae.tagName === "SELECT" && S.view !== "admin"; // admin's month picker must refresh
   // The checklist form and builder manage their own screen; data changes don't rebuild them.
-  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform" || S.view === "ccoform") && S.view === lastView) { renderTabs(); return; }
+  if ((S.view === "clfill" || S.view === "cledit" || S.view === "inspect" || S.view === "warranty" || S.view === "jiform" || S.view === "ccoform" || S.view === "messages") && S.view === lastView) { renderTabs(); return; }
   if ((((textEntry || choosing) && !userPick) || sigBusy) && S.view === lastView) {
     renderTabs();
     if (S.view === "items") renderItemList();
@@ -526,12 +527,12 @@ function render() {
   renderTabs();
   $("offline").hidden = navigator.onLine !== false;
   $("addBtn").hidden = !(S.view === "items" && isStaff());
-  osFabSync();
+  osFabSync(); chatBadge(); if (S.view !== "messages") { document.body.classList.remove("im-open"); S.imRoot = null; S.imParts = null; }
   const extra = $("headerExtra"); extra.replaceChildren();
   const view = $("view");
   const keepScroll = window.scrollY;
   if (isAdmin() && ["employees", "crews", "joblist", "checkadmin", "prodrep"].includes(S.view) && !(S.view === "employees" && S.empId)) extra.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; go("admintools"); } }, "‹ Admin Tools"));
-  ({ supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, ccoform: renderCcoForm, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
+  ({ messages: renderMessages, supinv: renderSupInv, receipts: renderReceipts, warranty: renderWarranty, ccoform: renderCcoForm, dash: renderDash, fleet: renderFleetView, jiform: renderJiForm, inspect: renderInspect, fieldmgr: renderFieldMgr, asg: renderAsg, timesheets: renderTimesheets, newfeature: renderNewFeatureView, prodrep: renderProdReports, jobview: renderJobView, subjob: renderSubJob, subjobs: renderSubJobs, subinv: renderSubInvoices, home: renderHome, items: renderItems, cart: renderCart, history: renderHistory, trucks: renderTrucks, tools: renderTools, log: renderLog, admin: renderAdmin, checklist: renderChecklist, clfill: renderCkFill, cledit: renderCkEditor, checkadmin: renderCheckAdmin, employees: renderEmployees, crews: renderCrews, leaders: renderLeaders, admintools: renderAdminTools, onsite: renderOnsite, resources: renderResources, joblist: renderJobList, schedule: renderSchedule, mytruck: renderMyTruck }[S.view] || renderItems)(view, extra);
   window.scrollTo(0, keepScroll);
 }
 window.addEventListener("online", render);
@@ -1029,6 +1030,7 @@ $("itemCancelBtn").onclick = closeItemForm;
 $("addBtn").onclick = () => openItemForm(null);
 $("safetyBtn").onclick = () => openSafety();
 $("alertBtn").onclick = () => openAlerts();
+$("msgBtn").onclick = () => { S.chatId = null; S.chatDraft = null; if (S.view === "messages") renderMessages($("view")); else go("messages"); };
 // Background music: an original theme (music.js), off until someone turns it on; each device remembers its own choice.
 // Phones only allow sound after a tap, so a saved "on" starts at the first tap after the app opens.
 const MUSIC_KEY = "procore.music";
@@ -5523,7 +5525,7 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); chatDirSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 // Once per session: line up Employees files with app accounts and crews (fills gaps only; never moves anyone off a real crew).
@@ -11342,6 +11344,303 @@ function empPermissions(e) {
     h("div", { class: "rows" }, sw("Conduct change order", "Build a change order on site, price it from Line items, show the client the prices and get their signature. Costs are never shown.",
       on, !!isFore || on, !u ? "Needs an app account linked to this employee." : "Only foremen can use it. Change their role to Foreman in App accounts first.", (v) => ccoSetAccess(u.id, v))), err);
 }
+// ===== Messages (v174): one-on-one and group chats with photos, for everyone except temp workers.
+// wfPeople: the people list (name, role, crew, small photo from the Employees picture), kept up to date by the admin's app.
+// wfChats/{id}: members, last message and each member's read mark. wfChats/{id}/msgs: the messages, never edited.
+const chatOk = () => !!S.me && !!S.user && !isTemp();
+let chatMsgUnsub = null, chatMsgFor = null, chatDirT = 0, chatReadSent = new Map();
+const chatErrMsg = (e) => String(e && e.code || "").includes("permission") ? "The office needs to publish the latest rules (v110) before Messages work." : errText(e);
+function startChatData() {
+  if (!chatOk()) return;
+  const uid = S.user.uid;
+  S.unsubs.push(fb.onSnapshot(col("wfPeople"), (s) => { S.chatPeople = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.chatPeopleLoaded = true; chatDirSoon(); chatRefresh(); },
+    (e) => { console.warn(e); S.chatPeopleLoaded = true; S.chatErr = chatErrMsg(e); chatRefresh(); }));
+  S.unsubs.push(fb.onSnapshot(fb.query(col("wfChats"), fb.where("members", "array-contains", uid)), (s) => {
+    const prev = S.chatsLoaded ? new Map(S.chats.map((c) => [c.id, c.lastAt || 0])) : null;
+    S.chats = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0)); S.chatsLoaded = true; S.chatErr = null;
+    if (prev) for (const c of S.chats) if ((c.lastAt || 0) > (prev.get(c.id) || 0) && c.lastBy !== uid && !(S.view === "messages" && S.chatId === c.id && !document.hidden))
+      toast(`${c.type === "group" ? chatTitle(c) + " · " : ""}${(c.lastByName || "").split(" ")[0]}: ${c.lastText || ""}`.slice(0, 110));
+    chatBadge(); if (S.view === "messages") chatRefresh(); else if (S.view === "home") render();
+  }, (e) => { console.warn(e); S.chatsLoaded = true; S.chatErr = chatErrMsg(e); chatRefresh(); }));
+  S.unsubs.push(() => { if (chatMsgUnsub) chatMsgUnsub(); chatMsgUnsub = null; chatMsgFor = null; S.chatMsgs = []; });
+}
+const chatMine = (c) => (c.reads || {})[S.user.uid] || 0;
+const chatIsUnread = (c) => (c.lastAt || 0) > chatMine(c) && c.lastBy !== S.user.uid;
+const chatUnread = () => chatOk() ? (S.chats || []).filter(chatIsUnread).length : 0;
+function chatBadge() {
+  const b = $("msgBtn"); if (!b) return;
+  b.hidden = !chatOk();
+  const n = chatUnread(); let dot = b.querySelector(".badge"); if (dot) dot.remove();
+  if (n) b.append(el("span", "badge", n > 99 ? "99+" : String(n)));
+  b.setAttribute("aria-label", n ? `Messages, ${n} unread` : "Messages");
+}
+// People
+function chatPeople() {
+  const list = (S.chatPeople || []).length ? S.chatPeople : (S.users || []).filter((u) => u.role !== "temp" && u.active !== false).map((u) => ({ id: u.id, name: u.name, role: u.role, crew: (S.crews.find((c) => c.id === u.crewId) || {}).name || "", photo: u.photo || null, active: true }));
+  return list.filter((p) => p.active !== false && p.id !== S.user.uid).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+}
+function chatPerson(uid) {
+  if (uid === S.user.uid) return { id: uid, name: S.me.name, photo: ((S.chatPeople || []).find((p) => p.id === uid) || {}).photo || S.me.photo || null };
+  return (S.chatPeople || []).find((p) => p.id === uid) || (S.users || []).find((u) => u.id === uid) || { id: uid, name: "Former member" };
+}
+const chatOthers = (c) => (c.members || []).filter((m) => m !== S.user.uid);
+const chatFirst = (n) => String(n || "").split(" ")[0];
+function chatTitle(c) {
+  if (c.type === "group") return c.name || chatOthers(c).map((m) => chatFirst(chatPerson(m).name)).slice(0, 4).join(", ") + (chatOthers(c).length > 4 ? "…" : "") || "Group";
+  return chatPerson(chatOthers(c)[0]).name || "Chat";
+}
+function chatAvatar(c, cls) {
+  const o = chatOthers(c);
+  if (c.type !== "group") return avatar(chatPerson(o[0]), "im-av " + (cls || ""));
+  const a = o.slice(0, 2).map((m) => avatar(chatPerson(m), "im-av"));
+  return h("span", { class: "im-grp " + (cls || "") }, ...a);
+}
+function chatWhen(ms) {
+  const d = new Date(ms), now = new Date(), days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  if (days === 0) return d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  if (days === 1) return "Yesterday";
+  if (days < 7) return d.toLocaleDateString("en-CA", { weekday: "long" });
+  return d.toLocaleDateString("en-CA", { year: "2-digit", month: "numeric", day: "numeric" });
+}
+function chatStamp(ms) {
+  const d = new Date(ms), now = new Date(), days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+  const t = d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" });
+  return days === 0 ? `Today ${t}` : days === 1 ? `Yesterday ${t}` : days < 7 ? `${d.toLocaleDateString("en-CA", { weekday: "long" })} ${t}` : `${d.toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" })} at ${t}`;
+}
+// Admin: keep wfPeople the same as the app accounts (temps left out), with the Employees picture made small.
+function chatDirSoon() { if (!isAdmin()) return; clearTimeout(chatDirT); chatDirT = setTimeout(chatDirSync, 2500); }
+const chatHash = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i += 5) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0).toString(36) + "." + s.length; };
+function chatThumb(src, px) {
+  return new Promise((res) => { const img = new Image();
+    img.onload = () => { const s = Math.min(img.naturalWidth, img.naturalHeight); if (!s) return res(null); const c = document.createElement("canvas"); c.width = c.height = px;
+      c.getContext("2d").drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, px, px); res(c.toDataURL("image/jpeg", 0.8)); };
+    img.onerror = () => res(null); img.src = src; });
+}
+async function chatDirSync() {
+  if (!isAdmin() || !S.employeesLoaded || !S.chatPeopleLoaded || !(S.users || []).length || S.chatErr) return;
+  const have = new Map((S.chatPeople || []).map((p) => [p.id, p])), ops = [];
+  for (const u of S.users) {
+    if (u.role === "temp" || u.active === false) continue;
+    const e = S.employees.find((x) => x.userUid === u.id), src = (e && e.photo) || u.photo || "", pv = src ? chatHash(src) : "";
+    const crew = (S.crews.find((c) => c.id === u.crewId) || {}).name || "", o = have.get(u.id);
+    if (o && o.name === (u.name || "") && o.role === (u.role || "") && o.crew === crew && (o.pv || "") === pv && o.active === true) continue;
+    const photo = !src ? null : o && o.pv === pv && o.photo ? o.photo : await chatThumb(src, 112);
+    ops.push(["set", u.id, { name: String(u.name || "").slice(0, 120), role: u.role || "", crew, photo, pv, active: true, updatedAt: Date.now() }]);
+  }
+  const keep = new Set(S.users.filter((u) => u.role !== "temp" && u.active !== false).map((u) => u.id));
+  have.forEach((p, id) => { if (!keep.has(id)) ops.push(["del", id]); });
+  if (!ops.length) return;
+  try { for (let i = 0; i < ops.length; i += 400) { const bt = fb.writeBatch(db); ops.slice(i, i + 400).forEach(([k, id, d]) => k === "set" ? bt.set(ref("wfPeople", id), d) : bt.delete(ref("wfPeople", id))); await bt.commit(); } }
+  catch (e) { console.warn("people list", e); }
+}
+// The open chat's messages (newest 200).
+function chatListenMsgs(cid) {
+  if (chatMsgFor === cid) return;
+  if (chatMsgUnsub) chatMsgUnsub(); chatMsgUnsub = null; chatMsgFor = cid; S.chatMsgs = []; S.chatMsgsLoaded = false;
+  if (!cid) return;
+  chatMsgUnsub = fb.onSnapshot(fb.query(fb.collection(db, "wfChats", cid, "msgs"), fb.orderBy("at", "desc"), fb.limit(200)), { includeMetadataChanges: true }, (s) => {
+    if (chatMsgFor !== cid) return;
+    S.chatMsgs = s.docs.map((d) => Object.assign({ id: d.id, _pending: d.metadata.hasPendingWrites }, d.data())).reverse(); S.chatMsgsLoaded = true; chatRefresh();
+  }, (e) => { console.warn(e); S.chatMsgsLoaded = true; S.chatErr = chatErrMsg(e); chatRefresh(); });
+}
+function chatCur() {
+  if (S.chatId) { const c = (S.chats || []).find((x) => x.id === S.chatId); if (c) return c; }
+  if (S.chatDraft) { const ex = S.chatDraft.id && (S.chats || []).find((x) => x.id === S.chatDraft.id); if (ex) { S.chatId = ex.id; S.chatDraft = null; return ex; } return S.chatDraft; }
+  return null;
+}
+function chatOpen(c) { S.chatDraft = c.isNew ? c : null; S.chatId = c.isNew ? null : c.id; S.imSearch = ""; if (S.view !== "messages") go("messages"); else renderMessages($("view")); }
+function chatBack() { S.chatId = null; S.chatDraft = null; chatListenMsgs(null); renderMessages($("view")); }
+function chatStartWith(uids, name) {
+  uids = [...new Set(uids)].filter((u) => u !== S.user.uid);
+  if (!uids.length) return;
+  if (uids.length === 1) {
+    const m = [S.user.uid, uids[0]].sort(), id = "dm_" + m[0] + "_" + m[1], ex = (S.chats || []).find((x) => x.id === id);
+    return chatOpen(ex || { isNew: true, id, type: "dm", members: m });
+  }
+  chatOpen({ isNew: true, id: null, type: "group", name: String(name || "").trim().slice(0, 80), members: [S.user.uid, ...uids] });
+}
+function chatSend(text, photo) {
+  const c = chatCur(); if (!c) return;
+  text = String(text || "").trim().slice(0, 4000); if (!text && !photo) return;
+  const uid = S.user.uid, now = Date.now(), last = (photo ? "📷 Photo" + (text ? " · " : "") : "") + text.replace(/\s+/g, " ").slice(0, 160);
+  const bt = fb.writeBatch(db); let cid = c.id;
+  if (c.isNew) {
+    if (!cid) cid = newRef("wfChats").id;
+    bt.set(ref("wfChats", cid), { type: c.type, members: c.members, name: c.type === "group" ? (c.name || "") : "", createdBy: uid, createdAt: now, lastAt: now, lastText: last, lastBy: uid, lastByName: S.me.name || "", reads: { [uid]: now } });
+    S.chatDraft = null; S.chatId = cid;
+  } else bt.update(ref("wfChats", cid), { lastAt: now, lastText: last, lastBy: uid, lastByName: S.me.name || "", ["reads." + uid]: now });
+  bt.set(fb.doc(fb.collection(db, "wfChats", cid, "msgs")), { by: uid, byName: S.me.name || "", text, photo: photo || null, at: now, serverAt: fb.serverTimestamp() });
+  bt.commit().catch((e) => { console.warn(e); toast("Not sent: " + chatErrMsg(e)); });
+  chatListenMsgs(cid); chatRefresh(true);
+}
+function chatMarkRead(c) {
+  if (!c || c.isNew || document.hidden || !chatIsUnread(c) || chatReadSent.get(c.id) === c.lastAt) return;
+  chatReadSent.set(c.id, c.lastAt);
+  fb.updateDoc(ref("wfChats", c.id), { ["reads." + S.user.uid]: Math.max(Date.now(), c.lastAt || 0) }).catch((e) => console.warn(e));
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S.view === "messages") chatMarkRead(chatCur()); });
+// The sticky bars in Messages sit right under the app header.
+{ const hd = document.querySelector("header.top"), set = () => document.documentElement.style.setProperty("--hdr-h", (hd.offsetHeight + (parseFloat(getComputedStyle(hd).top) || 0)) + "px");
+  if (hd && window.ResizeObserver) new ResizeObserver(set).observe(hd); }
+// Screens. The view manages itself: data changes redraw the list or the thread in place, never the box you're typing in.
+function renderMessages(view) {
+  $("viewTitle").textContent = "Messages";
+  const root = h("div", { class: "im" }); view.replaceChildren(root); S.imRoot = root; S.imParts = null;
+  chatRefresh(true);
+}
+function chatRefresh(toEnd) {
+  const root = S.imRoot; if (S.view !== "messages" || !root || !root.isConnected) return;
+  const c = chatCur();
+  if (!c) { document.body.classList.remove("im-open"); if (S.imParts) { S.imParts = null; root.replaceChildren(); } chatListenMsgs(null); return chatDrawList(root); }
+  chatListenMsgs(c.isNew ? null : c.id);
+  if (!S.imParts || S.imParts.key !== (c.id || "new")) chatBuildThread(root, c), toEnd = true;
+  chatDrawThread(c, toEnd);
+  chatMarkRead(c);
+}
+const IC_COMPOSE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 15l-4 1 1-4z"/></svg>';
+const IC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+const IC_SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+const svgIc = (s) => { const t = document.createElement("span"); t.className = "im-ic"; t.setAttribute("aria-hidden", "true"); t.innerHTML = s; return t; };
+function chatDrawList(root) {
+  const q = (S.imSearch || "").trim().toLowerCase();
+  let head = root.querySelector(".im-head");
+  if (!head) {
+    const search = h("input", { class: "im-search", type: "search", placeholder: "Search", "aria-label": "Search messages", value: S.imSearch || "" });
+    search.addEventListener("input", () => { S.imSearch = search.value; chatDrawList(root); });
+    head = h("div", { class: "im-head" },
+      h("div", { class: "im-htop" }, el("h2", "im-big", "Messages"), h("button", { class: "im-icbtn", type: "button", "aria-label": "New message", title: "New message", onclick: chatNewSheet }, svgIc(IC_COMPOSE))),
+      search);
+    root.replaceChildren(head, h("div", { class: "im-list" }));
+  }
+  const box = root.querySelector(".im-list");
+  if (S.chatErr && !S.chatsLoaded) return box.replaceChildren(h("p", { class: "note", text: S.chatErr }));
+  if (!S.chatsLoaded) return box.replaceChildren(h("p", { class: "note", text: "Loading…" }));
+  const list = (S.chats || []).filter((c) => !q || (chatTitle(c) + " " + (c.lastText || "") + " " + chatOthers(c).map((m) => chatPerson(m).name).join(" ")).toLowerCase().includes(q));
+  if (!list.length) return box.replaceChildren(h("div", { class: "im-empty" }, el("b", null, q ? "No results" : "No messages yet"),
+    el("span", null, q ? "Try another name." : "Send a message or a picture to anyone on the team, or start a group."),
+    q ? null : h("button", { class: "primary", type: "button", onclick: chatNewSheet }, "New message")));
+  box.replaceChildren(...list.map((c) => {
+    const un = chatIsUnread(c), who = c.type === "group" && c.lastBy && c.lastBy !== S.user.uid ? chatFirst(c.lastByName) + ": " : c.lastBy === S.user.uid ? "You: " : "";
+    return h("button", { class: "im-row" + (un ? " unread" : ""), type: "button", onclick: () => chatOpen(c) },
+      h("span", { class: "im-dot", "aria-label": un ? "Unread" : null }), chatAvatar(c),
+      h("span", { class: "im-mid" },
+        h("span", { class: "im-l1" }, h("span", { class: "im-name", "data-notr": "" }, chatTitle(c)), el("span", "im-time", c.lastAt ? chatWhen(c.lastAt) : ""), el("span", "im-chev", "›")),
+        h("span", { class: "im-prev", "data-notr": "" }, who + (c.lastText || ""))));
+  }));
+}
+function chatBuildThread(root, c) {
+  const others = chatOthers(c);
+  const ta = h("textarea", { class: "im-in", rows: "1", placeholder: "Message", "aria-label": "Message", "data-notr": "" });
+  const send = h("button", { class: "im-send", type: "button", "aria-label": "Send", disabled: "" }, svgIc(IC_SEND));
+  const file = h("input", { type: "file", accept: "image/*", hidden: "" });
+  const pic = h("button", { class: "im-icbtn im-cam", type: "button", "aria-label": "Send a picture", title: "Send a picture", onclick: () => file.click() }, svgIc(IC_CAM));
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; send.disabled = !ta.value.trim(); };
+  ta.addEventListener("input", grow);
+  ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && DESK_MQ.matches) { e.preventDefault(); send.click(); } });
+  send.onclick = () => { const t = ta.value; if (!t.trim()) return; ta.value = ""; grow(); chatSend(t); ta.focus(); };
+  file.addEventListener("change", async () => {
+    const f = file.files && file.files[0]; file.value = ""; if (!f) return;
+    pic.disabled = true;
+    try { let u = await shrinkImage(f, 1280); if (u.length > 880000) u = await shrinkImage(f, 900); if (u.length > 880000) throw new Error("That picture is too big to send."); chatSend(ta.value, u); ta.value = ""; grow(); }
+    catch (e) { toast(e.message === "bad image" ? "That file isn't a picture." : e.message); }
+    pic.disabled = false;
+  });
+  const info = c.type === "group" ? h("button", { class: "im-info", type: "button", "aria-label": "Group info", onclick: () => chatInfoSheet() }, "ⓘ") : el("span", "im-info-sp");
+  const bar = h("div", { class: "im-bar" },
+    h("button", { class: "im-back", type: "button", onclick: chatBack }, "‹ Messages"),
+    h("button", { class: "im-who", type: "button", onclick: () => c.type === "group" ? chatInfoSheet() : null }, chatAvatar(c, "sm"),
+      h("span", { class: "im-who-t", "data-notr": "" }, chatTitle(c)), c.type === "group" ? el("span", "im-who-s", `${(c.members || []).length} people`) : el("span", "im-who-s", [ROLE_LABEL[chatPerson(others[0]).role] || "", chatPerson(others[0]).crew || ""].filter(Boolean).join(" · "))),
+    info);
+  const thread = h("div", { class: "im-thread", role: "log", "aria-live": "polite" });
+  const comp = h("div", { class: "im-comp" }, pic, h("div", { class: "im-pill" }, ta, send), file);
+  root.replaceChildren(h("div", { class: "im-convo" }, bar, thread, comp));
+  document.body.classList.add("im-open");
+  S.imParts = { key: c.id || "new", thread, bar, ta };
+}
+function chatDrawThread(c, toEnd) {
+  const P = S.imParts, t = P.thread, uid = S.user.uid;
+  const near = toEnd || (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160);
+  const msgs = c.isNew ? [] : S.chatMsgs || [];
+  const nodes = [];
+  if (c.isNew || (S.chatMsgsLoaded && !msgs.length)) nodes.push(h("div", { class: "im-start" }, chatAvatar(c, "lg"), el("b", null, chatTitle(c)),
+    el("span", null, c.type === "group" ? chatOthers(c).map((m) => chatPerson(m).name).join(", ") : "Say hello. Messages stay inside the app.")));
+  else if (!S.chatMsgsLoaded) nodes.push(h("p", { class: "note", text: "Loading…" }));
+  const photos = msgs.filter((m) => m.photo).map((m) => m.photo);
+  const others = chatOthers(c), lastMine = [...msgs].reverse().find((m) => m.by === uid);
+  msgs.forEach((m, i) => {
+    const prev = msgs[i - 1], next = msgs[i + 1], mine = m.by === uid;
+    if (!prev || m.at - prev.at > 15 * 60e3) nodes.push(el("div", "im-stamp", chatStamp(m.at)));
+    const startRun = !prev || prev.by !== m.by || m.at - prev.at > 15 * 60e3, endRun = !next || next.by !== m.by || next.at - m.at > 15 * 60e3;
+    if (c.type === "group" && !mine && startRun) nodes.push(h("div", { class: "im-from", "data-notr": "" }, chatFirst(chatPerson(m.by).name || m.byName)));
+    const parts = [];
+    if (m.photo) { const k = photos.indexOf(m.photo); parts.push(h("button", { class: "im-photo", type: "button", "aria-label": "Open picture", onclick: () => openPhotoViewer(photos, k) }, h("img", { src: m.photo, alt: "Picture" }))); }
+    if (m.text) parts.push(h("div", { class: "im-bub", "data-notr": "" }, m.text));
+    const line = h("div", { class: "im-line " + (mine ? "me" : "them") + (endRun ? " end" : "") + (m._pending ? " pending" : ""), title: new Date(m.at).toLocaleString("en-CA") },
+      c.type === "group" && !mine ? (endRun ? avatar(chatPerson(m.by), "im-av xs") : el("span", "im-av-sp")) : null, h("div", { class: "im-stack" }, ...parts));
+    nodes.push(line);
+    if (m === lastMine && (!next || msgs.slice(i + 1).every((x) => x.by === uid))) {
+      const rd = c.type !== "group" ? (c.reads || {})[others[0]] || 0 : 0;
+      nodes.push(el("div", "im-rcpt", m._pending ? "Sending…" : rd >= m.at ? `Read ${chatWhen(rd).includes(":") ? new Date(rd).toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }) : chatWhen(rd)}` : "Delivered"));
+    }
+  });
+  t.replaceChildren(...nodes);
+  if (near) requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight));
+}
+const imSheet = (n) => openSheet([n]);
+// New message: pick one person for a one-on-one chat, or more for a group.
+function chatNewSheet() {
+  const picked = new Set(); let q = "";
+  const to = h("input", { class: "im-search", type: "search", placeholder: "Search people", "aria-label": "Search people" });
+  const chips = h("div", { class: "im-chips" }), list = h("div", { class: "im-plist" });
+  const gname = h("input", { class: "ji-in", type: "text", maxlength: "80", placeholder: "Group name (optional)", "aria-label": "Group name" });
+  const gwrap = h("div", { class: "im-gname", hidden: "" }, gname);
+  const go2 = h("button", { class: "primary", type: "button", disabled: "" }, "Start chat");
+  const draw = () => {
+    const ppl = chatPeople();
+    chips.replaceChildren(...[...picked].map((id) => h("button", { class: "im-chip", type: "button", "aria-label": "Remove " + chatPerson(id).name, onclick: () => { picked.delete(id); draw(); } }, chatPerson(id).name, " ×")));
+    const f = ppl.filter((p) => !q || [p.name, p.crew, ROLE_LABEL[p.role]].join(" ").toLowerCase().includes(q));
+    list.replaceChildren(...(f.length ? f.map((p) => h("button", { class: "im-prow" + (picked.has(p.id) ? " on" : ""), type: "button", "aria-pressed": picked.has(p.id) ? "true" : "false", onclick: () => { picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id); draw(); } },
+      avatar(p, "im-av"), h("span", { class: "im-mid" }, h("span", { class: "im-name", "data-notr": "" }, p.name), el("span", "im-prev", [ROLE_LABEL[p.role] || "", p.crew].filter(Boolean).join(" · "))), el("span", "im-check", picked.has(p.id) ? "✓" : "")))
+      : [h("p", { class: "note", text: ppl.length ? "Nobody by that name." : S.chatPeopleLoaded ? "Nobody to message yet. The list fills in once the office opens the app." : "Loading…" })]));
+    gwrap.hidden = picked.size < 2;
+    go2.disabled = !picked.size; go2.textContent = picked.size > 1 ? `Start group (${picked.size + 1})` : "Start chat";
+  };
+  to.addEventListener("input", () => { q = to.value.trim().toLowerCase(); draw(); });
+  go2.onclick = () => { closeSheet(); chatStartWith([...picked], gname.value); };
+  draw();
+  imSheet(h("div", { class: "im-sheet" }, el("h2", null, "New message"), el("p", "hint", "Pick one person for a one-on-one chat, or more for a group."), chips, to, list, gwrap,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go2)));
+}
+// Group info: rename, see who's in it, add people, leave.
+function chatInfoSheet() {
+  const c = chatCur(); if (!c || c.type !== "group") return;
+  const err = h("div", { class: "error", hidden: "" });
+  const fail = (e) => { err.textContent = chatErrMsg(e); err.hidden = false; };
+  const nm = h("input", { class: "ji-in", type: "text", maxlength: "80", value: c.name || "", placeholder: "Group name", "aria-label": "Group name" });
+  const save = h("button", { class: "secondary", type: "button" }, "Save name");
+  save.onclick = async () => { if (c.isNew) { c.name = nm.value.trim(); closeSheet(); return chatRefresh(); }
+    try { await fb.updateDoc(ref("wfChats", c.id), { name: nm.value.trim().slice(0, 80) }); toast("Group name saved"); closeSheet(); S.imParts = null; chatRefresh(); } catch (e) { fail(e); } };
+  const add = h("button", { class: "secondary", type: "button" }, "Add people");
+  add.onclick = () => {
+    const pick = new Set(), cand = chatPeople().filter((p) => !(c.members || []).includes(p.id));
+    const box = h("div", { class: "im-plist" }), ok = h("button", { class: "primary", type: "button", disabled: "" }, "Add");
+    const draw = () => { box.replaceChildren(...(cand.length ? cand.map((p) => h("button", { class: "im-prow" + (pick.has(p.id) ? " on" : ""), type: "button", onclick: () => { pick.has(p.id) ? pick.delete(p.id) : pick.add(p.id); draw(); } },
+      avatar(p, "im-av"), h("span", { class: "im-mid" }, h("span", { class: "im-name", "data-notr": "" }, p.name), el("span", "im-prev", [ROLE_LABEL[p.role] || "", p.crew].filter(Boolean).join(" · "))), el("span", "im-check", pick.has(p.id) ? "✓" : ""))) : [h("p", { class: "note", text: "Everyone is already in this group." })]));
+      ok.disabled = !pick.size; };
+    ok.onclick = async () => { if (c.isNew) { c.members = [...c.members, ...pick].slice(0, 60); closeSheet(); S.imParts = null; return chatRefresh(); }
+      try { await fb.updateDoc(ref("wfChats", c.id), { members: [...c.members, ...[...pick].filter((x) => !c.members.includes(x))].slice(0, 60) }); toast("Added"); closeSheet(); S.imParts = null; chatRefresh(); } catch (e) { fail(e); } };
+    draw(); imSheet(h("div", { class: "im-sheet" }, el("h2", null, "Add people"), box, err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: chatInfoSheet }, "‹ Back"), ok)));
+  };
+  const leave = h("button", { class: "danger", type: "button" }, "Leave group");
+  leave.onclick = async () => { if (!confirm("Leave this group? You won't get its messages any more.")) return;
+    if (c.isNew) { closeSheet(); return chatBack(); }
+    try { await fb.updateDoc(ref("wfChats", c.id), { members: c.members.filter((x) => x !== S.user.uid) }); closeSheet(); toast("You left the group"); chatBack(); } catch (e) { fail(e); } };
+  imSheet(h("div", { class: "im-sheet" }, h("div", { class: "im-info-top" }, chatAvatar(c, "lg"), el("h2", null, chatTitle(c))),
+    h("div", { class: "im-gname" }, nm, save),
+    el("div", "section-title", `${(c.members || []).length} people`),
+    h("div", { class: "im-plist" }, ...(c.members || []).map((m) => { const p = chatPerson(m); return h("div", { class: "im-prow static" }, avatar(p, "im-av"), h("span", { class: "im-mid" }, h("span", { class: "im-name", "data-notr": "" }, m === S.user.uid ? `${p.name} (you)` : p.name), el("span", "im-prev", [ROLE_LABEL[p.role] || "", p.crew].filter(Boolean).join(" · ")))); })),
+    err, h("div", { class: "actions" }, add, leave, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))));
+}
 let drPromptedAt = 0;
 function drMaybePrompt(force) {
   if (!isAdmin() || !S.drLoaded || $("app").hidden) return;
@@ -11466,6 +11765,7 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  messages: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9.4 9.4 0 0 1-3.6-.7L3 21l1.6-4.4A7.9 7.9 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/>',
   dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
   e1: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L4 16.8 7.2 20l5.3-5.3a4 4 0 0 0 5.2-5.4l-2.4 2.4-2.4-.6-.6-2.4z"/>',
   warranty: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="m9 14 2 2 4-4"/>',
@@ -11519,6 +11819,9 @@ function dashSection() {
 function toolkitSections() {
   const desc = isAdmin() ? "Inventory, checkouts, trucks, tools, orders, PPE, reports and admin" : isStaff() ? "Inventory, checkouts, returns, orders, trucks and tools" : "Materials, checkouts, your truck and tools";
   const cl = [];
+  if (chatOk()) { const un = chatUnread(), last = (S.chats || [])[0];
+    cl.push({ key: "messages", name: "Messages", desc: un ? `${un} unread · ${chatTitle(S.chats.find(chatIsUnread))}` : last ? `${chatTitle(last)}: ${last.lastText || ""}`.slice(0, 90) : "Message anyone on the team, one-on-one or in a group, with pictures",
+      go: () => { S.chatId = null; S.chatDraft = null; go("messages"); }, tag: un ? ["acc", `${un} new`] : null }); }
   { const mine = ckMine(), need = mine.filter((x) => x.st !== "complete"), od = ckOnDemand();
     // v117: Restockers always see their Checklists section (only the ones given to them; the builder stays admin-only).
     if (mine.length || od.length || isStaff()) cl.push({ key: "checklist", name: "Checklists", desc: need.length ? need.map((x) => x.c.name).slice(0, 2).join(", ") + (need.length > 2 ? "…" : "") : mine.length ? "All done for now" : od.length ? `${od.length} to fill in when needed` : "Nothing scheduled for you", go: () => go("checklist"),
