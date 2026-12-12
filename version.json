@@ -1,10 +1,11 @@
 {
-  "version": 202,
+  "version": 203,
   "date": "2026-12-12",
   "notes": [
-    "Temp worker hours as a PDF (admins): Timesheets › Temp hours (PDF). Pick the dates (or This week, Last week, This month, Last month) and the temps. The first pages show each temp's hours day by day with the PO (the job number they punched in at); the last page is the summary: name, PO, hours, hourly pay and total, with a grand total.",
-    "Hourly pay comes from each temp's employee file. If someone has no rate set, the app tells you before you make the PDF.",
-    "Also new in v201: the monthly check-in on the last Friday of each month (publish database rules v123)."
+    "Change order requests: add as many pictures as you need. Take pictures opens the camera inside the app so you can shoot one after another, then tap Done. You can also pick pictures and videos from the phone's library.",
+    "Tap any picture to draw on it: arrows, circles, boxes, freehand and text, in six colours, with Undo.",
+    "Record video (or pick one) right in the form. Videos play inside the app, for the foreman before sending and for the office when reviewing the request.",
+    "Full-size pictures and videos are stored in Firebase Storage. Until Storage is switched on with its rules, pictures still go through as smaller copies and videos can't be sent yet."
   ],
   "releases": [
     {

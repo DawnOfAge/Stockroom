@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 202; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 203; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -7764,7 +7764,7 @@ function coDetail(c) {
     el("div", "section-title", "What needs to be done"), h("p", { class: "co-text", text: c.recommendation }),
     c.measurements && c.measurements.length ? h("div", {}, el("div", "section-title", "Measurements"), h("table", { class: "co-meas" }, ...c.measurements.map((m) => h("tr", {}, h("td", { text: m.label }), h("td", { text: m.value }))))) : null,
     c.measureNotes ? h("p", { class: "note", text: c.measureNotes }) : null,
-    c.photos && c.photos.length ? h("div", {}, el("div", "section-title", `Photos (${c.photos.length})`), h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
+    c.media && c.media.length ? mdShow(c) : c.photos && c.photos.length ? h("div", {}, el("div", "section-title", `Photos (${c.photos.length})`), h("div", { class: "co-photos" }, ...c.photos.map((p, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); openPhotoViewer(c.photos, i); } }, h("img", { src: p, alt: `Photo ${i + 1}` }))))) : null];
 }
 function openPhotoViewer(list, i) { openGallery(list.map((u) => ({ kind: "photo", name: "", url: u })), i, (x) => Promise.resolve(x.url)); }
 // v156: one viewer for photos, PDFs and other files. Swipe left or right (or use the arrows / arrow keys) to go through them.
@@ -7784,10 +7784,13 @@ function openGallery(items, i, getUrl) {
     title.textContent = photos ? `Photo ${cur + 1} of ${n}` : n > 1 ? `${cur + 1} of ${n} · ${it.name || ""}` : it.name || "";
     prev.disabled = cur === 0; next.disabled = cur === n - 1;
     dots.replaceChildren(...(n <= 30 ? items.map((_, j) => el("i", j === cur ? "on" : "")) : [el("small", null, `${cur + 1} / ${n}`)]));
-    const slide = h("div", { class: "gal-slide" + (dir ? " in-" + dir : "") }, h("p", { class: "pdf-msg", text: "Opening…" })); stage.replaceChildren(slide);
+    const slide = h("div", { class: "gal-slide" + (dir ? " in-" + dir : "") }, h("p", { class: "pdf-msg", text: it.kind === "video" ? "Loading the video…" : "Opening…" })); stage.replaceChildren(slide);
     try {
       const url = await getUrl(it); if (t !== tok) return;
       if (it.kind === "photo") slide.replaceChildren(h("img", { src: url, alt: it.name || "" }));
+      else if (it.kind === "video") { const v = h("video", { class: "gal-video", src: url, controls: "", playsinline: "", autoplay: "", preload: "auto" });
+        v.addEventListener("error", () => slide.replaceChildren(h("div", { class: "gal-file" }, el("span", "af-ic", "🎥"), el("b", null, "This video can't play here."), el("small", null, "Download it and open it in the phone's or computer's video player."), h("a", { class: "primary btn", href: url, download: "video.mp4" }, "Download"))));
+        slide.replaceChildren(v); }
       else if (it.kind === "pdf") {
         const lib = await loadPdfJs(), doc = await lib.getDocument({ data: new Uint8Array(await (await fetch(url)).arrayBuffer()) }).promise; if (t !== tok) return;
         const pages = h("div", { class: "gal-pdf" }); slide.replaceChildren(pages, h("button", { class: "secondary gal-zoom", type: "button", onclick: () => openPdf(url, it.name || "PDF") }, "Zoom"));
@@ -7822,6 +7825,213 @@ function openChangeOrder(c) {
       h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: decide("declined") }, "Decline"), h("button", { class: "primary", type: "button", onclick: decide("approved") }, "Approve"))) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Done"))]);
 }
+/* ================================================================
+   v203: pictures and videos for change order requests.
+   - Take many pictures in a row with the in-app camera (or pick from the library).
+   - Draw on any picture: pen, arrow, circle, box, text, in 5 colours.
+   - Record or pick videos; they play inside the app.
+   Full-size files go to Firebase Storage (co-media/{uid}/{requestId}/...),
+   read only by the person who sent them, admins and field managers
+   (storage.rules). Small copies of the pictures still go in the request itself.
+   ================================================================ */
+const STG_BUCKET = "stockroom-743b4.firebasestorage.app";
+const STG = EMU ? "http://127.0.0.1:9199" : "https://firebasestorage.googleapis.com";
+const STG_OFF = "Pictures and videos can't be uploaded yet: Firebase Storage isn't switched on for the app. Ask the office.";
+const stgErr = (status) => status === 404 || status === 412 ? STG_OFF : status === 403 || status === 401 ? "Not allowed to upload or open this file (the storage rules may not be published yet)." : `Upload failed (${status || "no connection"}). Check your signal and try again.`;
+function stgUpload(path, blob, onProg) {
+  return S.user.getIdToken().then((tok) => new Promise((res, rej) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `${STG}/v0/b/${STG_BUCKET}/o?uploadType=media&name=${encodeURIComponent(path)}`);
+    x.setRequestHeader("Authorization", "Firebase " + tok); x.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
+    x.upload.onprogress = (e) => { if (e.lengthComputable && onProg) onProg(e.loaded / e.total); };
+    x.onload = () => x.status >= 200 && x.status < 300 ? res() : rej(new Error(stgErr(x.status)));
+    x.onerror = () => rej(new Error(stgErr(0))); x.ontimeout = x.onerror; x.send(blob);
+  }));
+}
+const stgCache = new Map();
+async function stgUrl(path, type) {
+  if (stgCache.has(path)) return stgCache.get(path);
+  const tok = await S.user.getIdToken();
+  const r = await fetch(`${STG}/v0/b/${STG_BUCKET}/o/${encodeURIComponent(path)}?alt=media`, { headers: { Authorization: "Firebase " + tok } }).catch(() => null);
+  if (!r || !r.ok) throw new Error(r ? stgErr(r.status) : "Couldn't open it. Check your connection.");
+  let b = await r.blob();
+  if (/quicktime/.test(type || b.type)) b = new Blob([b], { type: "video/mp4" });   // iPhone .mov files play as mp4 in Chrome and Edge
+  const u = URL.createObjectURL(b); stgCache.set(path, u); return u;
+}
+const mdExt = (t) => ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm", "video/3gpp": "3gp" })[t] || (String(t).startsWith("video/") ? "mp4" : "jpg");
+const mdDur = (s) => !s ? "" : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+function loadImg(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("Couldn't read that picture.")); i.src = src; }); }
+// A photo file or camera shot as a JPEG no bigger than max px on its long side.
+async function mdJpeg(blob, max, q) {
+  const u = URL.createObjectURL(blob); try { const i = await loadImg(u), s = Math.min(1, max / Math.max(i.naturalWidth, i.naturalHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(i.naturalWidth * s); c.height = Math.round(i.naturalHeight * s); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
+    return await new Promise((r) => c.toBlob(r, "image/jpeg", q || 0.86)); } finally { URL.revokeObjectURL(u); }
+}
+const mdDataUrl = (blob) => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(blob); });
+// First frame (at half a second), length and size of a video, for the tile and the office's list.
+function videoInfo(url) {
+  return new Promise((res) => {
+    const v = document.createElement("video"); let done = false; const out = (x) => { if (!done) { done = true; v.removeAttribute("src"); v.load(); res(x); } };
+    v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+    v.onloadedmetadata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch (e) { out({ dur: v.duration || 0 }); } };
+    v.onseeked = () => { try { const w = 320, hh = Math.round(w * (v.videoHeight || 9) / (v.videoWidth || 16)), c = document.createElement("canvas"); c.width = w; c.height = hh; c.getContext("2d").drawImage(v, 0, 0, w, hh);
+      out({ dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight, poster: c.toDataURL("image/jpeg", 0.6) }); } catch (e) { out({ dur: v.duration || 0 }); } };
+    v.onerror = () => out({ dur: 0 }); setTimeout(() => out({ dur: v.duration || 0 }), 7000);
+  });
+}
+
+// ---- In-app camera: many pictures in a row. Resolves to a list of JPEG blobs, [] if cancelled, or null when there's no camera (use the phone's own).
+function openMultiCamera() {
+  return new Promise(async (done) => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return done(null);
+    let stream; try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false }); } catch (e) { return done(null); }
+    const shots = [], vid = h("video", { class: "cam-vid", autoplay: "", playsinline: "", muted: "" }); vid.muted = true; vid.srcObject = stream;
+    const thumb = h("div", { class: "cam-thumb" }), count = el("span", "cam-count", ""), flash = h("div", { class: "cam-flash" });
+    const fin = (list) => { stream.getTracks().forEach((t) => t.stop()); box.remove(); document.removeEventListener("keydown", key); done(list); };
+    const doneBtn = h("button", { class: "primary cam-done", type: "button", disabled: "", onclick: () => fin(shots) }, "Done");
+    const shoot = async () => {
+      if (!vid.videoWidth) return; const c = document.createElement("canvas"); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext("2d").drawImage(vid, 0, 0);
+      flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on"); if (navigator.vibrate) navigator.vibrate(20);
+      const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9)); if (!b) return; shots.push(b);
+      const u = URL.createObjectURL(b); thumb.replaceChildren(h("img", { src: u, alt: "" })); count.textContent = String(shots.length);
+      doneBtn.disabled = false; doneBtn.textContent = `Done (${shots.length})`;
+    };
+    const cancel = async () => { if (shots.length && !(await uiConfirm(`Throw away the ${shots.length} picture${shots.length === 1 ? "" : "s"} you just took?`, { ok: "Throw away" }))) return; fin([]); };
+    const key = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); shoot(); } else if (e.key === "Escape") cancel(); };
+    document.addEventListener("keydown", key);
+    const box = h("div", { class: "cam", role: "dialog", "aria-label": "Camera" }, vid, flash,
+      h("div", { class: "cam-top" }, h("button", { class: "cam-x", type: "button", onclick: cancel }, "Cancel"), el("span", "cam-hint", "Take as many as you need")),
+      h("div", { class: "cam-bar" }, h("div", { class: "cam-left" }, thumb, count), h("button", { class: "cam-shoot", type: "button", "aria-label": "Take picture", onclick: shoot }, h("span")), doneBtn));
+    document.body.append(box);
+  });
+}
+
+// ---- Draw on a picture. Resolves to the marked-up JPEG blob, or null if cancelled.
+const MK_COLORS = ["#ff3b30", "#ffcc00", "#34c759", "#0a84ff", "#ffffff", "#111111"];
+function openMarkup(blob) {
+  return new Promise(async (done) => {
+    const src = URL.createObjectURL(blob); let img; try { img = await loadImg(src); } catch (e) { URL.revokeObjectURL(src); toast(e.message); return done(null); }
+    const s0 = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), W = Math.round(img.naturalWidth * s0), H = Math.round(img.naturalHeight * s0), D = Math.max(W, H);
+    const cv = h("canvas", { class: "mk-cv" }); cv.width = W; cv.height = H; const g = cv.getContext("2d");
+    const ops = []; let cur = null, tool = "arrow", color = MK_COLORS[0], thick = false;
+    const lw = () => D * (thick ? 0.011 : 0.006);
+    const drawOp = (o) => {
+      g.save(); g.strokeStyle = o.c; g.fillStyle = o.c; g.lineWidth = o.w; g.lineCap = "round"; g.lineJoin = "round";
+      g.shadowColor = o.c === "#111111" ? "rgba(255,255,255,.6)" : "rgba(0,0,0,.45)"; g.shadowBlur = o.w * 0.8;
+      const [a, b] = [o.p[0], o.p[o.p.length - 1]];
+      if (o.t === "pen") { g.beginPath(); g.moveTo(a.x, a.y); o.p.forEach((q) => g.lineTo(q.x, q.y)); g.stroke(); }
+      else if (o.t === "arrow") { const ang = Math.atan2(b.y - a.y, b.x - a.x), hl = Math.max(o.w * 4.5, D * 0.025);
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x - Math.cos(ang) * hl * 0.6, b.y - Math.sin(ang) * hl * 0.6); g.stroke();
+        g.beginPath(); g.moveTo(b.x, b.y); g.lineTo(b.x - hl * Math.cos(ang - 0.45), b.y - hl * Math.sin(ang - 0.45)); g.lineTo(b.x - hl * Math.cos(ang + 0.45), b.y - hl * Math.sin(ang + 0.45)); g.closePath(); g.fill(); }
+      else if (o.t === "circle") { g.beginPath(); g.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2 + 1, Math.abs(b.y - a.y) / 2 + 1, 0, 0, Math.PI * 2); g.stroke(); }
+      else if (o.t === "box") { g.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)); }
+      else if (o.t === "text") { const fs = Math.round(D * (o.big ? 0.06 : 0.042)); g.font = `800 ${fs}px -apple-system, "Segoe UI", Roboto, sans-serif`; g.textBaseline = "top"; g.shadowBlur = 0;
+        g.lineWidth = fs * 0.16; g.strokeStyle = o.c === "#111111" || o.c === "#ffcc00" || o.c === "#ffffff" ? (o.c === "#111111" ? "#fff" : "#000") : "#fff"; g.strokeText(o.s, a.x, a.y); g.fillText(o.s, a.x, a.y); }
+      g.restore();
+    };
+    const paint = () => { g.clearRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H); ops.forEach(drawOp); if (cur) drawOp(cur); undo.disabled = !ops.length; };
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
+    cv.addEventListener("pointerdown", (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); cur = { t: tool, c: color, w: lw(), p: [pt(e)], big: thick }; });
+    cv.addEventListener("pointermove", (e) => { if (!cur) return; const q = pt(e); if (cur.t === "pen") cur.p.push(q); else cur.p[1] = q; if (cur.t !== "text") paint(); });
+    cv.addEventListener("pointerup", async () => { if (!cur) return; const o = cur; cur = null;
+      if (o.t === "text") { const s = await uiPrompt("Text to put on the picture", "", { ok: "Add" }); if (s && s.trim()) { o.s = s.trim().slice(0, 60); ops.push(o); } }
+      else { const a = o.p[0], b = o.p[o.p.length - 1]; if (o.t === "pen" ? o.p.length > 1 : Math.hypot(b.x - a.x, b.y - a.y) > D * 0.01) ops.push(o); }
+      paint(); });
+    cv.addEventListener("pointercancel", () => { cur = null; paint(); });
+    const TOOLS = [["arrow", "Arrow", '<path d="M5 19 19 5M10 5h9v9"/>'], ["circle", "Circle", '<ellipse cx="12" cy="12" rx="8" ry="6.5"/>'], ["box", "Box", '<rect x="4.5" y="6" width="15" height="12" rx="1"/>'],
+      ["pen", "Draw", '<path d="M4 20c3-1 4-4 7-8s6-6 9-7c-1 3-3 6-7 9s-6 4-9 6z"/>'], ["text", "Text", '<path d="M5 6V4.5h14V6M12 4.5V20M9 20h6"/>']];
+    const ic = (p) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true"); s.innerHTML = p; return s; };
+    const tbar = h("div", { class: "mk-tools", role: "radiogroup", "aria-label": "Drawing tool" });
+    const drawTools = () => tbar.replaceChildren(...TOOLS.map(([k, l, p]) => h("button", { type: "button", class: "mk-tool", "aria-pressed": String(tool === k), onclick: () => { tool = k; drawTools(); } }, ic(p), el("small", null, l))));
+    const cbar = h("div", { class: "mk-colors" });
+    const drawColors = () => cbar.replaceChildren(...MK_COLORS.map((c) => h("button", { type: "button", class: "mk-color", style: `--c:${c}`, "aria-label": "Colour", "aria-pressed": String(color === c), onclick: () => { color = c; drawColors(); } })),
+      h("button", { type: "button", class: "mk-thick", "aria-pressed": String(thick), onclick: () => { thick = !thick; drawColors(); } }, thick ? "Thick" : "Thin"));
+    drawTools(); drawColors();
+    const undo = h("button", { class: "secondary", type: "button", onclick: () => { ops.pop(); paint(); } }, "Undo");
+    const clear = h("button", { class: "secondary", type: "button", onclick: async () => { if (ops.length && (await uiConfirm("Clear all your drawing on this picture?", { ok: "Clear" }))) { ops.length = 0; paint(); } } }, "Clear");
+    const fin = (v) => { URL.revokeObjectURL(src); box.remove(); done(v); };
+    const box = h("div", { class: "mk", role: "dialog", "aria-label": "Draw on the picture" },
+      h("div", { class: "mk-top" }, h("button", { class: "secondary", type: "button", onclick: async () => { if (ops.length && !(await uiConfirm("Leave without saving your drawing?", { ok: "Leave" }))) return; fin(null); } }, "Cancel"),
+        h("div", { class: "mk-hist" }, undo, clear),
+        h("button", { class: "primary", type: "button", onclick: () => { if (!ops.length) return fin(null); cv.toBlob((b) => fin(b), "image/jpeg", 0.88); } }, "Save")),
+      h("div", { class: "mk-stage" }, cv), h("div", { class: "mk-bottom" }, tbar, cbar));
+    document.body.append(box); paint();
+  });
+}
+
+// ---- The pictures and videos box used in the change order request form.
+const MD_MAX_PH = 40, MD_MAX_VID = 6, MD_MAX_VID_MB = 300;
+function mediaPicker() {
+  const items = [];   // { kind, blob, url, type, size, dur?, poster?, w?, h?, marked? }
+  const grid = h("div", { class: "md-grid" }), note = h("p", { class: "note md-note" });
+  const libIn = h("input", { type: "file", accept: "image/*,video/*", multiple: "", hidden: "" });
+  const camIn = h("input", { type: "file", accept: "image/*", capture: "environment", hidden: "" });
+  const vidIn = h("input", { type: "file", accept: "video/*", capture: "environment", hidden: "" });
+  const nPh = () => items.filter((x) => x.kind === "photo").length, nVid = () => items.filter((x) => x.kind === "video").length;
+  const addFiles = async (files) => {
+    for (const f of files) {
+      if (/^video\//.test(f.type) || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name || "")) {
+        if (nVid() >= MD_MAX_VID) { toast(`Up to ${MD_MAX_VID} videos.`); continue; }
+        if (f.size > MD_MAX_VID_MB * 1048576) { toast(`That video is too big (over ${MD_MAX_VID_MB} MB). Record a shorter one.`, 5000); continue; }
+        const it = { kind: "video", blob: f, url: URL.createObjectURL(f), type: f.type || "video/mp4", size: f.size }; items.push(it); draw();
+        Object.assign(it, await videoInfo(it.url)); draw();
+      } else {
+        if (nPh() >= MD_MAX_PH) { toast(`Up to ${MD_MAX_PH} pictures.`); break; }
+        try { const b = await mdJpeg(f, 2000); items.push({ kind: "photo", blob: b, url: URL.createObjectURL(b), type: "image/jpeg", size: b.size }); draw(); } catch (e) { toast("Couldn't read a picture."); }
+      }
+    }
+  };
+  libIn.addEventListener("change", () => { const fs = [...(libIn.files || [])]; libIn.value = ""; addFiles(fs); });
+  camIn.addEventListener("change", () => { const fs = [...(camIn.files || [])]; camIn.value = ""; addFiles(fs); });
+  vidIn.addEventListener("change", () => { const fs = [...(vidIn.files || [])]; vidIn.value = ""; addFiles(fs); });
+  const takePics = async () => { const shots = await openMultiCamera(); if (shots === null) return camIn.click(); await addFiles(shots.map((b) => new File([b], "photo.jpg", { type: "image/jpeg" }))); };
+  const mark = async (it) => { const b = await openMarkup(it.blob); if (!b) return; URL.revokeObjectURL(it.url); Object.assign(it, { blob: b, url: URL.createObjectURL(b), size: b.size, marked: true }); draw(); };
+  const play = (it) => { const vids = items.filter((x) => x.kind === "video"); openGallery(vids.map((x) => ({ kind: "video", name: "Video", url: x.url })), vids.indexOf(it), (x) => Promise.resolve(x.url)); };
+  function draw() {
+    grid.replaceChildren(...items.map((it) => h("div", { class: "md-tile" + (it.kind === "video" ? " vid" : "") },
+      it.kind === "photo" ? h("button", { type: "button", class: "md-open", "aria-label": "Draw on this picture", onclick: () => mark(it) }, h("img", { src: it.url, alt: "" }), el("span", "md-draw", it.marked ? "✎ Edit drawing" : "✎ Draw"))
+        : h("button", { type: "button", class: "md-open", "aria-label": "Play video", onclick: () => play(it) }, it.poster ? h("img", { src: it.poster, alt: "" }) : el("span", "md-vph", "Video"), el("span", "md-play", "▶"), it.dur ? el("span", "md-dur", mdDur(it.dur)) : null),
+      h("button", { type: "button", class: "co-x", "aria-label": "Remove", onclick: () => { URL.revokeObjectURL(it.url); items.splice(items.indexOf(it), 1); draw(); } }, "×"))));
+    const mb = Math.round(items.reduce((n, x) => n + x.size, 0) / 1048576);
+    note.textContent = items.length ? `${nPh()} picture${nPh() === 1 ? "" : "s"}${nVid() ? ` · ${nVid()} video${nVid() === 1 ? "" : "s"}` : ""}${mb >= 5 ? ` · ${mb} MB to upload` : ""}. Tap a picture to draw on it.` : "Take pictures of the problem. Tap a picture afterwards to draw arrows, circles or notes on it.";
+  }
+  draw();
+  const btn = (label, icon, fn) => h("button", { class: "secondary md-btn", type: "button", onclick: fn }, el("span", "md-bi", icon), label);
+  const node = h("div", { class: "md-box" }, h("div", { class: "md-btns" }, btn("Take pictures", "📷", takePics), btn("Record video", "🎥", () => vidIn.click()), btn("From library", "🖼", () => libIn.click())), grid, note, libIn, camIn, vidIn);
+  return { node, items };
+}
+// Small copies of the pictures for the request itself (list thumbnails, older app versions): all of them in under ~720 KB.
+async function mdInlineCopies(photos) {
+  for (const px of [900, 700, 520, 400, 300, 220]) {
+    const out = []; let n = 0;
+    for (const it of photos) { const d = await mdDataUrl(await mdJpeg(it.blob, px, 0.7)); n += d.length; out.push(d); if (n > 720000) break; }
+    if (n <= 720000) return out;
+  }
+  return [];
+}
+// Upload everything for request {id}. Returns the list saved on the request.
+async function mdUploadAll(items, id, onProg) {
+  const total = items.reduce((n, x) => n + x.size, 0) || 1; let sent = 0; const out = [];
+  for (const [i, it] of items.entries()) {
+    const path = `co-media/${S.user.uid}/${id}/${String(i + 1).padStart(2, "0")}-${Math.random().toString(36).slice(2, 8)}.${mdExt(it.type)}`;
+    await stgUpload(path, it.blob, (f) => onProg((sent + f * it.size) / total, i + 1, items.length));
+    sent += it.size;
+    out.push(Object.assign({ kind: it.kind, path, type: it.type, size: it.size }, it.marked ? { marked: true } : {}, it.kind === "video" ? { dur: Math.round(it.dur || 0), poster: it.poster || "" } : {}));
+  }
+  return out;
+}
+// The office (and the sender) see them: tap a picture for full size, tap a video to play it.
+function mdShow(c) {
+  const m = c.media || [], small = c.photos || []; let k = 0;
+  const items = m.map((x) => Object.assign({}, x, { name: x.kind === "video" ? "Video" : "Picture", thumb: x.kind === "photo" ? small[k++] || "" : x.poster || "" }));
+  const open = (i) => openGallery(items, i, (x) => stgUrl(x.path, x.type).catch((e) => { if (x.kind === "photo" && x.thumb) return x.thumb; throw e; }));
+  const np = m.filter((x) => x.kind === "photo").length, nv = m.length - np;
+  return h("div", {}, el("div", "section-title", [np ? `Pictures (${np})` : "", nv ? `Videos (${nv})` : ""].filter(Boolean).join(" · ")),
+    h("div", { class: "md-grid show" }, ...items.map((x, i) => h("button", { type: "button", class: "md-tile md-open" + (x.kind === "video" ? " vid" : ""), onclick: () => open(i), "aria-label": x.kind === "video" ? "Play video" : "Open picture" },
+      x.thumb ? h("img", { src: x.thumb, alt: "" }) : el("span", "md-vph", x.kind === "video" ? "Video" : "Picture"),
+      x.kind === "video" ? el("span", "md-play", "▶") : null, x.kind === "video" && x.dur ? el("span", "md-dur", mdDur(x.dur)) : null, x.marked ? el("span", "md-mk", "✎") : null))));
+}
+
 function openChangeOrderForm() {
   const jobs = osJobs();
   const job = h("select", {}, h("option", { value: "" }, osAsgMode() ? "Choose the assignment" : "Choose the job"), ...osOpts(jobs), osAsgMode() ? null : h("option", { value: "__other" }, "Not listed: type the job number"));
@@ -7833,14 +8043,7 @@ function openChangeOrderForm() {
   const drawAw = () => aw.replaceChildren(...Object.entries(CO_AWARE).map(([k, l]) => h("button", { type: "button", class: "chip", "aria-pressed": String(aware === k), onclick: () => { aware = k; drawAw(); } }, l)));
   drawAw();
   const rec = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What you think needs to be done: extra piers, more injection, excavation, materials…" });
-  const photos = [];
-  const pv = h("div", { class: "co-photos edit" });
-  const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
-  const drawPv = () => { pv.replaceChildren(...photos.map((p, i) => h("div", { class: "co-ph" }, h("img", { src: p, alt: "" }), h("button", { type: "button", class: "co-x", "aria-label": "Remove photo", onclick: () => { photos.splice(i, 1); drawPv(); } }, "×"))),
-    photos.length < 8 ? h("button", { type: "button", class: "co-add", onclick: () => file.click() }, h("span", { text: "+" }), el("small", null, photos.length ? "Add more" : "Add photos")) : null); };
-  file.addEventListener("change", async () => { const fs = [...(file.files || [])]; file.value = "";
-    for (const f of fs) { if (photos.length >= 8) { toast("Up to 8 photos."); break; } try { photos.push(await shrinkImage(f, 900)); } catch (e) { toast("Couldn't read a photo."); } } drawPv(); });
-  drawPv();
+  const pk = mediaPicker();
   const meas = [];
   const mbox = h("div", { class: "co-mlist" });
   const addMeas = (label = "", value = "") => { const r = { label, value }; meas.push(r);
@@ -7856,7 +8059,7 @@ function openChangeOrderForm() {
     h("label", { class: "cl-notes" }, "What is the problem?", problem),
     el("div", "section-title", "Is the homeowner aware?"), aw,
     h("label", { class: "cl-notes" }, "What do you think needs to be done?", rec),
-    el("div", "section-title", "Pictures"), pv, file,
+    el("div", "section-title", "Pictures and videos"), pk.node,
     el("div", "section-title", "Measurements"), mbox, h("button", { class: "linkish", type: "button", onclick: () => addMeas() }, "+ Add a measurement"), mnotes,
     err,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
@@ -7866,18 +8069,26 @@ function openChangeOrderForm() {
       if (!problem.value.trim()) return fail("Describe the problem.");
       if (!aware) return fail("Say whether the homeowner is aware.");
       if (!rec.value.trim()) return fail("Say what you think needs to be done.");
-      if (!photos.length) return fail("Add at least one photo.");
-      const size = photos.reduce((n, p) => n + p.length, 0); if (size > 900000) return fail("The photos are too big together. Remove one or two.");
-      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Sending…";
+      if (!pk.items.length) return fail("Add at least one picture or video.");
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Getting the pictures ready…";
       const r = newRef("changeOrders"); const now = Date.now(); const crew = S.crews.find((c) => c.id === S.me.crewId);
+      const again = () => { btn.disabled = false; btn.textContent = "Send request"; };
+      let photos = [], media = [];
+      try { photos = await mdInlineCopies(pk.items.filter((x) => x.kind === "photo")); } catch (e) { fail("Couldn't get the pictures ready. " + errText(e)); return again(); }
+      try { media = await mdUploadAll(pk.items, r.id, (f, i, n) => { btn.textContent = `Uploading ${i} of ${n} · ${Math.round(f * 100)}%`; }); }
+      catch (e) {
+        if (pk.items.some((x) => x.kind === "video") || !photos.length) { fail(e.message + " Videos only send once the upload works: try again, or remove the videos to send just the pictures."); return again(); }
+        media = []; toast("Full-size pictures didn't upload, so smaller copies were sent. " + e.message, 7000);
+      }
+      btn.textContent = "Sending…";
       try {
         await fb.setDoc(r, { number: "CR-" + new Date(now).toISOString().slice(2, 10).replace(/-/g, "") + "-" + r.id.slice(0, 3).toUpperCase(),
           jobId: j ? j.id : "", jobName: j ? j.name : jobOther.value.trim(), po: j ? j.po || "" : "", ...osExtra(j),
-          problem: problem.value.trim(), homeownerAware: aware, recommendation: rec.value.trim(), photos,
+          problem: problem.value.trim(), homeownerAware: aware, recommendation: rec.value.trim(), photos, ...(media.length ? { media } : {}),
           measurements: meas.filter((m) => (m.label || "").trim() || (m.value || "").trim()).map((m) => ({ label: m.label.trim(), value: m.value.trim() })), measureNotes: mnotes.value.trim(),
           status: "new", createdAt: now, serverAt: fb.serverTimestamp(), createdByUid: S.user.uid, createdByName: S.me.name, createdByRole: S.me.role, crewName: crew ? crew.name : "" });
         closeSheet(); toast("Change order request sent to the office."); S.view !== "onsite" && go("onsite");
-      } catch (e) { fail(errText(e)); btn.disabled = false; btn.textContent = "Send request"; }
+      } catch (e) { fail(errText(e)); again(); }
     } }, "Send request"))]);
 }
 // ---- Admin: new change order requests pop up right away (and when the app opens).
@@ -16645,6 +16856,7 @@ document.addEventListener("keydown", (e) => {
   const tag = (document.activeElement || {}).tagName || "";
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(tag);
   if (e.key === "Escape") {
+    if (document.querySelector(".gal, .cam, .mk")) return;   // the photo/video viewer, camera or drawing screen closes itself, not the form under it
     if (!$("scanner").hidden) { $("scanClose").click(); return; }
     if (!$("itemSheet").hidden) { closeItemForm(); return; }
     if (!$("sheet").hidden) { closeSheet(); return; }

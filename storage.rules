@@ -1,0 +1,21 @@
+// stockroom-storage-rules v1: check this line in Firebase console > Storage > Rules to see which version is live.
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function me() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data; }
+    function inApp() { return request.auth != null && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) && me().active == true; }
+    function isAdmin() { return inApp() && me().role == 'admin'; }
+    function isFM() { return inApp() && (me().role in ['admin', 'staff', 'fieldmgr'] || me().get('fieldManager', false) == true); }
+    // Change order request pictures and videos: co-media/{uid}/{requestId}/{file}.
+    // The person who sent them uploads (pictures and videos only, up to 300 MB each) and can see them;
+    // admins and field managers see them all. Nobody can replace or delete them from the app.
+    match /co-media/{uid}/{req}/{file} {
+      allow read: if inApp() && (request.auth.uid == uid || isFM());
+      allow create: if resource == null && inApp() && request.auth.uid == uid && !(me().role in ['sub', 'labourer', 'temp', 'dispatch'])
+        && request.resource.size < 300 * 1024 * 1024
+        && request.resource.contentType.matches('(image|video)/.*');
+      allow update, delete: if false;
+    }
+    match /{all=**} { allow read, write: if false; }
+  }
+}
