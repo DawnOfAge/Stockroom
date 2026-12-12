@@ -1,4 +1,4 @@
-// stockroom-rules v120: check this line in the Firebase console to see which version is live.
+// stockroom-rules v121: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -557,9 +557,15 @@ service cloud.firestore {
     // v120: crew bonus per assignment: only the amount and the hours (never the price or anyone's pay). Written by an admin's app.
     match /wfBonus/{id} {
       allow read: if isAdmin() || (inApp() && me().role == 'foreman' && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId);
-      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['asgId', 'crewId', 'amount', 'hours', 'at'])
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['asgId', 'crewId', 'amount', 'hours', 'at', 'review'])
         && request.resource.data.asgId == id && request.resource.data.crewId is string
-        && request.resource.data.amount is number && request.resource.data.hours is number && request.resource.data.at is int;
+        && request.resource.data.amount is number && request.resource.data.hours is number && request.resource.data.at is int
+        // v121: the office's review: pending (on the foreman's file), approved, or declined with a reason
+        && (!('review' in request.resource.data) || (request.resource.data.review is map
+            && request.resource.data.review.keys().hasOnly(['status', 'reason', 'at', 'by', 'empId'])
+            && request.resource.data.review.status in ['pending', 'approved', 'declined']
+            && request.resource.data.review.reason is string && request.resource.data.review.reason.size() <= 500
+            && (request.resource.data.review.status != 'declined' || request.resource.data.review.reason.size() > 0)));
       allow delete: if isAdmin();
     }
     // v118: assignment start / end log (who started, ended, finished, reopened; office approve / send back). Permanent, no prices.

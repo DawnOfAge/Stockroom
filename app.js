@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 193; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 194; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -4595,7 +4595,7 @@ function startChecklistData() {
   listen(isOversee() ? fb.query(col("checklistRuns"), fb.where("date", ">=", since)) : fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)),
     (s) => { const before = new Set(S.ckRuns.filter(ckNeedsReview).map((r) => r.id));
       S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-      const fresh = S.ckRunsLoaded && S.ckRuns.some((r) => ckNeedsReview(r) && !before.has(r.id) && r.uid !== S.user.uid); S.ckRunsLoaded = true;
+      const fresh = S.ckRunsLoaded && S.ckRuns.some((r) => ckNeedsReview(r) && !before.has(r.id) && r.uid !== S.user.uid); S.ckRunsLoaded = true; bonusSyncSoon();
       clFinalizeOld(); if (!["cledit", "clfill"].includes(S.view)) render(); clMaybePrompt(); ckReviewPrompt(fresh); });
   if (isAdmin()) listen(ref("checklistConfig", "main"), (s) => { S.clConfig = s.exists() ? s.data() : null; ckMaybeMigrate(); });
 }
@@ -5671,7 +5671,7 @@ function labourRecords(a, b) {
 const empIsTemp = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && u.role === "temp"; };
 const empIsLabourer = (e) => { const u = e && e.userUid && S.users.find((x) => x.id === e.userUid); return !!u && (u.role === "labourer" || u.role === "temp"); };   // temp workers' cost goes on the foreman like a labourer's
 function empStats(e) {
-  const jobs = e.jobs || [], off = e.timeOff || [], bon = e.bonuses || [];
+  const jobs = e.jobs || [], off = e.timeOff || [], bon = (e.bonuses || []).filter((b) => !b.status || b.status === "approved");   // v194: pending / declined don't count
   const all = labourRecords("", "").filter((x) => x.e === e), allV = new Map(); all.forEach((x) => allV.set(x.key, Math.max(allV.get(x.key) || 0, num(x.value))));
   // records the Jobber split replaced still count as jobs worked if this person isn't named on that Jobber job
   jobs.forEach((j) => { const k = (j.job || "").trim().toLowerCase() + "|" + j.date; if (!all.some((x) => x.src === "Employees" && x.key === k) && !all.some((x) => x.src === "Jobber" && x.date === j.date)) allV.set(k, num(j.value)); });
@@ -5961,7 +5961,9 @@ function renderEmployee(view, e) {
   const recRow = (main, sub, right, onclick) => h("button", { class: "row cl-hrow", type: "button", onclick }, h("span", { class: "sds-row-main" }, el("b", null, main), el("small", null, sub)), right ? el("span", "emp-rv", right) : null, el("span", "chev", "›"));
   if (tab === "jobs") (e.jobs || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((j) => rec.append(recRow(j.job || "Job", [fmtDay(j.date, { month: "short", day: "numeric", year: "numeric" }), j.hours ? j.hours + " h" : "", j.hours && num(j.value) ? Math.round(1000 * num(j.hours) * num(j.rate != null ? j.rate : e.payRate) / num(j.value)) / 10 + "% labour" : ""].filter(Boolean).join(" · "), money(num(j.value)), () => openLogForm(e, "jobs", j))));
   if (tab === "off") (e.timeOff || []).slice().sort((a, b) => (b.start || "").localeCompare(a.start || "")).forEach((o) => rec.append(recRow(o.type === "sick" ? "Sick" : "Vacation", [fmtDay(o.start, { month: "short", day: "numeric", year: "numeric" }), o.note].filter(Boolean).join(" · "), `${o.days} day${num(o.days) === 1 ? "" : "s"}`, () => openLogForm(e, "timeOff", o))));
-  if (tab === "bonus") (e.bonuses || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow(x.reason || "Bonus", fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), money(num(x.amount)), () => openLogForm(e, "bonuses", x))));
+  if (tab === "bonus") (e.bonuses || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow(x.reason || "Bonus",
+    [fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), x.status === "pending" ? "Review" : x.status === "approved" ? "Approved" : x.status === "declined" ? `Declined: ${x.declineReason || ""}` : ""].filter(Boolean).join(" · "),
+    money(num(x.amount)), () => x.asgId && (S.bonus || new Map()).has(x.asgId) ? bonusReviewSheet(x.asgId) : openLogForm(e, "bonuses", x))));
   if (tab === "bank") (e.bank || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow((BANK_TYPES.find((t) => t[0] === x.type) || [, "Banked"])[1], [fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), x.note].filter(Boolean).join(" · "), (x.type === "bank" ? "+" : "−") + prH(x.hours), () => openLogForm(e, "bank", x))));
   const addLbl = { jobs: "+ Add completed job", off: "+ Add sick / vacation days", bonus: "+ Add bonus", bank: "+ Add banked hours" }[tab];
   const shared = e.gasTag ? S.employees.filter((x) => x.id !== e.id && x.active !== false && x.gasTag === e.gasTag) : [];
@@ -7958,7 +7960,7 @@ const jbDays = (v) => Math.round(10 * num(v) / jbPerDay()) / 10;
 const fmtDays = (d) => (d >= 100 ? Math.round(d).toLocaleString("en-CA") : d.toLocaleString("en-CA", { maximumFractionDigits: 1 })) + " day" + (d === 1 ? "" : "s");
 function startJobBookData() {
   if (!isAdmin()) return;
-  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; lbPublishSoon(); jbItemsBackfill(); if (["joblist", "home", "jobview", "newfeature"].includes(S.view) && $("sheet").hidden) render(); });
+  listen(col("jobBook"), (s) => { S.jobBook = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.jbLoaded = true; bonusSyncSoon(); lbPublishSoon(); jbItemsBackfill(); if (["joblist", "home", "jobview", "newfeature"].includes(S.view) && $("sheet").hidden) render(); });
   listen(ref("jobBookMeta", "settings"), (s) => { S.jbMeta = s.exists() ? s.data() : null; if (S.view === "joblist") render(); });
 }
 // Jobber has no sold date; its created date stands in for reports (the job record keeps sold date blank).
@@ -12241,6 +12243,8 @@ function attentionItems() {
     else if (ni.length) a.push({ text: `${ni.length} incident reports to review`, cls: "out", go: () => { S.onsiteTab = "ir"; go("onsite"); } });
     const f7 = S.incidents.filter((r) => irWsib(r) && !r.form7At && r.status !== "closed").length;
     if (f7) a.push({ text: `${f7} injur${f7 === 1 ? "y" : "ies"} may need a WSIB Form 7`, cls: "out", go: () => { S.onsiteTab = "ir"; S.irFilter = "injury"; go("onsite"); } }); }
+  if (isAdmin()) [...(S.bonus || new Map()).values()].filter((x) => x.review && x.review.status === "pending").forEach((x) => { const e = (S.employees || []).find((y) => y.id === x.review.empId), as = (S.asg || []).find((y) => y.id === x.asgId);
+    a.push({ cls: "out", text: `Bonus to review: ${e ? e.name : "?"} · ${money(x.amount)} · Job #${as ? as.jobNumber || "?" : "?"}`, go: () => bonusReviewSheet(x.asgId) }); });
   if (isAdmin()) { const pend = S.toReqs.filter((r) => r.status === "pending");
     if (pend.length === 1) a.push({ text: `${pend[0].name}: vacation request · ${fmtDates(pend[0].dates)} · needs your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } });
     else if (pend.length) a.push({ text: `${pend.length} vacation requests need your approval`, cls: "out", go: () => { S.atTab = "timeoff"; go("admintools"); } }); }
@@ -12391,11 +12395,13 @@ function startAsgData() {
       (e) => { console.warn(e); S.ppeHaveLoaded = true; S.ppeHaveErr = true; if (S.view === "asg" && S.asgId) render(); })); }
   // v186: After Action Reports. Staff read them all; everyone else the ones they filled in.
   if (!isLab() && !isTemp()) S.unsubs.push(fb.onSnapshot(isStaff() ? fb.query(col("wfAars"), fb.orderBy("at", "desc"), fb.limit(300)) : fb.query(col("wfAars"), fb.where("foremanUid", "==", S.user.uid)),
-    (s) => { S.aars = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn("aar", e)));
+    (s) => { S.aars = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); bonusSyncSoon(); if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn("aar", e)));
   if (!isStaff() && S.me.role === "foreman") S.unsubs.push(fb.onSnapshot(fb.query(col("wfStockReqs"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.stockReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); }, () => {}));
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
+  // v194: Workflow change orders (approved ones add to the job's worth for the bonus), admins only
+  if (isAdmin()) S.unsubs.push(fb.onSnapshot(col("wfChangeOrders"), (q) => { S.wfCos = q.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.wfCosLoaded = true; bonusSyncSoon(); }, (e) => { console.warn("wfChangeOrders", e && e.message); S.wfCos = []; S.wfCosLoaded = true; }));
   // v193: crew bonus (amount + hours only): admins read all, a foreman his crew's
   if (isAdmin() || (S.me.role === "foreman" && S.me.crewId)) S.unsubs.push(fb.onSnapshot(isAdmin() ? col("wfBonus") : fb.query(col("wfBonus"), fb.where("crewId", "==", S.me.crewId)),
     (q) => { S.bonus = new Map(q.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); S.bonusLoaded = true; bonusSyncSoon(); if (S.view === "asg") render(); }, (e) => console.warn("wfBonus", e && e.message)));
@@ -12504,32 +12510,73 @@ async function asgOpenFile(f, btn) {
    left (or, on a one-day job, the time to finish by) and, on a tap, the requirements in green or red. */
 const BONUS_PCT = 0.02, LABOUR_PCT = 0.125;
 const bonusFor = (a) => (S.bonus || new Map()).get(a.id) || null;
+// v194: the whole job's worth = its value in the Job List + its approved change orders (as in Workflow).
+function bonusJobValue(a) {
+  const jn = String(a.jobNumber || "").trim(); if (!jn) return null;
+  const j = (S.jobBook || []).find((x) => String(x.jobNumber || "").trim() === jn); if (!j || !(num(j.value) > 0)) return null;
+  const co = (S.wfCos || []).filter((c) => String(c.jobNumber || "").trim() === jn && c.status === "approved")
+    .reduce((n, c) => n + (c.lines || []).reduce((m, l) => m + (l.total != null ? num(l.total) : num(l.qty) * num(l.unit)), 0), 0);
+  return Math.round((num(j.value) + co) * 100) / 100;
+}
 function bonusCalc(a) {
-  if (!isAdmin() || a.kind !== "crew" || !a.crewId || !(a.lineItems || []).length || !S.pbLoaded || !S.employeesLoaded) return null;
-  let value = 0; const noPrice = [];
-  (a.lineItems || []).forEach((li) => { const b = pbFind(li.name), q = li.qty == null || li.qty === "" ? 1 : num(li.qty);
-    if (!b || !(num(b.price) > 0)) noPrice.push(li.name); else value += num(b.price) * q; });
+  if (!isAdmin() || a.kind !== "crew" || !a.crewId || !S.jbLoaded || !S.wfCosLoaded || !S.employeesLoaded) return null;
+  const value = bonusJobValue(a);
   const crew = S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub");
   let rate = 0; const noPay = [];
   crew.forEach((u) => { const e = (S.employees || []).find((x) => x.userUid === u.id); const r = e ? num(e.payRate) : 0; if (r > 0) rate += r; else noPay.push(u.name || u.username || "?"); });
-  const out = { value: Math.round(value * 100) / 100, rate, noPrice, noPay, crewN: crew.length };
-  if (noPrice.length || noPay.length || !(value > 0) || !(rate > 0)) return Object.assign(out, { ok: false });
+  const out = { value, rate, noPay, noJob: !value, crewN: crew.length };
+  if (!value || noPay.length || !(rate > 0)) return Object.assign(out, { ok: false });
   return Object.assign(out, { ok: true, amount: Math.round(value * BONUS_PCT * 100) / 100, hours: Math.round(value * LABOUR_PCT / rate * 10) / 10 });
 }
 let bonusT = null;
 function bonusSyncSoon() { if (!isAdmin()) return; clearTimeout(bonusT); bonusT = setTimeout(bonusSync, 1500); }
 async function bonusSync() {
-  if (!isAdmin() || !S.asgLoaded || !S.bonusLoaded || !S.pbLoaded || !S.employeesLoaded) return;
-  const b = fb.writeBatch(db); let n = 0;
+  if (!isAdmin() || !S.asgLoaded || !S.bonusLoaded || !S.jbLoaded || !S.wfCosLoaded || !S.employeesLoaded) return;
+  const b = fb.writeBatch(db); let n = 0; const empNew = new Map();
   for (const a of S.asg || []) {
-    if (n >= 200) break;
-    if (!["assigned", "started", "done"].includes(a.status)) continue;   // approved jobs keep the bonus they had
-    const c = bonusCalc(a), cur = bonusFor(a);
-    if (!c || !c.ok) { if (cur && c && c.noPrice.length + c.noPay.length === 0) { b.delete(ref("wfBonus", a.id)); n++; } continue; }
-    if (cur && cur.amount === c.amount && cur.hours === c.hours && cur.crewId === a.crewId) continue;
-    b.set(ref("wfBonus", a.id), { asgId: a.id, crewId: a.crewId, amount: c.amount, hours: c.hours, at: Date.now() }); n++;
+    if (n >= 150) break;
+    const cur = bonusFor(a);
+    if (cur && cur.review) continue;                                   // in review or decided: the amount stays as filed
+    if (!["assigned", "started", "done", "approved"].includes(a.status)) continue;
+    const c = bonusCalc(a);
+    if (c && c.ok && (!cur || cur.amount !== c.amount || cur.hours !== c.hours || cur.crewId !== a.crewId)) {
+      b.set(ref("wfBonus", a.id), { asgId: a.id, crewId: a.crewId, amount: c.amount, hours: c.hours, at: Date.now() }); n++; continue; }
+    if (!cur) continue;
+    // ready for review: everything green except the office's approval -> a pending bonus on the foreman's file
+    if (bonusReqs(a, cur).slice(0, 3).every((r) => r[1])) {
+      const f = S.users.find((u) => u.role === "foreman" && u.crewId === a.crewId && u.active !== false), e = f && (S.employees || []).find((x) => x.userUid === f.id);
+      if (!e) continue;
+      const list = empNew.get(e.id) || (e.bonuses || []).slice();
+      if (!list.some((x) => x.asgId === a.id)) list.push({ id: "asg_" + a.id, asgId: a.id, date: dayKey(), amount: cur.amount, reason: `Job #${a.jobNumber || "?"} · ${a.title || "Assignment"}`, status: "pending" });
+      empNew.set(e.id, list);
+      b.update(ref("wfBonus", a.id), { review: { status: "pending", reason: "", at: Date.now(), by: "", empId: e.id } }); n++;
+    }
   }
+  empNew.forEach((list, id) => { b.update(ref("employees", id), { bonuses: list, updatedAt: Date.now() }); n++; });
   if (n) b.commit().catch((e) => console.warn("wfBonus", e && e.message));
+}
+// v194: the office approves or declines a pending bonus (from the assignment, the employee file or the home list).
+async function bonusDecide(asgId, ok, reason) {
+  const bo = (S.bonus || new Map()).get(asgId); if (!bo || !bo.review) return;
+  const e = (S.employees || []).find((x) => x.id === bo.review.empId) || (S.employees || []).find((x) => (x.bonuses || []).some((y) => y.asgId === asgId));
+  const by = S.me.name || "", now = Date.now(), b = fb.writeBatch(db);
+  b.update(ref("wfBonus", asgId), { review: { status: ok ? "approved" : "declined", reason: ok ? "" : String(reason || "").slice(0, 500), at: now, by, empId: bo.review.empId || (e ? e.id : "") } });
+  if (e) b.update(ref("employees", e.id), { bonuses: (e.bonuses || []).map((x) => x.asgId === asgId ? Object.assign({}, x, { status: ok ? "approved" : "declined", declineReason: ok ? "" : String(reason || "").slice(0, 500), decidedAt: now, decidedBy: by }) : x), updatedAt: now });
+  try { await b.commit(); toast(ok ? "Bonus approved" : "Bonus declined"); closeSheet(); } catch (err) { toast(errText(err), 6000); }
+}
+function bonusReviewSheet(asgId) {
+  const bo = (S.bonus || new Map()).get(asgId); if (!bo || !bo.review) return;
+  const a = (S.asg || []).find((x) => x.id === asgId), e = (S.employees || []).find((x) => x.id === bo.review.empId);
+  const why = h("textarea", { rows: "3", maxlength: "500", placeholder: "Why it's declined. The foreman sees this." }), err = el("p", "error"); err.hidden = true;
+  const st = bo.review.status;
+  openSheet([h("h2", { text: `Bonus: ${money(bo.amount)}` }),
+    h("p", { class: "note", text: [e ? e.name : "", a ? `Job #${a.jobNumber || "?"} · ${a.title || ""}` : ""].filter(Boolean).join(" · ") }),
+    a ? h("div", { class: "bonus-reqs" }, ...bonusReqs(a, bo).slice(0, 3).map(([t, okk, d]) => h("div", { class: "bonus-req " + (okk ? "ok" : "no") }, el("span", "bonus-ic", okk ? "✓" : "✗"), h("div", {}, el("b", null, t), el("small", null, d))))) : null,
+    st === "pending" ? h("div", { class: "fields" }, h("label", { class: "full" }, "Reason (only if you decline)", why)) : el("p", "note", st === "approved" ? `Approved by ${bo.review.by || "the office"} ${fmtWhen(bo.review.at)}` : `Declined by ${bo.review.by || "the office"} ${fmtWhen(bo.review.at)}: ${bo.review.reason}`),
+    err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"),
+      st === "pending" ? h("button", { class: "secondary", type: "button", onclick: () => { if (!why.value.trim()) { err.textContent = "Say why it's declined."; err.hidden = false; why.focus(); return; } bonusDecide(asgId, false, why.value.trim()); } }, "Decline") : null,
+      st === "pending" ? h("button", { class: "primary", type: "button", onclick: () => bonusDecide(asgId, true) }, "Approve") : null)]);
 }
 // Hours the foreman was punched in while the assignment was going (from Start to done, or now).
 function bonusWorked(a) {
@@ -12558,12 +12605,13 @@ function bonusReqs(a, bo) {
     : worked > bo.hours ? [false, `Over by ${bonusHrs(worked - bo.hours)}`] : [false, `Not done yet. ${bonusHrs(bo.hours - worked)} left`];
   const cks = asgChecklists(a), ckLeft = cks.filter((x) => !x.done);
   const aar = aarFor(a)[0];
-  const appr = a.sentBackAt ? [false, `Sent back by the office ${fmtWhen(a.sentBackAt)}`] : a.status === "approved" ? [true, `Approved${a.approvedBy ? " by " + a.approvedBy : ""}`] : [false, "Not approved yet"];
+  const rv = bo.review, appr = !rv ? [false, "Goes to the office for review once the other three are green"] : rv.status === "approved" ? [true, rv.by ? `Approved by ${rv.by} ${fmtWhen(rv.at)}` : `Approved ${fmtWhen(rv.at)}`]
+    : rv.status === "declined" ? [false, `Declined: ${rv.reason || "no reason given"}`] : [false, "In review with the office"];
   return [
     [bonusOneDay(a) ? "Done by the finish time" : "Done within the hours", ...time],
     ["All checklists filled in", !ckLeft.length, cks.length ? (ckLeft.length ? `Still to fill in: ${ckLeft.map((x) => x.name).join(", ")}` : `${cks.length} of ${cks.length} filled in`) : "No checklists on this assignment"],
     ["After Action Report filed", !!aar, aar ? `Filed ${fmtWhen(aar.at)}` : "Not filed yet"],
-    ["Office approved it", ...appr],
+    ["Office approved the bonus", ...appr],
   ];
 }
 function bonusCard(a) {
@@ -12572,7 +12620,7 @@ function bonusCard(a) {
   if (!bo) {
     if (!isAdmin()) return null;
     const c = bonusCalc(a); if (!c || c.ok) return null;
-    return h("section", { class: "sj-card bonus-card" }, el("h3", null, "Bonus"), el("p", "note", [c.noPrice.length ? `No price in Line items for: ${c.noPrice.join(", ")}.` : "", c.noPay.length ? `No hourly pay for: ${c.noPay.join(", ")} (Admin Tools › Employees).` : ""].filter(Boolean).join(" ") || "Can't work out the bonus yet."));
+    return h("section", { class: "sj-card bonus-card" }, el("h3", null, "Bonus"), el("p", "note", [c.noJob ? `Job #${a.jobNumber || "?"} isn't in the Job List with a value.` : "", c.noPay.length ? `No hourly pay for: ${c.noPay.join(", ")} (Admin Tools › Employees).` : ""].filter(Boolean).join(" ") || "Can't work out the bonus yet."));
   }
   const reqs = bonusReqs(a, bo), all = reqs.every((r) => r[1]), worked = bonusWorked(a);
   const fin = a.doneAt && ["done", "approved"].includes(a.status);
@@ -12580,13 +12628,15 @@ function bonusCard(a) {
     : bonusOneDay(a) ? `Finish by ${fmtWhen(bonusFinishBy(a, bo))}` : `${bonusHrs(Math.max(0, bo.hours - worked))} left of ${bonusHrs(bo.hours)}`;
   return h("button", { class: "sj-card bonus-card row " + (all ? "bonus-ok" : ""), type: "button", onclick: () => openBonus(a) },
     h("span", { class: "sds-row-main" }, el("small", "bonus-k", "Bonus"), el("b", "bonus-amt", money(bo.amount)), el("small", "t2", sub)),
-    el("span", "tag " + (all ? "ok" : "out"), `${reqs.filter((r) => r[1]).length}/${reqs.length}`), el("span", "chev", "›"));
+    bo.review ? el("span", "tag " + (bo.review.status === "approved" ? "ok" : bo.review.status === "declined" ? "out" : "low"), bo.review.status === "approved" ? "Approved" : bo.review.status === "declined" ? "Declined" : "In review")
+      : el("span", "tag " + (all ? "ok" : "out"), `${reqs.filter((r) => r[1]).length}/${reqs.length}`), el("span", "chev", "›"));
 }
 function openBonus(a) {
   const bo = bonusFor(a); if (!bo) return;
+  if (isAdmin() && bo.review) return bonusReviewSheet(a.id);
   const reqs = bonusReqs(a, bo);
   openSheet([h("h2", { text: `Bonus: ${money(bo.amount)}` }),
-    h("p", { class: "note", text: reqs.every((r) => r[1]) ? "Every requirement is met. The bonus counts." : "Every requirement has to be green for the bonus to count." }),
+    h("p", { class: "note", text: reqs.every((r) => r[1]) ? "Every requirement is met. The bonus counts." : bo.review && bo.review.status === "declined" ? `Declined by the office: ${bo.review.reason || ""}` : bo.review ? "On your file as a pending bonus. The office is reviewing it." : "When the first three are green, it goes on your file as a pending bonus for the office to review." }),
     h("div", { class: "bonus-reqs" }, ...reqs.map(([t, ok, d]) => h("div", { class: "bonus-req " + (ok ? "ok" : "no") }, el("span", "bonus-ic", ok ? "✓" : "✗"), h("div", {}, el("b", null, t), el("small", null, d))))),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
 }
@@ -14166,7 +14216,7 @@ function startPunchData() {
   S.punchStart = Date.now(); setTimeout(() => { if (!S.punchLoaded && S.view === "home" && $("sheet").hidden) render(); }, 12000);
   listen(ref("timeclock", "settings"), (s) => { S.tc = s.exists() ? s.data() : null; });
   listen(isOversee() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
-    (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches();
+    (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches(); bonusSyncSoon();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
       if (["home", "timesheets", "employees", "dash"].includes(S.view) && $("sheet").hidden) render();
       tcResume(); locSync(); setTimeout(tcMaybeForgot, 1500); });

@@ -1,9 +1,9 @@
 {
-  "version": 193,
+  "version": 194,
   "date": "2026-12-12",
   "notes": [
-    "Crew bonus on assignments (foremen and the office only): the bonus amount (2% of what the assignment's line items are worth), and the hours left (12.5% of it, divided by the crew's combined hourly pay) or, on a one-day job, the time to finish by. Tap it for the requirements in green or red: done within the hours, checklists filled in, After Action Report filed, approved by the office.",
-    "Prices and pay never leave the office: an admin's app works out the bonus and saves only the amount and the hours. Needs database rules v120."
+    "The bonus (2%) and the hours (12.5%) now use the whole job's worth: its value in the Job List plus approved change orders.",
+    "When done within the hours, checklists and the After Action Report are all green, the bonus goes on the foreman's employee file as pending and shows In review. Approve it, or decline it with a reason, from the home list, the assignment or the employee's Bonuses tab. The foreman sees Approved, or Declined and why. Pending and declined bonuses don't count in the stat sheet. Needs database rules v121."
   ],
   "releases": [
     {
