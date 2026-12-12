@@ -1,9 +1,9 @@
 {
-  "version": 180,
+  "version": 181,
   "date": "2026-12-12",
   "notes": [
-    "Crews now see materials in footage and whole pieces (e.g. 10 ft of Platon, 20 plugs, 10 strips) instead of decimals of a roll or box.",
-    "New on Stockroom items: \"Crews count it in\" and \"How many in one unit\" (e.g. one roll = 65 ft). Pricing and stock still use the stock unit."
+    "Assignment materials are now checked against the foreman's truck: green means enough on the truck, red means not enough.",
+    "Start stays locked while anything is red. Load the truck from the Stockroom (or the office fixes the truck's count) and it unlocks on its own."
   ],
   "releases": [
     {

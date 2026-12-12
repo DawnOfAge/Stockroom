@@ -625,6 +625,11 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .fs-chip { min-width: 44px; justify-content: center; }
 .asg-li .row { align-items: flex-start; }
 .asg-li-q { min-width: 64px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.asg-li .row.asg-mat-ok { background: var(--ok-soft); box-shadow: inset 4px 0 0 var(--ok); }
+.asg-li .row.asg-mat-short { background: var(--out-soft); box-shadow: inset 4px 0 0 var(--out); }
+.asg-mat-truck { font-size: .85rem; font-weight: 600; margin-top: 2px; }
+.asg-mat-ok .asg-mat-truck { color: var(--ok); } .asg-mat-short .asg-mat-truck { color: var(--out); }
+.asg-mat-stop { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--out-soft); color: var(--out); font-weight: 600; font-size: .9rem; }
 .asg-li-edit { display: grid; gap: 10px; margin: 6px 0; }
 .asg-li-row { display: grid; grid-template-columns: 1fr 76px 70px 32px; gap: 6px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .asg-li-row input { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); font-size: 16px; min-width: 0; }

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 180; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 181; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12896,13 +12896,53 @@ function asgMaterials(a) {
       if (!x.from.includes(li.name)) x.from.push(li.name); out.set(k, x); }); });
   return { list: [...out.values()].sort((x, y) => x.name.localeCompare(y.name)), none };
 }
+// v181: check the materials against the foreman's truck. Red = not enough on the truck, green = enough.
+// Start stays locked while anything is red (load the truck from the Stockroom, or the office fixes the truck's count).
+const unitKey = (u) => String(u || "").toLowerCase().replace(/[^a-z]/g, "").replace(/(es|s)$/, "");
+function asgTruckFor(a) {
+  let uid = S.user && S.user.uid;
+  if (asgPv()) { const v = asgViewer(); if (!v) return null;
+    if (v.kind === "crew") { const f = S.users.find((u) => u.role === "foreman" && u.crewId === v.id && u.active !== false); uid = f ? f.id : ""; } else uid = v.id; }
+  return uid ? S.trucks.find((t) => t.assignedUid === uid && t.active !== false) || null : null;
+}
+function asgTruckCheck(a) {
+  const { list } = asgMaterials(a);
+  if (!list.length || !asgOpen(a)) return null;
+  const truck = asgTruckFor(a);
+  if (!truck) return { truck: null, loaded: true, rows: new Map(), short: 0 };
+  watchTruckLines(truck.id);
+  const loaded = S.truckLinesFor === truck.id && S.truckLinesLoaded, lines = loaded ? S.truckLines : [], rows = new Map(); let short = 0;
+  list.forEach((x) => {
+    const k = normName(x.name), it = S.items.find((i) => normName(i.name) === k);
+    const l = (it && lines.find((y) => y.itemId === it.id || y.id === "item_" + it.id)) || lines.find((y) => normName(y.name) === k);
+    let have = l ? Math.max(0, num(l.qty)) : 0, unit = l ? l.unit || (it && it.unit) || "" : x.unit;
+    // The truck counts in the stock unit (rolls, boxes); convert to what crews count in (ft, plugs)
+    if (l && it && String(it.crewUnit || "").trim() && unitKey(it.crewUnit) === unitKey(x.unit) && unitKey(it.crewUnit) !== unitKey(unit)) {
+      have = Math.round(have * (num(it.crewPer) > 0 ? num(it.crewPer) : 1) * 100) / 100; unit = it.crewUnit; }
+    const need = x.qty ? asgWhole(x.qty) : (x.unknown ? 1 : 0), ok = have + 1e-9 >= need;
+    if (!ok) short++;
+    rows.set(k + "|" + String(x.unit || "").toLowerCase(), { have, unit: unit || x.unit, need, ok, onTruck: !!l });
+  });
+  return { truck, loaded, rows, short };
+}
+const asgMatBlocked = (a) => { const c = asgTruckCheck(a); return !!(c && c.truck && (!c.loaded || c.short)); };
+function asgMatStartNote(a) {
+  const c = asgTruckCheck(a); if (!c || !c.truck) return null;
+  if (!c.loaded) return h("p", { class: "note", text: "Checking your truck for the materials…" });
+  if (!c.short) return null;
+  return h("p", { class: "asg-mat-stop", text: `Start is locked: ${c.short === 1 ? "1 material isn't" : c.short + " materials aren't"} on ${c.truck.name || "your truck"} in the amount needed (in red under Materials). Load it from the Stockroom, or ask the office to fix the truck's count.` });
+}
 function asgMatSection(a) {
   if (!(a.lineItems || []).length) return null;
-  const { list, none } = asgMaterials(a);
+  const { list, none } = asgMaterials(a), chk = asgTruckCheck(a);
+  const tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get(normName(x.name) + "|" + String(x.unit || "").toLowerCase()) : null;
   return h("section", { class: "sj-card asg-mats" }, el("h3", null, `Materials${list.length ? ` (${list.length})` : ""}`),
-    list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => h("div", { class: "row" },
+    chk && !chk.truck ? h("p", { class: "note", text: "No truck is assigned to you in the app, so these aren't checked against a truck." }) : null,
+    chk && chk.truck && chk.loaded ? h("p", { class: "note", text: `Checked against ${chk.truck.name || "your truck"}: green is enough on the truck, red is not enough.` }) : null,
+    list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: "row" + (r ? (r.ok ? " asg-mat-ok" : " asg-mat-short") : "") },
       el("span", "asg-li-q", `${x.qty ? asgWhole(x.qty) : x.unknown ? "?" : "0"}${x.qty && x.unknown ? " +" : ""}${x.unit ? " " + x.unit : ""}`),
-      h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", "))))))
+      h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")),
+        r ? el("div", "asg-mat-truck", r.ok ? `✓ On the truck: ${asgQty(r.have)}${r.unit ? " " + r.unit : ""}` : r.onTruck ? `✗ Only ${asgQty(r.have)}${r.unit ? " " + r.unit : ""} on the truck` : "✗ Not on the truck") : null)); }))
       : h("p", { class: "note", text: "The office hasn't listed the materials for these line items yet." }),
     list.length ? h("p", { class: "note", text: "Worked out from the line items. Check you have it all before you leave." }) : null,
     list.some((x) => x.unknown) ? h("p", { class: "note", text: "? or +: a line item has no quantity, so that part isn't counted. Ask the office how much." }) : null,
@@ -12957,7 +12997,9 @@ function renderAsgOne(view, a) {
   if (asgOpen(a) && a.reviewNote) when.append(h("div", { class: "asg-back" }, el("b", null, "Sent back by the office"), el("p", null, a.reviewNote), el("small", null, "Fix it, update the checklist or photos if needed, then mark it done again.")));
   if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
   if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
-  else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." }));
+  else if (a.status === "assigned") { const mb = !blocked && asgMatBlocked(a);
+    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked || mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Not enough materials on the truck yet."); return; } asgSetStatus(a, "started"); } }, "Start"),
+      mb ? asgMatStartNote(a) : h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." })); }
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
@@ -13526,7 +13568,9 @@ function renderJbOne(view, a) {
     c.report ? h("a", { class: "linkish", href: c.report, target: "_blank", rel: "noopener" }, "Last report (PDF) ↗") : null));
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
   if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
-  else if (a.status === "assigned") when.append(h("button", { class: "primary sj-checkin", type: "button", onclick: () => asgSetStatus(a, "started") }, "Start"), h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." }));
+  else if (a.status === "assigned") { const mb = asgMatBlocked(a);
+    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Not enough materials on the truck yet."); return; } asgSetStatus(a, "started"); } }, "Start"),
+      mb ? asgMatStartNote(a) : h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." })); }
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
     h("button", { class: "primary sj-checkin", type: "button", onclick: () => jbEndSheet(a) }, "End"), h("p", { class: "note", text: "End puts today's report (times, crew, checklists, photos, notes, flagged items) on the job in Jobber as a note." }));
   else when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `${a.endKind === "final" ? "Job finished" : "Day ended"} ${fmtWhen(a.doneAt)}`)),
