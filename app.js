@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 191; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 192; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -14638,10 +14638,12 @@ const callAppGet = () => { try { const k = localStorage.getItem(callKey()); retu
 const callAppSet = (k) => { try { if (k) localStorage.setItem(callKey(), k); else localStorage.removeItem(callKey()); } catch (e) {} };
 function callOpen(app, n) { const u = app.url(n); if (app.web) window.open(u, "_blank", "noopener"); else location.href = u; }
 function callPick(n) {
+  const sel = h("select", { "aria-label": "Calling app" }, h("option", { value: "", disabled: "", selected: "" }, "Pick an app"), ...callApps().map((x) => h("option", { value: x.k }, x.label)));
+  const go_ = h("button", { class: "primary", type: "button", disabled: "", onclick: () => { const x = callApps().find((y) => y.k === sel.value); if (!x) return; callAppSet(x.k); closeSheet(); callOpen(x, n); } }, "Call");
+  sel.onchange = () => { go_.disabled = !sel.value; };
   openSheet([h("h2", { text: "Call with which app?" }), h("p", { class: "note", text: `Calling ${n}. This becomes your default on this device. Change it any time under your name › Calling app.` }),
-    h("div", { class: "rows call-pick" }, ...callApps().map((x) => h("button", { class: "row", type: "button", onclick: () => { callAppSet(x.k); closeSheet(); callOpen(x, n); } },
-      h("span", { class: "sds-row-main" }, el("b", null, x.label)), el("span", "chev", "›")))),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"))]);
+    h("div", { class: "call-app-pick" }, sel),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go_)]);
 }
 function callBtn(n) {
   if (!n || !callIsMobile() || callE164(n).replace(/\D/g, "").length < 7) return null;

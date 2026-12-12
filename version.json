@@ -1,9 +1,8 @@
 {
-  "version": 191,
+  "version": 192,
   "date": "2026-12-12",
   "notes": [
-    "The Call button next to client phone numbers is now a phone symbol.",
-    "Under your name, Calling app is now a drop-down list."
+    "The first tap on the phone button now asks for your calling app with a drop-down list, then Call."
   ],
   "releases": [
     {
