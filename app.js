@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 190; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 191; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -14645,15 +14645,16 @@ function callPick(n) {
 }
 function callBtn(n) {
   if (!n || !callIsMobile() || callE164(n).replace(/\D/g, "").length < 7) return null;
-  return h("button", { class: "secondary call-btn", type: "button", onclick: (e) => { e.preventDefault(); e.stopPropagation(); const app = callAppGet(); app ? callOpen(app, n) : callPick(n); } }, "Call");
+  const b = h("button", { class: "secondary call-btn", type: "button", "aria-label": "Call", title: "Call", onclick: (e) => { e.preventDefault(); e.stopPropagation(); const app = callAppGet(); app ? callOpen(app, n) : callPick(n); } });
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l2 5L8 10.5a11 11 0 0 0 5.5 5.5L15 13.5l5 2V19a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>';
+  return b;
 }
 function callAppRow() {
   if (!callIsMobile()) return null;
-  const cur = callAppGet(), wrap = h("div", { class: "call-app-pick" }, el("div", "section-title", "Calling app"));
-  const chips = h("div", { class: "chips" }, ...callApps().map((x) => x.k).concat([""]).map((k) => h("button", { class: "chip", type: "button", "aria-pressed": String((cur ? cur.k : "") === k), onclick: (e) => {
-    callAppSet(k); chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === e.currentTarget))); } }, k ? callApps().find((x) => x.k === k).label : "Ask me")));
-  wrap.append(chips, h("p", { class: "note", text: "Used by the Call button next to client phone numbers." }));
-  return wrap;
+  const cur = callAppGet();
+  const sel = h("select", { "aria-label": "Calling app", onchange: () => callAppSet(sel.value) },
+    h("option", { value: "", selected: !cur }, "Ask me"), ...callApps().map((x) => h("option", { value: x.k, selected: !!cur && cur.k === x.k }, x.label)));
+  return h("div", { class: "call-app-pick" }, el("div", "section-title", "Calling app"), sel, h("p", { class: "note", text: "Used by the phone button next to client phone numbers." }));
 }
 function tapSoundRow() {
   const chip = (on, label) => h("button", { class: "chip", type: "button", "data-nobeep": "", "aria-pressed": String(tapSoundOn() === on), onclick: (e) => {

@@ -1,8 +1,9 @@
 {
-  "version": 190,
+  "version": 191,
   "date": "2026-12-12",
   "notes": [
-    "Phones and tablets now have a Call button next to client phone numbers (assignments, the job view, sub jobs and Workflow). The first tap asks which app to call with: Phone app, Microsoft Teams, Zoom Phone, FaceTime Audio (Apple) or WhatsApp. Change it any time under your name › Calling app. Computers don't show the button."
+    "The Call button next to client phone numbers is now a phone symbol.",
+    "Under your name, Calling app is now a drop-down list."
   ],
   "releases": [
     {
