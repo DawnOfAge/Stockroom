@@ -1755,6 +1755,17 @@ label.check-row { flex-direction: row; align-items: center; gap: 10px; margin-to
 .sj-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; flex: none; }
 .sj-cust { margin-top: 8px; font-weight: 600; }
 .asg-drive { margin-top: 2px; }
+.bonus-card { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; }
+.bonus-card .bonus-k { display: block; text-transform: uppercase; letter-spacing: .06em; font-size: .75rem; color: var(--muted); font-weight: 700; }
+.bonus-card .bonus-amt { display: block; font-size: 1.5rem; }
+.bonus-reqs { display: grid; gap: 8px; margin: 8px 0 12px; }
+.bonus-req { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; border: 1px solid; }
+.bonus-req small { display: block; color: var(--fg); opacity: .85; }
+.bonus-req.ok { background: #e7f6ec; border-color: #9bd3ad; } .bonus-req.ok .bonus-ic { color: #1e7b3c; }
+.bonus-req.no { background: #fdeceb; border-color: #f0a9a4; } .bonus-req.no .bonus-ic { color: #b3261e; }
+.bonus-ic { font-weight: 800; font-size: 1.1rem; line-height: 1.3; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bonus-req.ok { background: #12301d; border-color: #2e6b42; } :root:not([data-theme="light"]) .bonus-req.no { background: #3a1513; border-color: #7d3430; } :root:not([data-theme="light"]) .bonus-req.ok .bonus-ic { color: #6fd08f; } :root:not([data-theme="light"]) .bonus-req.no .bonus-ic { color: #ff8a80; } }
+:root[data-theme="dark"] .bonus-req.ok { background: #12301d; border-color: #2e6b42; } :root[data-theme="dark"] .bonus-req.no { background: #3a1513; border-color: #7d3430; } :root[data-theme="dark"] .bonus-req.ok .bonus-ic { color: #6fd08f; } :root[data-theme="dark"] .bonus-req.no .bonus-ic { color: #ff8a80; }
 .call-btn { min-height: 36px; min-width: 44px; padding: 4px 10px; margin-left: 8px; vertical-align: middle; display: inline-flex; align-items: center; justify-content: center; }
 .call-app-pick select { width: 100%; max-width: 320px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); font-size: 16px; color: var(--fg); }
 .call-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 192; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 193; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -5568,7 +5568,7 @@ const empDivision = (e) => (empCrew(e) && empCrew(e).division) || e.division || 
 const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
-  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; empCrewBackfill(); lbPublishSoon(); chatDirSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
+  listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; bonusSyncSoon(); empCrewBackfill(); lbPublishSoon(); chatDirSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 // Once per session: line up Employees files with app accounts and crews (fills gaps only; never moves anyone off a real crew).
@@ -8246,7 +8246,7 @@ function startPriceBookData() {
   if (!isAdmin()) return;
   // v179: Workflow › Line items' materials (Stockroom items per unit), so crews see them on assignments too.
   listen(col("wfItems"), (s) => { S.wfItems = new Map(s.docs.map((d) => [d.id, d.data()])); recSyncSoon(); });
-  listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null;
+  listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null; bonusSyncSoon();
     jbItemsBackfill(); ccoSyncSoon(); recSyncSoon(); if (S.view === "jobview" || S.view === "newfeature" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
 }
 let pbIndex = null;
@@ -12396,6 +12396,9 @@ function startAsgData() {
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
+  // v193: crew bonus (amount + hours only): admins read all, a foreman his crew's
+  if (isAdmin() || (S.me.role === "foreman" && S.me.crewId)) S.unsubs.push(fb.onSnapshot(isAdmin() ? col("wfBonus") : fb.query(col("wfBonus"), fb.where("crewId", "==", S.me.crewId)),
+    (q) => { S.bonus = new Map(q.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); S.bonusLoaded = true; bonusSyncSoon(); if (S.view === "asg") render(); }, (e) => console.warn("wfBonus", e && e.message)));
   // Admins read them all. Everyone else: their own (assigneeUid), plus their crew's if they're a foreman or temp on a crew.
   const qs = isAdmin() ? [col("wfAssignments")] : [fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid))]
     .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || isTemp() || isLab()) ? [fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId))] : []);
@@ -12405,7 +12408,7 @@ function startAsgData() {
     if (sets.some((x) => x == null)) return;
     const m = new Map(); sets.flat().forEach((a) => m.set(a.id, a));
     S.asg = [...m.values()].filter((a) => a.status !== "cancelled")
-      .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; render(); },
+      .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; bonusSyncSoon(); render(); },
     (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); })));
 }
 let asgPhUnsub = null;
@@ -12494,6 +12497,99 @@ async function asgOpenFile(f, btn) {
   } catch (e) { toast(asgErrText(e)); }
   if (btn) btn.disabled = false;
 }
+/* v193: crew bonus on an assignment. The bonus is 2% of what the assignment's line items are worth (Line items
+   price × quantity) and the labour budget is 12.5% of it; the hours = that budget ÷ the crew's combined hourly pay.
+   Prices and pay are office-only, so an admin's app works them out and saves only the bonus amount and the hours
+   in wfBonus/{assignment} (the office and that crew's foreman can read it). The foreman sees the bonus, the hours
+   left (or, on a one-day job, the time to finish by) and, on a tap, the requirements in green or red. */
+const BONUS_PCT = 0.02, LABOUR_PCT = 0.125;
+const bonusFor = (a) => (S.bonus || new Map()).get(a.id) || null;
+function bonusCalc(a) {
+  if (!isAdmin() || a.kind !== "crew" || !a.crewId || !(a.lineItems || []).length || !S.pbLoaded || !S.employeesLoaded) return null;
+  let value = 0; const noPrice = [];
+  (a.lineItems || []).forEach((li) => { const b = pbFind(li.name), q = li.qty == null || li.qty === "" ? 1 : num(li.qty);
+    if (!b || !(num(b.price) > 0)) noPrice.push(li.name); else value += num(b.price) * q; });
+  const crew = S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub");
+  let rate = 0; const noPay = [];
+  crew.forEach((u) => { const e = (S.employees || []).find((x) => x.userUid === u.id); const r = e ? num(e.payRate) : 0; if (r > 0) rate += r; else noPay.push(u.name || u.username || "?"); });
+  const out = { value: Math.round(value * 100) / 100, rate, noPrice, noPay, crewN: crew.length };
+  if (noPrice.length || noPay.length || !(value > 0) || !(rate > 0)) return Object.assign(out, { ok: false });
+  return Object.assign(out, { ok: true, amount: Math.round(value * BONUS_PCT * 100) / 100, hours: Math.round(value * LABOUR_PCT / rate * 10) / 10 });
+}
+let bonusT = null;
+function bonusSyncSoon() { if (!isAdmin()) return; clearTimeout(bonusT); bonusT = setTimeout(bonusSync, 1500); }
+async function bonusSync() {
+  if (!isAdmin() || !S.asgLoaded || !S.bonusLoaded || !S.pbLoaded || !S.employeesLoaded) return;
+  const b = fb.writeBatch(db); let n = 0;
+  for (const a of S.asg || []) {
+    if (n >= 200) break;
+    if (!["assigned", "started", "done"].includes(a.status)) continue;   // approved jobs keep the bonus they had
+    const c = bonusCalc(a), cur = bonusFor(a);
+    if (!c || !c.ok) { if (cur && c && c.noPrice.length + c.noPay.length === 0) { b.delete(ref("wfBonus", a.id)); n++; } continue; }
+    if (cur && cur.amount === c.amount && cur.hours === c.hours && cur.crewId === a.crewId) continue;
+    b.set(ref("wfBonus", a.id), { asgId: a.id, crewId: a.crewId, amount: c.amount, hours: c.hours, at: Date.now() }); n++;
+  }
+  if (n) b.commit().catch((e) => console.warn("wfBonus", e && e.message));
+}
+// Hours the foreman was punched in while the assignment was going (from Start to done, or now).
+function bonusWorked(a) {
+  if (!a.startedAt) return 0;
+  const f = S.users.find((u) => u.role === "foreman" && u.crewId === a.crewId && u.active !== false), uid = f ? f.id : S.user.uid;
+  const to = a.doneAt || Date.now();
+  return (S.punches || []).filter((p) => p.uid === uid && p.inAt).reduce((n, p) => {
+    const st = Math.max(p.inAt, a.startedAt), en = Math.min(p.outAt || Date.now(), to);
+    return n + Math.max(0, en - st) / 3600e3 - (p.outAt && st === p.inAt && en === p.outAt ? num(p.lunchMin) / 60 : 0);
+  }, 0);
+}
+const bonusOneDay = (a) => (num(a.days) || 1) <= 1;
+function bonusFinishBy(a, bo) {
+  const t = tcSet(), [hh, mm] = String(t.start || "07:00").split(":").map(Number);
+  const start = a.startedAt || (a.date ? new Date(`${a.date}T${String(hh || 7).padStart(2, "0")}:${String(mm || 0).padStart(2, "0")}:00`).getTime() : Date.now());
+  return start + bo.hours * 3600e3;
+}
+const bonusHrs = (x) => `${Math.round(x * 10) / 10} h`;
+function bonusReqs(a, bo) {
+  const done = a.doneAt && ["done", "approved"].includes(a.status), worked = bonusWorked(a);
+  let time;
+  if (bonusOneDay(a)) { const by = bonusFinishBy(a, bo);
+    time = done ? (a.doneAt <= by ? [true, `Done ${fmtWhen(a.doneAt)}, before ${fmtWhen(by)}`] : [false, `Done ${fmtWhen(a.doneAt)}, after ${fmtWhen(by)}`])
+      : Date.now() > by ? [false, `Not done by ${fmtWhen(by)}`] : [false, `Not done yet. Finish by ${fmtWhen(by)}`]; }
+  else time = done ? (worked <= bo.hours ? [true, `Done in ${bonusHrs(worked)} of ${bonusHrs(bo.hours)}`] : [false, `Took ${bonusHrs(worked)}, over the ${bonusHrs(bo.hours)}`])
+    : worked > bo.hours ? [false, `Over by ${bonusHrs(worked - bo.hours)}`] : [false, `Not done yet. ${bonusHrs(bo.hours - worked)} left`];
+  const cks = asgChecklists(a), ckLeft = cks.filter((x) => !x.done);
+  const aar = aarFor(a)[0];
+  const appr = a.sentBackAt ? [false, `Sent back by the office ${fmtWhen(a.sentBackAt)}`] : a.status === "approved" ? [true, `Approved${a.approvedBy ? " by " + a.approvedBy : ""}`] : [false, "Not approved yet"];
+  return [
+    [bonusOneDay(a) ? "Done by the finish time" : "Done within the hours", ...time],
+    ["All checklists filled in", !ckLeft.length, cks.length ? (ckLeft.length ? `Still to fill in: ${ckLeft.map((x) => x.name).join(", ")}` : `${cks.length} of ${cks.length} filled in`) : "No checklists on this assignment"],
+    ["After Action Report filed", !!aar, aar ? `Filed ${fmtWhen(aar.at)}` : "Not filed yet"],
+    ["Office approved it", ...appr],
+  ];
+}
+function bonusCard(a) {
+  if (!(isAdmin() || S.me.role === "foreman") || a.kind !== "crew") return null;
+  const bo = bonusFor(a);
+  if (!bo) {
+    if (!isAdmin()) return null;
+    const c = bonusCalc(a); if (!c || c.ok) return null;
+    return h("section", { class: "sj-card bonus-card" }, el("h3", null, "Bonus"), el("p", "note", [c.noPrice.length ? `No price in Line items for: ${c.noPrice.join(", ")}.` : "", c.noPay.length ? `No hourly pay for: ${c.noPay.join(", ")} (Admin Tools › Employees).` : ""].filter(Boolean).join(" ") || "Can't work out the bonus yet."));
+  }
+  const reqs = bonusReqs(a, bo), all = reqs.every((r) => r[1]), worked = bonusWorked(a);
+  const fin = a.doneAt && ["done", "approved"].includes(a.status);
+  const sub = fin ? (bonusOneDay(a) ? `Done ${fmtWhen(a.doneAt)}` : `Done in ${bonusHrs(worked)} of ${bonusHrs(bo.hours)}`)
+    : bonusOneDay(a) ? `Finish by ${fmtWhen(bonusFinishBy(a, bo))}` : `${bonusHrs(Math.max(0, bo.hours - worked))} left of ${bonusHrs(bo.hours)}`;
+  return h("button", { class: "sj-card bonus-card row " + (all ? "bonus-ok" : ""), type: "button", onclick: () => openBonus(a) },
+    h("span", { class: "sds-row-main" }, el("small", "bonus-k", "Bonus"), el("b", "bonus-amt", money(bo.amount)), el("small", "t2", sub)),
+    el("span", "tag " + (all ? "ok" : "out"), `${reqs.filter((r) => r[1]).length}/${reqs.length}`), el("span", "chev", "›"));
+}
+function openBonus(a) {
+  const bo = bonusFor(a); if (!bo) return;
+  const reqs = bonusReqs(a, bo);
+  openSheet([h("h2", { text: `Bonus: ${money(bo.amount)}` }),
+    h("p", { class: "note", text: reqs.every((r) => r[1]) ? "Every requirement is met. The bonus counts." : "Every requirement has to be green for the bonus to count." }),
+    h("div", { class: "bonus-reqs" }, ...reqs.map(([t, ok, d]) => h("div", { class: "bonus-req " + (ok ? "ok" : "no") }, el("span", "bonus-ic", ok ? "✓" : "✗"), h("div", {}, el("b", null, t), el("small", null, d))))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
 /* v189: drive time from the shop (time clock settings: 1030 rue de Vernon) to the client, as a rough estimate.
    Worked out once (OpenStreetMap address lookup + OSRM route, no traffic) the first time the foreman or office opens
    the assignment, then saved on it as drive {min, km, addr, from, at}. Only looked up again if the address changes. */
@@ -12525,7 +12621,7 @@ function asgDriveLine(a) {
   show(saved); if (saved || asgDriveBusy.has(a.id)) return line;
   asgDriveBusy.add(a.id);
   asgDriveCalc(a.address).then((d) => { if (!d) return; asgDriveTmp.set(a.id + "|" + a.address, d); show(d);
-    if (!asgPv()) fb.updateDoc(ref("wfAssignments", a.id), { drive: d }).catch(() => {}); }).finally(() => asgDriveBusy.delete(a.id));
+    fb.updateDoc(ref("wfAssignments", a.id), { drive: d }).catch(() => {}); }).finally(() => asgDriveBusy.delete(a.id));
   return line;
 }
 /* v187: start / end log for analytics. One permanent wfAsgEvents record each time an assignment is started, ended
@@ -13373,6 +13469,7 @@ function renderAsgOne(view, a) {
       h("div", { class: "sj-tags" }, asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : el("span", "tag " + t[0], t[1]))),
     a.clientName ? el("div", "sj-cust", a.clientName) : null,
     a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null, asgDriveLine(a)));
+  { const bc = bonusCard(a); if (bc) view.append(bc); }
   if (asgJb(a)) { renderJbOne(view, a); }
   const ckSlot = h("div", {});
   // When + what to do next (v165: Start / Mark done sits right under the job's name and address, before the checklists)

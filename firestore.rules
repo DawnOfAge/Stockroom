@@ -1,4 +1,4 @@
-// stockroom-rules v119: check this line in the Firebase console to see which version is live.
+// stockroom-rules v120: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -554,6 +554,14 @@ service cloud.firestore {
     }
     // v117: After Action Reports, filled in when an assignment is finished. Permanent: nobody edits or deletes them.
     // Only the person it's assigned to (or a foreman of its crew) can file one, signed, with the boxes ticked.
+    // v120: crew bonus per assignment: only the amount and the hours (never the price or anyone's pay). Written by an admin's app.
+    match /wfBonus/{id} {
+      allow read: if isAdmin() || (inApp() && me().role == 'foreman' && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId);
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['asgId', 'crewId', 'amount', 'hours', 'at'])
+        && request.resource.data.asgId == id && request.resource.data.crewId is string
+        && request.resource.data.amount is number && request.resource.data.hours is number && request.resource.data.at is int;
+      allow delete: if isAdmin();
+    }
     // v118: assignment start / end log (who started, ended, finished, reopened; office approve / send back). Permanent, no prices.
     match /wfAsgEvents/{id} {
       allow read: if isStaff() || (inApp() && (resource.data.byUid == request.auth.uid

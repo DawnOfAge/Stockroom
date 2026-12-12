@@ -1,8 +1,9 @@
 {
-  "version": 192,
+  "version": 193,
   "date": "2026-12-12",
   "notes": [
-    "The first tap on the phone button now asks for your calling app with a drop-down list, then Call."
+    "Crew bonus on assignments (foremen and the office only): the bonus amount (2% of what the assignment's line items are worth), and the hours left (12.5% of it, divided by the crew's combined hourly pay) or, on a one-day job, the time to finish by. Tap it for the requirements in green or red: done within the hours, checklists filled in, After Action Report filed, approved by the office.",
+    "Prices and pay never leave the office: an admin's app works out the bonus and saves only the amount and the hours. Needs database rules v120."
   ],
   "releases": [
     {
