@@ -1,9 +1,8 @@
 {
-  "version": 186,
+  "version": 187,
   "date": "2026-12-12",
   "notes": [
-    "After Action Report: finishing an assignment (Mark done, or End on a Jobber job) now asks for a report first: checklists done, what happened, what's left, equipment left behind, an accuracy box and a signature. Each crewman on site signs too.",
-    "Reports show on the assignment under After Action Report and can't be changed later. Needs database rules v117."
+    "Start and end times are now saved for every assignment: who started it, who ended it or marked it done, when, and who was on site. Reopen, approve and send back are saved too. Nothing new on screen yet; this is for stage analytics later. Needs database rules v118."
   ],
   "releases": [
     {

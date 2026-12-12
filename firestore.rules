@@ -1,4 +1,4 @@
-// stockroom-rules v117: check this line in the Firebase console to see which version is live.
+// stockroom-rules v118: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -549,6 +549,24 @@ service cloud.firestore {
     }
     // v117: After Action Reports, filled in when an assignment is finished. Permanent: nobody edits or deletes them.
     // Only the person it's assigned to (or a foreman of its crew) can file one, signed, with the boxes ticked.
+    // v118: assignment start / end log (who started, ended, finished, reopened; office approve / send back). Permanent, no prices.
+    match /wfAsgEvents/{id} {
+      allow read: if isStaff() || (inApp() && (resource.data.byUid == request.auth.uid
+        || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
+      allow create: if inApp() && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['asgId', 'stageId', 'jobId', 'jobNumber', 'asgTitle', 'kind', 'prevStatus', 'endKind', 'source',
+             'crewId', 'assigneeUid', 'byUid', 'byName', 'people', 'notOnSite', 'at', 'day', 'serverAt'])
+        && request.resource.data.kind in ['start', 'end', 'done', 'reopen', 'approved', 'sentBack', 'assigned']
+        && request.resource.data.asgId is string && request.resource.data.at is int && request.resource.data.serverAt == request.time
+        && request.resource.data.people is list && request.resource.data.people.size() <= 20
+        && request.resource.data.notOnSite is list && request.resource.data.notOnSite.size() <= 20
+        && request.resource.data.asgTitle is string && request.resource.data.asgTitle.size() <= 200
+        && (isStaff()
+            || get(/databases/$(database)/documents/wfAssignments/$(request.resource.data.asgId)).data.assigneeUid == request.auth.uid
+            || (me().crewId is string && me().crewId != '' && get(/databases/$(database)/documents/wfAssignments/$(request.resource.data.asgId)).data.crewId == me().crewId
+                && request.resource.data.crewId == me().crewId));
+      allow update, delete: if false;
+    }
     match /wfAars/{id} {
       allow read: if isStaff() || (inApp() && (resource.data.foremanUid == request.auth.uid
         || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));

@@ -2208,9 +2208,18 @@ async function approveStage(s) {
   const fb = C.fb, b = fb.writeBatch(C.db), now = Date.now(), who = whoAmI();
   b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ status: "done", completedAt: now, completedBy: who, completedUid: C.uid || "", approvedAt: now, approvedBy: who }));
   asgOf(s).filter((a) => a.status === "done").forEach((a) => b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "approved", approvedAt: now, approvedBy: who, reviewNote: "" })));
+  asgOf(s).filter((a) => a.status === "done").forEach((a) => asgEvt(b, a, "approved"));
   (s.checklistIds || []).forEach((cid) => ckRunsFor(s, cid).filter((r) => r.status === "complete" && !r.reviewedAt).forEach((r) => b.update(fb.doc(C.db, "checklistRuns", r.id), { reviewedAt: now, reviewedBy: who, reviewNote: "Approved with the stage" })));
   try { await b.commit(); const all = jobStagesL(s.jobNumber), nx = all[all.findIndex((x) => x.id === s.id) + 1];
     C.toast(nx ? `${s.name} approved. ${nx.name} is now available.` : `${s.name} approved. That was the last stage.`, 5000); } catch (e) { C.toast(aErr(e), 7000); }
+}
+// v187: approve / send back also go in the assignment start-end log (wfAsgEvents), in the same batch
+function asgEvt(b, a, kind) {
+  const fb = C.fb;
+  b.set(fb.doc(fb.collection(C.db, "wfAsgEvents")), { asgId: a.id, stageId: String(a.stageId || ""), jobId: String(a.jobId || ""), jobNumber: String(a.jobNumber || "").slice(0, 40),
+    asgTitle: String(a.title || "").slice(0, 200), kind, prevStatus: String(a.status || ""), endKind: "", source: a.source === "jobber" ? "jobber" : "app",
+    crewId: String(a.crewId || ""), assigneeUid: String(a.assigneeUid || ""), byUid: C.uid || "", byName: String(whoAmI()).slice(0, 80),
+    people: [], notOnSite: [], at: Date.now(), day: new Date().toLocaleDateString("en-CA"), serverAt: fb.serverTimestamp() });
 }
 function sendBackSheet(s) {
   const done = asgOf(s).filter((a) => a.status === "done"), note = h("textarea", { rows: "3", maxlength: "1000", placeholder: "What needs fixing? They see this on their phone." });
@@ -2218,6 +2227,7 @@ function sendBackSheet(s) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
       if (!note.value.trim()) return C.toast("Say what needs fixing."); ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db);
       done.forEach((a) => b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "started", doneAt: null, reviewNote: note.value.trim().slice(0, 1000), sentBackAt: Date.now(), sentBackBy: whoAmI() })));
+      done.forEach((a) => asgEvt(b, a, "sentBack"));
       try { await b.commit(); C.closeSheet(); C.toast("Sent back"); } catch (e) { ev.currentTarget.disabled = false; C.toast(aErr(e), 7000); } } }, "Send back"))]);
 }
 function reviewPanel(s) {

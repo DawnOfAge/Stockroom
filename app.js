@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 186; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 187; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12494,13 +12494,29 @@ async function asgOpenFile(f, btn) {
   } catch (e) { toast(asgErrText(e)); }
   if (btn) btn.disabled = false;
 }
-async function asgSetStatus(a, status, note) {
+/* v187: start / end log for analytics. One permanent wfAsgEvents record each time an assignment is started, ended
+   (Jobber End), marked done or reopened: who, when (phone time and server time), the Workflow stage and job, and the
+   crew on site when known. No screen shows it yet; stage analytics will pair each start with the next end. */
+function asgEvent(a, kind, x) {
+  x = x || {};
+  const people = (x.people || []).filter((p) => p && p.uid).slice(0, 20).map((p) => ({ uid: String(p.uid), name: String(p.name || "").slice(0, 80) }));
+  const d = { asgId: a.id, stageId: String(a.stageId || ""), jobId: String(a.jobId || ""), jobNumber: String(a.jobNumber || "").slice(0, 40),
+    asgTitle: String(a.title || "").slice(0, 200), kind, prevStatus: String(a.status || ""), endKind: String(x.endKind || ""), source: a.source === "jobber" ? "jobber" : "app",
+    crewId: String(a.crewId || ""), assigneeUid: String(a.assigneeUid || ""), byUid: S.user.uid, byName: String(S.me.name || "").slice(0, 80),
+    people, notOnSite: (x.notOnSite || []).map(String).slice(0, 20), at: Date.now(), day: dayKey(), serverAt: fb.serverTimestamp() };
+  return fb.setDoc(newRef("wfAsgEvents"), d).catch((e) => console.warn("wfAsgEvents", e && e.message));
+}
+// The crew who signed the After Action Report, for the end record
+const asgAarPeople = (r) => r ? { people: [{ uid: r.foremanUid, name: r.foremanName }].concat((r.crewSigs || []).map((c) => ({ uid: c.uid, name: c.name }))), notOnSite: r.notOnSite || [] } : {};
+async function asgSetStatus(a, status, note, aar) {
   if (asgPv()) return asgPvNo();
   const d = { status, updatedAt: Date.now(), updatedBy: S.me.name || "" };
   if (status === "started" && !a.startedAt) d.startedAt = Date.now();
   if (status === "done") { d.doneAt = Date.now(); d.doneNote = (note || "").slice(0, 2000); }
   if (status === "started" && a.blockedBy) return toast(`Not ready yet: waiting on ${a.blockedBy}.`, 5000);
-  try { await fb.updateDoc(ref("wfAssignments", a.id), d); toast(status === "done" ? "Sent to the office for review." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
+  try { await fb.updateDoc(ref("wfAssignments", a.id), d);
+    if (status !== a.status) asgEvent(a, status === "started" ? (a.status === "done" ? "reopen" : "start") : status === "done" ? "done" : status, asgAarPeople(aar));
+    toast(status === "done" ? "Sent to the office for review." : status === "started" ? "Started" : "Saved"); } catch (e) { toast(asgErrText(e)); }
 }
 // The checklist "period" of an assignment: its Workflow stage, or (v154, added in the app) the assignment itself.
 const asgPeriod = (a) => a.stageId ? "od-wf" + a.stageId : "od-asg" + a.id;
@@ -12588,7 +12604,7 @@ function asgDoneSheet(a) {
   const left = asgChecklists(a).filter((x) => !x.done);
   if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
   // v186: the After Action Report replaces the old note; it goes to the office with the job for review.
-  openAAR(a, async () => { await asgSetStatus(a, "done", "See the After Action Report."); }, "Finish: After Action Report");
+  openAAR(a, async (r) => { await asgSetStatus(a, "done", "See the After Action Report.", r); }, "Finish: After Action Report");
 }
 // v157: labourers and temps see only the client, the address, the day and the foreman they're with. Nothing to do on it.
 const asgSlimRole = (r) => r === "labourer" || r === "temp";
@@ -13933,7 +13949,10 @@ function jbEndSheet(a, aar) {
   const go_ = h("button", { class: "primary", type: "button", onclick: async () => {
     if (!pick.size) { toast("Pick who was on site."); return; }
     go_.disabled = true; go_.textContent = "Sending to Jobber…";
-    try { await jbCall("end", { id: a.id, final, note: note.value.trim(), left: final ? "" : leftBox.querySelector("textarea").value.trim(), present: [...pick] }); closeSheet(); toast("Today's report is on the job in Jobber.", 4000); }
+    try { await jbCall("end", { id: a.id, final, note: note.value.trim(), left: final ? "" : leftBox.querySelector("textarea").value.trim(), present: [...pick] });
+      const byId = (id) => (S.users.find((u) => u.id === id) || {}).name || "";
+      asgEvent(a, "end", { endKind: final ? "final" : "day", people: [...pick].map((id) => ({ uid: id, name: byId(id) })), notOnSite: crew.filter((u) => !pick.has(u.id)).map((u) => u.name || "") });
+      closeSheet(); toast("Today's report is on the job in Jobber.", 4000); }
     catch (e) { toast(e.message, 6000); go_.disabled = false; go_.textContent = "End and send to Jobber"; }
   } }, "End and send to Jobber");
   openSheet([h("h2", { text: "End for today" }), h("p", { class: "note", text: "Post your photos first. This makes today's report and adds it to the job in Jobber. No prices are included." }),
