@@ -1,4 +1,4 @@
-// stockroom-rules v115: check this line in the Firebase console to see which version is live.
+// stockroom-rules v116: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -530,6 +530,22 @@ service cloud.firestore {
         && request.resource.data.uid == uid && request.resource.data.name is string && request.resource.data.crewId is string
         && request.resource.data.items is list && request.resource.data.items.size() <= 200 && request.resource.data.updatedAt is int;
       allow delete: if isStaff();
+    }
+    // v116: Auto stock. A foreman sends the restocker what's missing for an assignment (no prices).
+    // Staff build it, mark lines done and sign it off. The foreman can update his own open request.
+    match /wfStockReqs/{id} {
+      allow read: if isStaff() || (inApp() && resource.data.foremanUid == request.auth.uid);
+      allow create: if inApp() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.foremanUid == request.auth.uid
+        && (isStaff() || me().role == 'foreman' || isAdmin())
+        && request.resource.data.keys().hasOnly(['asgId', 'asgTitle', 'jobNumber', 'address', 'date', 'truckId', 'truckName', 'crewId', 'foremanUid', 'foremanName',
+             'lines', 'note', 'status', 'createdAt', 'createdByUid', 'createdByName', 'updatedAt'])
+        && request.resource.data.status == 'open' && request.resource.data.lines is list && request.resource.data.lines.size() <= 90
+        && request.resource.data.note is string && request.resource.data.note.size() <= 500;
+      allow update: if isStaff()
+        || (inApp() && resource.data.foremanUid == request.auth.uid && resource.data.status == 'open'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lines', 'note', 'updatedAt'])
+            && request.resource.data.lines is list && request.resource.data.lines.size() <= 90 && request.resource.data.note.size() <= 500);
+      allow delete: if false;
     }
     match /wfRecipes/{id} {
       allow read: if inApp();

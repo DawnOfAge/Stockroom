@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 183; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 184; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -278,7 +278,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -352,6 +352,7 @@ function startData() {
     listen(fb.query(col("checkouts"), fb.orderBy("at", "desc"), fb.limit(300)), (s) => { S.checkouts = docs(s); render(); });
     listen(fb.query(col("orders"), fb.orderBy("createdAt", "desc"), fb.limit(150)), (s) => { S.orders = docs(s); render(); });
     listen(fb.query(col("returns"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.returns = docs(s); render(); });
+    S.unsubs.push(fb.onSnapshot(fb.query(col("wfStockReqs"), fb.orderBy("createdAt", "desc"), fb.limit(150)), (s) => { S.stockReqs = docs(s); render(); }, (e) => console.warn("stock requests", e)));
     listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); ppeHaveSyncSoon(); if (S.view === "admin") render(); });
     if (isAdmin()) listen(fb.query(col("reports"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.reports = docs(s); render(); });
     if (isAdmin()) listen(fb.query(col("sessions"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.sessions = docs(s); if (S.view === "admintools" && S.atTab === "activity") render(); });
@@ -508,6 +509,7 @@ function openOsQuick() {
   const item = (icon, name, desc, fn) => h("button", { class: "osq-b", type: "button", onclick: () => { closeSheet(); fn(); } }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", {}, el("b", null, name), el("small", null, desc)));
   openSheet([h("h2", { text: "Onsite Tools" }), onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
     h("div", { class: "osq" },
+      a && !asgPv() && asgOpen(a) && asgMissing(a).length ? item("trucks", "Auto stock", srFor(a) ? "Update what you sent the restocker" : "Send the restocker what's missing for this job", () => openAutoStock(a)) : null,
       ccoOk() ? item("changeorder", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
       item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
       item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
@@ -1309,6 +1311,8 @@ function doCheckout(lines, signature) {
     if (truck) b.set(fb.doc(db, "trucks", truck.id, "lines", "item_" + l.it.id),
       { category: "consumable", name: l.it.name || "", itemId: l.it.id, unit: l.it.unit || "pcs", qty: fb.increment(l.qty), updatedAt: now }, { merge: true });
   }
+  // v184: a checkout built from an Auto stock request marks those materials loaded on the request
+  if (f.stockReq && f.stockReq.id) { const u = { updatedAt: now, checkoutNumber: number }; f.stockReq.idx.forEach((i) => { u["done." + i] = "checkout"; }); b.update(ref("wfStockReqs", f.stockReq.id), u); }
   commit(b, "The checkout didn't save.");
   S.cart = {}; saveCart(); sig.clear();
   S.checkoutForm = { crewId: "", jobId: "", jobOther: "", foremanUid: "", note: "", truckId: "" };
@@ -2244,6 +2248,11 @@ function adminOrders(box) {
   for (const c of cands) { const k = (c.it.supplier || "").trim() || "No supplier"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); }
   const skipped = S.items.filter((it) => level(it) !== "ok" && doNotOrder(it)).length;
 
+  const srs = (S.stockReqs || []).filter(srOpen);
+  if (srs.length) { box.append(el("div", "section-title", `Auto stock requests (${srs.length})`));
+    box.append(h("div", { class: "rows" }, ...srs.map((r) => h("button", { class: "row", type: "button", onclick: () => openStockReq(r.id) },
+      h("div", { class: "grow" }, el("div", "t1", `${r.truckName || "Truck"} · ${r.foremanName || ""}`), el("div", "t2", `${[r.asgTitle, r.jobNumber ? "#" + r.jobNumber : ""].filter(Boolean).join(" · ")} · ${(r.lines || []).length} thing${(r.lines || []).length === 1 ? "" : "s"}`)),
+      el("span", "tag out", "To do"))))); }
   const open = S.orders.filter((o) => OPEN.includes(o.status));
   box.append(el("div", "section-title", `Open orders (${open.length})`));
   if (!open.length) box.append(h("p", { class: "note", text: "Nothing on order. Orders you create below appear here until they're received." }));
@@ -12219,6 +12228,7 @@ const COMING_SOON = [
 ];
 function attentionItems() {
   const a = [];
+  if (isStaff()) (S.stockReqs || []).filter(srOpen).forEach((r) => a.push({ cls: "out", text: `Auto stock: ${r.truckName || "truck"} for ${r.foremanName || "a foreman"} · ${(r.lines || []).length} thing${(r.lines || []).length === 1 ? "" : "s"}${r.date ? " · " + fmtDay(r.date) : ""}`, go: () => openStockReq(r.id) }));
   if (isAdmin()) S.subJobs.filter((j) => sjLate(j)).forEach((j) => a.push({ cls: "out", text: `${j.subName || "Subcontractor"} hasn't checked in · ${sjLabel(j)} · due ${fmtClock(j.arriveAt)}`, go: () => openSubJob(j) }));
   if (isAdmin()) { const nn = S.cos.filter((c) => c.status === "new" && c.createdByUid !== S.user.uid);
     if (nn.length === 1) a.push({ text: `Change order request from ${nn[0].createdByName} · ${coJob(nn[0])}`, cls: "out", go: () => { go("onsite"); openChangeOrder(nn[0]); } });
@@ -12379,6 +12389,7 @@ function startAsgData() {
   if (!isLab() && !isTemp()) { const q = isStaff() ? col("wfPpeHave") : S.me.crewId && S.me.role === "foreman" ? fb.query(col("wfPpeHave"), fb.where("crewId", "==", S.me.crewId)) : fb.query(col("wfPpeHave"), fb.where("uid", "==", S.user.uid));
     S.unsubs.push(fb.onSnapshot(q, (s) => { S.ppeHave = new Map(s.docs.map((d) => [d.id, d.data()])); S.ppeHaveLoaded = true; ppeHaveSyncSoon(); if (S.view === "asg" && S.asgId) render(); },
       (e) => { console.warn(e); S.ppeHaveLoaded = true; S.ppeHaveErr = true; if (S.view === "asg" && S.asgId) render(); })); }
+  if (!isStaff() && S.me.role === "foreman") S.unsubs.push(fb.onSnapshot(fb.query(col("wfStockReqs"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.stockReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); }, () => {}));
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
@@ -12995,7 +13006,7 @@ function asgPpeCheck(a) {
   if (!S.ppeHaveLoaded) return { people, loaded: false, rows: new Map(), short: 0 };
   const rows = new Map(); let short = 0;
   list.forEach((x) => { const missing = people.filter((u) => !((S.ppeHave.get(u.id) || {}).items || []).some((n) => hit(n, x.name)));
-    if (missing.length) short++; rows.set("p:" + normName(x.name), { ok: !missing.length, missing: missing.map((u) => u.name || u.username || "?") }); });
+    if (missing.length) short++; rows.set("p:" + normName(x.name), { ok: !missing.length, missing: missing.map((u) => u.name || u.username || "?"), missingIds: missing.map((u) => u.id) }); });
   return { people, loaded: true, rows, short };
 }
 const asgMatBlocked = (a) => { const c = asgTruckCheck(a), p = asgPpeCheck(a);
@@ -13055,6 +13066,126 @@ function asgGearSection(a, key, title) {
   return asgFold(a.id + ":" + key, title, list.length, chk, list.map((x) => "t:" + normName(x.name)), [asgTruckNote(chk),
     h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: tkCls(r) },
       el("span", "asg-li-q", String(x.qty)), h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")), r ? tkLine(r, "") : null)); }))]);
+}
+/* v184: Auto stock. From the + button on an assignment, the foreman sends the restocker what's missing (the red rows):
+   materials to load from the stockroom, tools to send from the shop or rent, PPE to issue. The restocker builds the
+   stockroom checkout in one tap, sends or rents the tools, issues the PPE, then signs the request off. No prices. */
+function asgMissing(a) {
+  const out = [], c = asgTruckCheck(a), p = asgPpeCheck(a);
+  if (c && c.truck && c.loaded) {
+    asgMaterials(a).list.forEach((x) => { const r = c.rows.get("m:" + normName(x.name) + "|" + String(x.unit || "").toLowerCase()); if (!r || r.ok) return;
+      const short = Math.max(0, r.need - r.have), it = S.items.find((i) => normName(i.name) === normName(x.name));
+      const cu = it && String(it.crewUnit || "").trim(), conv = it && cu && unitKey(cu) === unitKey(x.unit) && unitKey(cu) !== unitKey(it.unit);
+      const qty = conv ? Math.ceil(short / (num(it.crewPer) > 0 ? num(it.crewPer) : 1) - 1e-9) : Math.ceil(short - 1e-9);
+      out.push({ kind: "material", name: x.name, itemId: it ? it.id : "", qty: Math.max(1, qty), unit: String(it ? it.unit || "pcs" : x.unit || "").slice(0, 20), crewQty: asgQty(short), crewUnit: String(x.unit || "").slice(0, 20) }); });
+    asgGear(a, "tools").forEach((x) => { const r = c.rows.get("t:" + normName(x.name)); if (r && !r.ok) out.push({ kind: "tool", name: x.name, qty: Math.max(1, x.qty - r.have) }); });
+  }
+  if (p && p.loaded) asgGear(a, "ppe").forEach((x) => { const r = p.rows.get("p:" + normName(x.name)); if (r && !r.ok) out.push({ kind: "ppe", name: x.name, qty: r.missingIds.length, people: r.missing.slice(0, 30), uids: r.missingIds.slice(0, 30) }); });
+  return out.slice(0, 90);
+}
+const srOpen = (r) => r.status === "open";
+const srFor = (a) => (S.stockReqs || []).find((r) => r.asgId === a.id && srOpen(r));
+const SR_KIND = { material: "Materials", tool: "Tools", ppe: "PPE" };
+function srLineText(l) {
+  if (l.kind === "material") return `${fmtQty(l.qty)} ${l.unit}${l.crewUnit && l.crewUnit !== l.unit ? ` (${l.crewQty} ${l.crewUnit} short)` : ""}`;
+  if (l.kind === "ppe") return (l.people || []).join(", ");
+  return String(l.qty);
+}
+function openAutoStock(a) {
+  const miss = asgMissing(a), c = asgTruckCheck(a), cur = srFor(a);
+  if (!miss.length) { toast("Nothing's missing for this job."); return; }
+  const note = h("textarea", { rows: "2", maxlength: "500", placeholder: "Anything the restocker should know (optional)" }); note.value = cur ? cur.note || "" : "";
+  const err = h("div", { class: "error", hidden: "" });
+  const groups = ["material", "tool", "ppe"].map((k) => [k, miss.filter((l) => l.kind === k)]).filter(([, ls]) => ls.length);
+  openSheet([h("h2", { text: "Auto stock" }),
+    h("p", { class: "note", text: `What's missing for ${a.title || "this job"}${c && c.truck ? ` on ${c.truck.name}` : ""}. The restocker gets this list, loads or rents what's needed and signs it off. Your Materials, Tools and PPE turn green as it arrives.` }),
+    cur ? h("p", { class: "note", text: `Already sent ${fmtWhen(cur.updatedAt || cur.createdAt)}. Sending again updates that request.` }) : null,
+    ...groups.map(([k, ls]) => h("div", {}, el("div", "section-title", SR_KIND[k]), h("div", { class: "rows asg-li" }, ...ls.map((l) => h("div", { class: "row asg-mat-short" },
+      el("span", "asg-li-q", l.kind === "ppe" ? "" : l.kind === "material" ? `${fmtQty(l.qty)} ${l.unit}` : String(l.qty)),
+      h("div", { class: "grow" }, el("div", "t1", l.name), el("div", "t2", l.kind === "ppe" ? "For: " + l.people.join(", ") : l.kind === "tool" ? "From the shop, or rent it" : l.crewUnit && l.crewUnit !== l.unit ? `${l.crewQty} ${l.crewUnit} short` : "From the stockroom"))))))),
+    h("label", { class: "full" }, "Note", note), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      h("button", { class: "primary", type: "button", onclick: async (e) => { e.target.disabled = true;
+        const now = Date.now(), truck = c && c.truck;
+        const data = { asgId: a.id, asgTitle: String(a.title || "").slice(0, 200), jobNumber: String(a.jobNumber || "").slice(0, 40), address: String(a.address || "").slice(0, 300), date: String(a.date || ""),
+          truckId: truck ? truck.id : "", truckName: truck ? String(truck.name || "") : "", crewId: String(a.crewId || ""), foremanUid: S.user.uid, foremanName: S.me.name || "",
+          lines: miss, note: note.value.trim().slice(0, 500), status: "open", updatedAt: now };
+        try {
+          if (cur) await fb.updateDoc(ref("wfStockReqs", cur.id), { lines: miss, note: data.note, updatedAt: now });
+          else await fb.setDoc(newRef("wfStockReqs"), Object.assign(data, { createdAt: now, createdByUid: S.user.uid, createdByName: S.me.name || "" }));
+          closeSheet(); toast("Sent to the restocker");
+        } catch (x) { e.target.disabled = false; err.textContent = errText(x); err.hidden = false; } } }, cur ? "Update request" : "Send to the restocker"))]);
+}
+// The restocker's side
+function srDone(r, l, i) { return !!((r.done || {})[i]); }
+function openStockReq(id) {
+  const r = (S.stockReqs || []).find((x) => x.id === id); if (!r) { toast("That request isn't here any more."); return; }
+  const lines = r.lines || [], truck = S.trucks.find((t) => t.id === r.truckId), open = srOpen(r);
+  const mark = async (i, how) => { try { await fb.updateDoc(ref("wfStockReqs", r.id), { ["done." + i]: how, updatedAt: Date.now() }); } catch (e) { toast(errText(e)); } };
+  const mats = lines.map((l, i) => [l, i]).filter(([l]) => l.kind === "material"), tools = lines.map((l, i) => [l, i]).filter(([l]) => l.kind === "tool"), ppe = lines.map((l, i) => [l, i]).filter(([l]) => l.kind === "ppe");
+  const status = (l, i) => srDone(r, l, i) ? el("span", "tag ok", ({ checkout: "Loaded", shop: "Sent from shop", rented: "Rented", issued: "Issued" })[r.done[i]] || "Done") : null;
+  const body = [];
+  if (mats.length) {
+    const left = mats.filter(([l, i]) => !srDone(r, l, i));
+    body.push(el("div", "section-title", "Materials"), h("div", { class: "rows asg-li" }, ...mats.map(([l, i]) => { const it = l.itemId && itemById(l.itemId), low = it && num(it.qty) < l.qty;
+      return h("div", { class: "row" + (srDone(r, l, i) ? " asg-mat-ok" : "") }, el("span", "asg-li-q", `${fmtQty(l.qty)} ${l.unit}`),
+        h("div", { class: "grow" }, el("div", "t1", l.name), el("div", "t2", it ? `${fmtQty(num(it.qty))} ${it.unit || "pcs"} in the stockroom` : "Not a stockroom item"),
+          low ? el("div", "asg-mat-truck", "Not enough in the stockroom: order more (Orders)") : null), status(l, i)); })));
+    if (open && left.length) body.push(h("button", { class: "primary", type: "button", onclick: () => srBuildCheckout(r) }, `Build the checkout to ${r.truckName || "the truck"} (${left.length})`),
+      h("p", { class: "note", text: "Puts these in the checkout with the truck, foreman and job filled in. You sign it there." }));
+  }
+  if (tools.length) body.push(el("div", "section-title", "Tools"), h("div", { class: "rows asg-li" }, ...tools.map(([l, i]) => {
+    const shop = S.tools.filter((t) => t.status === "available" && ((t.assign || {}).type || "shop") === "shop" && hit([t.name, t.category].filter(Boolean).join(" "), l.name));
+    return h("div", { class: "row" + (srDone(r, l, i) ? " asg-mat-ok" : "") }, el("span", "asg-li-q", String(l.qty)),
+      h("div", { class: "grow" }, el("div", "t1", l.name), el("div", "t2", shop.length ? `${shop.length} in the shop: ${shop.slice(0, 3).map((t) => t.name + (t.toolId ? " " + t.toolId : "")).join(", ")}` : "None free in the shop: rent one"),
+        open && !srDone(r, l, i) ? h("div", { class: "btn-row" },
+          shop.length && truck ? h("button", { class: "secondary", type: "button", onclick: () => srSendTool(r, i, shop.slice(0, l.qty), truck) }, `Send ${Math.min(l.qty, shop.length) === 1 ? "it" : Math.min(l.qty, shop.length)} from the shop`) : null,
+          truck ? h("button", { class: "secondary", type: "button", onclick: () => srRent(r, i, l, truck) }, "Rented: put it on the truck") : null) : null), status(l, i)); })));
+  if (ppe.length) body.push(el("div", "section-title", "PPE"), h("div", { class: "rows asg-li" }, ...ppe.map(([l, i]) => {
+    const still = (l.uids || []).filter((uid) => !((S.ppeHave.get(uid) || {}).items || []).some((n) => hit(n, l.name)));
+    return h("div", { class: "row" + (!still.length ? " asg-mat-ok" : "") }, h("div", { class: "grow" }, el("div", "t1", l.name),
+      el("div", "t2", still.length ? `Still to issue: ${still.map((u) => (userById(u) || {}).name || "?").join(", ")}` : "Issued to everyone"),
+      open && still.length ? h("div", { class: "btn-row" }, ...still.map((u) => h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); openIssuePPE(u); } }, `Issue to ${(userById(u) || {}).name || "?"}`))) : null),
+      !still.length ? el("span", "tag ok", "Issued") : null); })));
+  const sig = open ? signaturePad() : null, err = h("div", { class: "error", hidden: "" });
+  openSheet([h("h2", { text: `Restock ${r.truckName || "truck"}` }),
+    h("dl", { class: "kv" }, h("dt", { text: "For" }), h("dd", { text: r.foremanName || "" }), h("dt", { text: "Job" }), h("dd", { text: [r.asgTitle, r.jobNumber ? "#" + r.jobNumber : ""].filter(Boolean).join(" · ") }),
+      r.date ? h("dt", { text: "When" }) : null, r.date ? h("dd", { text: fmtDay(r.date) }) : null, h("dt", { text: "Sent" }), h("dd", { text: fmtWhen(r.updatedAt || r.createdAt) })),
+    r.note ? h("p", { class: "sj-scope", text: r.note }) : null, ...body,
+    open ? h("div", {}, el("div", "section-title", "Sign it off"), h("p", { class: "note", text: "Sign when everything above is loaded, sent, rented or issued. The foreman's assignment turns green as each part lands." }), sig.wrap) : r.status === "done" ? h("div", {}, el("div", "section-title", "Signed off"), h("p", { class: "note", text: `By ${r.doneByName || ""} · ${fmtWhen(r.doneAt)}` }), r.signature ? h("img", { class: "sig-img", src: r.signature, alt: "Signature" }) : null) : h("p", { class: "note", text: "Cancelled." }),
+    err, h("div", { class: "actions" },
+      open ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm("Cancel this restock request?")) return; await fb.updateDoc(ref("wfStockReqs", r.id), { status: "cancelled", doneAt: Date.now(), doneByName: S.me.name || "", updatedAt: Date.now() }).catch((e) => toast(errText(e))); closeSheet(); } }, "Cancel request") : null,
+      h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"),
+      open ? h("button", { class: "primary", type: "button", onclick: async () => { if (sig.isEmpty()) { err.textContent = "Sign in the box first."; err.hidden = false; return; }
+        const left = lines.filter((l, i) => l.kind !== "ppe" && !srDone(r, l, i)).length;
+        if (left && !confirm(`${left} line${left === 1 ? " isn't" : "s aren't"} marked done yet. Sign it off anyway?`)) return;
+        const now = Date.now();
+        await fb.updateDoc(ref("wfStockReqs", r.id), { status: "done", doneAt: now, doneByUid: S.user.uid, doneByName: S.me.name || "", signature: sig.toDataURL(), updatedAt: now }).then(() => { closeSheet(); toast("Signed off"); }).catch((e) => { err.textContent = errText(e); err.hidden = false; }); } }, "Sign off") : null)]);
+  if (sig) requestAnimationFrame(() => sig.fit());
+}
+function srBuildCheckout(r) {
+  const mats = (r.lines || []).map((l, i) => [l, i]).filter(([l, i]) => l.kind === "material" && !srDone(r, l, i) && l.itemId && itemById(l.itemId));
+  if (!mats.length) { toast("None of these are stockroom items."); return; }
+  if (cartCount() && !confirm("Replace what's already in the checkout?")) return;
+  S.cart = {}; mats.forEach(([l]) => { S.cart[l.itemId] = l.qty; }); saveCart();
+  const u = userById(r.foremanUid);
+  S.checkoutForm = { crewId: r.crewId || (u && u.crewId) || "", jobId: "__other", jobOther: [r.jobNumber ? "#" + r.jobNumber : "", r.asgTitle].filter(Boolean).join(" ").slice(0, 120), foremanUid: r.foremanUid, note: "Auto stock", truckId: r.truckId || "", stockReq: { id: r.id, idx: mats.map(([, i]) => i) } };
+  closeSheet(); go("cart"); toast("Check the amounts, sign, and check out.");
+}
+function srSendTool(r, i, list, truck) {
+  const b = fb.writeBatch(db), now = Date.now();
+  list.forEach((t) => { const assign = { type: "truck", truckId: truck.id, truckName: truck.name, at: now, by: S.me.name };
+    b.update(fb.doc(db, "tools", t.id), { assign, status: "assigned", updatedAt: now });
+    addLog(b, toolLog("tool_assign", t, { note: `to ${truck.name} · Auto stock`, truckName: truck.name, personName: "" })); });
+  b.update(ref("wfStockReqs", r.id), { ["done." + i]: "shop", updatedAt: now });
+  commit(b, "Couldn't send the tool."); closeSheet(); toast(`${list.map((t) => t.name).join(", ")} → ${truck.name}`);
+}
+function srRent(r, i, l, truck) {
+  const where = prompt(`Rented ${l.name}: where from? (optional)`, ""); if (where === null) return;
+  const b = fb.writeBatch(db), now = Date.now();
+  b.set(newTruckLineRef(truck.id), { page: "tools", category: "tools", name: `${l.name} (rented)`.slice(0, 120), qty: l.qty, unit: "pcs", notes: ["Rented", where.trim(), "for " + (r.asgTitle || "a job")].filter(Boolean).join(" · ").slice(0, 300), rented: true, updatedAt: now });
+  b.update(ref("wfStockReqs", r.id), { ["done." + i]: "rented", updatedAt: now });
+  commit(b, "Couldn't add the rental."); closeSheet(); toast(`${l.name} (rented) is on ${truck.name}`);
 }
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();

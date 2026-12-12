@@ -1,9 +1,9 @@
 {
-  "version": 183,
+  "version": 184,
   "date": "2026-12-12",
   "notes": [
-    "PPE on assignments is now checked against the PPE issued to each person on the crew (Admin › PPE), not the truck. Red rows say who it hasn't been issued to.",
-    "Start stays locked until everyone has the PPE. Needs database rules v115."
+    "New on the + button of an assignment: Auto stock. It sends the restocker what's missing (the red Materials, Tools and PPE).",
+    "The restocker opens it from Home: builds the stockroom checkout to the truck in one tap, sends tools from the shop or records a rental, issues the PPE, then signs it off. The assignment turns green as each part lands. Needs database rules v116."
   ],
   "releases": [
     {
