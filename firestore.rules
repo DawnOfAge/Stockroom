@@ -1,4 +1,4 @@
-// stockroom-rules v113: check this line in the Firebase console to see which version is live.
+// stockroom-rules v114: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -520,11 +520,13 @@ service cloud.firestore {
         && request.resource.data.byUid == request.auth.uid && request.resource.data.byName is string && request.resource.data.at is int;
       allow delete: if isAdmin() || isFieldMgr();
     }
-    // v113: the materials one of a line item uses, copied from the price book WITHOUT prices so crews can read them. id = the price book id.
+    // v113 (v114: + tools, ppe): the materials, tools and PPE one of a line item uses, copied from the price book WITHOUT prices so crews can read them. id = the price book id.
     match /wfRecipes/{id} {
       allow read: if inApp();
-      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'mats', 'updatedAt', 'updatedBy'])
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'mats', 'tools', 'ppe', 'updatedAt', 'updatedBy'])
         && request.resource.data.name is string && request.resource.data.mats is list && request.resource.data.mats.size() <= 30
+        && request.resource.data.get('tools', []) is list && request.resource.data.get('tools', []).size() <= 30
+        && request.resource.data.get('ppe', []) is list && request.resource.data.get('ppe', []).size() <= 30
         && existsAfter(/databases/$(database)/documents/pricebook/$(id));
       allow delete: if isAdmin();
     }

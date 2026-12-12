@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 181; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 182; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -4297,7 +4297,7 @@ async function openUserActivity(uid) {
 const toolWorth = (t) => (t.value != null && t.value !== "" ? num(t.value) : num(t.cost));
 const LOSS_REASONS = [["worn", "Worn out", "retired"], ["broken", "Broken beyond repair", "retired"], ["sold", "Sold / given away", "retired"], ["lost", "Lost", "missing"], ["stolen", "Stolen", "missing"]];
 function toolValueCard() {
-  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing");
+  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing" && t.status !== "repair");
   const total = live.reduce((s, t) => s + toolWorth(t), 0), cost = live.reduce((s, t) => s + num(t.cost), 0);
   const yr = new Date().getFullYear(), start = new Date(yr, 0, 1).getTime();
   const lostYr = S.tools.filter((t) => t.status === "missing" && t.loss && t.loss.at >= start);
@@ -4309,7 +4309,7 @@ function toolValueCard() {
     h("div", { class: "vc-loss" }, el("div", "k", `Lost in ${yr}`), el("div", "v neg", money(sum(lostYr), 0)), el("div", "t2", `${lostYr.length} missing/stolen · ${money(sum(retYr), 0)} retired`)));
 }
 function openToolValue() {
-  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing");
+  const live = S.tools.filter((t) => t.status !== "retired" && t.status !== "missing" && t.status !== "repair");
   const groups = new Map();
   for (const t of live) { const k = homeOf(t) === "shop" ? "Shop" : locationText(t); const g = groups.get(k) || { n: 0, v: 0 }; g.n++; g.v += toolWorth(t); groups.set(k, g); }
   const total = live.reduce((s, t) => s + toolWorth(t), 0);
@@ -8364,6 +8364,17 @@ function pbEdit(b) {
     h("input", { class: "li-unit", maxlength: "20", value: m.unit || "", placeholder: "Unit", "aria-label": "Unit", oninput: (e) => { m.unit = e.target.value; } }),
     h("button", { class: "linkish danger", type: "button", "aria-label": "Remove material", onclick: () => { mats.splice(i, 1); drawMats(); } }, "×"))));
   per.addEventListener("change", drawMats); drawMats();
+  // v182: the tools and the PPE the crew needs for this line item. Checked against their truck on the assignment.
+  const gearEd = (arr, label, names, dlId, withQty, addLbl) => { const box = h("div", { class: "pb-mats" }), list = (arr || []).map((g) => Object.assign({}, g));
+    const dl = h("datalist", { id: dlId }, ...[...new Set(names.filter(Boolean))].sort((x, y) => x.localeCompare(y)).slice(0, 600).map((n) => h("option", { value: n })));
+    const draw = () => box.replaceChildren(...list.map((g, i) => h("div", { class: "pb-mat-row " + (withQty ? "pb-gear-qty" : "pb-gear-row") },
+      h("input", { class: "li-name", list: dlId, maxlength: "120", value: g.name || "", placeholder: label, "aria-label": label, oninput: (e) => { g.name = e.target.value; } }),
+      withQty ? h("input", { class: "li-qty", type: "number", inputmode: "numeric", min: "1", max: "99", step: "1", value: g.qty ?? 1, placeholder: "How many", "aria-label": "How many", oninput: (e) => { g.qty = e.target.value; } }) : null,
+      h("button", { class: "linkish danger", type: "button", "aria-label": "Remove", onclick: () => { list.splice(i, 1); draw(); } }, "×"))));
+    draw();
+    return { list, nodes: [box, dl, h("button", { class: "secondary", type: "button", onclick: () => { list.push({ name: "", qty: 1 }); draw(); const l = box.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, addLbl)] }; };
+  const toolEd = gearEd(b && b.tools, "Tool", S.tools.map((t) => t.name).concat(S.items.filter((i) => /tool/i.test(i.category || "")).map((i) => i.name)), "pb-tool-names", true, "+ Add tool");
+  const ppeEd = gearEd(b && b.ppe, "PPE", ppeItems().map((i) => i.name).concat(S.items.filter((i) => PPE_WORDS.test(i.name || "")).map((i) => i.name)), "pb-ppe-names", false, "+ Add PPE");
   const err = h("div", { class: "error", hidden: "" });
   const uses = b ? S.jobBook.filter((j) => (j.items || []).some((x) => x.pbId === b.id)).length : 0;
   openSheet([h("h2", { text: b ? "Edit line item" : "New line item" }), picBox, file,
@@ -8374,6 +8385,8 @@ function pbEdit(b) {
         return `${it.name} · ${asgQty(num(m.qty))} ${it.unit || "pcs"}` + (cu ? ` (crews: ${asgQty(num(m.qty) * (num(it.crewPer) || 1))} ${cu})` : " (set how crews count it on the Stockroom item)"); }).filter(Boolean);
       return wm.length ? h("p", { class: "note", text: "Also set in Workflow › Line items (crews see both): " + wm.join(", ") }) : null; })(),
     matBox, matDl, h("button", { class: "secondary", type: "button", onclick: () => { mats.push({ name: "", per: "", unit: "" }); drawMats(); const l = matBox.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, "+ Add material"),
+    el("div", "section-title", "Tools needed"), h("p", { class: "note", text: "The tools the crew needs to do this line item, and how many. Their assignment checks these against their truck." }), ...toolEd.nodes,
+    el("div", "section-title", "PPE required"), h("p", { class: "note", text: "The protective equipment needed for this line item. Their assignment checks it against their truck." }), ...ppeEd.nodes,
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
     h("div", { class: "actions" },
@@ -8386,9 +8399,11 @@ function pbEdit(b) {
         const mt = mats.map((m) => ({ name: String(m.name || "").trim().slice(0, 120), per: Math.max(0, num(m.per)), unit: String(m.unit || "").trim().slice(0, 20) })).filter((m) => m.name);
         if (mt.some((m) => !m.per)) { err.textContent = "Enter how much of each material it uses."; err.hidden = false; return; }
         if (mt.length > 30) { err.textContent = "Up to 30 materials."; err.hidden = false; return; }
+        const tl = recGear(toolEd.list), pp = recGear(ppeEd.list).map((g) => ({ name: g.name, qty: 1 }));
+        if (toolEd.list.filter((g) => String(g.name || "").trim()).length > 30 || ppeEd.list.filter((g) => String(g.name || "").trim()).length > 30) { err.textContent = "Up to 30 tools and 30 PPE."; err.hidden = false; return; }
         const r = b ? ref("pricebook", b.id) : newRef("pricebook"), now = Date.now();
         const data = { name: n, category: cat.value, price: r2(price.value), per: per.value, cost: cost.value === "" ? null : r2(cost.value), durationMin: dur.value === "" ? null : Math.round(num(dur.value)), desc: desc.value.trim(),
-          taxable: tax.checked, active: act.checked, thumb: thumb || null, mats: mt, updatedAt: now, updatedBy: S.me.name };
+          taxable: tax.checked, active: act.checked, thumb: thumb || null, mats: mt, tools: tl, ppe: pp, updatedAt: now, updatedBy: S.me.name };
         if (b && b.price !== data.price) data.priceHistory = (b.priceHistory || []).concat({ at: now, by: S.me.name, from: b.price, to: data.price }).slice(-30);
         const bt = fb.writeBatch(db);
         if (b) bt.update(r, data); else bt.set(r, Object.assign({ createdAt: now, source: "app", jobberPhoto: false }, data));
@@ -12871,6 +12886,8 @@ function recWant(b) {
     if (it) add({ name: String(it.name || "").slice(0, 120), per: Math.round(num(m.qty) * (cu ? cp : 1) * 10000) / 10000, unit: String(cu || it.unit || "pcs").slice(0, 20) }); });
   return out.slice(0, 30);
 }
+// v182: tools and PPE for one of this line item: [{name, qty}] (no prices)
+const recGear = (arr) => (arr || []).map((g) => ({ name: String(g.name || "").trim().slice(0, 120), qty: Math.max(1, Math.min(99, Math.round(num(g.qty) || 1))) })).filter((g) => g.name).slice(0, 30);
 let recT = null, recBusy = false, recWarned = false;
 function recSyncSoon() { if (!S.me || !isAdmin()) return; clearTimeout(recT); recT = setTimeout(recSync, 1500); }
 async function recSync() {
@@ -12878,14 +12895,23 @@ async function recSync() {
   recBusy = true;
   try {
     const have = new Map(S.recipes.map((r) => [r.id, r])), b = fb.writeBatch(db); let n = 0;
-    for (const p of S.pb) { if (n >= 400) break; const m = recWant(p), cur = have.get(p.id); have.delete(p.id);
-      if (!m.length) { if (cur) { b.delete(ref("wfRecipes", p.id)); n++; } continue; }
-      if (!cur || cur.name !== p.name || JSON.stringify(cur.mats) !== JSON.stringify(m)) { b.set(ref("wfRecipes", p.id), { name: p.name, mats: m, updatedAt: Date.now(), updatedBy: S.me.name || "" }); n++; } }
+    for (const p of S.pb) { if (n >= 400) break; const m = recWant(p), tl = recGear(p.tools), pp = recGear(p.ppe), cur = have.get(p.id); have.delete(p.id);
+      if (!m.length && !tl.length && !pp.length) { if (cur) { b.delete(ref("wfRecipes", p.id)); n++; } continue; }
+      if (!cur || cur.name !== p.name || JSON.stringify(cur.mats) !== JSON.stringify(m) || JSON.stringify(cur.tools || []) !== JSON.stringify(tl) || JSON.stringify(cur.ppe || []) !== JSON.stringify(pp)) {
+        b.set(ref("wfRecipes", p.id), { name: p.name, mats: m, tools: tl, ppe: pp, updatedAt: Date.now(), updatedBy: S.me.name || "" }); n++; } }
     have.forEach((r, id) => { if (n < 400 && S.pb.length) { b.delete(ref("wfRecipes", id)); n++; } });
     if (n) await b.commit();
   } catch (e) { console.warn("materials sync", e);
-    if (!recWarned) { recWarned = true; toast(String(e && e.code || e).includes("permission") ? "Crews can't see line item materials yet: publish the database rules v113." : "Couldn't update the materials crews see. Try again in a moment.", 9000); } }
+    if (!recWarned) { recWarned = true; toast(String(e && e.code || e).includes("permission") ? "Crews can't see line item materials, tools and PPE yet: publish the database rules v114." : "Couldn't update the materials crews see. Try again in a moment.", 9000); } }
   recBusy = false;
+}
+// v182: the tools and the PPE a line item needs, from all its line items (the most of any one line item, not a sum).
+function asgGear(a, key) {
+  const out = new Map();
+  (a.lineItems || []).forEach((li) => { const r = recFind(li.name); ((r && r[key]) || []).forEach((g) => { const k = normName(g.name); if (!k) return;
+    const x = out.get(k) || { name: g.name, qty: 0, from: [] }; x.qty = Math.max(x.qty, Math.max(1, Math.round(num(g.qty) || 1)));
+    if (!x.from.includes(li.name)) x.from.push(li.name); out.set(k, x); }); });
+  return [...out.values()].sort((x, y) => x.name.localeCompare(y.name));
 }
 function asgMaterials(a) {
   const out = new Map(), none = [];
@@ -12906,8 +12932,8 @@ function asgTruckFor(a) {
   return uid ? S.trucks.find((t) => t.assignedUid === uid && t.active !== false) || null : null;
 }
 function asgTruckCheck(a) {
-  const { list } = asgMaterials(a);
-  if (!list.length || !asgOpen(a)) return null;
+  const { list } = asgMaterials(a), tools = asgGear(a, "tools"), ppe = asgGear(a, "ppe");
+  if ((!list.length && !tools.length && !ppe.length) || !asgOpen(a)) return null;
   const truck = asgTruckFor(a);
   if (!truck) return { truck: null, loaded: true, rows: new Map(), short: 0 };
   watchTruckLines(truck.id);
@@ -12921,32 +12947,64 @@ function asgTruckCheck(a) {
       have = Math.round(have * (num(it.crewPer) > 0 ? num(it.crewPer) : 1) * 100) / 100; unit = it.crewUnit; }
     const need = x.qty ? asgWhole(x.qty) : (x.unknown ? 1 : 0), ok = have + 1e-9 >= need;
     if (!ok) short++;
-    rows.set(k + "|" + String(x.unit || "").toLowerCase(), { have, unit: unit || x.unit, need, ok, onTruck: !!l });
+    rows.set("m:" + k + "|" + String(x.unit || "").toLowerCase(), { have, unit: unit || x.unit, need, ok, onTruck: !!l });
   });
+  // Tools: the truck's Tools and Hand tools pages, plus tools from the tool list that are assigned to this truck.
+  // PPE: anything on the truck. A truck line matches when it has every word of the name ("Hammer drill" matches "Hilti hammer drill #12").
+  const regTools = S.tools.filter((t) => (t.assign || {}).type === "truck" && t.assign.truckId === truck.id && t.status !== "retired" && t.status !== "missing" && t.status !== "repair");
+  const gear = (arr, key, pool) => arr.forEach((x) => {
+    const m = pool.filter((y) => hit(y.name, x.name)), have = m.reduce((n, y) => n + (y.reg ? 1 : Math.max(0, num(y.qty))), 0), ok = have >= x.qty;
+    if (!ok) short++; rows.set(key + ":" + normName(x.name), { have, need: x.qty, ok, onTruck: m.length > 0 }); });
+  gear(tools, "t", lines.filter((l) => linePage(l) === "tools" || linePage(l) === "hand").concat(regTools.map((t) => ({ name: [t.name, t.category].filter(Boolean).join(" "), reg: true }))));
+  gear(ppe, "p", lines);
   return { truck, loaded, rows, short };
 }
 const asgMatBlocked = (a) => { const c = asgTruckCheck(a); return !!(c && c.truck && (!c.loaded || c.short)); };
 function asgMatStartNote(a) {
   const c = asgTruckCheck(a); if (!c || !c.truck) return null;
-  if (!c.loaded) return h("p", { class: "note", text: "Checking your truck for the materials…" });
+  if (!c.loaded) return h("p", { class: "note", text: "Checking your truck…" });
   if (!c.short) return null;
-  return h("p", { class: "asg-mat-stop", text: `Start is locked: ${c.short === 1 ? "1 material isn't" : c.short + " materials aren't"} on ${c.truck.name || "your truck"} in the amount needed (in red under Materials). Load it from the Stockroom, or ask the office to fix the truck's count.` });
+  return h("p", { class: "asg-mat-stop", text: `Start is locked: ${c.short === 1 ? "1 thing isn't" : c.short + " things aren't"} on ${c.truck.name || "your truck"} (in red under Materials, Tools or PPE). Load it on the truck, or ask the office to fix the truck's list.` });
+}
+// v182: Materials, Tools and PPE are folding sections, green when everything's on the truck, red when something isn't.
+// Closed on phones to start (tap to open), open on bigger screens. Remembers what you opened.
+const ASG_PHONE = window.matchMedia ? matchMedia("(max-width: 760px)") : { matches: false };
+function asgFold(key, title, n, chk, rowKeys, body) {
+  const rs = chk && chk.truck && chk.loaded ? rowKeys.map((k) => chk.rows.get(k)).filter(Boolean) : [], bad = rs.filter((r) => !r.ok).length;
+  const st = rs.length ? (bad ? "short" : "ok") : "";
+  S.asgFoldOpen = S.asgFoldOpen || {};
+  const open = key in S.asgFoldOpen ? S.asgFoldOpen[key] : !ASG_PHONE.matches;
+  const d = h("details", { class: "sj-card asg-fold" + (st ? " asg-fold-" + st : ""), open: open ? "" : null },
+    h("summary", {}, el("h3", null, `${title}${n ? ` (${n})` : ""}`),
+      st ? el("span", "asg-fold-tag", bad ? `✗ ${bad} missing` : "✓ All on the truck") : null, el("span", "asg-fold-chev", "")), ...body);
+  d.addEventListener("toggle", () => { S.asgFoldOpen[key] = d.open; });
+  return d;
+}
+const tkLine = (r, unit) => r ? el("div", "asg-mat-truck", r.ok ? `✓ On the truck: ${asgQty(r.have)}${unit ? " " + unit : ""}` : r.onTruck ? `✗ Only ${asgQty(r.have)}${unit ? " " + unit : ""} on the truck` : "✗ Not on the truck") : null;
+const tkCls = (r) => "row" + (r ? (r.ok ? " asg-mat-ok" : " asg-mat-short") : "");
+function asgTruckNote(chk) {
+  return chk && !chk.truck ? h("p", { class: "note", text: "No truck is assigned to you in the app, so these aren't checked against a truck." })
+    : chk && chk.truck && chk.loaded ? h("p", { class: "note", text: `Checked against ${chk.truck.name || "your truck"}: green is enough on the truck, red is not enough.` }) : null;
 }
 function asgMatSection(a) {
   if (!(a.lineItems || []).length) return null;
   const { list, none } = asgMaterials(a), chk = asgTruckCheck(a);
-  const tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get(normName(x.name) + "|" + String(x.unit || "").toLowerCase()) : null;
-  return h("section", { class: "sj-card asg-mats" }, el("h3", null, `Materials${list.length ? ` (${list.length})` : ""}`),
-    chk && !chk.truck ? h("p", { class: "note", text: "No truck is assigned to you in the app, so these aren't checked against a truck." }) : null,
-    chk && chk.truck && chk.loaded ? h("p", { class: "note", text: `Checked against ${chk.truck.name || "your truck"}: green is enough on the truck, red is not enough.` }) : null,
-    list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: "row" + (r ? (r.ok ? " asg-mat-ok" : " asg-mat-short") : "") },
+  const key = (x) => "m:" + normName(x.name) + "|" + String(x.unit || "").toLowerCase(), tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get(key(x)) : null;
+  return asgFold(a.id + ":m", "Materials", list.length, chk, list.map(key), [asgTruckNote(chk),
+    list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: tkCls(r) },
       el("span", "asg-li-q", `${x.qty ? asgWhole(x.qty) : x.unknown ? "?" : "0"}${x.qty && x.unknown ? " +" : ""}${x.unit ? " " + x.unit : ""}`),
-      h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")),
-        r ? el("div", "asg-mat-truck", r.ok ? `✓ On the truck: ${asgQty(r.have)}${r.unit ? " " + r.unit : ""}` : r.onTruck ? `✗ Only ${asgQty(r.have)}${r.unit ? " " + r.unit : ""} on the truck` : "✗ Not on the truck") : null)); }))
+      h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")), r ? tkLine(r, r.unit) : null)); }))
       : h("p", { class: "note", text: "The office hasn't listed the materials for these line items yet." }),
     list.length ? h("p", { class: "note", text: "Worked out from the line items. Check you have it all before you leave." }) : null,
     list.some((x) => x.unknown) ? h("p", { class: "note", text: "? or +: a line item has no quantity, so that part isn't counted. Ask the office how much." }) : null,
-    list.length && none.length ? h("p", { class: "note", text: "No materials listed for: " + none.join(", ") }) : null);
+    list.length && none.length ? h("p", { class: "note", text: "No materials listed for: " + none.join(", ") }) : null]);
+}
+function asgGearSection(a, key, title, emptyText) {
+  const list = asgGear(a, key); if (!list.length) return null;
+  const chk = asgTruckCheck(a), p = key === "tools" ? "t:" : "p:", tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get(p + normName(x.name)) : null;
+  return asgFold(a.id + ":" + key, title, list.length, chk, list.map((x) => p + normName(x.name)), [asgTruckNote(chk),
+    h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: tkCls(r) },
+      el("span", "asg-li-q", String(x.qty)), h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")), r ? tkLine(r, "") : null)); }))]);
 }
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();
@@ -13029,6 +13087,8 @@ function renderAsgOne(view, a) {
     h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
       h("div", { class: "grow" }, el("div", "t1", x.name), x.note ? el("div", "t2", x.note) : null))))));
   const mats = asgMatSection(a); if (mats) view.append(mats);
+  const tls = asgGearSection(a, "tools", "Tools"); if (tls) view.append(tls);
+  const ppe = asgGearSection(a, "ppe", "PPE"); if (ppe) view.append(ppe);
   // Files
   const fs = (a.files || []).filter((f) => !f.tag), jp = a.jobPhotos || [], fall = fs.concat(jp);
   view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fall.length ? ` (${fall.length})` : ""}`),

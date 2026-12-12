@@ -1,9 +1,10 @@
 {
-  "version": 181,
+  "version": 182,
   "date": "2026-12-12",
   "notes": [
-    "Assignment materials are now checked against the foreman's truck: green means enough on the truck, red means not enough.",
-    "Start stays locked while anything is red. Load the truck from the Stockroom (or the office fixes the truck's count) and it unlocks on its own."
+    "Line items now have Tools needed and PPE required, set in Admin Tools › Line items.",
+    "Assignments show Tools and PPE next to Materials, checked against the foreman's truck: green is on the truck, red is missing. Start stays locked until everything is green.",
+    "On phones, Materials, Tools and PPE fold shut; the header is green or red so you can tell at a glance. Needs database rules v114."
   ],
   "releases": [
     {
