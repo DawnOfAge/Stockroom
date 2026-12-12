@@ -1,10 +1,11 @@
 {
-  "version": 199,
+  "version": 200,
   "date": "2026-12-12",
   "notes": [
-    "Elevation sheets can be digitized. When the office adds a Job Work Sheet (photo or PDF) to an assignment's Action plan, pick Digitize it or Just upload it. Digitize it reads the hand drawing and redraws it cleanly: the outline on the grid, numbered cracks, test pits and posts, measurements, labels and the Issues/Solutions list. A sideways photo is turned upright.",
-    "The office checks the drawing and fixes anything misread. They can rename spots, add or move a spot by tapping, and add photos to each numbered spot. The crew sees the clean drawing (zoom in, or switch to the original) and taps a numbered spot to see its photos.",
-    "Needs a one-time server update: run setup.sh again so the sheet reader goes live. Until then, use Just upload it."
+    "Job sheet digitizing is now off until an admin turns it on (your name › Job sheet digitizing). Each read costs about 15¢, and when it's on the app asks before every sheet. \"Just upload it\" is always free.",
+    "Every pop-up question in the app has a new look: a clean card in the middle of the screen with clear buttons (red for deletes), instead of the plain browser box. Esc or tapping outside cancels.",
+    "Drawings already digitized still show for the crew.",
+    "Office: publish database rules v122 and run setup.sh again in Cloud Shell so the server checks the switch too."
   ],
   "releases": [
     {

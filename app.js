@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 199; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 200; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -38,6 +38,46 @@ function h(tag, attrs, ...kids) {
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return n;
 }
+/* v200: the app's own pop-ups, in place of the browser's plain alert / confirm / prompt boxes. A frosted card in
+   the middle of the screen with a coloured icon, the question, and two clear buttons. Each returns a promise:
+   uiConfirm → true/false, uiPrompt → the text or null, uiAlert → when closed. Esc cancels, Enter confirms.
+   The words go through the page, so the language setting translates them like everything else. */
+const UI_DANGER = /^(delete|remove|discard|clear|reset|void|archive|throw away|take .* off|cancel|leave|replace|decline|reject|end|stop|sign out|turn off)\b/i;
+function uiDialog(o) {
+  return new Promise((done) => {
+    const prev = document.activeElement, msg = String(o.text == null ? "" : o.text).trim(), cut = msg.indexOf("\n");
+    const title = o.title || (cut > 0 ? msg.slice(0, cut).trim() : msg), body = o.title ? msg : cut > 0 ? msg.slice(cut + 1).trim() : "";
+    const danger = o.danger != null ? o.danger : o.kind === "confirm" && UI_DANGER.test(title);
+    const icon = h("span", { class: "dlg-ic " + (danger ? "danger" : o.kind === "alert" ? "info" : "ask"), "aria-hidden": "true" });
+    icon.innerHTML = danger ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/></svg>'
+      : o.kind === "alert" ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.6M12 17h.01"/></svg>';
+    const inp = o.kind === "prompt" ? h("input", { class: "dlg-in", type: "text", value: o.value == null ? "" : String(o.value), "aria-label": title, autocomplete: "off" }) : null;
+    let first = (danger ? (title.match(UI_DANGER) || [""])[0] : "") || "";
+    first = first && first.length < 14 && !/^(cancel|end|stop)$/i.test(first) ? first[0].toUpperCase() + first.slice(1).toLowerCase() : "";
+    const okText = o.ok || (o.kind === "alert" ? "OK" : first || (danger ? "Yes" : "OK"));
+    const ok = h("button", { class: danger ? "danger dlg-ok" : "primary dlg-ok", type: "button" }, okText);
+    const no = o.kind === "alert" ? null : h("button", { class: "secondary dlg-no", type: "button" }, o.cancel || (danger && /^leave\b/i.test(title) ? "Stay" : danger && /^(cancel|end|stop)\b/i.test(title) ? "Go back" : "Cancel"));
+    const card = h("div", { class: "dlg" + (danger ? " is-danger" : ""), role: o.kind === "alert" ? "alertdialog" : "dialog", "aria-modal": "true", "aria-labelledby": "dlgT" + (++uiDlgN) },
+      icon, h("div", { class: "dlg-t", id: "dlgT" + uiDlgN }, title), body ? h("div", { class: "dlg-b" }, body) : null, inp,
+      h("div", { class: "dlg-acts" + (no ? "" : " one") }, no, ok));
+    const ov = h("div", { class: "dlg-ov" }, card);
+    const finish = (v) => { document.removeEventListener("keydown", key, true); ov.classList.remove("on"); ov.classList.add("off"); setTimeout(() => ov.remove(), 170); try { prev && prev.focus && prev.focus({ preventScroll: true }); } catch (e) {} done(v); };
+    const yes = () => finish(o.kind === "prompt" ? inp.value : o.kind === "alert" ? undefined : true), cancel = () => finish(o.kind === "prompt" ? null : o.kind === "alert" ? undefined : false);
+    const key = (e) => { if (!ov.isConnected) return; if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } else if (e.key === "Enter" && !e.shiftKey && (!e.target.closest || !e.target.closest("button"))) { e.preventDefault(); e.stopPropagation(); yes(); }
+      else if (e.key === "Tab") { const f = [inp, no, ok].filter(Boolean), i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } };
+    ok.addEventListener("click", yes); if (no) no.addEventListener("click", cancel);
+    ov.addEventListener("click", (e) => { if (e.target === ov && o.kind !== "alert") cancel(); });
+    document.addEventListener("keydown", key, true);
+    document.body.append(ov); requestAnimationFrame(() => ov.classList.add("on"));
+    setTimeout(() => { if (inp) { inp.focus(); inp.select(); } else (danger && no ? no : ok).focus({ preventScroll: true }); }, 30);
+  });
+}
+let uiDlgN = 0;
+const uiConfirm = (text, o) => uiDialog(Object.assign({ kind: "confirm", text }, o || {}));
+const uiPrompt = (text, value, o) => uiDialog(Object.assign({ kind: "prompt", text, value }, o || {}));
+const uiAlert = (text, o) => uiDialog(Object.assign({ kind: "alert", text }, o || {}));
+Object.assign(window, { uiConfirm, uiPrompt, uiAlert });
 // Search match that ignores case and extra spaces ("Concrete Anchors  5/8" matches "concrete anchors 5/8").
 const squash = (v) => String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
 // v178: every search box. Ignores case, accents (é = e) and extra spaces, and each word typed just has to be there
@@ -487,9 +527,9 @@ function renderTabs() {
 let lastView = null, sigBusy = false, userPick = false;
 // A filter the person just changed (a dropdown, date or tick box) must redraw at once, even while that control still has focus.
 document.addEventListener("change", (e) => { if (e.target && /^(SELECT|INPUT)$/.test(e.target.tagName)) { userPick = true; setTimeout(() => { userPick = false; }, 0); } }, true);
-function go(v) {
+async function go(v) {
   if (v === "trucks" && S.me && !isStaff()) { v = "mytruck"; S.mtTab = S.mtTab || "inventory"; S.fleetTruck = null; } // foremen manage their truck in My Truck
-  if (S.view === "cledit" && v !== "cledit" && v !== "clfill" && S.ckEdit && S.ckEdit.dirty && !confirm("Leave the checklist builder without saving your changes?")) return;
+  if (S.view === "cledit" && v !== "cledit" && v !== "clfill" && S.ckEdit && S.ckEdit.dirty && !(await uiConfirm("Leave the checklist builder without saving your changes?"))) return;
   if (S.view === "cledit" && v !== "clfill") S.ckEdit = null;
   if (v === "trucks" && S.view === "trucks") S.truckId = null; S.view = v; prefs.set("view", v); window.scrollTo(0, 0); render(); }
 
@@ -3541,7 +3581,7 @@ async function importPhotosFile(f) {
   (data.items || []).forEach((p) => S.items.filter((it) => !it.photo && norm(it.name) === norm(p.name)).forEach((it) => ups.push({ r: ref("items", it.id), photo: p.photo, name: it.name })));
   (data.tools || []).forEach((p) => S.tools.filter((t) => !t.photo && (p.toolId ? (t.toolId || "").toLowerCase() === p.toolId.toLowerCase() : norm(t.name) === norm(p.name))).forEach((t) => ups.push({ r: fb.doc(db, "tools", t.id), photo: p.photo, name: t.name })));
   if (!ups.length) { toast("Nothing to add: those already have photos (or the names don't match)."); return; }
-  if (!confirm(`Add catalogue photos to ${ups.length} items and tools that have no photo? Existing photos aren't changed.`)) return;
+  if (!(await uiConfirm(`Add catalogue photos to ${ups.length} items and tools that have no photo? Existing photos aren't changed.`))) return;
   try {
     for (let i = 0; i < ups.length; i += 100) { const b = fb.writeBatch(db); ups.slice(i, i + 100).forEach((u) => b.update(u.r, { photo: u.photo, photoSource: "catalogue", updatedAt: Date.now() })); await b.commit(); }
     toast(`Added ${ups.length} photos`, 3500);
@@ -5306,7 +5346,7 @@ function renderCkEditor(view) {
   view.replaceChildren();
   const dirty = () => { E.dirty = true; };
   const rerender = () => { const y = window.scrollY; renderCkEditor(view); window.scrollTo(0, y); };
-  const leave = () => { if (E.dirty && !confirm("Leave without saving your changes?")) return; S.ckEdit = null; S.atTab = "checklists"; go("admintools"); };
+  const leave = async () => { if (E.dirty && !(await uiConfirm("Leave without saving your changes?"))) return; S.ckEdit = null; S.atTab = "checklists"; go("admintools"); };
   view.append(h("button", { class: "linkish sds-back", type: "button", onclick: leave }, "‹ All checklists"));
   const name = h("input", { class: "ck-name", type: "text", maxlength: "80", placeholder: "Checklist name, e.g. Daily site start-up", value: c.name || "" }); name.addEventListener("input", () => { c.name = name.value; dirty(); });
   const desc = h("input", { type: "text", maxlength: "200", placeholder: "Short description (optional)", value: c.description || "" }); desc.addEventListener("input", () => { c.description = desc.value; dirty(); });
@@ -5379,7 +5419,7 @@ function renderCkEditor(view) {
       const ng = { head: g.head ? Object.assign(copy(g.head), { label: (g.head.label || termL) + " (copy)" }) : ckQ("heading", "Copy", { required: false }), fields: g.fields.map((f) => ({ it: copy(f.it) })) };
       ng.fields.forEach((f) => { if (f.it.showIf && map[f.it.showIf.item]) f.it.showIf.item = map[f.it.showIf.item]; });
       const gs = groups.slice(); gs.splice(gi + 1, 0, ng); E.cardId = ng.head.id; setGroups(gs); };
-    const delG = () => { const n = g.fields.length; if (n && !confirm(`Delete the ${termL} "${g_name(g) || "with no name"}" and its ${n} field${n === 1 ? "" : "s"}?`)) return;
+    const delG = async () => { const n = g.fields.length; if (n && !(await uiConfirm(`Delete the ${termL} "${g_name(g) || "with no name"}" and its ${n} field${n === 1 ? "" : "s"}?`))) return;
       const ids = g.fields.map((f) => f.it.id); const gs = groups.filter((x) => x !== g); E.cardId = gs[Math.max(0, gi - 1)] ? gid(gs[Math.max(0, gi - 1)]) : null; c.items = flat(gs); dropRefs(ids); dirty(); rerender(); };
     box.append(h("div", { class: "ck-ghead" }, el("span", "ck-gnum", String(gi + 1)), h("div", { class: "ck-gtitle" }, nameIn, helpIn),
       h("div", { class: "ck-gacts" }, h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} up`, disabled: canUp ? null : "", onclick: () => mvG(-1) }, "↑"), h("button", { class: "icon-btn", type: "button", "aria-label": `Move ${termL} down`, disabled: canDown ? null : "", onclick: () => mvG(1) }, "↓"))));
@@ -5445,7 +5485,7 @@ function renderCkEditor(view) {
       E.dirty = false; toast("Checklist saved"); S.ckEdit = null; S.atTab = "checklists"; go("admintools");
     } catch (e) { btn.disabled = false; fail(errText(e)); }
   };
-  const del = c.id && !S.ckRuns.some((r) => r.checklistId === c.id) ? h("button", { class: "linkish danger-link", type: "button", onclick: async () => { if (!confirm(`Delete "${c.name}"? It has never been filled in.`)) return; try { await fb.deleteDoc(ref("checklists", c.id)); S.ckEdit = null; toast("Deleted"); S.atTab = "checklists"; go("admintools"); } catch (e) { toast(errText(e)); } } }, "Delete checklist") : null;
+  const del = c.id && !S.ckRuns.some((r) => r.checklistId === c.id) ? h("button", { class: "linkish danger-link", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete "${c.name}"? It has never been filled in.`))) return; try { await fb.deleteDoc(ref("checklists", c.id)); S.ckEdit = null; toast("Deleted"); S.atTab = "checklists"; go("admintools"); } catch (e) { toast(errText(e)); } } }, "Delete checklist") : null;
   view.append(...[err, del ? h("div", { class: "ck-del" }, del) : null].filter(Boolean),
     h("div", { class: "ck-bar" }, h("button", { class: "secondary", type: "button", onclick: () => ckPreview(c) }, "Preview"), h("button", { class: "primary", type: "button", onclick: save }, "Save checklist")));
 }
@@ -5569,6 +5609,7 @@ const thisYear = () => String(new Date().getFullYear());
 function startHrData() {
   if (!isAdmin()) return;
   listen(col("employees"), (s) => { S.employees = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); S.employeesLoaded = true; bonusSyncSoon(); empCrewBackfill(); lbPublishSoon(); chatDirSoon(); if (["employees", "crews", "home", "leaders", "admin", "admintools"].includes(S.view) || (S.view === "jobview" && $("sheet").hidden)) render(); });
+  if (isAdmin()) listen(ref("wfSettings", "sheets"), (x) => { S.shSet = x.exists() ? x.data() : null; if (!$("sheet").hidden && document.querySelector("#sheet .sh-set, #sheet .asg-plan-docs")) { const r = document.querySelector("#sheet .sh-set"); if (r) r.replaceWith(sheetDigRow()); } });
   listen(ref("hrSettings", "main"), (s) => { S.hr = s.exists() ? s.data() : null; if (["employees", "crews"].includes(S.view)) render(); });
 }
 // Once per session: line up Employees files with app accounts and crews (fills gaps only; never moves anyone off a real crew).
@@ -6570,7 +6611,7 @@ function openMyRequest(r) {
       r.decidedAt ? h("dt", { text: st[1] }) : null, r.decidedAt ? h("dd", { text: `${fmtWhen(r.decidedAt)} by ${r.decidedByName || "admin"}` }) : null,
       r.decisionNote ? h("dt", { text: "Note" }) : null, r.decisionNote ? h("dd", { text: r.decisionNote }) : null),
     h("div", { class: "actions" }, r.status === "pending" && r.uid === S.user.uid ? h("button", { class: "danger", type: "button", onclick: async () => {
-      if (!confirm("Cancel this time-off request?")) return;
+      if (!(await uiConfirm("Cancel this time-off request?"))) return;
       await fb.updateDoc(ref("timeOffRequests", r.id), { status: "cancelled", cancelledAt: Date.now() }).catch((e) => toast(errText(e))); toast("Request cancelled"); openTimeOff();
     } }, "Cancel request") : null, h("button", { class: "primary", type: "button", onclick: openTimeOff }, "Done"))]);
 }
@@ -6868,7 +6909,7 @@ function wuCard(w, admin) {
     h("div", { class: "btn-row" }, h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "View full write-up ›"),
       admin && isAdmin() && wuNeedsOffice(w) ? h("button", { class: "linkish", type: "button", onclick: () => openWriteUpDoc(w, admin) }, "Sign to complete ›") : null,
       admin && isAdmin() && w.status !== "void" && !w.signedAt ? h("button", { class: "linkish", type: "button", onclick: () => wuCollectSig(w, admin) }, "Collect signature in person ›") : null,
-      admin && isAdmin() && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts.")) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
+      admin && isAdmin() && w.status !== "void" ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!(await uiConfirm("Withdraw this write-up? It stays on record as withdrawn and no longer counts."))) return; await fb.updateDoc(ref("writeUps", w.id), { status: "void", voidedAt: Date.now(), voidedBy: S.me.name }).catch((e) => toast(errText(e))); toast("Write-up withdrawn"); closeSheet(); render(); } }, "Withdraw") : null));
 }
 // The write-up as a document: used on screen, in the sign screen and for printing.
 function wuDocument(w) {
@@ -7284,7 +7325,7 @@ async function resEditStart(x) {
 }
 function renderResEdit(view) {
   const E = S.resEdit, x = E.x;
-  nnAppend(view, h("button", { class: "linkish at-back", type: "button", onclick: () => { if (confirm("Leave without saving?")) { S.resEdit = null; resRedraw(); } } }, "‹ Cancel"), h("h2", { text: x ? "Edit resource" : "New resource" }));
+  nnAppend(view, h("button", { class: "linkish at-back", type: "button", onclick: async () => { if ((await uiConfirm("Leave without saving?"))) { S.resEdit = null; resRedraw(); } } }, "‹ Cancel"), h("h2", { text: x ? "Edit resource" : "New resource" }));
   if (E.loading) { nnAppend(view, h("p", { class: "note", text: "Loading…" })); return; }
   const bind = (n, k) => { n.addEventListener("input", () => { E[k] = n.value; }); return n; };
   const cat = h("select", {}, ...RES_CATS.map(([k, l]) => h("option", { value: k, selected: E.cat === k }, l))); cat.onchange = () => { E.cat = cat.value; };
@@ -7373,7 +7414,7 @@ async function resSave(btn, err, prog) {
   } catch (e) { console.warn(e); fail(String(e.code || "").includes("permission") ? "Not allowed. Publish the latest rules (v101) first." : "Couldn't save everything. Check your signal and tap Save again; nothing is doubled."); }
 }
 async function resDelete(x) {
-  if (!confirm(`Delete "${x.title}" with its pictures and files? It can't be undone.`)) return;
+  if (!(await uiConfirm(`Delete "${x.title}" with its pictures and files? It can't be undone.`))) return;
   try {
     const imgs = await resImages(x.id);
     for (const i of imgs) await fb.deleteDoc(ref("wfResImg", i.id));
@@ -7473,7 +7514,7 @@ async function faqSwap(a, b, cats, list, adminBar) {
   } catch (e) { console.warn(e); toast("Couldn't move it. Try again."); }
 }
 async function faqStarters(todo, cats, list, adminBar) {
-  if (!confirm(`Add ${todo.length} suggested questions as hidden drafts? They have no answers: crews won't see one until you write its answer and tick Show to crews.`)) return;
+  if (!(await uiConfirm(`Add ${todo.length} suggested questions as hidden drafts? They have no answers: crews won't see one until you write its answer and tick Show to crews.`))) return;
   try {
     const wb = fb.writeBatch(db), base = Date.now(), by = (S.me && S.me.name) || "";
     todo.forEach(([cat, q], i) => wb.set(fb.doc(col("wfFaq")), { cat, q, a: "", published: false, order: base + i, createdAt: fb.serverTimestamp(), updatedAt: fb.serverTimestamp(), updatedBy: by }));
@@ -7497,7 +7538,7 @@ function faqEdit(x) {
     } catch (e) { console.warn(e); err.textContent = "Couldn't save. Check your signal and try again."; err.hidden = false; }
   };
   const del = async () => {
-    if (!confirm("Delete this question? It can't be undone.")) return;
+    if (!(await uiConfirm("Delete this question? It can't be undone."))) return;
     try { await fb.deleteDoc(ref("wfFaq", x.id)); toast("Question deleted."); openFaq(); } catch (e) { console.warn(e); err.textContent = "Couldn't delete. Try again."; err.hidden = false; }
   };
   openSheet([h("button", { class: "linkish at-back", type: "button", onclick: openFaq }, "‹ Technician FAQ"),
@@ -8086,7 +8127,7 @@ function openJobForm(j) {
     h("div", { class: "fields" }, h("label", {}, "Job number", num_), h("label", {}, "Type of job", type), h("label", { class: "full" }, "Title", title), h("label", { class: "full" }, "Customer", cust), h("label", {}, "Client phone", phone), h("label", {}, "Client email", email), h("label", { class: "full" }, "Address", addr), h("label", { class: "full" }, "Lead source", lead),
       h("label", {}, "Job value (CAD $)", val, daysHint), h("label", {}, "Sold on", sold, j && !j.soldDate ? el("span", "hint", "Not in the Jobber export; leave blank if unknown") : null), h("label", {}, "Status", status, j && j.statusSource === "inferred" ? el("span", "hint", "From Jobber's closed date (a guess)") : null), doneL,
       h("div", { class: "full" }, el("div", "lbl", "Crews"), crewBox, el("span", "hint", "Crews see this job in Jobs / POs at checkout (job #, title and street only) while it's open.")), h("label", { class: "full" }, "Notes", notes)), err,
-    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete job ${j.jobNumber} from the job list?`)) return; const b = fb.writeBatch(db); b.delete(ref("jobBook", j.id)); b.delete(ref("jobBookRaw", j.id)); jbSyncJobs(b, Object.assign({}, j, { status: "cancelled" })); await b.commit().catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); if (S.view === "jobview") go("joblist"); } }, "Delete") : null,
+    h("div", { class: "actions" }, j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete job ${j.jobNumber} from the job list?`))) return; const b = fb.writeBatch(db); b.delete(ref("jobBook", j.id)); b.delete(ref("jobBookRaw", j.id)); jbSyncJobs(b, Object.assign({}, j, { status: "cancelled" })); await b.commit().catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); if (S.view === "jobview") go("joblist"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
         const n = (j ? j.jobNumber : num_.value).trim();
         if (!n) { err.textContent = "Enter the job number."; err.hidden = false; return; }
@@ -8303,7 +8344,7 @@ function jvLineItemList(j) {
           anyNums ? el("b", "jv-li-n t", x.total != null ? money(x.total) : "") : null); }),
       anyNums && sum ? h("div", { class: "jv-li jv-li-sum" }, el("b", null, "Line items total"), el("span"), el("span"), el("b", "jv-li-n t", money(sum))) : null),
     h("div", { class: "jv-li-foot" }, el("small", "t2", saved ? `These prices stay as sold, even if Line items changes. Saved on this job${j.itemsAt ? " " + fmtWhen(j.itemsAt) : ""}${j.itemsBy ? " by " + j.itemsBy : ""}` : "Not saved on the job yet: they're saved at these prices once Line items has been set up."),
-      changed ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!confirm("Jobber's line items for this job changed since they were saved. Replace them with Jobber's? (Prices come from Jobber; lines without a price take today's price from Line items.)")) return;
+      changed ? h("button", { class: "linkish", type: "button", onclick: async () => { if (!(await uiConfirm("Jobber's line items for this job changed since they were saved. Replace them with Jobber's? (Prices come from Jobber; lines without a price take today's price from Line items.)"))) return;
         await fb.updateDoc(ref("jobBook", j.id), { items: jvItemsFromJobber(j), itemsAt: Date.now(), itemsSource: "jobber", itemsSrc: tciHash(jvItemsText(j)), itemsBy: S.me.name }).catch((e) => toast(errText(e))); toast("Updated from Jobber"); } }, "Jobber changed: update") : null, edit));
 }
 function jvEditItems(j) {
@@ -8401,7 +8442,7 @@ function pbEdit(b) {
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
     h("div", { class: "actions" },
-      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
+      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete "${b.name}"?`))) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const n = name.value.trim(); if (!n) { err.textContent = "Enter a name."; err.hidden = false; return; }
@@ -8807,7 +8848,7 @@ const WIPE_KEY = "stockroom.wipeCache";
 async function signOutClean(before) {
   if (before) await Promise.resolve().then(before).catch(() => {});
   try { await Promise.race([fb.waitForPendingWrites(db), new Promise((_, rej) => setTimeout(() => rej(new Error("t")), 8000))]); }
-  catch (e) { if (!confirm("Some of your changes haven't reached the office yet (no connection?).\n\nSign out anyway? Those changes will be lost.")) return false; }
+  catch (e) { if (!(await uiConfirm("Some of your changes haven't reached the office yet (no connection?).\n\nSign out anyway? Those changes will be lost."))) return false; }
   try { localStorage.setItem(WIPE_KEY, "1"); } catch (e) {}
   await fb.signOut(auth).catch(() => {});
   location.reload();
@@ -10202,7 +10243,7 @@ function openEquipForm(x, kind) {
     closeSheet(); toast(x ? "Saved" : "Added " + data.name);
   };
   const del = x ? h("button", { class: "linkish danger", type: "button", onclick: async () => {
-    if (!confirm(`Delete ${x.name}? This can't be undone.`)) return;
+    if (!(await uiConfirm(`Delete ${x.name}? This can't be undone.`))) return;
     try { await fb.deleteDoc(fb.doc(db, "wfEquip", x.id)); closeSheet(); toast("Deleted " + x.name); } catch (e) { toast("Couldn't delete. " + errText(e)); } } }, `Delete this ${K.one}`) : null;
   openSheet([h("h2", { text: x ? K.One + " settings" : "Add " + K.one }),
     h("div", { class: "fields" },
@@ -10316,7 +10357,7 @@ function eqTaskForm(x, t, saveSvc) {
     h("label", { class: "cl-notes" }, "Task", name), t ? null : chips,
     h("div", { class: "fields" }, h("label", {}, "Every (days)", days, h("span", { class: "hint", text: "365 = once a year" })), mach ? h("label", {}, "Every (hours)", hours, h("span", { class: "hint", text: "On the hour meter" })) : null),
     h("p", { class: "note", text: "Use the intervals from the manufacturer's manual or your mechanic. Whichever comes first sets it due." }), err,
-    h("div", { class: "actions" }, t ? h("button", { class: "linkish danger", type: "button", onclick: () => { if (confirm(`Delete "${t.name}"?`)) saveSvc((x.service || []).filter((y) => y.id !== t.id), "Task deleted"); } }, "Delete") : null,
+    h("div", { class: "actions" }, t ? h("button", { class: "linkish danger", type: "button", onclick: async () => { if ((await uiConfirm(`Delete "${t.name}"?`))) saveSvc((x.service || []).filter((y) => y.id !== t.id), "Task deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: () => openEqService(x.id) }, "Cancel"), save)]);
 }
 function eqMarkDone(x, t) {
@@ -10615,7 +10656,7 @@ function jiStart() {
     form: JSON.parse(JSON.stringify(jiCurrentDef())) };
   go("inspect");
 }
-function jiDiscard() { if (!confirm("Throw away this inspection? Nothing has been saved yet.")) return; S.ji = null; prefs.del(jiKey()); go(isFM() ? "fieldmgr" : "onsite"); }
+async function jiDiscard() { if (!(await uiConfirm("Throw away this inspection? Nothing has been saved yet."))) return; S.ji = null; prefs.del(jiKey()); go(isFM() ? "fieldmgr" : "onsite"); }
 const jiForemen = () => S.users.filter((u) => u.role === "foreman" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 const jiLabourers = () => S.users.filter((u) => u.role === "labourer" && u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 const jiJobLabel = (x) => { const n = String(x.po || x.jobNumber || ""), nm = String(x.jobName || ""); return (n && !nm.startsWith(n) ? [n, nm] : [nm || n]).filter(Boolean).join(" · ") || "Job"; };
@@ -11020,9 +11061,9 @@ function adminJiForm(box) {
     el("div", "section-title", "Earlier versions"),
     list.length ? h("div", { class: "rows" }, ...list.map((f, i) => h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${f.title}${f.version ? " · v" + f.version : ""}`),
         el("small", null, `${i === 0 ? "In use · " : ""}Published ${fmtWhen(f.publishedAt)} by ${f.publishedByName || "admin"}${f.source ? " · " + f.source : ""}`)),
-      i === 0 ? el("span", "tag ok", "In use") : h("button", { class: "secondary", type: "button", onclick: (e) => { if (confirm(`Put "${f.title}${f.version ? " v" + f.version : ""}" back in use? New inspections will use it.`)) jiPublish(f.def, "Put back: published " + fmtDay(dayKey(new Date(f.publishedAt)), { month: "short", day: "numeric", year: "numeric" }), e.currentTarget); } }, "Use again"))),
+      i === 0 ? el("span", "tag ok", "In use") : h("button", { class: "secondary", type: "button", onclick: async (e) => { const btn0 = e.currentTarget; if ((await uiConfirm(`Put "${f.title}${f.version ? " v" + f.version : ""}" back in use? New inspections will use it.`))) jiPublish(f.def, "Put back: published " + fmtDay(dayKey(new Date(f.publishedAt)), { month: "short", day: "numeric", year: "numeric" }), btn0); } }, "Use again"))),
       h("div", { class: "row cl-hrow" }, h("span", { class: "sds-row-main" }, el("b", null, `${JI_BUILTIN.title} · v${JI_BUILTIN.version}`), el("small", null, "Built into the app")),
-        h("button", { class: "secondary", type: "button", onclick: (e) => { if (confirm("Put the built-in version 1.0 back in use? New inspections will use it.")) jiPublish(JI_BUILTIN, "Put back: built-in v1.0", e.currentTarget); } }, "Use again")))
+        h("button", { class: "secondary", type: "button", onclick: async (e) => { const btn0 = e.currentTarget; if ((await uiConfirm("Put the built-in version 1.0 back in use? New inspections will use it."))) jiPublish(JI_BUILTIN, "Put back: built-in v1.0", btn0); } }, "Use again")))
       : h("p", { class: "note", text: "None yet. The built-in version 1.0 is in use." })].filter(Boolean));
 }
 // A read-only list of a form's questions.
@@ -11060,21 +11101,21 @@ function renderJiForm(view) {
       h("div", { class: "ji-ed-h" }, h("input", { class: "ji-in ji-num", type: "number", min: "1", max: "99", value: s.n, "aria-label": "Section number", oninput: (e) => { s.n = e.target.value; dirty(); } }), inp(s, "title", { maxlength: "160", "aria-label": "Section title" })),
       jiChips([["Safety", "Safety"], ["Quality", "Quality"]], s.kind, (k) => { s.kind = k; dirty(); redraw(); }), chk(s, "opt", "Can be marked \"not on this job\""),
       ...s.subs.map((b, bi) => h("div", { class: "ji-ed-sub" }, h("div", { class: "ji-ed-h" }, inp(b, "title", { maxlength: "160", placeholder: "No sub-heading", "aria-label": "Sub-heading" }),
-          h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (b.items.length && !confirm(`Remove "${b.title || "these questions"}" and its ${b.items.length} questions?`)) return; s.subs.splice(bi, 1); dirty(); redraw(); } }, "Remove")),
+          h("button", { class: "linkish danger-link", type: "button", onclick: async () => { if (b.items.length && !(await uiConfirm(`Remove "${b.title || "these questions"}" and its ${b.items.length} questions?`))) return; s.subs.splice(bi, 1); dirty(); redraw(); } }, "Remove")),
         b.title ? chk(b, "opt", "This part can be marked \"not on this job\"") : null,
         (() => { const ta = h("textarea", { class: "ji-notes", rows: String(Math.min(14, Math.max(3, b.items.length + 1))), "aria-label": "Questions, one per line" }); ta.value = jiLines(b); ta.addEventListener("input", () => { b.items = jiFromLines(ta.value); dirty(); }); return ta; })())),
       h("button", { class: "secondary", type: "button", onclick: () => { s.subs.push({ title: "", opt: false, items: [] }); dirty(); redraw(); } }, "+ Sub-heading"),
       h("label", { class: "cl-notes" }, "Stop-work triggers (one per line, leave empty if none)", (() => { const ta = h("textarea", { class: "ji-notes", rows: String(Math.max(2, (s.triggers || []).length + 1)) }); ta.value = (s.triggers || []).join("\n"); ta.addEventListener("input", () => { s.triggers = ta.value.split("\n").map((l) => l.trim()).filter(Boolean); dirty(); }); return ta; })()),
       chk(s, "concerns", "End this section with \"Quality Concerns Found?\""),
-      h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (!confirm(`Remove section ${s.n}. ${s.title}?`)) return; def.sections.splice(si, 1); dirty(); redraw(); } }, "Remove section"))),
+      h("button", { class: "linkish danger-link", type: "button", onclick: async () => { if (!(await uiConfirm(`Remove section ${s.n}. ${s.title}?`))) return; def.sections.splice(si, 1); dirty(); redraw(); } }, "Remove section"))),
     h("button", { class: "secondary", type: "button", onclick: () => { const n = Math.max(0, ...def.sections.map((s) => Number(s.n) || 0), def.nums.site) + 1; def.sections.push({ n: n === def.nums.defs || n === def.nums.sign ? Math.max(def.nums.defs, def.nums.sign) + 1 : n, title: "", kind: "Quality", opt: false, subs: [{ title: "", opt: false, items: [] }], triggers: [], concerns: false }); dirty(); redraw(); } }, "+ Add section"),
     h("p", { class: "note", text: "Questions go one per line. To have the inspector type something when an item passes (like the toolbox talk topic), end the line with >> and what to ask, e.g. \"Toolbox talk completed today. >> Toolbox talk topic\"." }),
     err,
-    h("div", { class: "actions" }, h("button", { class: "linkish danger-link", type: "button", onclick: () => { if (!confirm("Throw away this import? Nothing was published.")) return; S.jiImp = null; S.atTab = "jiform"; go("admintools"); } }, "Discard"),
+    h("div", { class: "actions" }, h("button", { class: "linkish danger-link", type: "button", onclick: async () => { if (!(await uiConfirm("Throw away this import? Nothing was published."))) return; S.jiImp = null; S.atTab = "jiform"; go("admintools"); } }, "Discard"),
       h("button", { class: "primary", type: "button", onclick: async (e) => {
         def.sections.sort((a, b) => Number(a.n) - Number(b.n));
         const m = jiValidate(def); if (m) { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: "center" }); return; }
-        const c2 = jiDefCount(def); if (!confirm(`Publish "${def.title}"${def.version ? " version " + def.version : ""}? ${c2.secs} sections, ${c2.items} questions. Every new inspection will use it.`)) return;
+        const c2 = jiDefCount(def); if (!(await uiConfirm(`Publish "${def.title}"${def.version ? " version " + def.version : ""}? ${c2.secs} sections, ${c2.items} questions. Every new inspection will use it.`))) return;
         if (await jiPublish(def, I.file, e.currentTarget)) { S.jiImp = null; S.atTab = "jiform"; go("admintools"); window.scrollTo(0, 0); } } }, "Publish"))].filter(Boolean));
 }
 /* ================================================================
@@ -11176,7 +11217,7 @@ function wsStart() {
     reason: "", workDone: "", outstanding: "", further: "", photos: [], outcome: "", returnDate: "", outcomeNote: "", clientPresent: "", clientSignName: "", startedAt: Date.now() };
   go("warranty");
 }
-function wsDiscard() { if (!confirm("Throw away this warranty report? Nothing has been saved yet.")) return; S.ws = null; prefs.del(wsKey()); go("fieldmgr"); }
+async function wsDiscard() { if (!(await uiConfirm("Throw away this warranty report? Nothing has been saved yet."))) return; S.ws = null; prefs.del(wsKey()); go("fieldmgr"); }
 function wsAddPhotos(D, done) {
   const f = h("input", { type: "file", accept: "image/*", multiple: "" });
   f.addEventListener("change", async () => { const files = [...(f.files || [])].slice(0, WS_MAXPH - D.photos.length); if (!files.length) return;
@@ -11343,15 +11384,15 @@ const ccoOk = () => !!S.me && (isAdmin() || (S.me.role === "foreman" && !!S.ccoC
 const ccoBook = () => (isAdmin() && S.pbLoaded ? S.pb.filter((b) => b.active !== false && b.price != null) : S.ccoPrices || []);
 const ccoTotals = (lines) => { const sub = r2(lines.reduce((n, l) => n + num(l.total), 0)), taxable = r2(lines.filter((l) => l.taxable !== false).reduce((n, l) => n + num(l.total), 0));
   const tax = r2(taxable * CCO_HST / 100); return { subtotal: sub, tax, total: r2(sub + tax) }; };
-function ccoStart(a) {
+async function ccoStart(a) {
   const old = ccoLoad();
-  if (old && a && old.asgId && old.asgId !== a.id && !confirm("You have a change order in progress for another job. Throw it away and start one for this job?")) { S.cco = old; go("ccoform"); return; }
+  if (old && a && old.asgId && old.asgId !== a.id && !(await uiConfirm("You have a change order in progress for another job. Throw it away and start one for this job?"))) { S.cco = old; go("ccoform"); return; }
   if (old && (!a || !old.asgId || old.asgId === a.id)) { S.cco = old; go("ccoform"); return; }
   S.cco = { step: "job", max: 0, asgId: a ? a.id : "", jobId: a ? "asg:" + a.id : "", clientName: a ? a.clientName || "" : "", jobNumber: a ? a.jobNumber || "" : "", address: a ? a.address || "" : "",
     work: "", photos: [], lines: [], clientSignName: a ? a.clientName || "" : "", from: S.view, startedAt: Date.now() };
   ccoSave(); go("ccoform");
 }
-function ccoDiscard() { if (!confirm("Throw away this change order? Nothing has been saved yet.")) return; const back = (S.cco && S.cco.from) || "onsite"; S.cco = null; prefs.del(ccoKey()); go(back === "ccoform" ? "onsite" : back); }
+async function ccoDiscard() { if (!(await uiConfirm("Throw away this change order? Nothing has been saved yet."))) return; const back = (S.cco && S.cco.from) || "onsite"; S.cco = null; prefs.del(ccoKey()); go(back === "ccoform" ? "onsite" : back); }
 function renderCcoForm(view) {
   const D = S.cco = ccoDraft();
   if (!D || !Array.isArray(D.lines) || !ccoOk()) { S.cco = null; go("onsite"); return; }
@@ -11476,7 +11517,7 @@ function openCco(x) {
     ccoDocument(x),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => printNode(`${x.number} · ${x.clientName || ""}`, ccoDocument(x), ".ws-doc a{pointer-events:none} .ws-doc *{-webkit-print-color-adjust:exact;print-color-adjust:exact}") }, "Print / Save PDF"),
       isAdmin() && x.status === "signed" ? h("button", { class: "secondary", type: "button", onclick: () => setSt("done") }, "Mark entered") : null,
-      isAdmin() && x.status !== "void" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it voided?"); if (why && why.trim()) setSt("void", { voidReason: why.trim().slice(0, 300) }); } }, "Void") : null,
+      isAdmin() && x.status !== "void" ? h("button", { class: "secondary", type: "button", onclick: async () => { const why = (await uiPrompt("Why is it voided?")); if (why && why.trim()) setSt("void", { voidReason: why.trim().slice(0, 300) }); } }, "Void") : null,
       h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 function ccoRow(x) {
@@ -11834,7 +11875,7 @@ function chatInfoSheet() {
     draw(); imSheet(h("div", { class: "im-sheet" }, el("h2", null, "Add people"), box, err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: chatInfoSheet }, "‹ Back"), ok)));
   };
   const leave = h("button", { class: "danger", type: "button" }, "Leave group");
-  leave.onclick = async () => { if (!confirm("Leave this group? You won't get its messages any more.")) return;
+  leave.onclick = async () => { if (!(await uiConfirm("Leave this group? You won't get its messages any more."))) return;
     if (c.isNew) { closeSheet(); return chatBack(); }
     try { await fb.updateDoc(ref("wfChats", c.id), { members: c.members.filter((x) => x !== S.user.uid) }); closeSheet(); toast("You left the group"); chatBack(); } catch (e) { fail(e); } };
   imSheet(h("div", { class: "im-sheet" }, h("div", { class: "im-info-top" }, chatAvatar(c, "lg"), el("h2", null, chatTitle(c))),
@@ -12945,6 +12986,19 @@ function asgRow(a) {
    posts), measurements, labels and the Issues/Solutions list. The office checks it, fixes anything, and adds the
    photos for each numbered spot; the crew taps a spot to see them. The drawing is kept on the sheet's file entry
    (draw) and each spot's photos are files tagged "pin". The original sheet always stays attached. */
+// v200: off until an admin turns it on (wfSettings/sheets), because each read costs about 15¢.
+const SH_COST = "15¢";
+const shOn = () => !!(S.shSet && S.shSet.digitize === true);
+function sheetDigRow() {
+  if (!isAdmin()) return null;
+  const chip = (on, label) => h("button", { class: "chip", type: "button", "aria-pressed": String(shOn() === on), onclick: async () => {
+    if (on === shOn()) return;
+    if (on && !(await uiConfirm(`Turn on job sheet digitizing?\nEach sheet the office digitizes costs about ${SH_COST}, billed to your Anthropic account. The app asks before every read. "Just upload it" stays free.`, { ok: "Turn on" }))) return;
+    try { await fb.setDoc(ref("wfSettings", "sheets"), { digitize: on, updatedAt: Date.now(), updatedBy: S.me.name || "" }); toast(on ? "Sheet digitizing is on" : "Sheet digitizing is off"); }
+    catch (e) { toast(String(e.code || "").includes("permission") ? "Publish the database rules v122 first, then try again." : errText(e)); } } }, label);
+  return h("div", { class: "tap-pick sh-set" }, el("div", "section-title", "Job sheet digitizing"), h("div", { class: "chips" }, chip(true, "On"), chip(false, "Off")),
+    h("p", { class: "note", text: `Reads hand-drawn Job Work Sheets into a clean drawing with tappable spots. About ${SH_COST} per sheet, and the app asks before each one. When off, sheets are uploaded as they are. For the whole office.` }));
+}
 const SH_API = EMU ? "http://127.0.0.1:5001/demo-stockroom/northamerica-northeast1/sheetApi" : "https://northamerica-northeast1-stockroom-743b4.cloudfunctions.net/sheetApi";
 async function shRead(file) {
   const tok = await S.user.getIdToken();
@@ -13043,6 +13097,8 @@ function shSlotUi(s, redraw) {
   const box = h("div", { class: "sh-edit" });
   const cur = s.file ? { id: "", _file: s.file, name: s.file.name, kind: asgFKind(s.file), type: s.file.type, size: s.file.size, tag: "elevation" } : s.keep;
   const digitize = async () => {
+    if (!shOn()) { toast("Sheet digitizing is off. Turn it on under your name › Job sheet digitizing."); return; }
+    if (!(await uiConfirm(`Digitize this sheet?\nIt costs about ${SH_COST} each time (billed by Anthropic). "Just upload it" is free.`, { ok: "Digitize" }))) return;
     s.busy = true; s.err = ""; redraw();
     try { let file;
       if (s.file) { const x = await asgFileData(s.file); file = `data:${x.type};base64,${x.b64}`; }
@@ -13054,13 +13110,15 @@ function shSlotUi(s, redraw) {
     s.busy = false; redraw();
   };
   if (s.busy) { box.append(h("p", { class: "sh-busy" }, h("span", { class: "spin", "aria-hidden": "true" }), el("span", null, "Reading the sheet… this takes about a minute."))); return box; }
+  if (s.ask && cur && !shOn()) s.ask = false;
   if (s.ask && cur) {
     box.append(h("div", { class: "sh-ask" }, h("p", { class: "note", text: "Digitize it: the app reads the hand drawing and redraws it cleanly, with numbered spots the crew can tap to see photos. The original stays attached." }),
+      h("p", { class: "sh-cost", text: `About ${SH_COST} per sheet. Just upload it is free.` }),
       h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: digitize }, "Digitize it"), h("button", { class: "secondary", type: "button", onclick: () => { s.ask = false; s.draw = null; redraw(); } }, "Just upload it"))));
     return box;
   }
   if (s.err) box.append(h("p", { class: "err", text: s.err }));
-  if (!s.draw) { if (cur && !s.ask) box.append(h("button", { class: "linkish", type: "button", onclick: digitize }, "Digitize this sheet")); return box; }
+  if (!s.draw) { if (cur && !s.ask && shOn()) box.append(h("button", { class: "linkish", type: "button", onclick: digitize }, `Digitize this sheet (about ${SH_COST})`)); return box; }
   const d = s.draw; d.pins = d.pins || []; d.issues = d.issues || []; d.dims = d.dims || []; d.labels = d.labels || [];
   const hint = h("p", { class: "note sh-place-hint", hidden: !s.placing }, s.placing === "new" ? "Tap the drawing where the new spot goes." : "Tap the drawing where this spot should be.");
   const prev = h("div", { class: "sh-wrap" });
@@ -13099,8 +13157,8 @@ function shSlotUi(s, redraw) {
     h("div", { class: "sh-list" }, ...d.dims.map((x, i) => h("div", { class: "sh-lrow" }, inp(x.text, "Measurement", (v) => { x.text = v.slice(0, 30); }, "grow"), del("Remove", () => d.dims.splice(i, 1))))),
     d.labels.length ? el("div", "asg-sub", "Words on the drawing") : null,
     h("div", { class: "sh-list" }, ...d.labels.map((x, i) => h("div", { class: "sh-lrow" }, inp(x.text, "Label", (v) => { x.text = v.slice(0, 60); }, "grow"), del("Remove", () => d.labels.splice(i, 1))))),
-    h("div", { class: "btn-row sh-rev-btns" }, h("button", { class: "linkish", type: "button", onclick: digitize }, "Read it again"),
-      h("button", { class: "linkish danger", type: "button", onclick: () => { if (!confirm("Use the sheet as it is, without the drawing? The spots and their photos are removed.")) return; s.draw = null; s.pinPh = {}; redraw(); } }, "Don't use the drawing"))].filter(Boolean));
+    h("div", { class: "btn-row sh-rev-btns" }, shOn() ? h("button", { class: "linkish", type: "button", onclick: digitize }, `Read it again (about ${SH_COST})`) : null,
+      h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!(await uiConfirm("Use the sheet as it is, without the drawing? The spots and their photos are removed."))) return; s.draw = null; s.pinPh = {}; redraw(); } }, "Don't use the drawing"))].filter(Boolean));
   return box;
 }
 // ---- Add an assignment from the app (v153). The office (admins) gives work straight to one person (any role,
@@ -13242,7 +13300,7 @@ function asgLocSection(a) {
     ld.length ? h("div", {}, el("div", "asg-sub", `Locate sheets (${ld.length})`), h("div", { class: "sj-photos af-grid" }, ...ld.map((f) => asgFileTile(f, ld, null, [asgUtilNames(f), f.expires ? "until " + fmtDay(f.expires) : ""].filter(Boolean).join(" · "))))) : null);
 }
 async function asgAppCancel(a) {
-  if (!confirm(`Cancel "${a.title}" for ${a.assigneeName}? They stop seeing it and its files.`)) return;
+  if (!(await uiConfirm(`Cancel "${a.title}" for ${a.assigneeName}? They stop seeing it and its files.`))) return;
   const b = fb.writeBatch(db), n = Object.assign({}, a, { status: "cancelled" }); asgAppShares(b, n, a);
   b.update(ref("wfAssignments", a.id), { status: "cancelled", updatedAt: Date.now(), updatedBy: S.me.name || "" });
   try { await b.commit(); toast("Assignment cancelled"); closeSheet(); } catch (e) { toast(asgErrText(e)); }
@@ -13281,7 +13339,7 @@ function openAsgForm(old, preset) {
     pk.addEventListener("change", () => { const f = pk.files && pk.files[0]; pk.value = ""; if (!f) return;
       if (k === "instructions" && asgFKind(f) !== "pdf") { toast("The instructions need to be a PDF."); return; }
       if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; }
-      s.file = f; if (k === "elevation") { s.ask = true; s.draw = null; s.err = ""; s.pinPh = {}; } drawSlots(); });
+      s.file = f; if (k === "elevation") { s.ask = shOn(); s.draw = null; s.err = ""; s.pinPh = {}; } drawSlots(); });
     const sh = k === "elevation" && cur ? shSlotUi(s, drawSlots) : null;
     return h("div", { class: "asg-plan-doc" + (sh && (s.draw || s.ask || s.busy) ? " sh-wide" : "") }, el("div", "asg-sub", k === "instructions" ? "Instructions (PDF)" : "Elevation sheet (PDF or photo)"),
       cur ? h("div", { class: "sj-photos af-grid" }, asgFileTile(cur, [cur], s.busy ? null : () => { s.file = null; s.keep = null; s.draw = null; s.ask = false; s.err = ""; s.pinPh = {}; drawSlots(); }, cur.size ? asgFSize(cur.size) : "")) : h("label", { class: "secondary file-btn" }, "+ Add", pk), sh); }));
@@ -13434,7 +13492,7 @@ function planEdit(p) {
     catch (e) { save.disabled = false; err.textContent = String(e && e.code || "").includes("permission") ? "Publish the database rules v113 first, then try again." : errText(e); err.hidden = false; }
   } }, "Save");
   openSheet([h("h2", { text: p ? "Change the plan" : "New action plan" }), h("div", { class: "fields" }, field("Day", day), field("For", who), h("label", { class: "full" }, "The plan", txt)), err,
-    h("div", { class: "actions" }, p ? h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!confirm("Delete this plan?")) return; await fb.deleteDoc(ref("wfPlans", p.id)).then(() => { closeSheet(); toast("Deleted"); }).catch((e) => toast(errText(e))); } }, "Delete") : null,
+    h("div", { class: "actions" }, p ? h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!(await uiConfirm("Delete this plan?"))) return; await fb.deleteDoc(ref("wfPlans", p.id)).then(() => { closeSheet(); toast("Deleted"); }).catch((e) => toast(errText(e))); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: planSheet }, "Back"), save)]);
 }
 // ---- Materials (v177). Each line item in the price book can list the materials ONE of it uses. A copy with no prices
@@ -13735,19 +13793,19 @@ function openStockReq(id) {
     r.note ? h("p", { class: "sj-scope", text: r.note }) : null, ...body,
     open ? h("div", {}, el("div", "section-title", "Sign it off"), h("p", { class: "note", text: "Sign when everything above is loaded, sent, rented or issued. The foreman's assignment turns green as each part lands." }), sig.wrap) : r.status === "done" ? h("div", {}, el("div", "section-title", "Signed off"), h("p", { class: "note", text: `By ${r.doneByName || ""} · ${fmtWhen(r.doneAt)}` }), r.signature ? h("img", { class: "sig-img", src: r.signature, alt: "Signature" }) : null) : h("p", { class: "note", text: "Cancelled." }),
     err, h("div", { class: "actions" },
-      open ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm("Cancel this restock request?")) return; await fb.updateDoc(ref("wfStockReqs", r.id), { status: "cancelled", doneAt: Date.now(), doneByName: S.me.name || "", updatedAt: Date.now() }).catch((e) => toast(errText(e))); closeSheet(); } }, "Cancel request") : null,
+      open ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm("Cancel this restock request?"))) return; await fb.updateDoc(ref("wfStockReqs", r.id), { status: "cancelled", doneAt: Date.now(), doneByName: S.me.name || "", updatedAt: Date.now() }).catch((e) => toast(errText(e))); closeSheet(); } }, "Cancel request") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"),
       open ? h("button", { class: "primary", type: "button", onclick: async () => { if (sig.isEmpty()) { err.textContent = "Sign in the box first."; err.hidden = false; return; }
         const left = lines.filter((l, i) => l.kind !== "ppe" && !srDone(r, l, i)).length;
-        if (left && !confirm(`${left} line${left === 1 ? " isn't" : "s aren't"} marked done yet. Sign it off anyway?`)) return;
+        if (left && !(await uiConfirm(`${left} line${left === 1 ? " isn't" : "s aren't"} marked done yet. Sign it off anyway?`))) return;
         const now = Date.now();
         await fb.updateDoc(ref("wfStockReqs", r.id), { status: "done", doneAt: now, doneByUid: S.user.uid, doneByName: S.me.name || "", signature: sig.toDataURL(), updatedAt: now }).then(() => { closeSheet(); toast("Signed off"); }).catch((e) => { err.textContent = errText(e); err.hidden = false; }); } }, "Sign off") : null)]);
   if (sig) requestAnimationFrame(() => sig.fit());
 }
-function srBuildCheckout(r) {
+async function srBuildCheckout(r) {
   const mats = (r.lines || []).map((l, i) => [l, i]).filter(([l, i]) => l.kind === "material" && !srDone(r, l, i) && l.itemId && itemById(l.itemId));
   if (!mats.length) { toast("None of these are stockroom items."); return; }
-  if (cartCount() && !confirm("Replace what's already in the checkout?")) return;
+  if (cartCount() && !(await uiConfirm("Replace what's already in the checkout?"))) return;
   S.cart = {}; mats.forEach(([l]) => { S.cart[l.itemId] = l.qty; }); saveCart();
   const u = userById(r.foremanUid);
   S.checkoutForm = { crewId: r.crewId || (u && u.crewId) || "", jobId: "__other", jobOther: [r.jobNumber ? "#" + r.jobNumber : "", r.asgTitle].filter(Boolean).join(" ").slice(0, 120), foremanUid: r.foremanUid, note: "Auto stock", truckId: r.truckId || "", stockReq: { id: r.id, idx: mats.map(([, i]) => i) } };
@@ -13761,8 +13819,8 @@ function srSendTool(r, i, list, truck) {
   b.update(ref("wfStockReqs", r.id), { ["done." + i]: "shop", updatedAt: now });
   commit(b, "Couldn't send the tool."); closeSheet(); toast(`${list.map((t) => t.name).join(", ")} → ${truck.name}`);
 }
-function srRent(r, i, l, truck) {
-  const where = prompt(`Rented ${l.name}: where from? (optional)`, ""); if (where === null) return;
+async function srRent(r, i, l, truck) {
+  const where = (await uiPrompt(`Rented ${l.name}: where from? (optional)`, "")); if (where === null) return;
   const b = fb.writeBatch(db), now = Date.now();
   b.set(newTruckLineRef(truck.id), { page: "tools", category: "tools", name: `${l.name} (rented)`.slice(0, 120), qty: l.qty, unit: "pcs", notes: ["Rented", where.trim(), "for " + (r.asgTitle || "a job")].filter(Boolean).join(" · ").slice(0, 300), rented: true, updatedAt: now });
   b.update(ref("wfStockReqs", r.id), { ["done." + i]: "rented", updatedAt: now });
@@ -13823,7 +13881,7 @@ function renderAsgOne(view, a) {
       mb ? asgMatStartNote(a) : h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." })); }
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
-    h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
+    h("button", { class: "linkish", type: "button", onclick: async () => { if ((await uiConfirm("Not finished after all? This moves it back to Started."))) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
   if (a.phone) when.append(h("p", { class: "note call-line" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone), callBtn(a.phone)));
   if (!asgJb(a)) view.append(when);
@@ -13867,7 +13925,7 @@ function renderAsgOne(view, a) {
     ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
       h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.data), k) }, h("img", { src: p.data, alt: "", loading: "lazy" })),
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
-      p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
+      p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!(await uiConfirm("Delete this photo?"))) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : isTemp() ? "No photos yet." : "Post photos as you work: before, during and after. The office sees them." })));
 }
 
@@ -14018,7 +14076,7 @@ async function openReceipt(r) {
     b.update(ref("wfReceiptCosts", r.id), { status, vendor: vendor.value.trim(), date: date.value, jobNumber: jn, lines: L, subtotal: sub, taxes: taxes.filter((x) => x.name || x.amount != null), total, paymentMethod: pay.value.trim(), updatedAt: now });
     const u = { status, vendor: vendor.value.trim(), date: date.value, jobNumber: jn, reviewedAt: now, reviewedBy: S.me.name || "", updatedAt: now };
     if (note != null) u.reviewNote = note;
-    if (status === "rejected" && r.truckId && (r.truckApplied || []).length && !r.truckUndone && confirm(`Take the ${r.truckApplied.length} item${r.truckApplied.length === 1 ? "" : "s"} back off ${r.truckName}?`)) {
+    if (status === "rejected" && r.truckId && (r.truckApplied || []).length && !r.truckUndone && (await uiConfirm(`Take the ${r.truckApplied.length} item${r.truckApplied.length === 1 ? "" : "s"} back off ${r.truckName}?`))) {
       r.truckApplied.forEach((a) => b.update(fb.doc(db, "trucks", r.truckId, "lines", a.lineId), { qty: fb.increment(-num(a.qty)), updatedAt: now })); u.truckUndone = true; }
     b.update(ref("wfReceipts", r.id), u);
     try { await b.commit(); closeSheet(); toast(status === "approved" ? "Approved" : status === "rejected" ? "Rejected" : "Saved"); } catch (e) { toast(errText(e)); }
@@ -14032,7 +14090,7 @@ async function openReceipt(r) {
     h("p", { class: "note", text: `Read by ${r.readBy === "claude" ? "Claude from the picture" : "typing (no amounts were read): fill them in from the picture"}. Job costing uses the subtotal (before tax).` }),
     h("div", { class: "rc-qb" }, el("b", null, "QuickBooks"), el("span", "tag", "Not synced"), el("small", "t2", "QuickBooks sync isn't turned on yet. Receipts keep this status so they can be synced later.")),
     h("div", { class: "actions" },
-      r.status !== "rejected" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it rejected? (the sender sees this)"); if (why != null) save("rejected", why.trim()); } }, "Reject") : null,
+      r.status !== "rejected" ? h("button", { class: "secondary", type: "button", onclick: async () => { const why = (await uiPrompt("Why is it rejected? (the sender sees this)")); if (why != null) save("rejected", why.trim()); } }, "Reject") : null,
       h("button", { class: "secondary", type: "button", onclick: () => save(r.status) }, "Save"),
       r.status !== "approved" ? h("button", { class: "primary", type: "button", onclick: () => save("approved") }, "Approve") : null)]);
 }
@@ -14227,7 +14285,7 @@ function siForm(i, file) {
     if (!L.length || L.some((l) => l.p == null)) { toast("Add at least one line, each with a price."); return; }
     const key = siKey(co), no = invNo.value.trim(), known = cos.find((c) => c.key === key);
     const coName = known && !(i && i.companyKey === key) ? known.name : co;  // same company typed differently: keep one spelling
-    if (no && (S.si || []).some((x) => x.id !== (i && i.id) && x.companyKey === key && siKey(x.invoiceNo) === siKey(no)) && !confirm(`There's already an invoice ${no} from ${co}. Save this one anyway?`)) return;
+    if (no && (S.si || []).some((x) => x.id !== (i && i.id) && x.companyKey === key && siKey(x.invoiceNo) === siKey(no)) && !(await uiConfirm(`There's already an invoice ${no} from ${co}. Save this one anyway?`))) return;
     const subtotal = r2(L.reduce((n, l) => n + l.q * l.p, 0)), tx = tax.value === "" ? 0 : r2(num(tax.value)), now = Date.now();
     L.forEach((l) => { l.a = r2(l.q * l.p); });
     const data = { company: coName, companyKey: key, invoiceNo: no, date: date.value, lines: L, subtotal, tax: tx, total: r2(subtotal + tx), note: note.value.trim(), updatedAt: now };
@@ -14270,12 +14328,12 @@ function openSupInv(i0) {
     el("div", "section-title", "Lines"), h("div", { class: "rows" }, ...rows),
     h("div", { class: "spi-sums" }, h("div", {}, el("span", null, "Subtotal"), el("b", null, money(i.subtotal))), h("div", {}, el("span", null, "Tax"), el("b", null, money(i.tax))), h("div", { class: "spi-tot" }, el("span", null, "Total"), el("b", null, money(i.total)))),
     h("div", { class: "actions spi-acts" },
-      h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!confirm(`Delete invoice ${i.invoiceNo || ""} from ${i.company}? The file goes too.`)) return;
+      h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete invoice ${i.invoiceNo || ""} from ${i.company}? The file goes too.`))) return;
         try { await siDropFile(i.id, "o", i.file.chunks); if (i.stamped) await siDropFile(i.id, "s", i.stamped.chunks); await fb.deleteDoc(ref("wfSupInv", i.id)); closeSheet(); toast("Deleted"); } catch (e) { toast(errText(e)); } } }, "Delete"),
-      i.status === "approved" ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm("Move it back to Pending? The stamped copy is removed.")) return;
+      i.status === "approved" ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm("Move it back to Pending? The stamped copy is removed."))) return;
         try { if (i.stamped) await siDropFile(i.id, "s", i.stamped.chunks); } catch (e) {} setStatus({ status: "pending", stamped: null, approvedAt: null, approvedBy: "", approvedUid: "" }, "Back in Pending"); } }, "Undo approval") : null,
       i.status !== "approved" ? h("button", { class: "secondary", type: "button", onclick: () => { closeSheet(); siForm(i, null); } }, "Edit") : null,
-      i.status === "pending" ? h("button", { class: "secondary", type: "button", onclick: () => { const why = prompt("Why is it rejected? (for your records)"); if (why != null) setStatus({ status: "rejected", reviewNote: why.trim() }, "Rejected"); } }, "Reject") : null,
+      i.status === "pending" ? h("button", { class: "secondary", type: "button", onclick: async () => { const why = (await uiPrompt("Why is it rejected? (for your records)")); if (why != null) setStatus({ status: "rejected", reviewNote: why.trim() }, "Rejected"); } }, "Reject") : null,
       i.status === "rejected" ? h("button", { class: "secondary", type: "button", onclick: () => setStatus({ status: "pending", reviewNote: "" }, "Back in Pending") }, "Move to Pending") : null,
       i.status !== "approved" ? approve : null)]);
 }
@@ -14622,7 +14680,7 @@ async function tcPunchOut(btn) {
   const p = tcOpen(); if (!p) return;
   if (p.date < dayKey()) { tcForgotSheet(p, true); return; }
   const at = Date.now();
-  if (!confirm(`Punch out now (${tcClock(at)})?`)) return;
+  if (!(await uiConfirm(`Punch out now (${tcClock(at)})?`))) return;
   if (btn) { btn.disabled = true; btn.textContent = "Punching out…"; }
   const pos = await tcPosition(8000);
   tcClose(p, at, pos.err ? {} : { outLoc: { lat: pos.lat, lng: pos.lng, acc: pos.acc }, outDist: p.inLoc ? tcDist(pos, p.inLoc) : null });
@@ -14800,7 +14858,7 @@ function tcEditSheet(p) {
     h("div", { class: "fields" }, fresh ? h("label", { class: "full" }, "Person", who) : null, h("label", { class: "full" }, "Date", date), field("Punched in", tin), field("Punched out", tout), field("Lunch", lunch), field("Job #", jobNo), jobList,
       h("label", { class: "full" }, fresh ? "Why it's being added (goes on file)" : "Reason for the change (goes on file)", note)), err,
     h("div", { class: "actions" },
-      p && isAdmin() ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`)) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
+      p && isAdmin() ? h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete ${p.name}'s punch on ${fmtDay(p.date)}?`))) return; await fb.deleteDoc(ref("punches", p.id)).catch((e) => toast(errText(e))); S.tcOld = {}; closeSheet(); toast("Punch deleted"); render(); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const u = fresh ? S.users.find((x) => x.id === who.value) : null;
@@ -14813,7 +14871,7 @@ function tcEditSheet(p) {
         const lm = outAt == null ? 0 : lunch.value === "auto" ? tcLunch(inAt, outAt) : +lunch.value;
         const now = Date.now(), edit = { at: now, by: S.me.name, note: note.value.trim() + (p ? ` (was ${tcClock(p.inAt)} – ${p.outAt ? tcClock(p.outAt) : "still in"}${p.date !== date.value ? " on " + p.date : ""}, lunch ${p.lunchMin || 0} min)` : "") };
         const jn = jcCleanNo(jobNo.value), jnWas = tcJobOf(p);
-        if (jn && S.jbLoaded && S.jobBook.length && !S.jobBook.some((j) => jbSamePo(j.jobNumber, jn)) && !confirm(`Job ${jn} isn't in the Job List. Save it anyway?`)) return;
+        if (jn && S.jbLoaded && S.jobBook.length && !S.jobBook.some((j) => jbSamePo(j.jobNumber, jn)) && !(await uiConfirm(`Job ${jn} isn't in the Job List. Save it anyway?`))) return;
         if (p && jn !== jnWas) edit.note += ` (job ${jnWas || "none"} → ${jn || "none"})`;
         const data = { date: date.value, inAt, outAt, lunchMin: lm, workedMin: outAt == null ? null : Math.max(0, Math.round((outAt - inAt) / 60e3) - lm), status: outAt == null ? "open" : "closed", updatedAt: now };
         try {
@@ -15033,7 +15091,7 @@ function langRow() {
   const cur = window.I18N ? I18N.lang : "en";
   return h("div", { class: "lang-pick" }, el("div", "section-title", "Language"),
     h("div", { class: "chips", "data-notr": "" }, ...LANG_CODES.map((l) => h("button", { class: "chip", type: "button", lang: l, "aria-pressed": String(cur === l), onclick: () => langPick(l) }, { en: "English", fr: "Français", es: "Español" }[l]))),
-    tapSoundRow(), callAppRow());
+    tapSoundRow(), callAppRow(), sheetDigRow());
 }
 // ---- Button sounds (v144): a short "access granted" double beep on every button press.
 // On unless someone turns it off; each device remembers its own choice. Made in code: no sound files.
@@ -15291,7 +15349,7 @@ function renderSubJob(view) {
     ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
       h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.photo), k) }, h("img", { src: p.photo, alt: "", loading: "lazy" })),
       el("small", null, `${p.by || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
-      (p.uid === S.user.uid || office) ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!confirm("Delete this photo?")) return; await fb.deleteDoc(fb.doc(db, "subJobs", j.id, "photos", p.id)).catch((e) => toast(errText(e))); } }, "×") : null)))
+      (p.uid === S.user.uid || office) ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!(await uiConfirm("Delete this photo?"))) return; await fb.deleteDoc(fb.doc(db, "subJobs", j.id, "photos", p.id)).catch((e) => toast(errText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: !S.sjPhotosLoaded ? "Loading photos…" : office ? "No photos yet." : "Post photos as you work: before, during and after." })));
   // Details
   const kv = (k, v) => v ? [h("dt", { text: k }), h("dd", {}, v)] : [];
@@ -15313,7 +15371,7 @@ function renderSubJob(view) {
   view.append(h("div", { class: "btn-row sj-actions" },
     office ? h("button", { class: "primary", type: "button", onclick: () => openSubJobForm(j) }, "Edit job") : null,
     !office && j.status === "started" ? h("button", { class: "primary", type: "button", onclick: async () => {
-      const left = sc.n - sc.d; if (!confirm(left ? `${left} scope item${left === 1 ? " isn't" : "s aren't"} ticked off. Mark the job done anyway?` : "Mark this job as done?")) return;
+      const left = sc.n - sc.d; if (!(await uiConfirm(left ? `${left} scope item${left === 1 ? " isn't" : "s aren't"} ticked off. Mark the job done anyway?` : "Mark this job as done?"))) return;
       try { await fb.updateDoc(ref("subJobs", j.id), { status: "done", doneAt: Date.now(), updatedAt: Date.now() }); toast("Marked as done"); } catch (e) { toast(errText(e)); } } }, "Mark job done") : null,
     !office && j.status !== "cancelled" ? h("button", { class: j.status === "done" ? "primary" : "secondary", type: "button", onclick: () => openSubInvoiceForm(null, j) }, "Create invoice") : null));
 }
@@ -15476,7 +15534,7 @@ function openSubJobForm(j) {
       h("label", {}, "Start", start), h("label", {}, "Arrival time", arrive), h("label", {}, "Due", due), h("label", {}, "Agreed price (before HST)", amt), j ? h("label", {}, "Status", status) : null,
       h("label", {}, "Office contact", cn), h("label", {}, "Contact phone", cp), h("label", { class: "full" }, "Scope checklist (they tick these off)", items), h("label", { class: "full" }, "Other details", scope)), err,
     h("div", { class: "actions" },
-      j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm("Delete this job? The subcontractor will no longer see it.")) return; await fb.deleteDoc(ref("subJobs", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
+      j ? h("button", { class: "danger", type: "button", onclick: async () => { if (!(await uiConfirm("Delete this job? The subcontractor will no longer see it."))) return; await fb.deleteDoc(ref("subJobs", j.id)).catch((e) => toast(errText(e))); closeSheet(); toast("Deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
         const u = subs.find((x) => x.id === sub.value);
         if (!u) { err.textContent = "Choose the subcontractor."; err.hidden = false; return; }
@@ -16102,7 +16160,7 @@ function openFuelForm(t, x) {
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: x ? "Fill-up" : "Log a fill-up" }), x ? h("p", { class: "note", text: `${x.name || ""}${x.source === "import" ? " · from fuel card import" : ""}` }) : null,
     h("div", { class: "fields" }, t && !office ? null : field("Truck", truck, "full"), field("Date", date), field("Litres", litres), field("Total cost (CAD $, tax in)", cost), field("Odometer", odo), field("Note", note, "full")), err,
-    h("div", { class: "actions" }, x && office ? h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm("Delete this fill-up?")) return; try { await fb.deleteDoc(ref("fuelLogs", x.id)); prForget("fuelLogs"); closeSheet(); render(); } catch (e) { toast(errText(e)); } } }, "Delete") : null,
+    h("div", { class: "actions" }, x && office ? h("button", { class: "danger", type: "button", onclick: async () => { if (!(await uiConfirm("Delete this fill-up?"))) return; try { await fb.deleteDoc(ref("fuelLogs", x.id)); prForget("fuelLogs"); closeSheet(); render(); } catch (e) { toast(errText(e)); } } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async (ev) => {
         const tr = S.trucks.find((y) => y.id === (t && !office ? t.id : truck.value));

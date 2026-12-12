@@ -88,6 +88,8 @@ module.exports = function makeSheets({ db, KEY, TZ }) {
   async function read(me, body) {
     const m = /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.file || ""));
     if (!m) throw fail(400, "That isn't a photo or a PDF.");
+    const set = (await db.collection("wfSettings").doc("sheets").get()).data() || {};
+    if (set.digitize !== true) throw fail(403, "Sheet digitizing is off. Upload it as it is.", "off");
     if (m[2].length > MAX_FILE) throw fail(413, "The file is too big. Use a smaller photo or a PDF under 5 MB.");
     if (!keyVal()) throw fail(503, "Sheet reading isn't set up yet. Upload it as it is.", "nokey");
     const uref = db.collection("wfSheetUsage").doc(`${me.uid}_${today()}`);

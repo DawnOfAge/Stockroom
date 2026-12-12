@@ -1,4 +1,4 @@
-// stockroom-rules v121: check this line in the Firebase console to see which version is live.
+// stockroom-rules v122: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -313,6 +313,11 @@ service cloud.firestore {
     match /wfSettings/{id} {
       allow read: if isAdmin();
       allow create, update: if isAdmin() && id == 'main' && okWfSettings();
+      // v122: the Job Work Sheet digitizing switch (each read costs about 15 cents).
+      allow create, update: if isAdmin() && id == 'sheets'
+        && request.resource.data.keys().hasOnly(['digitize', 'updatedAt', 'updatedBy'])
+        && request.resource.data.digitize is bool && request.resource.data.updatedAt is int
+        && request.resource.data.updatedBy is string && request.resource.data.updatedBy.size() <= 80;
       allow delete: if false;
     }
     match /wfItems/{id} {

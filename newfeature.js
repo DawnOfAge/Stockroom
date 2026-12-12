@@ -850,7 +850,7 @@ function draw() {
   root.append(h("div", { class: "nf-top" },
     h("div", { class: "nf-top-row" }, h("div", { class: "nf-brand" }, el("span", "nf-logo", "W"), h("div", {}, el("b", null, "Workflow"), el("small", null, "Clients, quotes, jobs and billing"))),
       h("div", { class: "nf-top-acts" }, el("span", "nf-sandbox", "Sandbox · sample data on this device"), modeSeg, asSel,
-        btn("Reset", () => { if (!confirm("Put the sample data back? Everything you did in the sandbox is cleared.")) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office", mode: "sandbox" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
+        btn("Reset", async () => { if (!(await uiConfirm("Put the sample data back? Everything you did in the sandbox is cleared."))) return; db = fullSample(); save(); ui = { tab: "clients", stack: [], as: "office", mode: "sandbox" }; draw(); C.toast("Sample data reset: 1,000 test clients"); }, "ghost", { icon: "refresh" }))),
     office() ? h("nav", { class: "nf-nav" }, ...TABS.map(([k, l, i]) => h("button", { class: "nf-nav-i" + (ui.tab === k ? " on" : ""), type: "button", onclick: () => tab(k) }, ico(i), el("span", null, l)))) : null));
   const body = h("div", { class: "nf-body" }); root.append(body);
   const top = ui.stack[ui.stack.length - 1]; if (!top || top.type !== "ljob") ui.jcSeen = null;
@@ -960,7 +960,7 @@ function quotePage(v, q) {
   const acts = [];
   if (!locked) acts.push(btn(q.status === "changes" ? "New version" : "Edit lines", () => editQuoteLines(q), "secondary", { icon: "edit" }));
   if (q.status === "draft" || q.status === "changes") acts.push(btn("Mark as sent", () => run(() => A.sendQuote(db, q)), "primary", { disabled: !ver.lines.length }));
-  if (q.status === "sent") acts.push(btn("Changes requested", () => { const n = prompt("What changes did the client ask for?"); if (n) run(() => A.requestChanges(db, q, n)); }, "secondary"), btn("Mark approved", () => approveSheet(q), "primary", { icon: "check" }));
+  if (q.status === "sent") acts.push(btn("Changes requested", async () => { const n = (await uiPrompt("What changes did the client ask for?")); if (n) run(() => A.requestChanges(db, q, n)); }, "secondary"), btn("Mark approved", () => approveSheet(q), "primary", { icon: "check" }));
   if (q.status === "approved") { if (!dep) acts.push(btn("Record deposit", () => run(() => A.recordDeposit(db, q, q.approved.deposit.amount)), "secondary", { icon: "dollar" })); acts.push(btn("Convert to jobs", () => convertSheet(q), "primary", { icon: "brief" })); }
   v.append(recHead({ type: "quotes", title: qLabel(q), eyebrow: q.source ? "Quote · synced from Jobber" : "Quote", badges: [badge(q.status), el("span", "nf-ver", q.approved ? `v${q.approved.v} approved` : `v${ver.v}`)], sub: where(q), actions: acts,
     kpis: [["Total", $m(sums.total)], ["Subtotal", $m(sums.subtotal)], ["Deposit", q.approved ? `${$m(q.approved.deposit.amount)}` : "—", q.approved ? `${q.approved.deposit.pct}% · ${dep ? "received" : "not received"}` : null, q.approved && !dep ? "warn" : ""], ["Jobs created", String(q.jobIds.length)]] }));
@@ -984,7 +984,7 @@ function jobPage(v, j) {
   const mat = db.materials.filter((m) => m.jobId === j.id), matCost = r2(mat.reduce((n, m) => n + (m.kind === "issue" ? 1 : -1) * m.qty * m.unitCost, 0));
   const done = vs.filter((x) => x.completedAt).length, margin = budget && (lab || matCost) ? Math.round(100 * (budget - lab - matCost) / budget) : null;
   const invs = db.invoices.filter((i) => i.jobIds.includes(j.id)), dep = j.quoteId && A.depositLeft(db, j.quoteId);
-  const completeBtn = j.status === "open" ? btn("Complete job", () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !confirm("Some stages aren't completed. Complete the job anyway?")) return; if (!j.checklist.every((c) => c.by) && !confirm("The closeout checklist isn't signed off. Complete anyway?")) return; if (!j.signoff && !confirm("The client hasn't signed off on the work. Complete anyway?")) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
+  const completeBtn = j.status === "open" ? btn("Complete job", async () => { if (!(vs.length && vs.every((x) => x.completedAt)) && !(await uiConfirm("Some stages aren't completed. Complete the job anyway?"))) return; if (!j.checklist.every((c) => c.by) && !(await uiConfirm("The closeout checklist isn't signed off. Complete anyway?"))) return; if (!j.signoff && !(await uiConfirm("The client hasn't signed off on the work. Complete anyway?"))) return; run(() => A.completeJob(db, j)); }, "ghost", { icon: "check" }) : null;
   v.append(recHead({ type: "jobs", title: j.title, eyebrow: `${jLabel(j)} · internal number`, badges: [badge(j.status), jl && jl.state !== "valid" ? badge("loc_" + jl.state) : null, j.readyForInvoicing && billed < budget ? badge("ready") : null, j.kind === "recurring" ? badge("recurring") : null, j.source ? badge("jobber") : null], sub: where(j),
     actions: [completeBtn, btn("Add stage", () => stageSheet(j), "secondary", { icon: "layers" }), btn("New invoice", () => invoiceSheet(j), "primary", { icon: "receipt" })],
     kpis: [["Contract value", $m(budget), cos.some((c) => c.status !== "draft") ? "incl. change orders" : null], ["Stages", `${done} of ${vs.length}`, vs.length && done < vs.length ? (vs.find((x) => !x.completedAt) || {}).name + " next" : null], ["Invoiced", $m(billed), budget ? Math.round(100 * billed / budget) + "% of contract" : null], ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? "no costs yet" : `${$m(budget - lab - matCost)} profit`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
@@ -1026,7 +1026,7 @@ const clientMsg = (j, x) => { const p = get("properties", j.propertyId) || {}, c
 
 function visitPage(v, x) {
   const j = get("jobs", x.jobId) || {}, all = stagesOf(db, x.jobId), n = all.findIndex((y) => y.id === x.id) + 1, left = x.checklist.filter((c) => !c.done).length;
-  const finish = () => { if (left && !confirm(`${left} checklist item${left === 1 ? " is" : "s are"} still open. Complete the stage anyway?`)) return; run(() => A.completeStage(db, x, true)); };
+  const finish = async () => { if (left && !(await uiConfirm(`${left} checklist item${left === 1 ? " is" : "s are"} still open. Complete the stage anyway?`))) return; run(() => A.completeStage(db, x, true)); };
   v.append(recHead({ type: "visits", title: x.name, eyebrow: `Stage ${n} of ${all.length}${j.number ? " · " + jLabel(j) : ""}`, badges: [badge(visitState(x))], sub: [j.id ? link("jobs", j.id, j.title) : null, ...where(j).slice(1)],
     actions: [!x.confirmedAt && x.date ? btn("Client confirmed", () => run(() => { x.confirmedAt = Date.now(); audit(db, "visit", x.id, `Client confirmed the ${x.name.toLowerCase()} date`); }), "secondary", { icon: "check" }) : null, !x.completedAt ? btn("Complete stage", finish, "primary", { icon: "check" }) : null],
     kpis: [["Date", x.date ? fmtD(x.date) : "Not scheduled"], ["Crew", x.crewId ? crewName(x.crewId) : "Not assigned"], ["Checklist", x.checklist.length ? chkCount(x) : "—", left && x.checklist.length ? `${left} open` : x.checklist.length ? "all done" : null, x.checklist.length && !left ? "ok" : ""], ["Client window", x.arrival || "—"]] }));
@@ -1046,7 +1046,7 @@ function visitPage(v, x) {
 function invoicePage(v, i) {
   const b = A.invBalance(db, i), pays = db.payments.filter((p) => p.kind === "payment" && p.applied.some((a) => a.invoiceId === i.id)), c = get("clients", i.clientId) || { billing: {} }, p = get("properties", i.propertyId) || {};
   v.append(recHead({ type: "invoices", title: iLabel(i), eyebrow: `Invoice · ${i.kind === "final" ? "final" : "progress"}${i.source ? " · from Jobber" : ""}`, badges: [badge(invState(i))], sub: where(i),
-    actions: [!i.issuedAt ? btn("Issue invoice", () => run(() => A.issueInvoice(db, i)), "primary", { icon: "receipt" }) : null, i.issuedAt && b.due > 0 ? btn("Record payment", () => { const a = prompt("Amount received", String(b.due)); if (a) run(() => A.recordPayment(db, i, Number(a))); }, "primary", { icon: "dollar" }) : null],
+    actions: [!i.issuedAt ? btn("Issue invoice", () => run(() => A.issueInvoice(db, i)), "primary", { icon: "receipt" }) : null, i.issuedAt && b.due > 0 ? btn("Record payment", async () => { const a = (await uiPrompt("Amount received", String(b.due))); if (a) run(() => A.recordPayment(db, i, Number(a))); }, "primary", { icon: "dollar" }) : null],
     kpis: [["Invoice total", $m(i.total)], ["Deposit applied", $m(b.dep)], ["Paid", $m(b.paid)], ["Balance due", $m(Math.max(0, b.due)), null, b.due > 0 ? "warn" : "ok"]] }));
   const doc = h("div", { class: "nf-doc" },
     h("div", { class: "nf-doc-top" }, h("div", {}, el("span", "nf-label", "Bill to"), el("b", null, c.name), el("span", null, [c.billing.street, c.billing.city, c.billing.postal].filter(Boolean).join(", "))),
@@ -1060,9 +1060,9 @@ function invoicePage(v, i) {
   v.append(layout([panel("Invoice", { icon: "receipt", sub: "Linked to the jobs below, never matched by client name." }, doc)],
     [panel("Billing events", { icon: "clock", sub: "Each step is recorded separately" }, h("ol", { class: "nf-timeline" }, ...ev.map(([l, at]) => h("li", { class: at ? "on" : "" }, el("b", null, l), el("small", null, at ? fmtW(at) : "Not yet"))))), tracker("invoices", i), sideActivity([i.id, ...pays.map((x) => x.id)])]));
 }
-function mergeAsk(co) {
+async function mergeAsk(co) {
   const j = get("jobs", co.jobId), total = co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0);
-  if (!confirm(`Merge change order #${co.number} (${$m(total)}) into ${j.title}'s lines?\n\nThe contract value stays ${$m(A.jobBudget(db, j))}. Invoices, payments and deposits don't change. The change order stays on file as the signed record, and you can undo the merge.`)) return;
+  if (!(await uiConfirm(`Merge change order #${co.number} (${$m(total)}) into ${j.title}'s lines?\n\nThe contract value stays ${$m(A.jobBudget(db, j))}. Invoices, payments and deposits don't change. The change order stays on file as the signed record, and you can undo the merge.`))) return;
   run(() => A.mergeCO(db, co)); C.toast(`Change order #${co.number} merged into the job lines`);
 }
 function coPage(v, co) {
@@ -1162,7 +1162,7 @@ function settingsTab(v) {
 // E.st() current settings, E.cat() line items [{ id, name, price, unit }], E.commit(fn(settings), note) saves a change, E.side extra side panels.
 const SBX = { st: () => db.settings, cat: () => db.catalog, commit: (f, note) => run(() => { f(db.settings); if (note) audit(db, "settings", "", note); }),
   side: () => [panel("Test data", { icon: "db", sub: "Everything is made up and stays on this device" }, kv([["Clients", db.clients.length.toLocaleString("en-CA")], ["Jobs", db.jobs.length.toLocaleString("en-CA")], ["Stages", db.visits.length.toLocaleString("en-CA")], ["Invoices", db.invoices.length.toLocaleString("en-CA")]]),
-      h("div", { class: "nf-acts" }, btn("1,000 test clients", () => { if (!confirm("Replace the sandbox with 1,000 test clients? What you did here is cleared.")) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", () => { if (!confirm("Replace the sandbox with the small 2-client sample?")) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
+      h("div", { class: "nf-acts" }, btn("1,000 test clients", async () => { if (!(await uiConfirm("Replace the sandbox with 1,000 test clients? What you did here is cleared."))) return; db = fullSample(); save(); draw(); C.toast("1,000 test clients loaded"); }, "secondary"), btn("Small sample", async () => { if (!(await uiConfirm("Replace the sandbox with the small 2-client sample?"))) return; db = seed(); save(); draw(); C.toast("Small sample loaded"); }, "ghost"))),
     callout("info", "lock", el("p", null, "In the real app only admins can change these, and everyone shares the same settings."))] };
 // Live stages use the checklists built in the app (Admin Tools › Checklists), by id. The sandbox keeps its own text checklists.
 const ckQs = (c) => (c.items || []).filter((q) => q.type !== "heading" && q.type !== "info");
@@ -1208,7 +1208,7 @@ function stageDefSheet(E, x) {
   const st = E.st(), name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), list = h("textarea", { rows: "8", placeholder: "One checklist item per line" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) }); list.value = x ? x.checklist.join("\n") : "";
   const save1 = () => { const n = name.value.trim(), items = list.value.split("\n").map((t) => t.trim()).filter(Boolean).slice(0, 40); if (!n) return C.toast("Give the stage a name.");
     C.closeSheet(); E.commit((S2) => { const y = x && S2.stages.find((z) => z.id === x.id); if (y) Object.assign(y, { name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); else S2.stages.splice(Math.max(0, S2.stages.length - 1), 0, { id: nid("st"), name: n.slice(0, 80), checklist: items, needsLocate: dig.checked }); }, `Stage "${n}" ${x ? "updated" : "added"} (${items.length} checks)`); };
-  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }, `Stage "${x.name}" deleted`); } }, "Delete") : null;
+  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`))) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }, `Stage "${x.name}" deleted`); } }, "Delete") : null;
   C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name), h("label", { class: "full" }, "Checklist (one item per line)", list)), h("label", { class: "check" }, dig, " This stage digs: it needs a valid locate before it can be completed"),
     el("p", "note", "Jobs that already have this stage keep the checklist they were given."), h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
@@ -1224,7 +1224,7 @@ function stageCkSheet(E, x) {
   const save1 = () => { const n = name.value.trim(); if (!n) return C.toast("Give the stage a name."); const ids = [...on].filter((id) => all.some((c) => c.id === id));   // in the order picked; a deleted checklist drops off when the stage is saved
     C.closeSheet(); E.commit((S2) => { const y = x && S2.stages.find((z) => z.id === x.id), d = { name: n.slice(0, 80), checklistIds: ids, checklist: [], needsLocate: dig.checked };
       if (y) Object.assign(y, d); else S2.stages.splice(Math.max(0, S2.stages.length - 1), 0, Object.assign({ id: nid("st") }, d)); }); };
-  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`)) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }); } }, "Delete") : null;
+  const del = x && x.id !== st.fallback ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete the "${x.name}" stage? Jobs that already have it keep it.`))) return; C.closeSheet(); E.commit((S2) => { S2.stages = S2.stages.filter((y) => y.id !== x.id); S2.workTypes.forEach((w) => { w.stages = w.stages.filter((id) => id !== x.id); }); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: x ? "Edit stage" : "New stage" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Stage name", name)),
     el("div", "section-title", "Checklists the crew fills in for this stage"), el("p", "note", "From Admin Tools › Checklists. Pick one or more; on the job they come in the order you tick them."), all.length > 6 ? h("div", { class: "fields" }, h("label", { class: "full" }, "Find a checklist", q)) : null, box,
     h("button", { class: "linkish", type: "button", onclick: () => { C.closeSheet(); C.openChecklists(); } }, "Build a new checklist in Admin Tools ›"),
@@ -1242,7 +1242,7 @@ function workTypeSheet(E, w) {
     if (!n || !m.length || !ids.length) return C.toast("Give it a name, at least one word to match and at least one stage.");
     const its = items.filter((x) => x.qty > 0 && cat.some((c) => c.id === x.itemId)); C.closeSheet();
     E.commit((S2) => { const y = w && S2.workTypes.find((z) => z.id === w.id); if (y) Object.assign(y, { name: n, match: m, stages: ids, items: its }); else S2.workTypes.push({ id: nid("wt"), name: n, match: m, stages: ids, items: its }); }, `Work type "${n}" ${w ? "updated" : "added"}`); };
-  const del = w ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete the "${w.name}" work type?`)) return; C.closeSheet(); E.commit((S2) => { S2.workTypes = S2.workTypes.filter((y) => y.id !== w.id); }, `Work type "${w.name}" deleted`); } }, "Delete") : null;
+  const del = w ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete the "${w.name}" work type?`))) return; C.closeSheet(); E.commit((S2) => { S2.workTypes = S2.workTypes.filter((y) => y.id !== w.id); }, `Work type "${w.name}" deleted`); } }, "Delete") : null;
   C.openSheet([h("h2", { text: w ? "Edit work type" : "New work type" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Line items containing (comma between words)", words)),
     el("p", "note", "Stages it adds (they run in stage-library order):"), ...boxes.map(({ x, b }) => h("label", { class: "check" }, b, " " + x.name)),
     el("div", "section-title", "Quote template"), el("p", "note", "Line items a new quote can start from for this kind of work. Prices come from the line item list on the day you use it."), ibox, addIt,
@@ -1281,7 +1281,7 @@ function itemSheet(c) {
     const clean = mats.filter((m) => m.qty > 0), wty = { term: wterm.value, years: wterm.value === "years" ? Math.max(1, Number(wyears.value) || 1) : 0, transferable: wterm.value !== "none" && wtr.checked }; C.closeSheet();
     run(() => { if (c) { const was = c.price; Object.assign(c, { name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean, warranty: wty }); audit(db, "settings", "", `Line item "${n}" updated${was !== c.price ? ` (${$m(was)} → ${$m(c.price)})` : ""}`); }
       else { db.catalog.push({ id: nid("cat"), name: n, unit: unit.value.trim() || "ea", price: r2(p), desc: desc.value.trim(), materials: clean, warranty: wty }); audit(db, "settings", "", `Line item "${n}" added`); } }); };
-  const del = c ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Delete "${c.name}" from the master list? Quotes and jobs that already have it keep their lines.`)) return; C.closeSheet(); run(() => { db.catalog = db.catalog.filter((x) => x !== c); audit(db, "settings", "", `Line item "${c.name}" deleted`); }); } }, "Delete") : null;
+  const del = c ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete "${c.name}" from the master list? Quotes and jobs that already have it keep their lines.`))) return; C.closeSheet(); run(() => { db.catalog = db.catalog.filter((x) => x !== c); audit(db, "settings", "", `Line item "${c.name}" deleted`); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: c ? "Edit line item" : "New line item" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Unit", unit), h("label", {}, "Price per unit", price), h("label", { class: "full" }, "Description", desc)),
     el("p", "note", "Materials one unit uses (decimals are fine, e.g. 0.14 roll per ft):"), box, addMat, cost,
     el("div", "section-title", "Warranty"), h("div", { class: "fields" }, h("label", {}, "Term", wterm), h("label", {}, "Years (if not lifetime)", wyears)), h("label", { class: "check" }, wtr, " Transfers to a new owner if the house is sold"),
@@ -1302,7 +1302,7 @@ function materialSheet(m) {
   const save1 = () => { const n = name.value.trim(); if (!n || cost.value === "") return C.toast("Give the material a name and a cost."); C.closeSheet();
     run(() => { if (m) Object.assign(m, { name: n, unit: unit.value.trim() || "ea", cost: r2(Number(cost.value)) }); else S2.materials.push({ id: nid("mat"), name: n, unit: unit.value.trim() || "ea", cost: r2(Number(cost.value)) }); audit(db, "settings", "", `Material "${n}" ${m ? "updated" : "added"}`); }); };
   const used = m ? db.catalog.filter((c) => c.materials.some((x) => x.matId === m.id)) : [];
-  const del = m ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(used.length ? `"${m.name}" is used by ${used.length} line item(s). Delete it and take it off those items?` : `Delete "${m.name}"?`)) return; C.closeSheet(); run(() => { S2.materials = S2.materials.filter((x) => x !== m); db.catalog.forEach((c) => { c.materials = c.materials.filter((x) => x.matId !== m.id); }); audit(db, "settings", "", `Material "${m.name}" deleted`); }); } }, "Delete") : null;
+  const del = m ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(used.length ? `"${m.name}" is used by ${used.length} line item(s). Delete it and take it off those items?` : `Delete "${m.name}"?`))) return; C.closeSheet(); run(() => { S2.materials = S2.materials.filter((x) => x !== m); db.catalog.forEach((c) => { c.materials = c.materials.filter((x) => x.matId !== m.id); }); audit(db, "settings", "", `Material "${m.name}" deleted`); }); } }, "Delete") : null;
   C.openSheet([h("h2", { text: m ? "Edit material" : "New material" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Unit", unit), h("label", {}, "Cost per unit", cost)),
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save1 }, "Save"))]);
 }
@@ -1410,20 +1410,20 @@ const sigBlock = (sig, what) => h("div", { class: "nf-sig" }, sig.img ? h("img",
 function signFields(o) {
   const name = h("input", { type: "text", value: o.name || "", placeholder: "Client's full name" }), pad = sigPad();
   return { nodes: [h("div", { class: "fields" }, h("label", { class: "full" }, "Client's name", name)), pad.node],
-    read: () => { const n = name.value.trim(); if (!n) { C.toast("Enter the client's name."); return null; }
-      if (pad.empty() && !confirm("Nothing was drawn on the pad. Save with the typed name only (for example, signed on paper)?")) return null; return { name: n, img: pad.data() }; } };
+    read: async () => { const n = name.value.trim(); if (!n) { C.toast("Enter the client's name."); return null; }
+      if (pad.empty() && !(await uiConfirm("Nothing was drawn on the pad. Save with the typed name only (for example, signed on paper)?"))) return null; return { name: n, img: pad.data() }; } };
 }
 function signoffSheet(j) {
   const p = get("properties", j.propertyId) || {}, c = get("clients", j.clientId) || {}, f = signFields({ name: c.name && !/ (holdings|management|rentals|corp)/i.test(c.name) ? c.name : "" });
   C.openSheet([h("h2", { text: "Client sign-off" }), el("p", "note", `I confirm the work at ${p.street || "the property"} is complete as described below, and the site was left clean.`),
     h("ul", { class: "nf-scope" }, ...j.lines.filter((l) => (l.qty ?? 1) !== 0).map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))), ...f.nodes,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const r = f.read(); if (!r) return; C.closeSheet(); run(() => A.signOff(db, j, r.name, r.img)); C.toast("Sign-off saved. Nothing was sent."); } }, "Save sign-off"))]);
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const r = await f.read(); if (!r) return; C.closeSheet(); run(() => A.signOff(db, j, r.name, r.img)); C.toast("Sign-off saved. Nothing was sent."); } }, "Save sign-off"))]);
 }
 function coApproveSheet(co) {
   const j = get("jobs", co.jobId) || {}, f = signFields({});
   C.openSheet([h("h2", { text: `Approve change order #${co.number}` }), el("p", "note", `${j.title || ""} · adds ${$m(co.lines.reduce((n, l) => n + (lineTotal(l) || 0), 0))} before tax. The original quote isn't changed.`),
     h("ul", { class: "nf-scope" }, ...co.lines.map((l) => h("li", {}, el("span", null, l.name), el("b", null, $m(lineTotal(l) || 0))))), ...f.nodes,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const r = f.read(); if (!r) return; C.closeSheet(); run(() => A.approveCO(db, co, r.name, r.img)); } }, "Approve"))]);
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const r = await f.read(); if (!r) return; C.closeSheet(); run(() => A.approveCO(db, co, r.name, r.img)); } }, "Approve"))]);
 }
 
 // ----- Warranties
@@ -1580,7 +1580,7 @@ function sourcesSettings(v) {
 }
 function sourceSheet(name) {
   const S2 = db.settings, inp = h("input", { type: "text", value: name || "", placeholder: "e.g. Kijiji" }), n = name ? db.clients.filter((c) => c.leadSource === name).length : 0;
-  const del = name ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Remove "${name}" from the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`)) return; C.closeSheet(); run(() => { S2.leadSources = S2.leadSources.filter((x) => x !== name); audit(db, "settings", "", `Lead source "${name}" removed from the list`); }); } }, "Remove") : null;
+  const del = name ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Remove "${name}" from the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`))) return; C.closeSheet(); run(() => { S2.leadSources = S2.leadSources.filter((x) => x !== name); audit(db, "settings", "", `Lead source "${name}" removed from the list`); }); } }, "Remove") : null;
   C.openSheet([h("h2", { text: name ? "Edit lead source" : "New lead source" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", inp)), name ? el("p", "note", `Renaming updates the ${n} client${n === 1 ? "" : "s"} who have it.`) : null,
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const x = inp.value.trim(); if (!x) return C.toast("Enter a name.");
       if (x !== name && S2.leadSources.includes(x)) return C.toast("That source is already on the list."); C.closeSheet();
@@ -1603,9 +1603,9 @@ function newClientSheet() {
   const dw = dupeWatch(() => ({ name: name.value, phone: phone.value, email: email.value, street: street.value || bill.value })); [name, phone, email, street, bill].forEach((x) => x.addEventListener("input", dw.kick));
   C.openSheet([h("h2", { text: "New client (sandbox)" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "How they heard about us", src), h("label", { class: "full" }, "Billing address (where invoices go)", bill),
     el("div", "section-title full", "First property (where the work is)"), h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street)), dw.box,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => {
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => {
       if (!name.value.trim() || !street.value.trim()) { C.toast("Enter the name and the work address."); return; }
-      const dup = dw.list(); if (dup.length && !confirm(`This may already be a client: ${dup.slice(0, 3).map((d) => `${d.c.name} (${d.why.join(", ")})`).join("; ")}${dup.length > 3 ? "…" : ""}.\n\nAdd a new client anyway?`)) return;
+      const dup = dw.list(); if (dup.length && !(await uiConfirm(`This may already be a client: ${dup.slice(0, 3).map((d) => `${d.c.name} (${d.why.join(", ")})`).join("; ")}${dup.length > 3 ? "…" : ""}.\n\nAdd a new client anyway?`))) return;
       const c = { id: nid("cl"), company: COMPANY, name: name.value.trim(), phone: phone.value.trim(), email: email.value.trim(), billing: { street: bill.value.trim(), city: "", postal: "" }, leadSource: src.value || null };
       db.clients.push(c); db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: "" });
       audit(db, "client", c.id, `Client ${c.name} added`); save(); C.closeSheet(); go({ type: "clients", id: c.id }); } }, "Add client"))]);
@@ -1615,7 +1615,7 @@ function editClient(c) {
   const dw = dupeWatch(() => ({ phone: phone.value, email: email.value }), c.id); [phone, email].forEach((x) => x.addEventListener("input", dw.kick));
   C.openSheet([h("h2", { text: c.name }), h("div", { class: "fields" }, h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "Billing street", bill), h("label", { class: "full" }, "How they heard about us", src)), dw.box,
     c.source ? el("p", "note", "This client came from Jobber. Your edit is kept: if Jobber changes the same field later, the sync shows a conflict instead of overwriting you.") : null,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const dup = dw.list(); if (dup.length && !confirm(`${dup[0].c.name} has the ${dup[0].why.join(" and ").replace(/same /g, "")} too. Save anyway?`)) return;
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const dup = dw.list(); if (dup.length && !(await uiConfirm(`${dup[0].c.name} has the ${dup[0].why.join(" and ").replace(/same /g, "")} too. Save anyway?`))) return;
       c.phone = phone.value.trim(); c.email = email.value.trim(); c.billing.street = bill.value.trim(); c.leadSource = src.value || null; audit(db, "client", c.id, `${c.name}: contact details edited here`); save(); C.closeSheet(); draw(); } }, "Save"))]);
 }
 function addProperty(c) {
@@ -1623,8 +1623,8 @@ function addProperty(c) {
   const mine = () => db.properties.find((p) => p.clientId === c.id && street.value.trim() && normStreet(p.street) === normStreet(street.value)), dw = dupeWatch(() => ({ street: street.value }), c.id), own = h("div", { class: "nf-dupes" });
   street.addEventListener("input", () => { dw.kick(); const m = mine(); fill(own, ...(m ? [callout("warn", "home", el("p", null, `${c.name} already has this address: ${m.label}.`))] : [])); });
   C.openSheet([h("h2", { text: "New property for " + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", { class: "full" }, "Access notes (crews see these)", acc)), own, dw.box,
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { if (!street.value.trim()) return C.toast("Enter the street.");
-      const m = mine(), dup = dw.list(); if (m && !confirm(`${c.name} already has this address (${m.label}). Add it again?`)) return; if (!m && dup.length && !confirm(`This address is already on file for ${dup.map((d) => d.c.name).slice(0, 3).join(", ")}. Add it here too?`)) return;
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { if (!street.value.trim()) return C.toast("Enter the street.");
+      const m = mine(), dup = dw.list(); if (m && !(await uiConfirm(`${c.name} already has this address (${m.label}). Add it again?`))) return; if (!m && dup.length && !(await uiConfirm(`This address is already on file for ${dup.map((d) => d.c.name).slice(0, 3).join(", ")}. Add it here too?`))) return;
       db.properties.push({ id: nid("pr"), company: COMPANY, clientId: c.id, label: lab.value.trim() || "Property", street: street.value.trim(), city: city.value.trim(), access: acc.value.trim() }); save(); C.closeSheet(); draw(); } }, "Add"))]);
 }
 function newRequest(p) {
@@ -1646,7 +1646,7 @@ function editQuoteLines(q) {
   paint();
   const pick = h("select", {}, h("option", { value: "" }, "+ Add from the master list (today's price)"), ...db.catalog.slice().sort((a, b) => a.name.localeCompare(b.name)).map((c) => h("option", { value: c.id }, `${c.name} · ${$m(c.price)}/${c.unit}`)));
   const tpl = h("select", { "aria-label": "Start from a template" }, h("option", { value: "" }, "Start from a template…"), ...db.settings.workTypes.filter((w) => w.items && w.items.length).map((w) => h("option", { value: w.id }, `${w.name} (${w.items.length} item${w.items.length === 1 ? "" : "s"})`)));
-  tpl.addEventListener("change", () => { const w = db.settings.workTypes.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return; if (lines.length && !confirm(`Add the ${w.name} lines to the ${lines.length} already here?`)) return; lines.push(...templateLines(db, w)); paint(); });
+  tpl.addEventListener("change", async () => { const w = db.settings.workTypes.find((x) => x.id === tpl.value); tpl.value = ""; if (!w) return; if (lines.length && !(await uiConfirm(`Add the ${w.name} lines to the ${lines.length} already here?`))) return; lines.push(...templateLines(db, w)); paint(); });
   pick.addEventListener("change", () => { const c = db.catalog.find((x) => x.id === pick.value); if (c) { lines.push({ id: nid("l"), itemId: c.id, name: c.name, desc: c.desc || "", qty: 1, unit: c.price, total: null, optional: false }); paint(); } pick.value = ""; });
   C.openSheet([h("h2", { text: `${qLabel(q)} · lines` }), el("p", "note", "Name · Qty · Unit price. A new version is saved each time; earlier versions are kept."), tpl, list, pick,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { C.closeSheet(); run(() => A.reviseQuote(db, q, lines.map((l) => Object.assign(l, { total: lineTotal(l) })))); } }, "Save version"))]);
@@ -1656,7 +1656,7 @@ function approveSheet(q) {
   const opts = ver.lines.filter((l) => l.optional).map((l) => ({ l, box: h("input", { type: "checkbox" }) }));
   C.openSheet([h("h2", { text: `Approve ${qLabel(q)} v${ver.v}` }), opts.length ? el("div", "section-title", "Optional items the client accepted") : null, ...opts.map((o) => h("label", { class: "check" }, o.box, ` ${o.l.name} · ${$m(lineTotal(o.l))}`)),
     h("div", { class: "fields" }, h("label", {}, "Deposit %", dep)), el("div", "section-title", "Client signature"), ...sf.nodes, el("p", "note", "Approving freezes this version: lines, accepted options, tax, signature and deposit are stored apart from the drafts."),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const sg = sf.read(); if (!sg) return; C.closeSheet();
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const sg = await sf.read(); if (!sg) return; C.closeSheet();
       run(() => A.approveQuote(db, q, { signature: sg.name, sigImg: sg.img, acceptedIds: opts.filter((o) => o.box.checked).map((o) => o.l.id), depositPct: dep.value })); } }, "Approve"))]);
 }
 function convertSheet(q) {
@@ -1943,7 +1943,7 @@ function liveEditClient(c) {
   const dw = liveDupes(() => ({ name: name.value, phone: phone.value, email: email.value }), c.id); [name, phone, email].forEach((x) => x.addEventListener("input", dw.kick));
   C.openSheet([h("h2", { text: "Edit client" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "Billing street", bs), h("label", {}, "Billing city", bc), h("label", {}, "Postal code", bp), h("label", { class: "full" }, "Lead source", src)), dw.box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Enter the name.");
-      const d = dw.list(); if (d.length && !confirm(`${d[0].c.name} has the ${d[0].why.join(" and ").replace(/same /g, "")} too. Save anyway? (Use Merge into… if they're the same client.)`)) return;
+      const d = dw.list(); if (d.length && !(await uiConfirm(`${d[0].c.name} has the ${d[0].why.join(" and ").replace(/same /g, "")} too. Save anyway? (Use Merge into… if they're the same client.)`))) return;
       ev.currentTarget.disabled = true; try { await C.fb.updateDoc(C.fb.doc(C.db, "wfClients", c.id), stamp({ name: name.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: bs.value.trim(), city: bc.value.trim(), postal: bp.value.trim() }, leadSource: src.value })); C.closeSheet(); C.toast("Saved"); } catch (e) { ev.currentTarget.disabled = false; C.toast(e.message); } } }, "Save"))]);
 }
 function liveNewClient() {
@@ -1952,7 +1952,7 @@ function liveNewClient() {
   C.openSheet([h("h2", { text: "New client" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", {}, "Phone", phone), h("label", {}, "Email", email), h("label", { class: "full" }, "How they heard about us", src),
     el("div", "section-title full", "First property (where the work is)"), h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street)), dw.box,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Enter the name.");
-      const d = dw.list(); if (d.length && !confirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`)) return;
+      const d = dw.list(); if (d.length && !(await uiConfirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`))) return;
       ev.currentTarget.disabled = true; const fb = C.fb, b = fb.writeBatch(C.db), cr = fb.doc(fb.collection(C.db, "wfClients"));
       b.set(cr, stamp({ name: name.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: "", city: "", postal: "" }, leadSource: src.value, jobNumbers: [], source: "manual" }, true));
       if (street.value.trim()) b.set(fb.doc(fb.collection(C.db, "wfProperties")), stamp({ clientId: cr.id, label: lab.value.trim(), street: street.value.trim(), city: city.value.trim(), postal: "", access: "", jobNumbers: [], source: "manual" }, true));
@@ -1965,7 +1965,7 @@ function livePropSheet(c, p) {
   C.openSheet([h("h2", { text: (p ? "Edit property · " : "New property · ") + c.name }), h("div", { class: "fields" }, h("label", {}, "Label", lab), h("label", {}, "City", city), h("label", { class: "full" }, "Street", street), h("label", {}, "Postal code", postal), h("label", { class: "full" }, "Access notes (crews will see these)", acc)), own, dw.box,
     p && (p.jobNumbers || []).length ? el("p", "note", `Jobs at this address: ${p.jobNumbers.join(", ")}`) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!street.value.trim()) return C.toast("Enter the street.");
-      const m = mine(), d = dw.list(); if (m && !confirm(`${c.name} already has this address. Save anyway?`)) return; if (!m && d.length && !confirm(`This address is on file for ${d.map((x) => x.c.name).slice(0, 3).join(", ")}. Save it here too?`)) return;
+      const m = mine(), d = dw.list(); if (m && !(await uiConfirm(`${c.name} already has this address. Save anyway?`))) return; if (!m && d.length && !(await uiConfirm(`This address is on file for ${d.map((x) => x.c.name).slice(0, 3).join(", ")}. Save it here too?`))) return;
       const data = { label: lab.value.trim().slice(0, 80), street: street.value.trim().slice(0, 160), city: city.value.trim().slice(0, 80), postal: postal.value.trim().slice(0, 12), access: acc.value.trim().slice(0, 300) };
       ev.currentTarget.disabled = true; try { if (p) await C.fb.updateDoc(C.fb.doc(C.db, "wfProperties", p.id), stamp(data)); else await C.fb.setDoc(C.fb.doc(C.fb.collection(C.db, "wfProperties")), stamp({ clientId: c.id, ...data, jobNumbers: [], source: "manual" }, true)); C.closeSheet(); C.toast("Saved"); } catch (e) { ev.currentTarget.disabled = false; C.toast(e.message); } } }, "Save"))]);
 }
@@ -1975,7 +1975,7 @@ function liveMergeSheet(c) {
   const paint = () => { const t = q.value.toLowerCase().trim(), sug = dupesFor(lstore(), { name: c.name, phone: c.phone, email: c.email }, c.id).map((d) => d.c);
     const xs = (t ? X.clients.filter((x) => x.id !== c.id && hit([x.name, x.phone, x.email], t)) : sug).slice(0, 12);
     fill(list, ...(xs.length ? xs.map((x) => h("button", { class: "nf-pick-i", type: "button", onclick: () => doMerge(x) }, el("b", null, x.name), el("small", null, [x.phone, x.email, `${(x.jobNumbers || []).length} jobs`].filter(Boolean).join(" · ")))) : [el("p", "nf-muted", t ? "No match." : "Type a name, phone or email.")])); };
-  const doMerge = async (to) => { const tag = (x) => x.name + (x.phone || x.email ? ` (${x.phone || x.email})` : ""); if (!confirm(`Merge ${tag(c)} into ${tag(to)}?\n\n${c.name}'s ${(c.jobNumbers || []).length} jobs and ${(X.props.get(c.id) || []).length} properties move to ${to.name}. ${c.name} is kept on file, marked as merged.`)) return;
+  const doMerge = async (to) => { const tag = (x) => x.name + (x.phone || x.email ? ` (${x.phone || x.email})` : ""); if (!(await uiConfirm(`Merge ${tag(c)} into ${tag(to)}?\n\n${c.name}'s ${(c.jobNumbers || []).length} jobs and ${(X.props.get(c.id) || []).length} properties move to ${to.name}. ${c.name} is kept on file, marked as merged.`))) return;
     const fb = C.fb, b = fb.writeBatch(C.db); b.update(fb.doc(C.db, "wfClients", to.id), stamp({ jobNumbers: union(to.jobNumbers, c.jobNumbers), phone: to.phone || c.phone || "", email: to.email || c.email || "", leadSource: to.leadSource || c.leadSource || "" }));
     b.update(fb.doc(C.db, "wfClients", c.id), stamp({ mergedInto: to.id })); (X.props.get(c.id) || []).forEach((p) => b.update(fb.doc(C.db, "wfProperties", p.id), stamp({ clientId: to.id })));
     try { await b.commit(); C.closeSheet(); ui.stack = [{ type: "lclient", id: to.id }]; draw(); C.toast(`Merged into ${to.name}`); } catch (e) { C.toast(e.message); } };
@@ -2127,7 +2127,7 @@ function liveSources(v) {
 }
 function liveSourceSheet(name) {
   const st = L.settings, inp = h("input", { type: "text", value: name || "", placeholder: "e.g. Kijiji" }), n = name ? L.clients.filter((c) => !c.mergedInto && c.leadSource === name).length : 0;
-  const del = name ? h("button", { class: "secondary", type: "button", onclick: () => { if (!confirm(`Take "${name}" off the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`)) return; C.closeSheet(); saveSettings((S2) => { S2.leadSources = S2.leadSources.filter((x) => x !== name); }); } }, "Remove") : null;
+  const del = name ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!(await uiConfirm(`Take "${name}" off the list? ${n} client${n === 1 ? "" : "s"} keep it on their record.`))) return; C.closeSheet(); saveSettings((S2) => { S2.leadSources = S2.leadSources.filter((x) => x !== name); }); } }, "Remove") : null;
   C.openSheet([h("h2", { text: name ? "Edit lead source" : "New lead source" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", inp)), name && n ? el("p", "note", `Renaming changes the list only. The ${n} client${n === 1 ? "" : "s"} with "${name}" keep it as it is.`) : null,
     h("div", { class: "actions" }, del, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: () => { const x = inp.value.trim().slice(0, 80); if (!x) return C.toast("Enter a name.");
       if (x !== name && st.leadSources.includes(x)) return C.toast("That source is already on the list."); C.closeSheet(); saveSettings((S2) => { if (name) S2.leadSources = S2.leadSources.map((y) => (y === name ? x : y)); else S2.leadSources.push(x); }); } }, "Save"))]);
@@ -2205,7 +2205,7 @@ async function approveStage(s) {
   if (s.needsLocate && !stLocOk(s)) return C.toast("This stage digs and there's no valid locate for today. Record the locate on the job first.", 6000);
   const b0 = stBlocker(s); if (b0) return C.toast(`${stLabelN(b0)} isn't done yet. Approve that one first.`, 6000);
   const open = (s.checklistIds || []).filter((cid) => !ckDone(s, cid)).map((cid) => (((C.ckDefs ? C.ckDefs() : []) || []).find((c) => c.id === cid) || { name: "a checklist" }).name);
-  if (open.length && !confirm(`Not filled in yet: ${open.join(", ")}.\n\nApprove "${s.name}" anyway?`)) return;
+  if (open.length && !(await uiConfirm(`Not filled in yet: ${open.join(", ")}.\n\nApprove "${s.name}" anyway?`))) return;
   const fb = C.fb, b = fb.writeBatch(C.db), now = Date.now(), who = whoAmI();
   b.update(fb.doc(C.db, "wfStages", s.id), stamp2({ status: "done", completedAt: now, completedBy: who, completedUid: C.uid || "", approvedAt: now, approvedBy: who }));
   asgOf(s).filter((a) => a.status === "done").forEach((a) => b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "approved", approvedAt: now, approvedBy: who, reviewNote: "" })));
@@ -2246,7 +2246,7 @@ async function tryComplete(s) {
   if (stReview(s)) return approveStage(s);
   if (s.needsLocate && !stLocOk(s)) return C.toast("This stage digs and there's no valid locate for today. Record the locate on the job first.", 6000);
   const open = (s.checklistIds || []).filter((cid) => !ckDone(s, cid)).map((cid) => (((C.ckDefs ? C.ckDefs() : []) || []).find((c) => c.id === cid) || { name: "a checklist" }).name);
-  if (open.length && !confirm(`Not filled in yet: ${open.join(", ")}.\n\nMark "${s.name}" done anyway?`)) return;
+  if (open.length && !(await uiConfirm(`Not filled in yet: ${open.join(", ")}.\n\nMark "${s.name}" done anyway?`))) return;
   try { await setStageStatus(s, "done"); C.toast(`${s.name} done`); } catch (e) { C.toast(jobErr(e), 6000); }
 }
 
@@ -2262,8 +2262,8 @@ function stageRow(s, j) {
     s.status === "done" ? el("small", "nf-muted", `Done ${fmtW(s.completedAt)} by ${s.completedBy || "?"}`) : null,
     h("div", { class: "nf-st-a" }, s.status !== "done" ? btn(s.date ? "Change booking" : "Book", () => bookSheet(s), s.date ? "secondary" : "primary", { icon: "calendar" }) : null,
       s.status === "open" && s.date ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "ghost") : null,
-      s.status !== "done" ? btn("Mark done", () => tryComplete(s), "ghost", { icon: "check" }) : btn("Reopen", async () => { if (!confirm(`Reopen "${s.name}"?`)) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost"),
-      s.status !== "done" ? btn("Remove", async () => { if (!confirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`)) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); } catch (e) { C.toast(jobErr(e)); } }, "ghost") : null));
+      s.status !== "done" ? btn("Mark done", () => tryComplete(s), "ghost", { icon: "check" }) : btn("Reopen", async () => { if (!(await uiConfirm(`Reopen "${s.name}"?`))) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost"),
+      s.status !== "done" ? btn("Remove", async () => { if (!(await uiConfirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`))) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); } catch (e) { C.toast(jobErr(e)); } }, "ghost") : null));
 }
 function addStageSheet(j) {
   const st = L.settings, sel = h("select", {}, ...st.stages.map((x) => h("option", { value: x.id }, `${x.name}${x.needsLocate ? " (digs)" : ""}`)));
@@ -2286,7 +2286,7 @@ function bookSheet(s, preset) {
     el("p", "note", "This also puts the crew on the job in Job Scheduling, so the time clock and the schedule board see it."),
     h("div", { class: "actions" }, s.date ? h("button", { class: "secondary", type: "button", onclick: async () => { C.closeSheet(); try { await bookStage(s, null); C.toast("Booking cleared"); } catch (e) { C.toast(jobErr(e), 6000); } } }, "Clear booking") : null,
       h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { const p = plan(); if (!p.date) return C.toast("Pick a day.");
-        const clash = p.ks.map((k) => schedAt(k, p.crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber)); if (clash.length && !confirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`)) return;
+        const clash = p.ks.map((k) => schedAt(k, p.crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber)); if (clash.length && !(await uiConfirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`))) return;
         ev.currentTarget.disabled = true; try { await bookStage(s, p); C.closeSheet(); C.toast(`${s.name} booked`); } catch (e) { ev.currentTarget.disabled = false; C.toast(jobErr(e), 6000); } } }, "Save"))]);
 }
 function liveLocatePanel(j) {
@@ -2341,7 +2341,7 @@ function liveWeekTab(v) {
   const drop = (cell, k, crewId) => { cell.addEventListener("dragover", (e) => { e.preventDefault(); cell.classList.add("over"); }); cell.addEventListener("dragleave", () => cell.classList.remove("over"));
     cell.addEventListener("drop", async (e) => { e.preventDefault(); cell.classList.remove("over"); const s = drag || L.stages.find((x) => x.id === e.dataTransfer.getData("text/plain")); drag = null; if (!s) return;
       const to = { date: k, crewId, days: s.days || 1 }, ksN = C.schedDays ? C.schedDays(k, to.days) : [k], clash = ksN.map((d) => schedAt(d, crewId)).filter((x) => x && String(x.jobNumber) !== String(s.jobNumber));
-      if (clash.length && !confirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`)) return;
+      if (clash.length && !(await uiConfirm(`Replace ${clash.map((x) => "#" + x.jobNumber + " on " + fmtD(x.date)).join(", ")} in Job Scheduling?`))) return;
       try { await bookStage(s, to); C.toast(`${s.name} → ${(crews.find((c) => c.id === crewId) || {}).name}, ${fmtD(k)}${s.needsLocate && ksN.some((d) => !stLocOk(s, d)) ? ". No valid locate that day yet" : ""}`, 4000); } catch (err) { C.toast(jobErr(err), 6000); } }); };
   const grid = h("div", { class: "nf-week" }, el("div", "nf-wk-h corner", "Crew"), ...ks.map((k) => h("div", { class: "nf-wk-h" + (k === t ? " today" : "") }, el("b", null, new Date(k + "T12:00:00").toLocaleDateString("en-CA", { weekday: "short" })), el("small", null, new Date(k + "T12:00:00").toLocaleDateString("en-CA", { month: "short", day: "numeric" })))));
   crews.forEach((c) => { grid.append(h("div", { class: "nf-wk-crew" }, ico("users"), h("div", {}, el("b", null, c.name))));
@@ -2351,7 +2351,7 @@ function liveWeekTab(v) {
   const pending = live.filter((s) => s.status !== "done" && !s.date && (jbById(s.jobId) || {}).status !== "completed").sort((a, b) => String(a.jobNumber).localeCompare(String(b.jobNumber), undefined, { numeric: true }) || (a.order || 0) - (b.order || 0));
   const tray = h("div", { class: "nf-tray" }, ...pending.slice(0, 60).map((s) => chip(s, ui.lwk)));
   tray.addEventListener("dragover", (e) => { e.preventDefault(); tray.classList.add("over"); }); tray.addEventListener("dragleave", () => tray.classList.remove("over"));
-  tray.addEventListener("drop", async (e) => { e.preventDefault(); tray.classList.remove("over"); const s = drag; drag = null; if (s && s.date && confirm(`Clear the booking for ${s.name} (Job ${s.jobNumber})?`)) { try { await bookStage(s, null); } catch (err) { C.toast(jobErr(err), 6000); } } });
+  tray.addEventListener("drop", async (e) => { e.preventDefault(); tray.classList.remove("over"); const s = drag; drag = null; if (s && s.date && (await uiConfirm(`Clear the booking for ${s.name} (Job ${s.jobNumber})?`))) { try { await bookStage(s, null); } catch (err) { C.toast(jobErr(err), 6000); } } });
   v.append(panel("Not booked yet", { icon: "inbox", sub: pending.length ? `${pending.length} stage${pending.length === 1 ? "" : "s"} on open jobs${pending.length > 60 ? " (first 60)" : ""}. Drag one onto a crew and day.` : "Every stage on an open job is booked." }, pending.length ? tray : null),
     panel(null, null, h("div", { class: "nf-weekwrap" }, grid)));
 }
@@ -2417,7 +2417,7 @@ function liveSignoffSheet(j) {
   C.openSheet([h("h2", { text: "Client sign-off" }), open.length ? callout("warn", "info", el("p", null, `${open.length} stage${open.length === 1 ? " isn't" : "s aren't"} marked done yet: ${open.map((s) => s.name).join(", ")}.`)) : null,
     el("p", "note", statement), lines.length ? h("ul", { class: "nf-scope" }, ...lines.map((l) => h("li", {}, el("span", null, l.name), l.qty != null ? el("b", null, "× " + l.qty) : null))) : null, ...f.nodes,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => {
-      const r = f.read(); if (!r) return; const b = ev.currentTarget; b.disabled = true;
+      const b = ev.currentTarget; const r = await f.read(); if (!r) return; b.disabled = true;
       const doc = { jobNumber: String(j.jobNumber), jobId: j.id, name: r.name.slice(0, 160), img: r.img, statement: statement.slice(0, 1000), scope: lines.slice(0, 200).map((l) => `${l.name}${l.qty != null && l.qty !== 1 ? " × " + l.qty : ""}`.slice(0, 300)),
         stagesDone: ss.length - open.length, stagesTotal: ss.length, at: Date.now(), by: whoAmI(), byUid: C.uid || "" };
       try { await C.fb.setDoc(C.fb.doc(C.db, "wfSignoffs", j.id), doc); C.closeSheet(); C.toast("Sign-off saved. Nothing was sent."); } catch (e) { b.disabled = false; C.toast(s4Err(e), 6000); } } }, "Save sign-off"))]);
@@ -2640,7 +2640,7 @@ function newQuoteSheet(c0) {
       const b = ev.currentTarget, fb = C.fb; let c, p;
       if (who.value === "__new") {
         if (!nm.value.trim()) return C.toast("Enter the client's name.");
-        const d = dw.list(); if (d.length && !confirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`)) return;
+        const d = dw.list(); if (d.length && !(await uiConfirm(`This may already be a client: ${d.slice(0, 3).map((x) => `${x.c.name} (${x.why.join(", ")})`).join("; ")}.\n\nAdd a new client anyway?`))) return;
         b.disabled = true; const bt = fb.writeBatch(C.db), cr = fb.doc(fb.collection(C.db, "wfClients"));
         c = stamp({ name: nm.value.trim().slice(0, 160), phone: phone.value.trim(), email: email.value.trim(), billing: { street: "", city: "", postal: "" }, leadSource: src.value, jobNumbers: [], source: "manual" }, true); bt.set(cr, c); c = Object.assign({ id: cr.id }, c);
         if (street.value.trim()) { const pr = fb.doc(fb.collection(C.db, "wfProperties")); p = stamp({ clientId: cr.id, label: "", street: street.value.trim(), city: city.value.trim(), postal: "", access: "", jobNumbers: [], source: "manual" }, true); bt.set(pr, p); p = Object.assign({ id: pr.id }, p); }
@@ -2666,7 +2666,7 @@ function approveQuoteSheet(q) {
   const opts = ver.lines.filter((l) => l.optional).map((l) => ({ l, box: h("input", { type: "checkbox" }) }));
   C.openSheet([h("h2", { text: `Approve ${qL(q)} v${ver.v}` }), opts.length ? el("div", "section-title", "Optional items the client accepted") : null, ...opts.map((o) => h("label", { class: "check" }, o.box, ` ${o.l.name} · ${$m(lineTotal(o.l))}`)),
     h("div", { class: "fields" }, h("label", {}, "Deposit %", dep)), el("div", "section-title", "Client signature"), ...sf.nodes, el("p", "note", "Approving locks this version: lines, accepted options, tax, signature and deposit can't be changed after."),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const sg = sf.read(); if (!sg) return;
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { const sg = await sf.read(); if (!sg) return;
       const acc = new Set(opts.filter((o) => o.box.checked).map((o) => o.l.id)), lines = ver.lines.map((l) => Object.assign({}, l, { accepted: !l.optional || acc.has(l.id) })), s = quoteSums(lines, true), pct = Math.min(100, Math.max(0, Number(dep.value) || 0));
       const approved = { v: ver.v, at: Date.now(), lines, subtotal: s.subtotal, tax: s.tax, total: s.total, signature: { name: sg.name.slice(0, 160), img: sg.img, at: Date.now() }, deposit: { pct, amount: r2(s.total * pct / 100) }, by: whoAmI() };
       if (await updQuote(q, { status: "approved", approved }, "Approved. Nothing was sent.")) C.closeSheet(); } }, "Approve"))]);
@@ -2696,9 +2696,9 @@ function liveQuotePage(v, q) {
   const locked = !!q.approved, ver = qCur(q), shown = q.approved ? q.approved.lines : ver.lines, sums = qSums(q), dep = depositOf(q), j = q.jobId && jbById(q.jobId), acts = [];
   if (!locked && q.status !== "declined") acts.push(btn(q.status === "changes" ? "New version" : "Edit lines", () => editLinesSheet(q), "secondary", { icon: "edit" }));
   if (q.status === "draft" || q.status === "changes") acts.push(btn("Mark as sent", () => updQuote(q, { status: "sent", sentAt: Date.now() }, "Marked as sent. Nothing was emailed."), "primary", { disabled: !ver.lines.length }));
-  if (q.status === "sent") acts.push(btn("Client wants changes", () => { const n = prompt("What changes did the client ask for?"); if (n) updQuote(q, { status: "changes", changeNote: n.slice(0, 1000) }); }, "secondary"), btn("Mark approved", () => approveQuoteSheet(q), "primary", { icon: "check" }));
+  if (q.status === "sent") acts.push(btn("Client wants changes", async () => { const n = (await uiPrompt("What changes did the client ask for?")); if (n) updQuote(q, { status: "changes", changeNote: n.slice(0, 1000) }); }, "secondary"), btn("Mark approved", () => approveQuoteSheet(q), "primary", { icon: "check" }));
   if (q.status === "approved") { if (!dep && q.approved.deposit.amount > 0) acts.push(btn("Record deposit", () => paymentSheet({ kind: "deposit", quote: q, amount: q.approved.deposit.amount }), "secondary", { icon: "dollar" })); acts.push(btn("Make the job", () => convertQuoteSheet(q), "primary", { icon: "brief" })); }
-  if (!locked && q.status !== "declined") acts.push(btn("Declined", () => { const n = prompt("Why did the client decline? (optional)", ""); if (n !== null) updQuote(q, { status: "declined", changeNote: n.slice(0, 1000) }); }, "ghost"));
+  if (!locked && q.status !== "declined") acts.push(btn("Declined", async () => { const n = (await uiPrompt("Why did the client decline? (optional)", "")); if (n !== null) updQuote(q, { status: "declined", changeNote: n.slice(0, 1000) }); }, "ghost"));
   acts.push(btn("Print or save PDF", () => printCert(v.querySelector(".nf-doc")), "ghost", { icon: "file" }));
   v.append(recHead({ type: "quotes", title: qL(q), eyebrow: "Quote · " + (q.title || ""), badges: [qBadge(q), el("span", "nf-ver", q.approved ? `v${q.approved.v} approved` : `v${ver.v}`)], sub: whereL(q), actions: acts,
     kpis: [["Total", $m(sums.total)], ["Subtotal", $m(sums.subtotal)], ["Deposit", q.approved ? $m(q.approved.deposit.amount) : "—", q.approved ? `${q.approved.deposit.pct}% · ${dep ? "received" : "not received"}` : null, q.approved && !dep && q.approved.deposit.amount > 0 ? "warn" : ""], ["Job", j ? String(j.jobNumber) : "Not made yet"]] }));
@@ -2753,10 +2753,10 @@ function coView(j, co) {
   C.openSheet([h("h2", { text: `${coL(co)} · job ${j.jobNumber}` }), co.title ? el("p", "note", co.title) : null, table(LINE_COLS, lineRows(co.lines, false), LINE_TPL, { cls: "bare" }),
     totals([["Subtotal", $m(coSum(co))], [`HST (${TAX}%)`, $m(r2(coSum(co) * TAX / 100))], ["Total", $m(r2(coSum(co) * (1 + TAX / 100))), "grand"]]),
     co.status === "approved" ? h("div", { class: "nf-sign one" }, sigBlock(co.signature, "Approved")) : co.status === "void" ? callout("danger", "x", el("p", null, "Void: " + (co.voidReason || ""))) : h("div", {}, el("div", "section-title", "Client signature"), ...sf.nodes),
-    h("div", { class: "actions" }, co.status !== "void" ? h("button", { class: "danger", type: "button", onclick: async () => { const r = prompt("Why is this change order void?"); if (!r) return;
+    h("div", { class: "actions" }, co.status !== "void" ? h("button", { class: "danger", type: "button", onclick: async () => { const r = (await uiPrompt("Why is this change order void?")); if (!r) return;
         try { await C.fb.updateDoc(C.fb.doc(C.db, "wfChangeOrders", co.id), stamp2({ status: "void", voidReason: r.slice(0, 300) })); C.closeSheet(); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Void") : null,
       co.status === "draft" ? h("button", { class: "secondary", type: "button", onclick: () => coSheetL(j, co) }, "Edit lines") : h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Close"),
-      co.status === "draft" ? h("button", { class: "primary", type: "button", onclick: async () => { const sg = sf.read(); if (!sg) return;
+      co.status === "draft" ? h("button", { class: "primary", type: "button", onclick: async () => { const sg = await sf.read(); if (!sg) return;
         try { await C.fb.updateDoc(C.fb.doc(C.db, "wfChangeOrders", co.id), stamp2({ status: "approved", approvedAt: Date.now(), signature: { name: sg.name.slice(0, 160), img: sg.img, at: Date.now() } })); C.closeSheet(); C.toast("Approved. Nothing was sent."); } catch (e) { C.toast(b5Err(e), 6000); } } }, "Approve") : null)]);
 }
 
@@ -2785,7 +2785,7 @@ function newInvoiceSheet(j) {
 }
 async function issueInvoice(i) {
   const terms = (L.settings && L.settings.followUp && L.settings.followUp.terms) || 30;
-  if (!confirm(`Issue this invoice for ${$m(i.total)}? It gets the next invoice number and can't be edited after (only voided). Nothing is sent to the client.`)) return;
+  if (!(await uiConfirm(`Issue this invoice for ${$m(i.total)}? It gets the next invoice number and can't be edited after (only voided). Nothing is sent to the client.`))) return;
   try { const n = await nextNumber("invoice", (tx, n) => tx.update(C.fb.doc(C.db, "wfInvoices", i.id), stamp2({ status: "issued", number: n, issuedAt: Date.now(), issuedBy: whoAmI(), dueDate: addDays(today(), terms) }))); C.toast(`Invoice #${n} issued. Nothing was sent.`); } catch (e) { C.toast(b5Err(e), 6000); }
 }
 const METHODS = ["E-transfer", "Cheque", "Cash", "Credit card", "Debit", "Financing", "Other"];
@@ -2810,7 +2810,7 @@ function liveInvoicePage(v, i) {
   const b = invBal(i), pays = L.pays.filter((p) => p.kind === "payment" && p.invoiceId === i.id), j = jbById(i.jobId), st = invStateL(i);
   v.append(recHead({ type: "invoices", title: iL(i), eyebrow: `Invoice · ${i.kind === "final" ? "final" : i.kind === "progress" ? "progress" : "set amount"}`, badges: [invBadge(i)], sub: whereL(i),
     actions: [i.status === "draft" ? btn("Issue invoice", () => issueInvoice(i), "primary", { icon: "receipt" }) : null, i.status === "issued" && b.due > 0 ? btn("Record payment", () => paymentSheet({ kind: "payment", inv: i, amount: b.due }), "primary", { icon: "dollar" }) : null,
-      btn("Print or save PDF", () => printCert(v.querySelector(".nf-doc")), "secondary", { icon: "file" }), i.status !== "void" ? btn("Void", async () => { const r = prompt(i.status === "draft" ? "Why throw this draft away?" : "Why is this invoice void? Payments on it stay recorded."); if (!r) return;
+      btn("Print or save PDF", () => printCert(v.querySelector(".nf-doc")), "secondary", { icon: "file" }), i.status !== "void" ? btn("Void", async () => { const r = (await uiPrompt(i.status === "draft" ? "Why throw this draft away?" : "Why is this invoice void? Payments on it stay recorded.")); if (!r) return;
         try { await C.fb.updateDoc(C.fb.doc(C.db, "wfInvoices", i.id), stamp2({ status: "void", voidReason: r.slice(0, 300), voidedAt: Date.now() })); } catch (e) { C.toast(b5Err(e), 6000); } }, "ghost") : null],
     kpis: [["Invoice total", $m(i.total)], ["Deposit applied", $m(b.dep)], ["Paid", $m(b.paid)], ["Balance due", $m(Math.max(0, b.due)), i.dueDate && st === "issued" ? "Due " + fmtY(i.dueDate) : null, st === "issued" ? (i.dueDate && i.dueDate < today() ? "warn" : "") : "ok"]] }));
   if (i.status === "void") v.append(callout("danger", "x", el("b", null, "Void"), el("p", null, i.voidReason || "")));
@@ -3050,8 +3050,8 @@ function liveJobPage(v, j) {
   const cos = m ? jobCOs(j) : [], bud = m ? jobBudget(j) : Number(j.value) || 0, billed = m ? jobBilled(j) : 0, jc = C.jobCost ? C.jobCost(j, ui.jcSeen !== j.id) : { ready: false }; ui.jcSeen = j.id;
   const lab = jc.ready ? jc.labourCost : 0, mat = jc.ready ? jc.matCost : 0, dmg = jc.ready ? jc.dmgCost || 0 : 0, margin = jc.ready && bud && (lab || mat || dmg) ? Math.round(100 * (bud - lab - mat - dmg) / bud) : null, sg = signoffOf(j);
   const completeBtn = jStatus(j) === "open" && C.completeJob ? btn("Complete job", async () => {
-    if (!(ss.length && ss.every((s) => s.status === "done")) && !confirm("Some stages aren't done. Complete the job anyway?")) return;
-    if (!sg && !confirm("The client hasn't signed off on the work. Complete the job anyway?")) return;
+    if (!(ss.length && ss.every((s) => s.status === "done")) && !(await uiConfirm("Some stages aren't done. Complete the job anyway?"))) return;
+    if (!sg && !(await uiConfirm("The client hasn't signed off on the work. Complete the job anyway?"))) return;
     try { await C.completeJob(j); C.toast(`Job ${j.jobNumber} completed in the Job List`); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost", { icon: "check" }) : null;
   v.append(recHead({ type: "jobs", title: j.title || j.type || `Job ${j.jobNumber}`, eyebrow: `Job ${j.jobNumber}${j.type && j.title ? " · " + j.type : ""}`, badges: [jBadge(j), st.locBad ? badge("loc_missing", "Locate issue") : null, j.statusSource === "jobber" || !j.statusSource ? null : null],
     sub: [I.c ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: I.c.id }) }, I.name) : el("span", null, I.name), I.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(I.phone) }, ico("phone"), I.phone) : null, I.phone ? callB(I.phone) : null, I.address ? h("span", { class: "nf-addr" }, ico("pin"), I.address) : null],
@@ -3156,7 +3156,7 @@ function liveBillingPanel(j) {
     h("div", { class: "nf-progress" }, h("div", { class: "nf-progress-top" }, el("span", null, `${$m(billed)} invoiced of ${$m(bud)}`), el("b", null, bud ? Math.round(100 * billed / bud) + "%" : "—")), h("div", { class: "nf-bar" }, h("i", { style: `width:${bud ? Math.min(100, 100 * billed / bud) : 0}%` }))),
     kv([["Left to bill", $m(r2(bud - billed))], ["Deposit on the quote", q && q.approved ? (dep ? `${$m(dep.amount)} received · ${$m(depLeft(dep))} still to apply` : `${$m(q.approved.deposit.amount)} not received`) : "None"], ["Billed before Workflow", before != null ? $m(before) : "Not set"]]),
     is.length ? table([{ l: "Invoice" }, { l: "Status" }, { l: "Total", cls: "num" }, { l: "Due", cls: "num hide-sm" }, { l: "", cls: "chev" }], is.map((i) => ({ go: () => go({ type: "linv", id: i.id }), cells: [cellMain(iL(i), i.kind === "final" ? "Final" : i.kind === "progress" ? "Progress" : "Set amount"), invBadge(i), $m(i.total), $m(Math.max(0, invBal(i).due)), ico("chev")] })), "minmax(0,1fr) 170px 110px 110px 28px") : null,
-    h("div", { class: "nf-form-a" }, btn(before != null ? "Change billed before Workflow" : "Set billed before Workflow", () => { const x = prompt(`How much of job ${j.jobNumber} was already invoiced (in Jobber), before tax? Leave empty to clear.`, before != null ? String(before) : ""); if (x === null) return; const n = x.trim() === "" ? null : r2(Number(x)); if (n != null && !(n >= 0)) return C.toast("Enter an amount.");
+    h("div", { class: "nf-form-a" }, btn(before != null ? "Change billed before Workflow" : "Set billed before Workflow", async () => { const x = (await uiPrompt(`How much of job ${j.jobNumber} was already invoiced (in Jobber), before tax? Leave empty to clear.`, before != null ? String(before) : "")); if (x === null) return; const n = x.trim() === "" ? null : r2(Number(x)); if (n != null && !(n >= 0)) return C.toast("Enter an amount.");
       C.fb.setDoc(C.fb.doc(C.db, "wfJobs", j.id), stamp2({ jobNumber: String(j.jobNumber), billedBefore: n }, !L.jobs.has(j.id)), { merge: true }).catch((e) => C.toast(b5Err(e), 6000)); }, "ghost")));
 }
 function liveWarrantySide(j) {
@@ -3200,7 +3200,7 @@ function liveStagePage(v, s) {
   const on = s.date && s.date > t ? s.date : t, locBad = s.needsLocate && s.status !== "done" && !stLocOk(s, on);
   v.append(recHead({ type: "visits", title: s.name, eyebrow: `Stage ${n} of ${all.length} · Job ${s.jobNumber}`, badges: [stBadge(s)], sub: [j.id ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "ljob", id: j.id }) }, j.title || "Job " + s.jobNumber) : null, s.clientName ? el("span", null, s.clientName) : null, s.address ? h("span", { class: "nf-addr" }, ico("pin"), s.address) : null],
     actions: [s.status === "open" && s.date && !stBlocker(s) ? btn("Start", async () => { try { await setStageStatus(s, "inprog"); } catch (e) { C.toast(jobErr(e)); } }, "secondary") : null,
-      s.status !== "done" ? (stBlocker(s) ? null : stReview(s) ? btn("Approve and complete", () => approveStage(s), "primary", { icon: "check" }) : btn("Complete stage", () => tryComplete(s), "primary", { icon: "check" })) : btn("Reopen", async () => { if (!confirm(`Reopen "${s.name}"?`)) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost")],
+      s.status !== "done" ? (stBlocker(s) ? null : stReview(s) ? btn("Approve and complete", () => approveStage(s), "primary", { icon: "check" }) : btn("Complete stage", () => tryComplete(s), "primary", { icon: "check" })) : btn("Reopen", async () => { if (!(await uiConfirm(`Reopen "${s.name}"?`))) return; try { await setStageStatus(s, "open"); } catch (e) { C.toast(jobErr(e)); } }, "ghost")],
     kpis: [["Date", s.date ? (stDays(s).length > 1 ? `${fmtD(stDays(s)[0])} – ${fmtD(stDays(s).slice(-1)[0])}` : fmtD(s.date)) : "Not booked"], ["Crew", s.crewName || "Not assigned"], ["Checklists", cks.length ? `${cks.length - left} of ${cks.length}` : "—", cks.length ? (left ? `${left} not filled in` : "all filled in") : null, cks.length && !left ? "ok" : ""], ["Days", String(s.days || 1)]] }));
   const lc = s.needsLocate && s.status !== "done" ? (locBad ? callout("danger", "alert", el("b", null, "No valid locate for this dig"), h("p", {}, `${LOCTXT[locS(j, on)]}. It can be booked, but it can't be completed until there's a locate valid on its date. `, j.id ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "ljob", id: j.id }) }, "Open the job to add it") : null))
     : callout("info", "check", el("p", null, `Locate ${(wfJob(j).locate || {}).ticket || ""} is valid ${s.date ? "on " + fmtD(on) : "today"}${locExpiry({ settings: L.settings || { locateDays: 60 } }, wfJob(j).locate) ? `; relocate by ${fmtD(locExpiry({ settings: L.settings || { locateDays: 60 } }, wfJob(j).locate))}` : ""}.`))) : null;
@@ -3209,9 +3209,9 @@ function liveStagePage(v, s) {
       x.c && C.openFill ? btn(x.run ? "Open" : "Fill in", () => C.openFill(x.cid, runKey(s)), x.run ? "ghost" : "secondary") : null))) : el("p", "nf-muted", "No checklist on this stage."));
   const date = h("input", { type: "date", value: s.date || "" }), days = h("input", { type: "number", min: "1", max: "30", value: String(s.days || 1) }), crew = h("select", {}, h("option", { value: "" }, "No crew"), ...crewsL().filter((c) => c.active !== false).map((c) => h("option", { value: c.id, selected: c.id === s.crewId }, c.name)));
   const booking = s.status === "done" ? null : panel("Booking", { icon: "calendar", sub: "Booking here also fills Job Scheduling for that crew and day." }, h("div", { class: "nf-form" }, h("label", {}, el("span", null, "First day"), date), h("label", {}, el("span", null, "Days"), days), h("label", {}, el("span", null, "Crew"), crew)),
-    h("div", { class: "nf-form-a" }, s.date ? btn("Clear booking", async () => { if (!confirm("Take this stage off the schedule? Its Job Scheduling days are cleared too.")) return; try { await bookStage(s, null); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost") : null,
+    h("div", { class: "nf-form-a" }, s.date ? btn("Clear booking", async () => { if (!(await uiConfirm("Take this stage off the schedule? Its Job Scheduling days are cleared too."))) return; try { await bookStage(s, null); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost") : null,
       btn("Save booking", () => { if (!date.value || !crew.value) return C.toast("Pick the day and the crew."); bookSheet(s, { date: date.value, days: Math.max(1, Math.min(30, Number(days.value) || 1)), crewId: crew.value }); }, "primary")),
-    btn("Remove stage from the job", async () => { if (!confirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`)) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); ui.stack.pop(); draw(); } catch (e) { C.toast(jobErr(e)); } }, "ghost"));
+    btn("Remove stage from the job", async () => { if (!(await uiConfirm(`Remove the "${s.name}" stage from this job?${s.date ? " Its Job Scheduling days are cleared too." : ""}`))) return; try { if (s.date) await bookStage(s, null); await C.fb.updateDoc(C.fb.doc(C.db, "wfStages", s.id), stamp2({ status: "cancelled" })); ui.stack.pop(); draw(); } catch (e) { C.toast(jobErr(e)); } }, "ghost"));
   const wb = stBlocker(s), waitC = wb ? callout("info", "lock", el("b", null, `Waiting on ${stLabelN(wb)}`), el("p", null, "This stage opens when that one is completed or approved. You can still book it and send it out; they see it as not ready yet.")) : null;
   v.append(layout([waitC, reviewPanel(s), lc, chk, booking, asgPanel(s), s.date && j.id && jbById(j.id) ? panel("Client message", { icon: "msg", sub: "Preview only. Nothing is sent." }, h("div", { class: "nf-msg" }, el("p", null, clientMsgL(j, s))), btn("Copy", () => msgSheet({ client: s.clientName, msg: clientMsgL(j, s) }), "ghost", { icon: "msg" })) : null],
     [!money5() || !jbById(s.jobId) ? null : liveTracker({ job: jbById(s.jobId) }), panel("On site", { icon: "users", sub: "What the crew sees with this stage" }, kv([["Client", s.clientName || "—"], ["Phone", s.clientPhone || "—"], ["Address", s.address || "—"], ["Access", s.access || "—"]])),
@@ -3387,7 +3387,7 @@ function locDocEditSheet(j, d) {
   C.openSheet([h("h2", { text: d.name }), h("div", { class: "fields" }, h("label", { class: "full" }, "Ticket number", tk), h("label", {}, "Requested", rq), h("label", {}, "Marked (located)", mk), h("label", { class: "full" }, "Valid until (relocate by)", ex)),
     el("div", "section-title", "Slots this sheet is in"), h("div", { class: "nf-inline" }, ...ub.map((x) => h("label", { class: "check" }, x.b, " " + x.l))),
     el("p", "note", "Usually one. Tick more only when one sheet covers several utilities (the City's water and sewer, say)."),
-    h("div", { class: "actions" }, h("button", { class: "danger", type: "button", onclick: async () => { if (!confirm(`Delete ${d.name} from this job?`)) return; const fb = C.fb, b = fb.writeBatch(C.db);
+    h("div", { class: "actions" }, h("button", { class: "danger", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete ${d.name} from this job?`))) return; const fb = C.fb, b = fb.writeBatch(C.db);
         b.delete(fb.doc(C.db, "wfLocateDocs", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfLocateFiles", `${d.id}_${i}`));
         const rest = jobLocDocs(j).filter((x) => x.id !== d.id); if (rest.length) locBatch(b, j, locFromDocs(j, rest, d));
         try { await b.commit(); C.closeSheet(); C.toast(rest.length ? "Deleted" : "Deleted. The locate on the job is unchanged; edit it if it no longer applies."); } catch (e) { C.toast(ldErr(e), 6000); } } }, "Delete"),
@@ -3469,7 +3469,7 @@ function fileEditSheet(c, d) {
   const name = h("input", { type: "text", value: d.name, maxlength: "200" }), proj = projOpts(c, d.jobId), note = h("input", { type: "text", value: d.note || "", maxlength: "300" });
   C.openSheet([h("h2", { text: "File" }), h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), h("label", { class: "full" }, "Which project", proj), h("label", { class: "full" }, "Note", note)),
     el("p", "note", `${FKIND[d.kind || "file"][1]} · ${fSize(d.size)} · added ${fmtW(d.createdAt)} by ${d.createdBy || "?"}`),
-    h("div", { class: "actions" }, h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!confirm(`Delete ${d.name}? This can't be undone.`)) return; const fb = C.fb, b = fb.writeBatch(C.db);
+    h("div", { class: "actions" }, h("button", { class: "secondary tcx-del", type: "button", onclick: async () => { if (!(await uiConfirm(`Delete ${d.name}? This can't be undone.`))) return; const fb = C.fb, b = fb.writeBatch(C.db);
         b.delete(fb.doc(C.db, "wfFiles", d.id)); for (let i = 0; i < d.chunks; i++) b.delete(fb.doc(C.db, "wfFileParts", `${d.id}_${i}`)); try { await b.commit(); C.closeSheet(); C.toast("Deleted"); } catch (e) { C.toast(fErr(e), 6000); } } }, "Delete"),
       h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async (ev) => { if (!name.value.trim()) return C.toast("Give it a name.");
         const jb = proj.value ? jbById(proj.value) : null; ev.currentTarget.disabled = true;
@@ -3601,7 +3601,7 @@ function asgSheet(s, old) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: C.closeSheet }, "Cancel"), save)]);
 }
 async function asgCancel(a) {
-  if (!confirm(`Cancel the assignment for ${a.assigneeName}? They stop seeing it and its files.`)) return;
+  if (!(await uiConfirm(`Cancel the assignment for ${a.assigneeName}? They stop seeing it and its files.`))) return;
   const fb = C.fb, b = fb.writeBatch(C.db), n = Object.assign({}, a, { status: "cancelled" }); asgShares(b, n, a);
   b.update(fb.doc(C.db, "wfAssignments", a.id), stamp2({ status: "cancelled" }));
   try { await b.commit(); C.toast("Assignment cancelled"); } catch (e) { C.toast(aErr(e), 7000); }
