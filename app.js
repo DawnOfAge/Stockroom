@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 187; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 188; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12696,7 +12696,8 @@ function asgAdminPanel() {
 }
 function asgAdminSheet(a) {
   const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
-  const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" })); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
+  const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" }));
+    if (d.status && d.status !== a.status) asgEvent(a, d.status === "approved" ? "approved" : "sentBack"); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
   openSheet([h("h2", { text: a.title }), h("dl", { class: "kv" }, ...[["For", a.assigneeName + (a.kind === "crew" ? " (crew)" : "")], ["When", asgDates(a)], ["Job #", a.jobNumber], ["Client", a.clientName], ["Address", a.address],
       ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Action plan", ASG_PLAN.map(([k, l]) => `${l} ${(a.files || []).some((f) => f.tag === k) ? "✓" : "–"}`).join(" · ")], ["Files", (a.files || []).filter((f) => !f.tag).length ? String((a.files || []).filter((f) => !f.tag).length) : ""], ["Job photos", (a.jobPhotos || []).length ? String(a.jobPhotos.length) : ""],
       ["Locate", (() => { const st = asgLocState(a); return st ? (st.ok ? "✓ " : "✗ ") + st.head : ""; })()],

@@ -1,8 +1,9 @@
 {
-  "version": 187,
+  "version": 188,
   "date": "2026-12-12",
   "notes": [
-    "Start and end times are now saved for every assignment: who started it, who ended it or marked it done, when, and who was on site. Reopen, approve and send back are saved too. Nothing new on screen yet; this is for stage analytics later. Needs database rules v118."
+    "Start and end times are now saved for every assignment: who started it, who ended it or marked it done, when, and who was on site. Reopen, approve and send back are saved too. Nothing new on screen yet; this is for stage analytics later. Needs database rules v118.",
+    "Approve and Send back never wait on this record, so they keep working even before the new rules are published."
   ],
   "releases": [
     {
