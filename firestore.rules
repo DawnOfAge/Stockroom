@@ -1,4 +1,4 @@
-// stockroom-rules v118: check this line in the Firebase console to see which version is live.
+// stockroom-rules v119: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -508,7 +508,12 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'doneAt', 'doneNote', 'updatedAt', 'updatedBy'])
             && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000))
             // v95: a job loaded from Jobber is only Started from the app; End goes through the server, which adds the Jobber note.
-            && (resource.data.get('source', '') != 'jobber' || (resource.data.status == 'assigned' && request.resource.data.status == 'started')));
+            && (resource.data.get('source', '') != 'jobber' || (resource.data.status == 'assigned' && request.resource.data.status == 'started')))
+        // v119: the drive time from the shop, saved once by the crew's app (again only if the address changed)
+        || (isMyAsg(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['drive'])
+            && request.resource.data.drive is map && request.resource.data.drive.keys().hasOnly(['min', 'km', 'addr', 'from', 'at'])
+            && request.resource.data.drive.min is int && request.resource.data.drive.addr is string && request.resource.data.drive.addr.size() <= 300
+            && (resource.data.get('drive', null) == null || resource.data.drive.get('addr', '') != request.resource.data.drive.addr));
     }
     // v113: Today's action plan. A supervisor (admin, field manager, restocker) writes the day's plan for everyone ('all') or one crew.
     // Everyone on the team reads them (not subcontractors). id = <date>_<scope>.

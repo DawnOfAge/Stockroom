@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 188; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 189; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12494,6 +12494,40 @@ async function asgOpenFile(f, btn) {
   } catch (e) { toast(asgErrText(e)); }
   if (btn) btn.disabled = false;
 }
+/* v189: drive time from the shop (time clock settings: 1030 rue de Vernon) to the client, as a rough estimate.
+   Worked out once (OpenStreetMap address lookup + OSRM route, no traffic) the first time the foreman or office opens
+   the assignment, then saved on it as drive {min, km, addr, from, at}. Only looked up again if the address changes. */
+const asgDriveBusy = new Set(), asgDriveTmp = new Map();
+function asgDriveText(min, km) {
+  if (!(min > 0)) return "";
+  if (min < 60) { const m = Math.max(5, Math.round(min / 5) * 5); return m >= 60 ? `About a 1 hour drive from the shop (${km} km)` : `About a ${m} minute drive from the shop (${km} km)`; }
+  const q = Math.round(min / 15) * 15, hr = Math.floor(q / 60), mm = q % 60;
+  return mm ? `About a ${hr} hour ${mm} minute drive from the shop (${km} km)` : `About a ${hr} hour drive from the shop (${km} km)`;
+}
+async function asgDriveCalc(addr) {
+  const t = tcSet();
+  const from = t.shopLat != null ? { lat: t.shopLat, lng: t.shopLng } : await tcGeocode(t.shopAddress);
+  const to = await tcGeocode(addr);
+  if (!from || !to) return null;
+  try {
+    const ctrl = new AbortController(), tm = setTimeout(() => ctrl.abort(), 10000);
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`, { signal: ctrl.signal });
+    clearTimeout(tm); const d = res.ok ? await res.json() : null, r = d && d.routes && d.routes[0];
+    if (!r) return null;
+    return { min: Math.round(r.duration / 60), km: Math.round(r.distance / 100) / 10, addr: String(addr).slice(0, 300), from: String(t.shopName || "Shop").slice(0, 80), at: Date.now() };
+  } catch (e) { return null; }
+}
+function asgDriveLine(a) {
+  if (!a.address) return null;
+  const line = el("div", "t2 asg-drive");
+  const show = (d) => { line.textContent = d && d.min ? asgDriveText(d.min, d.km) : ""; line.hidden = !line.textContent; };
+  const saved = a.drive && a.drive.addr === String(a.address).slice(0, 300) ? a.drive : asgDriveTmp.get(a.id + "|" + a.address);
+  show(saved); if (saved || asgDriveBusy.has(a.id)) return line;
+  asgDriveBusy.add(a.id);
+  asgDriveCalc(a.address).then((d) => { if (!d) return; asgDriveTmp.set(a.id + "|" + a.address, d); show(d);
+    if (!asgPv()) fb.updateDoc(ref("wfAssignments", a.id), { drive: d }).catch(() => {}); }).finally(() => asgDriveBusy.delete(a.id));
+  return line;
+}
 /* v187: start / end log for analytics. One permanent wfAsgEvents record each time an assignment is started, ended
    (Jobber End), marked done or reopened: who, when (phone time and server time), the Workflow stage and job, and the
    crew on site when known. No screen shows it yet; stage analytics will pair each start with the next end. */
@@ -12628,7 +12662,7 @@ function renderAsgSlim(view, a) {
   $("viewTitle").textContent = a.clientName || "Assignment";
   const f = asgForeman(a);
   view.append(h("section", { class: "sj-head" }, el("div", "sj-title", a.clientName || "Client"),
-      a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : el("div", "t2", "No address yet. Ask your foreman.")),
+      a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : el("div", "t2", "No address yet. Ask your foreman."), asgDriveLine(a)),
     h("section", { class: "sj-card asg-slim" }, h("dl", { class: "kv" },
       h("dt", { text: "When" }), h("dd", { "data-notr": "", text: asgJb(a) ? "Today" : asgDates(a) }),
       h("dt", { text: "Your foreman" }), h("dd", {}, el("b", null, f.name || "Not set yet"), f.crew ? el("small", "t2", " · " + f.crew) : null)),
@@ -13338,7 +13372,7 @@ function renderAsgOne(view, a) {
     h("div", { class: "sj-head-top" }, h("div", {}, el("div", "sj-title", a.title || "Assignment"), el("div", "t2", [a.jobNumber ? "Job #" + a.jobNumber : "", a.jobTitle].filter(Boolean).join(" · "))),
       h("div", { class: "sj-tags" }, asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : el("span", "tag " + t[0], t[1]))),
     a.clientName ? el("div", "sj-cust", a.clientName) : null,
-    a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null));
+    a.address ? h("a", { class: "sj-addr", href: mapsUrl(a.address), target: "_blank", rel: "noopener" }, a.address + " ↗") : null, asgDriveLine(a)));
   if (asgJb(a)) { renderJbOne(view, a); }
   const ckSlot = h("div", {});
   // When + what to do next (v165: Start / Mark done sits right under the job's name and address, before the checklists)
