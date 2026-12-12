@@ -1,13 +1,7 @@
 {
-  "version": 204,
+  "version": 205,
   "date": "2026-12-12",
-  "notes": [
-    "Security check-up: a checklist or write-up with code typed into its name could run on the office computer when printed. Names are now printed as plain text.",
-    "Spreadsheet downloads: notes that start with =, +, - or @ are now kept as text, so Excel or Google Sheets can't run them as formulas.",
-    "Bug reports: a screenshot link only opens if it really is a picture.",
-    "Fixed: the Dispatch board showed the word \"null\" under the crews; the Job List search box had no styling.",
-    "Small fixes: the Leaderboards month picker and the Workflow \"View as\" picker no longer make iPhones zoom in, and screens no longer stop when a record is missing a name or date."
-  ],
+  "notes": "Assignments: in the admin preview of an assignment there is now a Layout (demo) switch with two new looks to try (A: Tabs and B: Dashboard). They show the same information as now. Crews still see the current layout.",
   "releases": [
     {
       "version": 85,

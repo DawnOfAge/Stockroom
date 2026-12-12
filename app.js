@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 204; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 205; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -14171,8 +14171,64 @@ function asgPvBar(view, pick) {
   const sel = h("select", { "aria-label": "Viewing as", onchange: (e) => { S.asgAs = e.target.value; S.asgId = null; render(); } }, ...vs.map((x) => h("option", { value: x.key, selected: v && x.key === v.key }, `${x.label}${x.n ? ` · ${x.n}` : ""}`)));
   view.append(h("button", { class: "linkish at-back", type: "button", onclick: () => { S.atTab = null; S.asgId = null; go("admintools"); } }, "‹ Admin Tools"),
     h("section", { class: "asg-pv" }, h("div", { class: "asg-pv-t" }, el("b", null, "Preview"), el("small", null, "You're seeing exactly what they see on their phone. Buttons don't save anything.")),
-      pick ? (vs.length ? h("label", { class: "asg-pv-who" }, el("span", null, "Viewing as"), sel) : el("p", "note", "No foremen with a crew and no subcontractor accounts yet.")) : v ? el("div", "asg-pv-as", "Viewing as " + v.label) : null));
+      pick ? (vs.length ? h("label", { class: "asg-pv-who" }, el("span", null, "Viewing as"), sel) : el("p", "note", "No foremen with a crew and no subcontractor accounts yet.")) : v ? el("div", "asg-pv-as", "Viewing as " + v.label) : null,
+      pick || asgSlim() ? null : asgDesignPick()));
   if (pick) view.insertBefore(asgAdminPanel(), view.querySelector(".asg-pv"));
+}
+// v205: two demo layouts for one assignment, in the admin preview only (Current is unchanged). They move the same
+// sections around (nothing is added or left out), so the office can pick a look before a redesign.
+const ASG_DESIGNS = [["cur", "Current"], ["tabs", "A: Tabs"], ["dash", "B: Dashboard"]];
+function asgDesignPick() {
+  const d = S.asgDesign || "cur";
+  return h("div", { class: "asg-pv-who" }, el("span", null, "Layout (demo)"), h("div", { class: "seg asd-pick" }, ...ASG_DESIGNS.map(([k, l]) =>
+    h("button", { class: "chip", type: "button", "aria-pressed": String(d === k), onclick: () => { if (d === k) return; S.asgDesign = k; render(); window.scrollTo(0, 0); } }, l))));
+}
+function asgSecKind(n) {
+  if (n.dataset && n.dataset.k) return n.dataset.k;
+  const c = n.classList;
+  return c.contains("sj-head") ? "head" : c.contains("bonus-card") ? "bonus" : c.contains("jb-carry") ? "carry" : c.contains("sj-arrive") ? "when"
+    : c.contains("asg-loc") ? "loc" : c.contains("asg-cks") ? "cks" : c.contains("asg-aar") ? "aar" : c.contains("asg-plan") ? "plan" : "other";
+}
+// A section's name and short status, read from what's already on it.
+function asgSecSum(n) {
+  const h3 = n.querySelector("h3"), t = h3 ? h3.textContent.trim() : "", m = t.match(/\((\d+)\)\s*$/);
+  const tag = n.querySelector(".asg-fold-tag, .sj-sec-h .tag");
+  const bad = n.classList.contains("asg-fold-short") || n.classList.contains("todo") || n.classList.contains("bad") || !!n.querySelector(".asg-mat-short");
+  const ok = !bad && (n.classList.contains("asg-fold-ok") || n.classList.contains("good") || n.classList.contains("asg-cks"));
+  return { name: t.replace(/\s*\(\d+\)\s*$/, ""), val: tag && tag.textContent.trim() ? tag.textContent.trim() : m ? m[1] : "None", st: bad ? "bad" : ok ? "ok" : "" };
+}
+function asgRedesign(view, d) {
+  const kids = [...view.children], at = kids.findIndex((n) => n.classList.contains("ft-back"));
+  if (at < 0) return;
+  const by = new Map();
+  kids.slice(at + 1).forEach((n) => { const k = asgSecKind(n); by.set(k, (by.get(k) || []).concat(n)); });
+  const take = (ks) => ks.flatMap((k) => { const v = by.get(k) || []; by.delete(k); return v; });
+  const rest = () => { const v = [...by.values()].flat(); by.clear(); return v; };
+  if (d === "tabs") {
+    const top = take(["head", "bonus", "when", "carry"]);
+    const groups = [["job", "Job", ["plan", "li", "loc", "aar"]], ["bring", "Bring", ["mats", "tools", "ppe"]], ["do", "To fill in", ["cks", "onsite"]], ["pics", "Photos", ["photos", "files"]]]
+      .map(([k, l, ks]) => [k, l, take(ks)]);
+    groups[0][2].push(...rest());   // anything else still shows, on the first tab
+    const live = groups.filter((g) => g[2].length);
+    let cur = live.some((g) => g[0] === S.asgDTab) ? S.asgDTab : live.length ? live[0][0] : "";
+    const panels = new Map(live.map(([k, , ns]) => [k, h("div", { class: "asd-panel", role: "tabpanel", hidden: k === cur ? null : "" }, ...ns)]));
+    const bar = h("div", { class: "asd-tabs", role: "tablist" }, ...live.map(([k, l, ns]) =>
+      h("button", { class: "asd-tab", type: "button", role: "tab", "aria-selected": String(k === cur), onclick: (e) => {
+        cur = S.asgDTab = k; bar.querySelectorAll(".asd-tab").forEach((b) => b.setAttribute("aria-selected", String(b === e.currentTarget)));
+        panels.forEach((p, pk) => { p.hidden = pk !== k; }); } }, l, ns.some((n) => asgSecSum(n).st === "bad") ? h("span", { class: "asd-dot", "aria-label": "needs attention" }) : null)));
+    view.append(h("div", { class: "asd asd-tabsd" }, ...top, ...(live.length ? [bar] : []), ...panels.values()));
+    return;
+  }
+  // Dashboard: the job and the next step in one block, a tile for each part, then two columns.
+  const hero = take(["head", "when"]), extra = take(["bonus", "carry"]);
+  const tiles = ["cks", "loc", "mats", "tools", "ppe", "li", "photos", "files", "aar"].flatMap((k) => (by.get(k) || []).map((n) => { const s = asgSecSum(n);
+    return h("button", { class: "asd-tile" + (s.st ? " " + s.st : ""), type: "button", onclick: () => { if (n.tagName === "DETAILS") n.open = true; n.scrollIntoView({ behavior: "smooth", block: "start" }); n.classList.remove("asd-flash"); void n.offsetWidth; n.classList.add("asd-flash"); } },
+      el("small", null, s.name), el("b", null, s.val)); }));
+  const left = take(["cks", "onsite", "plan", "li", "aar"]), right = take(["loc", "mats", "tools", "ppe", "files", "photos"]);
+  left.push(...rest());
+  view.append(h("div", { class: "asd asd-dash" }, h("div", { class: "asd-hero" }, ...hero), ...extra,
+    ...(tiles.length ? [h("div", { class: "asd-tiles" }, ...tiles)] : []),
+    h("div", { class: "asd-cols" }, h("div", { class: "asd-col" }, el("div", "asd-colh", "What to do"), ...left), h("div", { class: "asd-col" }, el("div", "asd-colh", "What to bring and show"), ...right))));
 }
 function renderAsg(view) {
   view.replaceChildren();
@@ -14235,7 +14291,7 @@ function renderAsgOne(view, a) {
       el("span", "tag " + (x.done ? "ok" : x.draft ? "acc" : "out"), x.done ? "Done" : x.draft ? "Draft" : "To do"), el("span", "chev", "›"))))));
   else ckSlot.remove();
   // Onsite Tools, filled in against this assignment (foremen)
-  if (isForemanA() || (asgPv() && a.kind === "crew")) view.append(h("section", { class: "sj-card" }, el("h3", null, "Onsite Tools"), h("p", { class: "note", text: "Reports you send from here are filed on this job." }),
+  if (isForemanA() || (asgPv() && a.kind === "crew")) view.append(h("section", { class: "sj-card", "data-k": "onsite" }, el("h3", null, "Onsite Tools"), h("p", { class: "note", text: "Reports you send from here are filed on this job." }),
     h("div", { class: "asg-os" }, ...[["co", "changeorder", "Change order"], ["ir", "incident", "Incident"], ["dr", "damage", "Damage"]].map(([k, ic, l]) => h("button", { class: "secondary", type: "button", onclick: () => asgPv() ? asgPvNo() : osFormFor(a, k) }, homeIcon(ic), el("span", null, l))))));
   // Action plan (v177): the elevation sheet, the instructions (PDF) and the office's notes
   const planF = ASG_PLAN.map(([k, l]) => [l, (a.files || []).find((f) => f.tag === k)]), planAll = planF.map((x) => x[1]).filter(Boolean);
@@ -14246,27 +14302,28 @@ function renderAsgOne(view, a) {
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
   view.append(aarCard(a));
   // Line items (v153): what to do and how much. Never prices.
-  if ((a.lineItems || []).length) view.append(h("section", { class: "sj-card" }, el("h3", null, `Line items (${a.lineItems.length})`),
+  if ((a.lineItems || []).length) view.append(h("section", { class: "sj-card", "data-k": "li" }, el("h3", null, `Line items (${a.lineItems.length})`),
     h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
       h("div", { class: "grow" }, el("div", "t1", x.name), x.note ? el("div", "t2", x.note) : null))))));
-  const mats = asgMatSection(a); if (mats) view.append(mats);
-  const tls = asgGearSection(a, "tools", "Tools"); if (tls) view.append(tls);
-  const ppe = asgGearSection(a, "ppe", "PPE"); if (ppe) view.append(ppe);
+  const mats = asgMatSection(a); if (mats) { mats.dataset.k = "mats"; view.append(mats); }
+  const tls = asgGearSection(a, "tools", "Tools"); if (tls) { tls.dataset.k = "tools"; view.append(tls); }
+  const ppe = asgGearSection(a, "ppe", "PPE"); if (ppe) { ppe.dataset.k = "ppe"; view.append(ppe); }
   // Files
   const fs = (a.files || []).filter((f) => !f.tag), jp = a.jobPhotos || [], fall = fs.concat(jp);
-  view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fall.length ? ` (${fall.length})` : ""}`),
+  view.append(h("section", { class: "sj-card", "data-k": "files" }, el("h3", null, `Files${fall.length ? ` (${fall.length})` : ""}`),
     fs.length ? h("div", { class: "sj-photos af-grid" }, ...fs.map((f) => asgFileTile(f, fall))) : jp.length ? null : h("p", { class: "note", text: "The office hasn't shared any files for this one." }),
     jp.length ? h("div", {}, el("div", "asg-sub", `Photos of the job (${jp.length})`), h("div", { class: "sj-photos af-grid" }, ...jp.map((f) => asgFileTile(f, fall)))) : null));
   // Photos
   const file = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
   file.addEventListener("change", () => { const x = [...file.files]; file.value = ""; if (x.length) asgAddPhotos(a, x); });
   const ph = S.asgPhFor === a.id ? S.asgPh : [];
-  view.append(h("section", { class: "sj-card" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), isTemp() ? null : h("button", { class: "primary", type: "button", onclick: () => asgPv() ? asgPvNo() : file.click() }, "+ Add photos")), file,
+  view.append(h("section", { class: "sj-card", "data-k": "photos" }, h("div", { class: "sj-sec-h" }, el("h3", null, `Photos${ph.length ? ` (${ph.length})` : ""}`), isTemp() ? null : h("button", { class: "primary", type: "button", onclick: () => asgPv() ? asgPvNo() : file.click() }, "+ Add photos")), file,
     ph.length ? h("div", { class: "sj-photos" }, ...ph.map((p, k) => h("div", { class: "sj-ph" },
       h("button", { type: "button", class: "sj-ph-img", onclick: () => openPhotoViewer(ph.map((x) => x.data), k) }, h("img", { src: p.data, alt: "", loading: "lazy" })),
       el("small", null, `${p.byName || ""} · ${new Date(p.at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`),
       p.byUid === S.user.uid && !asgPv() ? h("button", { type: "button", class: "co-x", "aria-label": "Delete photo", onclick: async () => { if (!(await uiConfirm("Delete this photo?"))) return; await fb.deleteDoc(ref("wfAssignPhotos", p.id)).catch((e) => toast(asgErrText(e))); } }, "×") : null)))
       : h("p", { class: "note", text: S.asgPhErr && S.asgPhFor === a.id ? S.asgPhErr : !S.asgPhLoaded ? "Loading photos…" : isTemp() ? "No photos yet." : "Post photos as you work: before, during and after. The office sees them." })));
+  if (asgPv() && S.asgDesign && S.asgDesign !== "cur") asgRedesign(view, S.asgDesign);
 }
 
 /* ================================================================
