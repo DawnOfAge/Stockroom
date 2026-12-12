@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 189; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 190; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9022,7 +9022,7 @@ function renderJobView(view) {
   const grid = h("div", { class: "jv-grid" }); view.append(grid);
   // Client
   if (j.customer || j.clientPhone || j.clientEmail || j.leadSource || j.salesperson || j.billingAddress)
-    grid.append(h("section", { class: "jv-card" }, el("h3", null, "Client"), h("dl", { class: "kv" }, ...kv("Name", j.customer), ...kv("Phone", j.clientPhone, j.clientPhone ? "tel:" + j.clientPhone.replace(/[^\d+]/g, "") : null),
+    grid.append(h("section", { class: "jv-card" }, el("h3", null, "Client"), h("dl", { class: "kv" }, ...kv("Name", j.customer), ...kv("Phone", j.clientPhone, j.clientPhone ? "tel:" + j.clientPhone.replace(/[^\d+]/g, "") : null).map((x, i) => i === 1 && callBtn(j.clientPhone) ? (x.append(callBtn(j.clientPhone)), x) : x),
       ...kv("Email", j.clientEmail, j.clientEmail ? "mailto:" + j.clientEmail : null), ...kv("Lead source", j.leadSource), ...kv("Salesperson", j.salesperson), ...kv("Billing address", j.billingAddress))));
   // Money
   const lines = [["Subtotal", j.subtotal], ["Discount", j.discount != null && j.discount ? -Math.abs(j.discount) : null], ["Tax", j.tax], ["Total", j.value], ["Invoiced", j.invoiced], ["Labour cost", jbLabour(j).cost]].filter((x) => x[1] != null);
@@ -12282,7 +12282,7 @@ function renderNewFeatureView(view) {
   $("viewTitle").textContent = "Workflow (beta)";
   if (!view.querySelector(".nf")) view.replaceChildren(h("p", { class: "note", text: "Loading…" }));
   // Admins only (the view is admin-only and the rules refuse anyone else). Live mode reads and writes the wf* collections.
-  import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, crews: S.crews, me: S.me,
+  import("./newfeature.js").then((m) => m.renderNewFeature(view, { money, toast, openSheet, closeSheet, callBtn, crews: S.crews, me: S.me,
     fb: isAdmin() ? fb : null, db, uid: S.user && S.user.uid, unsubs: S.unsubs, jobBook: () => S.jobBook, jbLoaded: () => S.jbLoaded, openJob: (j) => openJobView(j), importJobs: pickJobImport, pb: () => S.pb, items: () => S.items,
     ckDefs: () => S.ckDefs, ckLoaded: () => S.ckLoaded, openChecklists: () => go("checkadmin"), editChecklist: (id) => { const c = S.ckDefs.find((x) => x.id === id); if (c) ckEdit(c); },
     crewsF: () => S.crews, sched: () => S.sched, schedDays, ckRuns: () => S.ckRuns, openRun: (r) => ckOpenRun(r), onsite: () => ({ cos: S.cos, dr: S.damages, ir: S.incidents, ji: S.insp, ws: S.wsv, loaded: S.cosLoaded && S.drLoaded && S.irLoaded }), onsiteOnJob, openOnsite: onsiteOpen, takeTarget: () => { const t = S.nfTarget; S.nfTarget = null; return t; }, openFill: (cid, period) => ckOpenFill(cid, period), lineItems: (j) => jvLineItems(j), addJob: (b, data) => { const id = jbId(data.jobNumber); if (!id || S.jobBook.some((x) => x.id === id)) throw new Error(`Job ${data.jobNumber} is already in the Job List.`); b.set(ref("jobBook", id), Object.assign({ createdAt: Date.now() }, data)); return id; }, jobCost: (j, fresh) => { if (!S.jc || S.jc.id !== j.id || (S.jc.state !== "loading" && !S.jc.refreshing && (fresh || S.jc.stale || Date.now() - (S.jc.at || 0) > 120000))) jcLoad(j); return S.jc && S.jc.state === "error" ? { ready: false, error: S.jc.msg } : jcCompute(j); },
@@ -13388,7 +13388,7 @@ function renderAsgOne(view, a) {
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
     h("button", { class: "linkish", type: "button", onclick: () => { if (confirm("Not finished after all? This moves it back to Started.")) asgSetStatus(a, "started"); } }, "Reopen"));
   else if (a.status === "approved") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Approved ${fmtWhen(a.approvedAt)}${a.approvedBy ? " by " + a.approvedBy : ""}`)), h("p", { class: "note", text: "All done. Nothing more to do on this one." }));
-  if (a.phone) when.append(h("p", { class: "note" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone)));
+  if (a.phone) when.append(h("p", { class: "note call-line" }, "Client: ", h("a", { href: "tel:" + a.phone.replace(/[^\d+]/g, "") }, a.phone), callBtn(a.phone)));
   if (!asgJb(a)) view.append(when);
   const loc = asgLocSection(a); if (loc) view.append(loc);
   view.append(ckSlot);
@@ -14595,7 +14595,7 @@ function langRow() {
   const cur = window.I18N ? I18N.lang : "en";
   return h("div", { class: "lang-pick" }, el("div", "section-title", "Language"),
     h("div", { class: "chips", "data-notr": "" }, ...LANG_CODES.map((l) => h("button", { class: "chip", type: "button", lang: l, "aria-pressed": String(cur === l), onclick: () => langPick(l) }, { en: "English", fr: "Français", es: "Español" }[l]))),
-    tapSoundRow());
+    tapSoundRow(), callAppRow());
 }
 // ---- Button sounds (v144): a short "access granted" double beep on every button press.
 // On unless someone turns it off; each device remembers its own choice. Made in code: no sound files.
@@ -14617,6 +14617,44 @@ function tapBeep() {
 const TAP_SEL = 'button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]';
 document.addEventListener("click", (e) => { if (!tapSoundOn() || !e.isTrusted) return; const b = e.target.closest && e.target.closest(TAP_SEL);
   if (b && !b.disabled && b.getAttribute("aria-disabled") !== "true" && !b.hasAttribute("data-nobeep")) tapBeep(); }, true);
+/* v190: Call button next to client phone numbers, on phones and tablets only (not computers). The first tap asks
+   which app to call with; the choice is kept on this device for this user and can be changed under the user
+   (Calling app). Each app is opened with its own link; "Phone app" uses tel:, which on Android also lets
+   the phone offer any calling app that's installed (Dialpad, RingCentral, TextNow...). */
+const CALL_KEY = "callApp";
+const callIsApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent || "") || (/Macintosh/.test(navigator.userAgent || "") && navigator.maxTouchPoints > 1);
+const callIsMobile = () => !!((navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || callIsApple());
+const callE164 = (n) => { const d = String(n || "").replace(/[^\d+]/g, ""); if (d.startsWith("+")) return d; const x = d.replace(/\D/g, ""); return x.length === 10 ? "+1" + x : x.length === 11 && x[0] === "1" ? "+" + x : x; };
+const CALL_APPS = [
+  { k: "phone", label: "Phone app", url: (n) => "tel:" + callE164(n) },
+  { k: "teams", label: "Microsoft Teams", url: (n) => "https://teams.microsoft.com/l/call/0/0?users=4:" + encodeURIComponent(callE164(n)), web: true },
+  { k: "zoom", label: "Zoom Phone", url: (n) => "zoomphonecall://" + encodeURIComponent(callE164(n)) },
+  { k: "facetime", label: "FaceTime Audio", url: (n) => "facetime-audio:" + callE164(n), apple: true },
+  { k: "whatsapp", label: "WhatsApp", url: (n) => "https://wa.me/" + callE164(n).replace(/\D/g, ""), web: true },
+];
+const callApps = () => CALL_APPS.filter((x) => !x.apple || callIsApple());
+const callKey = () => CALL_KEY + ":" + ((S.user && S.user.uid) || "");
+const callAppGet = () => { try { const k = localStorage.getItem(callKey()); return callApps().find((x) => x.k === k) || null; } catch (e) { return null; } };
+const callAppSet = (k) => { try { if (k) localStorage.setItem(callKey(), k); else localStorage.removeItem(callKey()); } catch (e) {} };
+function callOpen(app, n) { const u = app.url(n); if (app.web) window.open(u, "_blank", "noopener"); else location.href = u; }
+function callPick(n) {
+  openSheet([h("h2", { text: "Call with which app?" }), h("p", { class: "note", text: `Calling ${n}. This becomes your default on this device. Change it any time under your name › Calling app.` }),
+    h("div", { class: "rows call-pick" }, ...callApps().map((x) => h("button", { class: "row", type: "button", onclick: () => { callAppSet(x.k); closeSheet(); callOpen(x, n); } },
+      h("span", { class: "sds-row-main" }, el("b", null, x.label)), el("span", "chev", "›")))),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"))]);
+}
+function callBtn(n) {
+  if (!n || !callIsMobile() || callE164(n).replace(/\D/g, "").length < 7) return null;
+  return h("button", { class: "secondary call-btn", type: "button", onclick: (e) => { e.preventDefault(); e.stopPropagation(); const app = callAppGet(); app ? callOpen(app, n) : callPick(n); } }, "Call");
+}
+function callAppRow() {
+  if (!callIsMobile()) return null;
+  const cur = callAppGet(), wrap = h("div", { class: "call-app-pick" }, el("div", "section-title", "Calling app"));
+  const chips = h("div", { class: "chips" }, ...callApps().map((x) => x.k).concat([""]).map((k) => h("button", { class: "chip", type: "button", "aria-pressed": String((cur ? cur.k : "") === k), onclick: (e) => {
+    callAppSet(k); chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c === e.currentTarget))); } }, k ? callApps().find((x) => x.k === k).label : "Ask me")));
+  wrap.append(chips, h("p", { class: "note", text: "Used by the Call button next to client phone numbers." }));
+  return wrap;
+}
 function tapSoundRow() {
   const chip = (on, label) => h("button", { class: "chip", type: "button", "data-nobeep": "", "aria-pressed": String(tapSoundOn() === on), onclick: (e) => {
     try { localStorage.setItem(TAP_KEY, on ? "on" : "off"); } catch (err) {}
@@ -14819,7 +14857,7 @@ function renderSubJob(view) {
   view.append(h("section", { class: "sj-card" }, el("h3", null, "Details"), h("dl", { class: "kv" }, ...kv("Job number", j.jobNumber), ...kv("Type of job", j.type),
     ...kv("Start", j.startDate ? fmtDay(j.startDate, { weekday: "long", month: "long", day: "numeric" }) : ""), ...kv("Due", j.dueDate ? fmtDay(j.dueDate, { weekday: "long", month: "long", day: "numeric" }) : ""),
     ...kv("Agreed price", j.amount != null && j.amount !== "" ? money(j.amount) + " + HST" : ""),
-    ...kv("Contact", j.contactName || j.contactPhone ? h("span", {}, j.contactName || "", j.contactPhone ? h("a", { href: "tel:" + j.contactPhone.replace(/[^\d+]/g, ""), style: "margin-left:6px" }, j.contactPhone) : null) : ""),
+    ...kv("Contact", j.contactName || j.contactPhone ? h("span", {}, j.contactName || "", j.contactPhone ? h("a", { href: "tel:" + j.contactPhone.replace(/[^\d+]/g, ""), style: "margin-left:6px" }, j.contactPhone) : null, j.contactPhone ? callBtn(j.contactPhone) : null) : ""),
     ...kv("Started", j.startedAt ? fmtWhen(j.startedAt) : ""), ...kv("Finished", j.doneAt ? fmtWhen(j.doneAt) : ""))));
   // Note
   if (office) { if (j.subNote) view.append(h("section", { class: "sj-card" }, el("h3", null, "Note from " + (j.subName || "the subcontractor")), h("p", { class: "sj-scope", text: j.subNote }))); }

@@ -176,6 +176,7 @@ function stagePlan(st, lines) {
   return st.stages.filter((x) => want.has(x.id)).map((def) => ({ def, from: want.get(def.id) }));
 }
 const stagesOf = (s, jobId) => s.visits.filter((x) => x.jobId === jobId).sort((a, b) => (a.order ?? 500) - (b.order ?? 500) || (a.date || "9").localeCompare(b.date || "9"));
+const callB = (n) => (C && C.callBtn ? C.callBtn(n) : null);
 const whoAmI = () => (C && C.me && C.me.name) || "You";
 
 // ---------- defaults added in v86: digging stages, quote templates, lead sources, follow-up rules, warranty terms ----------
@@ -2368,7 +2369,7 @@ function liveCrewTab(v) {
   mine.forEach((s) => { const cks = (s.checklistIds || []).map((cid) => ({ cid, c: ((C.ckDefs ? C.ckDefs() : []) || []).find((x) => x.id === cid), run: ckDone(s, cid) })), ks = stDays(s), now = ks.includes(t), bad = s.needsLocate && s.status !== "done" && !stLocOk(s, ks.find((k) => k >= t) || t);
     box.append(h("div", { class: "nf-pcard" + (now ? " now" : "") }, h("div", { class: "nf-pc-h" }, el("small", null, now ? "Today" : fmtD(ks.find((k) => k >= t) || s.date)), stBadge(s)),
       el("b", "nf-pc-t", `${s.name} · Job ${s.jobNumber}`), s.title ? el("small", "nf-muted", s.title) : null,
-      h("div", { class: "nf-pc-rows" }, s.clientName ? h("div", {}, ico("user"), el("span", null, s.clientName)) : null, s.clientPhone ? h("a", { href: "tel:" + digits(s.clientPhone) }, ico("phone"), el("span", null, s.clientPhone)) : null,
+      h("div", { class: "nf-pc-rows" }, s.clientName ? h("div", {}, ico("user"), el("span", null, s.clientName)) : null, s.clientPhone ? h("a", { href: "tel:" + digits(s.clientPhone) }, ico("phone"), el("span", null, s.clientPhone)) : null, s.clientPhone ? callB(s.clientPhone) : null,
         s.address ? h("a", { href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(s.address), target: "_blank", rel: "noopener" }, ico("pin"), el("span", null, s.address)) : null, s.access ? h("div", {}, ico("info"), el("span", null, "Access: " + s.access)) : null),
       s.needsLocate ? (bad ? callout("danger", "alert", el("p", null, "Digging stage: no valid locate. Don't dig; call the office.")) : el("p", "nf-pc-ok", "✓ Locate valid")) : null,
       cks.length ? h("div", { class: "nf-pc-cks" }, ...cks.map((x) => h("div", { class: "nf-pc-ck" + (x.run ? " ok" : "") }, ico(x.run ? "check" : "list"), el("span", null, x.c ? x.c.name : "(checklist deleted)"),
@@ -2982,7 +2983,7 @@ function liveClientPage(v, c) {
   const pid = ui.lpropOf[c.id], p = ps.find((x) => x.id === pid), owed = lowed(c);
   const billed = m ? r2(L.invs.filter((i) => i.clientId === c.id && i.status === "issued").reduce((n, i) => n + i.total, 0)) : 0;
   const unapplied = m ? r2(L.quotes.filter((q) => q.clientId === c.id).reduce((n, q) => n + depLeft(depositOf(q)), 0)) : 0;
-  v.append(recHead({ type: "clients", lead: avatar(c.name, "lg"), title: c.name, badges: [c.source === "joblist" ? badge("jobber", "From the Job List") : null], sub: [c.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(c.phone) }, ico("phone"), c.phone) : null, c.email ? h("span", { class: "nf-addr" }, ico("mail"), c.email) : null],
+  v.append(recHead({ type: "clients", lead: avatar(c.name, "lg"), title: c.name, badges: [c.source === "joblist" ? badge("jobber", "From the Job List") : null], sub: [c.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(c.phone) }, ico("phone"), c.phone) : null, c.phone ? callB(c.phone) : null, c.email ? h("span", { class: "nf-addr" }, ico("mail"), c.email) : null],
     actions: [btn("Edit", () => liveEditClient(c), "secondary", { icon: "edit" }), btn("Merge into…", () => liveMergeSheet(c), "secondary", { icon: "swap" }), m ? btn("New quote", () => newQuoteSheet(c), "primary", { icon: "plus" }) : null],
     kpis: [["Properties", String(ps.length)], ["Active jobs", String(jobs.filter((j) => jStatus(j) === "open").length)], ["Outstanding", m ? $m(owed) : "—", null, owed > 0 ? "warn" : ""], ["Billed to date", m ? $m(billed) : "—", "Workflow invoices"], ["Unapplied deposits", m ? $m(unapplied) : "—"]] }));
   const switcher = h("div", { class: "nf-seg", role: "tablist" }, ...ps.map((x) => h("button", { type: "button", role: "tab", "aria-selected": String(x.id === pid), class: x.id === pid ? "on" : "", onclick: () => { ui.lpropOf[c.id] = x.id; draw(); } }, ico("home"), x.label || x.street || "Property")),
@@ -3053,7 +3054,7 @@ function liveJobPage(v, j) {
     if (!sg && !confirm("The client hasn't signed off on the work. Complete the job anyway?")) return;
     try { await C.completeJob(j); C.toast(`Job ${j.jobNumber} completed in the Job List`); } catch (e) { C.toast(jobErr(e), 6000); } }, "ghost", { icon: "check" }) : null;
   v.append(recHead({ type: "jobs", title: j.title || j.type || `Job ${j.jobNumber}`, eyebrow: `Job ${j.jobNumber}${j.type && j.title ? " · " + j.type : ""}`, badges: [jBadge(j), st.locBad ? badge("loc_missing", "Locate issue") : null, j.statusSource === "jobber" || !j.statusSource ? null : null],
-    sub: [I.c ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: I.c.id }) }, I.name) : el("span", null, I.name), I.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(I.phone) }, ico("phone"), I.phone) : null, I.address ? h("span", { class: "nf-addr" }, ico("pin"), I.address) : null],
+    sub: [I.c ? h("button", { class: "nf-link", type: "button", onclick: () => go({ type: "lclient", id: I.c.id }) }, I.name) : el("span", null, I.name), I.phone ? h("a", { class: "nf-addr", href: "tel:" + digits(I.phone) }, ico("phone"), I.phone) : null, I.phone ? callB(I.phone) : null, I.address ? h("span", { class: "nf-addr" }, ico("pin"), I.address) : null],
     actions: [completeBtn, C.openJob ? btn("Open in Job List", () => C.openJob(j), "ghost", { icon: "brief" }) : null, btn("Add stage", () => addStageSheet(j), "secondary", { icon: "layers" }), m ? btn("New invoice", () => newInvoiceSheet(j), "primary", { icon: "receipt" }) : null],
     kpis: [["Contract value", $m(bud), cos.some((c) => c.status === "approved") ? "incl. change orders" : null], ["Stages", `${st.done} of ${ss.length}`, st.cur ? st.cur.name + " next" : null], ["Invoiced", m ? $m(billed) : "—", m && bud ? Math.round(100 * billed / bud) + "% of contract" : null],
       ["Margin so far", margin == null ? "—" : margin + "%", margin == null ? (jc.ready ? "no costs yet" : "loading costs…") : `${$m(bud - lab - mat - dmg)} ${bud - lab - mat - dmg < 0 ? "loss" : "profit"}${dmg ? " after damage" : ""}`, margin != null && margin < 30 ? "warn" : margin != null ? "ok" : ""]] }));
