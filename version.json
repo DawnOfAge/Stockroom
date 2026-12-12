@@ -1,10 +1,10 @@
 {
-  "version": 201,
+  "version": 202,
   "date": "2026-12-12",
   "notes": [
-    "New monthly check-in. On the last Friday of each month, everyone (except admins and subcontractors) gets a short survey they have to answer before using the app: how they feel about working at ProCore, what the company could do better, anything bothering them, and a 1 to 5 star rating for 13 parts of the job (pay, safety, tools, trucks, scheduling, the office, and more). The first one is Friday, December 25.",
-    "Answers are saved on each person's employee file: Admin Tools › Employees › pick someone › Records › Check-ins. Only admins can read them.",
-    "Office: publish database rules v123 so check-ins can be saved."
+    "Temp worker hours as a PDF (admins): Timesheets › Temp hours (PDF). Pick the dates (or This week, Last week, This month, Last month) and the temps. The first pages show each temp's hours day by day with the PO (the job number they punched in at); the last page is the summary: name, PO, hours, hourly pay and total, with a grand total.",
+    "Hourly pay comes from each temp's employee file. If someone has no rate set, the app tells you before you make the PDF.",
+    "Also new in v201: the monthly check-in on the last Friday of each month (publish database rules v123)."
   ],
   "releases": [
     {

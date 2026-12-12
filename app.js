@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 201; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 202; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -14945,7 +14945,7 @@ function adminTimeClock(view) {
     h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, t.name), el("small", null, [`${t.days.size} day${t.days.size === 1 ? "" : "s"}`, t.late ? `${t.late} late` : "", t.flags ? `${t.flags} out time entered by them` : ""].filter(Boolean).join(" · "))), el("span", "tc-hrs", tcDur(t.min))))));
   view.append(h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: () => tcEditSheet(null) }, "+ Add punch"),
     isAdmin() ? h("button", { class: "secondary", type: "button", onclick: pickTimesheetImport }, "Import from Jobber") : null,
-    h("button", { class: "secondary", type: "button", onclick: () => tcExport(inWeek, wk) }, "Download (CSV)"), isAdmin() ? h("button", { class: "secondary", type: "button", onclick: tcSettingsSheet }, "Settings") : null),
+    h("button", { class: "secondary", type: "button", onclick: () => tcExport(inWeek, wk) }, "Download (CSV)"), isAdmin() ? h("button", { class: "secondary", type: "button", onclick: tempHoursSheet }, "Temp hours (PDF)") : null, isAdmin() ? h("button", { class: "secondary", type: "button", onclick: tcSettingsSheet }, "Settings") : null),
     h("p", { class: "note", text: `Hours have lunch taken off (${TC_LUNCH} min on days of ${TC_LUNCH_AFTER / 60} hours or more). Start time ${fmtTime(tcSet().start)}; punch-in within ${tcSet().radius} m of the shop or the crew's scheduled job.` }));
 }
 function tcEditSheet(p) {
@@ -15168,6 +15168,119 @@ function tcExport(list, wk) {
     [p.date, p.name, tcJobOf(p), tcClock(p.inAt), p.outAt ? tcClock(p.outAt) : "", p.lunchMin || 0, p.outAt ? tcHrs(tcWorked(p)) : "", p.inSite ? p.inSite.label + (p.inSite.address ? " · " + p.inSite.address : "") : "", p.late ? p.lateMin : "", p.outManual ? "yes" : "", p.outNote || "", (p.edits || []).map((x) => `${x.by}: ${x.note}`).join(" | ")]));
   const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });
   const a = h("a", { href: URL.createObjectURL(blob), download: `time-clock-${wk}.csv` }); document.body.append(a); a.click(); a.remove();
+}
+
+// ---- v202: temp worker hours as a PDF (admins; it shows pay). Page 1+: each temp's hours day by day with the
+// PO (the job number they punched in at). Last page: a summary per person and PO with the hourly pay and the total.
+const tpRate = (uid) => { const e = S.employees.find((x) => x.userUid === uid); return e && e.payRate != null && e.payRate !== "" && !isNaN(Number(e.payRate)) ? Number(e.payRate) : null; };
+const tpIsTemp = (p) => p.role === "temp" || (S.users.find((u) => u.id === p.uid) || {}).role === "temp";
+function tempHoursSheet() {
+  const wk = S.tcWeek || weekOf(dayKey());
+  const from = h("input", { type: "date", value: wk }), to = h("input", { type: "date", value: addDays(wk, 6) });
+  const people = h("div", { class: "cl-roles tp-people" }), info = h("p", { class: "note" }), err = h("div", { class: "error", hidden: "" });
+  const off = new Set(); let list = [], seq = 0;
+  const go2 = h("button", { class: "primary", type: "button" }, "Make PDF");
+  const load = async () => {
+    const a = from.value, b = to.value, my = ++seq; err.hidden = true;
+    if (!a || !b || a > b) { info.textContent = "Pick a start date on or before the end date."; people.replaceChildren(); go2.disabled = true; return; }
+    info.textContent = "Loading punches…"; go2.disabled = true;
+    try { const s = await fb.getDocs(fb.query(col("punches"), fb.where("date", ">=", a), fb.where("date", "<=", b)));
+      if (my !== seq) return;
+      list = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).filter(tpIsTemp); }
+    catch (e) { if (my === seq) { info.textContent = errText(e); } return; }
+    const who = [...new Map(list.map((p) => [p.uid, p.name || "?"])).entries()].sort((x, y) => x[1].localeCompare(y[1]));
+    people.replaceChildren(...who.map(([uid, name]) => h("button", { type: "button", class: "chip", "aria-pressed": String(!off.has(uid)), onclick: (e) => { off.has(uid) ? off.delete(uid) : off.add(uid); e.currentTarget.setAttribute("aria-pressed", String(!off.has(uid))); count(); } }, name)));
+    count();
+  };
+  const count = () => {
+    const sel = list.filter((p) => !off.has(p.uid)), n = new Set(sel.map((p) => p.uid)).size;
+    const min = sel.reduce((t, p) => t + (tcWorked(p) || 0), 0), noRate = [...new Set(sel.map((p) => p.uid))].filter((u) => tpRate(u) == null).map((u) => (sel.find((p) => p.uid === u) || {}).name);
+    info.textContent = !list.length ? "No temp worker punches in these dates." : `${n} temp worker${n === 1 ? "" : "s"} · ${sel.length} punch${sel.length === 1 ? "" : "es"} · ${tcHrs(min)} hours` + (noRate.length ? `. No hourly pay set for ${noRate.join(", ")} (add it on their employee file).` : "");
+    go2.disabled = !sel.length;
+  };
+  const quick = (label, a, b) => h("button", { class: "chip", type: "button", onclick: () => { from.value = a; to.value = b; load(); } }, label);
+  const t = dayKey(), tw = weekOf(t), m0 = t.slice(0, 8) + "01", pm0 = monthKey(new Date(keyDate(m0).getFullYear(), keyDate(m0).getMonth() - 1, 1)) + "-01";
+  from.addEventListener("change", load); to.addEventListener("change", load);
+  go2.onclick = async () => {
+    const sel = list.filter((p) => !off.has(p.uid)); if (!sel.length) return;
+    go2.disabled = true; go2.textContent = "Making the PDF…";
+    try { const bytes = await tempHoursPdf(sel, from.value, to.value); await shareFile(`temp-hours-${from.value}-to-${to.value}.pdf`, bytes, "application/pdf"); }
+    catch (e) { console.warn(e); err.textContent = "Couldn't make the PDF. " + (e && e.message ? e.message : ""); err.hidden = false; }
+    go2.disabled = false; go2.textContent = "Make PDF";
+  };
+  openSheet([h("h2", { text: "Temp worker hours (PDF)" }),
+    h("p", { class: "note", text: "Hours day by day for each temp worker with the PO (the job number they punched in at), then a summary page with each person's PO, hourly pay and total." }),
+    h("div", { class: "fields" }, h("label", {}, "From", from), h("label", {}, "To", to)),
+    h("div", { class: "chips tp-quick" }, quick("This week", tw, addDays(tw, 6)), quick("Last week", addDays(tw, -7), addDays(tw, -1)), quick("This month", m0, addDays(monthKey(new Date(keyDate(m0).getFullYear(), keyDate(m0).getMonth() + 1, 1)) + "-01", -1)), quick("Last month", pm0, addDays(m0, -1))),
+    el("div", "section-title", "Temp workers"), people, info, err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go2)]);
+  load();
+}
+async function tempHoursPdf(punches, from, to) {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib();
+  const doc = await PDFDocument.create(), F = await doc.embedFont(StandardFonts.Helvetica), B = await doc.embedFont(StandardFonts.HelveticaBold);
+  let logo = null; try { logo = await doc.embedPng(await (await fetch("brand/procore-logo-dark.png")).arrayBuffer()); } catch (e) {}
+  const W = 612, H = 792, M = 40, ink = rgb(0.09, 0.13, 0.17), mute = rgb(0.38, 0.43, 0.48), line = rgb(0.83, 0.86, 0.88), band = rgb(0.95, 0.96, 0.97), acc = rgb(0.97, 0.58, 0.12);
+  const safe = (s, f) => { s = String(s == null ? "" : s); try { (f || F).encodeText(s); return s; } catch (e) { return s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "?"); } };
+  const fit = (s, f, size, w) => { s = safe(s, f); if (f.widthOfTextAtSize(s, size) <= w) return s; while (s.length > 1 && f.widthOfTextAtSize(s + "...", size) > w) s = s.slice(0, -1); return s + "..."; };
+  const sh = (x) => { const m = tcWorked(x); return m == null ? null : Math.round(m / 60 * 100) / 100; };   // each shift to the hundredth; totals add these up
+  const hrs = (v) => (Math.round(v * 100) / 100).toFixed(2);
+  const range = `${fmtDay(from, { month: "short", day: "numeric", year: "numeric" })} to ${fmtDay(to, { month: "short", day: "numeric", year: "numeric" })}`;
+  const pages = []; let pg, y;
+  const newPage = (title) => {
+    pg = doc.addPage([W, H]); pages.push(pg); y = H - M;
+    if (logo) { const s = 26 / logo.height; pg.drawImage(logo, { x: M, y: y - 26, width: logo.width * s, height: 26 }); }
+    pg.drawText(safe(title, B), { x: W - M - B.widthOfTextAtSize(safe(title, B), 14), y: y - 12, size: 14, font: B, color: ink });
+    pg.drawText(safe(range), { x: W - M - F.widthOfTextAtSize(safe(range), 9), y: y - 26, size: 9, font: F, color: mute });
+    y -= 36; pg.drawRectangle({ x: M, y, width: W - 2 * M, height: 2, color: acc }); y -= 18;
+  };
+  const table = (cols, rows, opts) => {   // cols: [label, width, align]; rows: arrays, or { cells, bold, fill }
+    const rh = 18, head = () => { pg.drawRectangle({ x: M, y: y - rh + 5, width: W - 2 * M, height: rh, color: band });
+      let x = M + 6; cols.forEach(([l, w, al]) => { const s = fit(l, B, 8.5, w - 8); pg.drawText(s, { x: al === "r" ? x + w - 12 - B.widthOfTextAtSize(s, 8.5) : x, y: y - 8, size: 8.5, font: B, color: mute }); x += w; }); y -= rh; };
+    head();
+    rows.forEach((r) => { const o = Array.isArray(r) ? { cells: r } : r, cells = o.cells, f = o.bold ? B : F;
+      if (y < M + 40) { newPage(opts.title); if (opts.cont) { pg.drawText(safe(opts.cont, B), { x: M, y, size: 11, font: B, color: ink }); y -= 18; } head(); }
+      if (o.fill) pg.drawRectangle({ x: M, y: y - rh + 5, width: W - 2 * M, height: rh, color: o.fill });
+      let x = M + 6; cols.forEach(([, w, al], i) => { const s = fit(cells[i], f, 9.5, w - 8); pg.drawText(s, { x: al === "r" ? x + w - 12 - f.widthOfTextAtSize(s, 9.5) : x, y: y - 8, size: 9.5, font: f, color: ink }); x += w; });
+      pg.drawLine({ start: { x: M, y: y - rh + 5 }, end: { x: W - M, y: y - rh + 5 }, thickness: 0.5, color: line }); y -= rh; });
+    y -= 14;
+  };
+  // Day by day
+  const by = new Map(); punches.forEach((p) => { if (!by.has(p.uid)) by.set(p.uid, []); by.get(p.uid).push(p); });
+  const ppl = [...by.entries()].map(([uid, ps]) => ({ uid, name: ps[0].name || "?", ps: ps.sort((a, b) => a.date.localeCompare(b.date) || a.inAt - b.inAt) })).sort((a, b) => a.name.localeCompare(b.name));
+  newPage("Temp worker hours");
+  const dcols = [["Date", 118], ["In", 70], ["Out", 70], ["Lunch", 56], ["Hours", 62, "r"], ["PO", 156]];
+  ppl.forEach((p) => {
+    if (y < M + 120) newPage("Temp worker hours");
+    pg.drawText(safe(p.name, B), { x: M, y, size: 12, font: B, color: ink });
+    const sub = `${new Set(p.ps.map((x) => x.date)).size} day(s)`; pg.drawText(safe(sub), { x: W - M - F.widthOfTextAtSize(sub, 9), y, size: 9, font: F, color: mute }); y -= 16;
+    let tot = 0;
+    const rows = p.ps.map((x) => { const v = sh(x); if (v != null) tot += v;
+      return [fmtDay(x.date, { weekday: "short", month: "short", day: "numeric" }), tcClock(x.inAt), x.outAt ? tcClock(x.outAt) : "Still in", x.outAt ? `${num(x.lunchMin)} min` : "", v == null ? "-" : hrs(v), tcJobOf(x) ? tcJobOf(x) : "No PO"]; });
+    rows.push({ cells: ["Total", "", "", "", hrs(tot), ""], bold: true, fill: band });
+    table(dcols, rows, { title: "Temp worker hours", cont: p.name + " (continued)" });
+  });
+  // Summary: one row per person and PO
+  newPage("Summary");
+  pg.drawText(safe("Totals by person and PO", B), { x: M, y, size: 12, font: B, color: ink }); y -= 18;
+  const scols = [["Name", 170], ["PO", 110], ["Hours", 62, "r"], ["Hourly pay", 85, "r"], ["Total", 105, "r"]];
+  const srows = []; let gMin = 0, gAmt = 0, miss = [];
+  ppl.forEach((p) => { const rate = tpRate(p.uid), pos = new Map();
+    p.ps.forEach((x) => { const k = tcJobOf(x) || "No PO"; pos.set(k, (pos.get(k) || 0) + (sh(x) || 0)); });
+    let pMin = 0, pAmt = 0;
+    [...pos.entries()].sort((a, b) => a[0].localeCompare(b[0])).forEach(([po, min]) => { const amt = rate == null ? null : Math.round(rate * min * 100) / 100; pMin += min; if (amt != null) pAmt += amt;
+      srows.push([p.name, po, hrs(min), rate == null ? "Not set" : money(rate) + "/h", amt == null ? "-" : money(amt)]); });
+    if (rate == null) miss.push(p.name);
+    if (pos.size > 1) srows.push({ cells: [p.name + " total", "", hrs(pMin), rate == null ? "" : money(rate) + "/h", rate == null ? "-" : money(pAmt)], bold: true, fill: band });
+    gMin += pMin; gAmt += pAmt; });
+  srows.push({ cells: ["Grand total", "", hrs(gMin), "", money(gAmt)], bold: true, fill: rgb(0.99, 0.91, 0.8) });
+  table(scols, srows, { title: "Summary" });
+  if (miss.length) { pg.drawText(fit("No hourly pay set for: " + miss.join(", ") + ". Their hours are not in the dollar total.", F, 9, W - 2 * M), { x: M, y, size: 9, font: F, color: rgb(0.75, 0.1, 0.1) }); y -= 14; }
+  pg.drawText(safe("Hours have lunch taken off. Each shift is rounded to the hundredth of an hour (7 h 59 min = 7.98); totals add those up."), { x: M, y, size: 8, font: F, color: mute });
+  const made = "Made " + new Date().toLocaleString("en-CA", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) + " by " + (S.me.name || "");
+  pages.forEach((p, i) => { const s = safe(`Page ${i + 1} of ${pages.length}`); p.drawText(s, { x: W - M - F.widthOfTextAtSize(s, 8), y: 22, size: 8, font: F, color: mute }); p.drawText(safe(made), { x: M, y: 22, size: 8, font: F, color: mute }); });
+  doc.setTitle(`Temp worker hours ${from} to ${to}`); doc.setCreator("ProCore Toolkit");
+  return await doc.save();
 }
 
 // ---- The labourer's Home: their own records only.
