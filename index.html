@@ -620,9 +620,9 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .fs-pull { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; z-index: 60; display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-weight: 600; font-size: 15px; pointer-events: none; transition: background .15s, color .15s; white-space: nowrap; }
 @media (max-width: 760px) { .gs-btn { display: none; } }
 /* v196: floating glass search */
-.gs-ov { position: fixed; inset: 0; z-index: 90; background: rgba(10,14,20,.22); opacity: 0; transition: opacity .16s ease; display: flex; justify-content: center; align-items: flex-start; padding: max(14vh, calc(env(safe-area-inset-top, 0px) + 14px)) 14px 14px; }
+.gs-ov { position: fixed; inset: 0; z-index: 90; background: rgba(10,14,20,.22); opacity: 0; transition: opacity .16s ease; display: flex; justify-content: center; align-items: flex-start; padding: var(--gs-top, 30vh) 14px 14px; }
 .gs-ov.on { opacity: 1; } .gs-ov.off { opacity: 0; }
-.gs-panel { --gs-glass: color-mix(in srgb, var(--surface) 80%, transparent); width: min(680px, 100%); max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px)); display: flex; flex-direction: column; overflow: hidden;
+.gs-panel { --gs-glass: color-mix(in srgb, var(--surface) 88%, transparent); width: min(680px, 100%); max-height: var(--gs-max, calc(70vh - 14px)); display: flex; flex-direction: column; overflow: hidden;
   background: var(--gs-glass); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
   border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); border-radius: 28px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 24px 70px rgba(0,0,0,.28), 0 2px 8px rgba(0,0,0,.12);
@@ -650,7 +650,7 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .gs-tx small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-more, .gs-note { color: var(--muted); font-size: 13px; margin: 4px 12px 6px; }
 .gs-note { padding: 14px 0 8px; font-size: 14px; }
-@media (max-width: 760px) { .gs-ov { padding-top: calc(env(safe-area-inset-top, 0px) + 10px); } .gs-bar { height: 56px; } .gs-bar input { font-size: 19px; } }
+@media (max-width: 760px) { .gs-bar { height: 56px; } .gs-bar input { font-size: 19px; } }
 @media (prefers-reduced-motion: reduce) { .gs-ov, .gs-panel { transition: none; } }
 .fs-pull.ready { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .fleet-search.fs-closed { display: none; }

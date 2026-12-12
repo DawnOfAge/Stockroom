@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 196; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 197; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -10021,6 +10021,7 @@ function gsIcon(title) {
 const gsHover = () => window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
 function gsClose() {
   const o = $("gsOverlay"); if (!o) return;
+  if (o._fit && window.visualViewport) { visualViewport.removeEventListener("resize", o._fit); visualViewport.removeEventListener("scroll", o._fit); }
   o.classList.remove("on"); o.classList.add("off"); setTimeout(() => o.remove(), 160);
 }
 function gsOpen() {
@@ -10068,6 +10069,13 @@ function gsOpen() {
     }
     if (e.key === "Enter") { e.preventDefault(); if (gsHover() && rows[sel]) pick(rows[sel]); else q.blur(); }
   });
+  // v197: the bar sits near the middle of the screen (a bit above, so it clears a phone's keyboard) and stays put
+  // while typing; results grow down to whatever room is visible above the keyboard.
+  const top = Math.max(16, Math.round(innerHeight * 0.3));
+  ov.style.setProperty("--gs-top", top + "px");
+  const fit = () => { const vh = window.visualViewport ? visualViewport.height + visualViewport.offsetTop : innerHeight; ov.style.setProperty("--gs-max", Math.max(62, vh - top - 12) + "px"); };
+  fit(); if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
+  ov._fit = fit;
   document.body.append(ov);
   requestAnimationFrame(() => ov.classList.add("on"));
   draw(); q.focus();

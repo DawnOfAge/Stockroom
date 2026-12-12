@@ -1,9 +1,8 @@
 {
-  "version": 196,
+  "version": 197,
   "date": "2026-12-12",
   "notes": [
-    "New look for search: a floating frosted-glass search bar at the top of the screen. Results are grouped, with a coloured icon for each kind (assignments, jobs, items, tools, trucks, trailers and machines, employees, guide topics, safety sheets). Tap a result to open it, or tap outside to close.",
-    "On a computer: Ctrl+K (Cmd+K on a Mac), / or the search button opens it. Use the arrow keys to move, Enter to open and Esc to close."
+    "The search bar now opens near the middle of the screen instead of at the top. On a phone it sits just above the keyboard, and results grow down from it. The glass is a little more solid so the page behind doesn't show through."
   ],
   "releases": [
     {
