@@ -659,6 +659,8 @@ label.file-btn { display: inline-flex; align-items: center; justify-content: cen
 .asg-util { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .asg-u { font-size: .82rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; } .asg-u.y { background: var(--ok-soft); color: var(--ok); } .asg-u.n { background: var(--out-soft); color: var(--out); }
 .asg-sub { font-weight: 700; font-size: .85rem; color: var(--muted); margin: 12px 0 2px; }
+/* v178: every search box keeps 16px text on phones, so iPhones don't zoom the page in when you tap it */
+@media (pointer: coarse) { input[type="search"] { font-size: 16px !important; } }
 /* v177: Today's action plan, the assignment's Action plan documents, line item materials */
 .plan-card { border-left: 4px solid var(--accent, #c97b52); }
 .plan-item { padding: 10px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); } .plan-item:first-of-type { border-top: 0; }

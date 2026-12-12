@@ -22,12 +22,18 @@ function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v);
   }
+  // v178: search boxes on phones: no auto-capitals or autocorrect (part numbers, names), and a Search key.
+  if (tag === "input" && n.type === "search") for (const [k, v] of [["autocapitalize", "off"], ["autocorrect", "off"], ["spellcheck", "false"], ["enterkeyhint", "search"], ["autocomplete", "off"]]) if (!n.hasAttribute(k)) n.setAttribute(k, v);
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return n;
 }
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const $m = (n) => (n == null ? "—" : C.money(n));
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// v178: search boxes ignore case, accents and extra spaces; each word typed must be there, in any order (same as app.js).
+const sFold = (v) => String(v == null ? "" : v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/\s+/g, " ").trim();
+const hit = (text, q) => { const w = sFold(q).split(" ").filter(Boolean); if (!w.length) return true;
+  const t = sFold(Array.isArray(text) ? text.filter((x) => x != null && x !== false).join(" ") : text); return w.every((x) => t.includes(x)); };
 // replaceChildren without the empty slots (a bare null would show as the text "null").
 const fill = (n, ...k) => n.replaceChildren(...k.filter((x) => x != null && x !== false));
 const nid = (p) => p + "_" + Math.random().toString(36).slice(2, 9);
@@ -871,7 +877,7 @@ function clientsTab(v) {
   const box = h("div"); const inp = search.querySelector("input"), X = ix();
   const hay = new Map(db.clients.map((c) => [c.id, [c.name, c.phone, c.email, ...(X.props.get(c.id) || []).map((p) => p.street + " " + p.city)].join(" ").toLowerCase()]));
   const paint = () => { const q = (ui.q || "").toLowerCase().trim();
-    const list = db.clients.filter((c) => (ui.cf === "all" || states.get(c.id) === ui.cf) && (!q || hay.get(c.id).includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+    const list = db.clients.filter((c) => (ui.cf === "all" || states.get(c.id) === ui.cf) && (!q || hit(hay.get(c.id), q))).sort((a, b) => a.name.localeCompare(b.name));
     const shown = list.slice(0, ui.cn);
     fill(box, list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Status" }, { l: "Jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       shown.map((c) => { const props = X.props.get(c.id) || [], jobs = X.jobs.get(c.id) || [], m = clientMoney(c), st = CSTATE[states.get(c.id)];
@@ -1209,7 +1215,7 @@ function stageCkSheet(E, x) {
   const st = E.st(), name = h("input", { type: "text", value: x ? x.name : "", placeholder: "e.g. Parging" }), dig = h("input", { type: "checkbox", checked: !!(x && x.needsLocate) });
   const all = E.ck().slice().sort((a, b) => (a.active === false) - (b.active === false) || String(a.name || "").localeCompare(String(b.name || ""))), on = new Set(x ? x.checklistIds || [] : []);
   const q = h("input", { type: "search", placeholder: "Search your checklists" }), box = h("div", { class: "nf-ckpick" });
-  const paint = () => { const t = q.value.toLowerCase().trim(), list = all.filter((c) => !t || String(c.name || "").toLowerCase().includes(t));
+  const paint = () => { const t = q.value.toLowerCase().trim(), list = all.filter((c) => !t || hit(c.name, t));
     fill(box, ...(list.length ? list.map((c) => { const b = h("input", { type: "checkbox", checked: on.has(c.id), onchange: (e) => { if (e.target.checked) on.add(c.id); else on.delete(c.id); } });
       return h("label", { class: "check nf-ckrow" }, b, h("span", {}, el("b", null, c.name || "(no name)"), el("small", null, `${ckQs(c).length} question${ckQs(c).length === 1 ? "" : "s"}${c.active === false ? " · turned off" : ""}${c.description ? " · " + c.description : ""}`))); })
       : [el("p", "nf-muted", all.length ? "No checklist matches." : "You haven't built any checklists yet.")])); };
@@ -1246,7 +1252,7 @@ function itemsSettings(v) {
   const S2 = db.settings, matName = (id) => (S2.materials.find((m) => m.id === id) || { name: "?", unit: "" });
   v.append(pageHead("Line items", "Your master list. Each item has today's price and the materials one unit uses. Quotes add items from here; prices on sent and approved quotes never change when you edit this.", [btn("New line item", () => itemSheet(), "primary", { icon: "plus" })]));
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search line items", value: ui.iq || "" })), box = h("div");
-  const paint = () => { const q = (ui.iq || "").toLowerCase().trim(), list = db.catalog.filter((c) => !q || c.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  const paint = () => { const q = (ui.iq || "").toLowerCase().trim(), list = db.catalog.filter((c) => !q || hit(c.name, q)).sort((a, b) => a.name.localeCompare(b.name));
     fill(box, list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       list.map((c) => { const mc = r2(c.materials.reduce((n, m) => n + m.qty * (matName(m.matId).cost || 0), 0)), stg = stagePlan(S2, [{ name: c.name, qty: 1, total: 1 }]).map((x) => x.def.name);
         return { go: () => itemSheet(c), cells: [cellMain(c.name, [c.desc, stg.length ? "Stages: " + stg.join(" → ") : "No stages", c.warranty && c.warranty.term !== "none" ? `Warranty: ${wtyText(c.warranty).toLowerCase()}${c.warranty.transferable ? ", transferable" : ""}` : "No warranty"].filter(Boolean).join(" · ")), h("span", {}, el("b", null, $m(c.price)), el("small", "nf-muted", " /" + c.unit)),
@@ -1470,7 +1476,7 @@ function warrantiesTab(v) {
   const filters = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All"], ["active", "Active"], ["claim", "Claim open"], ["transferred", "Transferred"], ["expired", "Expired"]].map(([k, l]) =>
     h("button", { type: "button", role: "tab", "aria-selected": String(ui.wf === k), class: ui.wf === k ? "on" : "", onclick: () => { ui.wf = k; ui.wn = 50; draw(); } }, l, el("span", "nf-count", db.warranties.filter(test[k]).length.toLocaleString("en-CA")))));
   const paint = () => { const q = (ui.wq || "").toLowerCase().trim();
-    const list = db.warranties.filter((w) => test[ui.wf](w) && (!q || [w.number, w.holder, (get("properties", w.propertyId) || {}).street, (get("properties", w.propertyId) || {}).city, (get("clients", w.clientId) || {}).name].join(" ").toLowerCase().includes(q))).sort((a, b) => b.start.localeCompare(a.start));
+    const list = db.warranties.filter((w) => test[ui.wf](w) && (!q || hit([w.number, w.holder, (get("properties", w.propertyId) || {}).street, (get("properties", w.propertyId) || {}).city, (get("clients", w.clientId) || {}).name], q))).sort((a, b) => b.start.localeCompare(a.start));
     const shown = list.slice(0, ui.wn);
     fill(box, list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
       shown.map((w) => { const p = get("properties", w.propertyId) || {}; return { go: () => go({ type: "warranties", id: w.id }), cells: [cellMain(`${w.number} · ${w.holder}`, `${p.street || ""}, ${p.city || ""}`), el("small", null, w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")), fmtY(w.start), h("span", { class: "nf-inline" }, badge("w_" + st.get(w.id)), w.transfers.length ? badge("transferred") : null), ico("chev")] }; }),
@@ -1966,7 +1972,7 @@ function livePropSheet(c, p) {
 function liveMergeSheet(c) {
   const X = lix(), q = h("input", { type: "search", placeholder: "Search for the client to keep" }), list = h("div", { class: "nf-pick" });
   const paint = () => { const t = q.value.toLowerCase().trim(), sug = dupesFor(lstore(), { name: c.name, phone: c.phone, email: c.email }, c.id).map((d) => d.c);
-    const xs = (t ? X.clients.filter((x) => x.id !== c.id && [x.name, x.phone, x.email].join(" ").toLowerCase().includes(t)) : sug).slice(0, 12);
+    const xs = (t ? X.clients.filter((x) => x.id !== c.id && hit([x.name, x.phone, x.email], t)) : sug).slice(0, 12);
     fill(list, ...(xs.length ? xs.map((x) => h("button", { class: "nf-pick-i", type: "button", onclick: () => doMerge(x) }, el("b", null, x.name), el("small", null, [x.phone, x.email, `${(x.jobNumbers || []).length} jobs`].filter(Boolean).join(" · ")))) : [el("p", "nf-muted", t ? "No match." : "Type a name, phone or email.")])); };
   const doMerge = async (to) => { const tag = (x) => x.name + (x.phone || x.email ? ` (${x.phone || x.email})` : ""); if (!confirm(`Merge ${tag(c)} into ${tag(to)}?\n\n${c.name}'s ${(c.jobNumbers || []).length} jobs and ${(X.props.get(c.id) || []).length} properties move to ${to.name}. ${c.name} is kept on file, marked as merged.`)) return;
     const fb = C.fb, b = fb.writeBatch(C.db); b.update(fb.doc(C.db, "wfClients", to.id), stamp({ jobNumbers: union(to.jobNumbers, c.jobNumbers), phone: to.phone || c.phone || "", email: to.email || c.email || "", leadSource: to.leadSource || c.leadSource || "" }));
@@ -2065,7 +2071,7 @@ function liveItems(v) {
   v.append(pageHead("Line items", "Your price book. Names and prices are edited in Admin Tools › Line items; here each item gets the materials one unit uses (from the Stockroom) and its warranty. Stages come from the work types."));
   if (!all.length) return v.append(panel(null, null, empty("file", "No line items yet", "Import your Jobber products and services in Admin Tools › Line items. They show up here.")));
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search line items", value: ui.liq || "" })), box = h("div"); ui.lin = ui.lin || 50;
-  const paint = () => { const q = (ui.liq || "").toLowerCase().trim(), list = all.filter((b) => !q || String(b.name || "").toLowerCase().includes(q)), shown = list.slice(0, ui.lin);
+  const paint = () => { const q = (ui.liq || "").toLowerCase().trim(), list = all.filter((b) => !q || hit([b.name, b.desc], q)), shown = list.slice(0, ui.lin);
     fill(box, list.length ? table([{ l: "Line item" }, { l: "Price", cls: "num" }, { l: "Materials per unit", cls: "hide-sm" }, { l: "Mat. cost", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       shown.map((b) => { const x = lextra(b.id), mats = (x.materials || []).map((m) => ({ m, it: stock.get(m.itemId) })), mc = r2(mats.reduce((n, o) => n + o.m.qty * (Number(o.it && o.it.cost) || 0), 0)), stg = stagePlan(st, [{ name: b.name, qty: 1, total: 1 }]).map((p) => p.def.name);
         return { go: () => liveItemSheet(b), cells: [cellMain(b.name || "(no name)", [stg.length ? "Stages: " + stg.join(" → ") : "", x.warranty && x.warranty.term !== "none" ? `Warranty: ${wtyText(x.warranty).toLowerCase()}${x.warranty.transferable ? ", transferable" : ""}` : "No warranty"].filter(Boolean).join(" · ")), b.price != null ? $m(b.price) : "—",
@@ -2101,7 +2107,7 @@ function liveMaterials(v) {
   const byItem = new Map(), pb = new Map(pbList().map((b) => [b.id, b])); L.extras.forEach((x, id) => (x.materials || []).forEach((m) => { if (!byItem.has(m.itemId)) byItem.set(m.itemId, []); if (pb.has(id)) byItem.get(m.itemId).push(pb.get(id).name); }));
   v.append(pageHead("Materials", "Your Stockroom items. Line items use them per unit, so a job's materials come from what you actually stock. Add or change items in the Stockroom."));
   const search = h("label", { class: "nf-search" }, ico("search"), h("input", { type: "search", placeholder: "Search Stockroom items", value: ui.lmq || "" })), box = h("div"); ui.lmn = ui.lmn || 50;
-  const paint = () => { const q = (ui.lmq || "").toLowerCase().trim(), list = stockItems().filter((x) => !q || x.name.toLowerCase().includes(q)).sort((a, b) => (byItem.has(b.id) - byItem.has(a.id)) || a.name.localeCompare(b.name)), shown = list.slice(0, ui.lmn);
+  const paint = () => { const q = (ui.lmq || "").toLowerCase().trim(), list = stockItems().filter((x) => !q || hit([x.name, x.sku], q)).sort((a, b) => (byItem.has(b.id) - byItem.has(a.id)) || a.name.localeCompare(b.name)), shown = list.slice(0, ui.lmn);
     fill(box, list.length ? table([{ l: "Stockroom item" }, { l: "Unit", cls: "hide-sm" }, { l: "Cost", cls: "num" }, { l: "Used by" }], shown.map((x) => ({ cells: [cellMain(x.name, x.sku || ""), x.unit || "pcs", x.cost != null ? $m(x.cost) : el("span", "nf-muted", "no cost"), byItem.has(x.id) ? el("small", null, byItem.get(x.id).join(", ")) : el("span", "nf-muted", "Not used yet")] })),
       "minmax(0,1.3fr) 80px 100px minmax(0,1.6fr)") : empty("truck", q ? "No items match" : "No Stockroom items", ""),
       list.length > shown.length ? h("div", { class: "nf-more" }, el("span", null, `Showing ${shown.length} of ${list.length}`), btn("Show 50 more", () => { ui.lmn += 50; paint(); }, "secondary")) : null); };
@@ -2501,7 +2507,7 @@ function liveWarrTab(v) {
   const filters = h("div", { class: "nf-seg nf-filter", role: "tablist" }, ...[["all", "All"], ["active", "Active"], ["claim", "Claim open"], ["transferred", "Transferred"], ["expired", "Expired"], ["void", "Void"]].map(([k, l]) =>
     h("button", { type: "button", role: "tab", "aria-selected": String(ui.lwf === k), class: ui.lwf === k ? "on" : "", onclick: () => { ui.lwf = k; ui.lwn = 50; draw(); } }, l, el("span", "nf-count", all.filter(test[k]).length.toLocaleString("en-CA")))));
   const paint = () => { const q = (ui.lwq || "").toLowerCase().trim();
-    const list = all.filter((w) => test[ui.lwf](w) && (!q || [w.number, w.holder, w.clientName, w.address, w.jobNumber].join(" ").toLowerCase().includes(q))).sort((a, b) => b.start.localeCompare(a.start) || b.issuedAt - a.issuedAt), shown = list.slice(0, ui.lwn);
+    const list = all.filter((w) => test[ui.lwf](w) && (!q || hit([w.number, w.holder, w.clientName, w.address, w.jobNumber], q))).sort((a, b) => b.start.localeCompare(a.start) || b.issuedAt - a.issuedAt), shown = list.slice(0, ui.lwn);
     fill(box, list.length ? table([{ l: "Warranty" }, { l: "Covers", cls: "hide-sm" }, { l: "Started", cls: "hide-sm" }, { l: "Status" }, { l: "", cls: "chev" }],
       shown.map((w) => ({ go: () => go({ type: "lwarr", id: w.id }), cells: [cellMain(`${w.number} · ${w.holder}`, w.address || ""), el("small", null, w.items.map((it) => `${it.name} (${wtyText(it).toLowerCase()})`).join(", ")), fmtY(w.start), h("span", { class: "nf-inline" }, wBadge(w), w.transfers.length ? badge("transferred") : null), ico("chev")] })),
       "minmax(0,1.3fr) minmax(0,1.6fr) 130px 190px 24px") : empty("shield", all.length ? "No warranties match" : "No warranties yet", all.length ? "Try another name, number or filter." : "Open a job, get the client's sign-off, then issue the warranty."),
@@ -2582,7 +2588,7 @@ function lineEditor(start, o) {
   const chips = cats.length > 1 ? h("div", { class: "nf-pbp-cats" }) : null;
   const drawChips = () => chips && fill(chips, ...[["", "All"]].concat(cats.map((c) => [c, c])).map(([k, t]) => h("button", { type: "button", class: "nf-pbp-cat" + (cat === k ? " on" : ""), "aria-pressed": String(cat === k), onclick: () => { cat = k; drawChips(); draw(); } }, t)));
   const draw = () => { const ws = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const hits = all.filter((b) => (!cat || b.category === cat) && ws.every((w) => `${b.name} ${b.desc || ""} ${b.category || ""}`.toLowerCase().includes(w)));
+    const hits = all.filter((b) => (!cat || b.category === cat) && hit([b.name, b.desc, b.category], ws.join(" ")));
     fill(res, ...hits.slice(0, 80).map((b) => h("button", { type: "button", class: "nf-pbp-item", role: "listitem", onclick: (e) => { addPb(b); paint("qty"); const t = e.currentTarget; t.classList.add("hit"); setTimeout(() => t.classList.remove("hit"), 700); } },
         b.thumb ? h("img", { src: b.thumb, alt: "", loading: "lazy" }) : h("span", { class: "nf-pbp-ic" }, ico("receipt")),
         h("span", { class: "nf-pbp-t" }, el("b", null, b.name || "(no name)"), h("small", {}, b.category || "", b.category && b.desc ? el("span", "nf-pbp-d", " · " + b.desc) : b.desc ? el("span", "nf-pbp-d", b.desc) : null, !b.category && !b.desc ? " " : null),
@@ -2948,7 +2954,7 @@ function liveClientsTab(v) {
     h("button", { type: "button", role: "tab", "aria-selected": String(ui.lcf === k), class: ui.lcf === k ? "on" : "", onclick: () => { ui.lcf = k; ui.lcn = 50; draw(); } }, l, el("span", "nf-count", c.toLocaleString("en-CA")))));
   const box = h("div"), inp = search.querySelector("input"), CST = { active: ["accent", "Active"], owing: ["warn", "Owes money"], finished: ["ok", "Completed"] };
   const hay = new Map(cs.map((c) => [c.id, [c.name, c.phone, digits(c.phone), c.email, ...(c.jobNumbers || []), ...(X.props.get(c.id) || []).map((p) => `${p.street} ${p.city} ${p.label || ""}`)].join(" ").toLowerCase()]));
-  const paint = () => { const q = (ui.lq || "").toLowerCase().trim(), list = cs.filter((c) => (ui.lcf === "all" || states.get(c.id) === ui.lcf) && (!q || hay.get(c.id).includes(q))).sort((a, b) => a.name.localeCompare(b.name)), shown = list.slice(0, ui.lcn);
+  const paint = () => { const q = (ui.lq || "").toLowerCase().trim(), list = cs.filter((c) => (ui.lcf === "all" || states.get(c.id) === ui.lcf) && (!q || hit(hay.get(c.id), q))).sort((a, b) => a.name.localeCompare(b.name)), shown = list.slice(0, ui.lcn);
     fill(box, list.length ? table([{ l: "Client" }, { l: "Properties", cls: "hide-sm" }, { l: "Status" }, { l: "Jobs", cls: "num hide-sm" }, { l: "Outstanding", cls: "num hide-sm" }, { l: "", cls: "chev" }],
       shown.map((c) => { const ps = X.props.get(c.id) || [], st = CST[states.get(c.id)], owed = lowed(c);
         return { go: () => go({ type: "lclient", id: c.id }), cells: [cellMain(c.name, [c.email, c.phone].filter(Boolean).join(" · "), avatar(c.name)), ps.map((p) => p.label || p.street).join(", "), h("span", { class: "nf-badge " + st[0] }, el("i"), st[1]), String((c.jobNumbers || []).length), owed > 0 ? h("b", { class: "nf-warn-t" }, $m(owed)) : "—", ico("chev")] }; }),
@@ -3005,7 +3011,7 @@ function liveJobsTab(v) {
   const numOf = (r) => !r.ss.length ? "none" : r.i < 0 ? "alldone" : r.i >= 2 ? "3" : String(r.i + 1), count = (k) => rows.filter((r) => numOf(r) === k).length, nLoc = rows.filter((r) => r.locBad).length;
   const order = (L.settings.stages || []).map((x) => x.name), names = [...new Set(rows.filter((r) => r.cur).map((r) => r.cur.name))].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   const q = (ui.ljq || "").toLowerCase().trim();
-  const list = rows.filter((r) => (f.num === "all" || numOf(r) === f.num) && (f.name === "all" || (r.cur && r.cur.name === f.name)) && (!f.loc || r.locBad) && (!q || [r.j.jobNumber, r.j.customer, r.j.title, r.j.address].join(" ").toLowerCase().includes(q)))
+  const list = rows.filter((r) => (f.num === "all" || numOf(r) === f.num) && (f.name === "all" || (r.cur && r.cur.name === f.name)) && (!f.loc || r.locBad) && (!q || hit([r.j.jobNumber, r.j.customer, r.j.title, r.j.address], q)))
     .sort((a, b) => (a.cur && a.cur.date || "9999").localeCompare(b.cur && b.cur.date || "9999") || String(b.j.jobNumber).localeCompare(String(a.j.jobNumber), undefined, { numeric: true }));
   const set = (k, val) => { f[k] = val; ui.ljn = 50; draw(); };
   v.append(pageHead("Jobs", "Filter by the stage each job is on. A job's current stage is its first stage that isn't done.", [impBtn()]));
@@ -3693,7 +3699,7 @@ const CSS = `
 .nf-totals > div > :last-child { white-space: nowrap; } .nf-step-rec .nf-badge { flex: none; } .nf-step-rec > span { flex: 1 1 auto; } .nf-ph-a .nf-btn.ghost { height: 32px; padding: 0 10px; }
 /* label fixes: the app styles every label as a column */
 .nf label.nf-search { display: flex; flex-direction: row; align-items: center; gap: 8px; height: 42px; padding: 0 12px; margin: 0; font-size: .95rem; font-weight: 400; color: var(--muted); }
-.nf .nf-search input { flex: 1; height: 100%; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font-size: .95rem; color: var(--fg); }
+.nf .nf-search input { flex: 1; height: 100%; min-width: 0; width: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; font-size: 16px; color: var(--fg); }
 .nf .nf-search input::-webkit-search-cancel-button { cursor: pointer; } .nf-search:focus-within { border-color: var(--fg); }
 .nf label.nf-chk-row { flex-direction: row; font-size: inherit; font-weight: 400; color: var(--fg); } .nf label.nf-chk-row input { flex: none; padding: 0; }
 .nf-chk-row input:disabled { opacity: .7; }

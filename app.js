@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 177; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 178; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -33,12 +33,20 @@ function h(tag, attrs, ...kids) {
     else if (k === "text") n.textContent = v;
     else n.setAttribute(k, v === true ? "" : v);
   }
+  // v178: search boxes on phones: no auto-capitals or autocorrect (part numbers, names), and a Search key.
+  if (tag === "input" && n.type === "search") for (const [k, v] of [["autocapitalize", "off"], ["autocorrect", "off"], ["spellcheck", "false"], ["enterkeyhint", "search"], ["autocomplete", "off"]]) if (!n.hasAttribute(k)) n.setAttribute(k, v);
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return n;
 }
 // Search match that ignores case and extra spaces ("Concrete Anchors  5/8" matches "concrete anchors 5/8").
 const squash = (v) => String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
-const matches = (fields, q) => { const s = squash(q); return !s || fields.some((f) => squash(f).includes(s)); };
+// v178: every search box. Ignores case, accents (é = e) and extra spaces, and each word typed just has to be there
+// somewhere, in any order and any field: "mortier reparation" finds "Mortier à réparation rapide", "henry membrane"
+// finds a membrane from Henry.
+const sFold = (v) => String(v == null ? "" : v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\u2018\u2019`]/g, "'").replace(/\s+/g, " ").trim();
+const hit = (text, q) => { const w = sFold(q).split(" ").filter(Boolean); if (!w.length) return true;
+  const t = sFold(Array.isArray(text) ? text.filter((x) => x != null && x !== false).join(" ") : text); return w.every((x) => t.includes(x)); };
+const matches = (fields, q) => hit(fields, q);
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const round = (n) => Math.round(n * 1000) / 1000;
 const fmtQty = (n) => (Math.round(n * 100) / 100).toLocaleString();
@@ -1386,7 +1394,7 @@ function drawLog() {
     if (S.logFilter === "items" && !["create", "edit", "delete", "import"].includes(l.type)) return false;
     if (S.logFilter === "tools" && !String(l.type).startsWith("tool_")) return false;
     if (S.logFilter === "trucks" && !String(l.type).startsWith("truck_") && !l.truckName) return false;
-    return !q || [l.userName, l.itemName, l.takenBy, l.crewName, l.jobName, l.po, l.checkoutNumber, l.truckName, l.orderNumber, l.supplier, l.returnedBy, l.personName, l.task, l.toolName, l.toolCode].some((f) => (f || "").toLowerCase().includes(q));
+    return !q || hit([l.userName, l.itemName, l.takenBy, l.crewName, l.jobName, l.po, l.checkoutNumber, l.truckName, l.orderNumber, l.supplier, l.returnedBy, l.personName, l.task, l.toolName, l.toolCode], q);
   });
   if (!list.length) { box.append(h("div", { class: "empty" }, h("p", { text: S.log.length ? "Nothing matches." : "No activity yet. Every stock change and checkout is recorded here with who did it." }))); return; }
   const rows = el("div", "rows"); list.slice(0, 300).forEach((l) => rows.append(logRow(l))); box.append(rows);
@@ -1945,6 +1953,12 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" && i < PAGES.length - 1) showTruckPage(PAGES[i + 1][0], true);
   if (e.key === "ArrowLeft" && i > 0) showTruckPage(PAGES[i - 1][0], true);
 });
+// v178: any search box. Phones: Enter (the Search key) puts the keyboard away so the results show. Computers: Esc clears it.
+document.addEventListener("keydown", (e) => {
+  const t = e.target; if (!t || t.tagName !== "INPUT" || t.type !== "search" || e.defaultPrevented) return;
+  if (e.key === "Enter" && matchMedia("(pointer: coarse)").matches) setTimeout(() => { if (document.activeElement === t) t.blur(); }, 0);
+  if (e.key === "Escape" && t.value) { e.preventDefault(); e.stopPropagation(); t.value = ""; t.dispatchEvent(new Event("input", { bubbles: true })); }
+}, true);
 
 function truckLineRow(t, l) {
   const pg = linePage(l), short = lineShort(l), isTool = pg !== "consumable";
@@ -2418,7 +2432,7 @@ function renderReturn(view) {
     function drawPicks() {
       picks.replaceChildren();
       const s = S.returnQ.trim().toLowerCase(); if (!s) return;
-      S.items.filter((i) => [i.name, i.sku, i.barcode, i.location].some((x) => (x || "").toLowerCase().includes(s))).slice(0, 8)
+      S.items.filter((i) => hit([i.name, i.sku, i.barcode, i.location, i.supplier], s)).slice(0, 8)
         .forEach((i) => picks.append(h("button", { class: "pick", type: "button", onclick: () => { S.returnCart[i.id] = (S.returnCart[i.id] || 0) + 1; S.returnQ = ""; render(); } }, i.name, el("span", "t2", i.location || ""))));
     }
     drawPicks();
@@ -2774,7 +2788,7 @@ function openPPEItems() {
   const listBox = el("div", "rows");
   const row = (i) => { const c = h("input", { type: "checkbox", checked: sel.has(i.id) }); c.addEventListener("change", () => (c.checked ? sel.add(i.id) : sel.delete(i.id)));
     return h("label", { class: "row check" }, c, h("span", { class: "grow" }, i.name, el("span", "t2", " " + (i.location || "")))); };
-  const draw = () => { listBox.replaceChildren(); const s = q.value.trim().toLowerCase(); all.filter((i) => !s || (i.name || "").toLowerCase().includes(s)).slice(0, 60).forEach((i) => listBox.append(row(i))); };
+  const draw = () => { listBox.replaceChildren(); const s = q.value.trim().toLowerCase(); all.filter((i) => !s || hit([i.name, i.sku], s)).slice(0, 60).forEach((i) => listBox.append(row(i))); };
   q.addEventListener("input", draw); draw();
   const sugBox = el("div", "rows"); suggested.forEach((i) => sugBox.append(row(i)));
   const save = h("button", { class: "primary", type: "button" }, "Save");
@@ -3281,7 +3295,7 @@ function openAssignToTruck(t, kind) {
     list.replaceChildren();
     const s = q.value.trim().toLowerCase();
     const cands = S.tools.filter((x) => x.status !== "retired" && x.status !== "out" && !(homeOf(x) === "truck" && x.assign.truckId === t.id))
-      .filter((x) => !s || [x.name, x.toolId, x.serial].some((v) => (v || "").toLowerCase().includes(s)))
+      .filter((x) => !s || hit([x.name, x.toolId, x.serial], s))
       .sort((a, b) => (homeOf(a) === "shop" ? 0 : 1) - (homeOf(b) === "shop" ? 0 : 1) || (a.name || "").localeCompare(b.name || ""));
     if (!cands.length) list.append(h("p", { class: "note", text: "No tools to assign. Add tools in the Tools tab first.", style: "padding:12px 14px" }));
     cands.slice(0, 40).forEach((x) => list.append(h("button", { class: "row", type: "button", onclick: () => openAssign(x, { type: "truck", truckId: t.id }) },
@@ -3876,7 +3890,7 @@ function openHelp(focusId) {
   const draw = () => {
     box.replaceChildren();
     const s = q.value.trim().toLowerCase();
-    const list = topics.filter((t) => !s || (t.title + " " + t.steps.join(" ")).toLowerCase().includes(s));
+    const list = topics.filter((t) => !s || hit([t.title, ...t.steps], s));
     if (!list.length) box.append(h("p", { class: "note", text: "Nothing matches. Try another word, or Report a problem to ask." }));
     list.forEach((t) => box.append(h("details", { class: "help-topic", open: !!s || t.id === focusId },
       h("summary", { text: t.title }), h("ol", {}, ...t.steps.map((st) => h("li", { text: st }))))));
@@ -3928,7 +3942,7 @@ function openSafety() {
   const draw = () => {
     const t = q.value.trim().toLowerCase();
     list.replaceChildren();
-    const sheets = allSheets().filter((s) => !t || [s.name, s.maker, ...(s.hazards || []), ...sdsItems(s).map((i) => i.name)].join(" ").toLowerCase().includes(t));
+    const sheets = allSheets().filter((s) => !t || hit([s.name, s.maker, ...(s.hazards || []), ...sdsItems(s).map((i) => i.name)], t));
     if (!sheets.length) list.append(h("p", { class: "note", text: "No sheet matches. Try another word, or ask the stockroom." }));
     for (const s of sheets) {
       const used = [...new Set(sdsItems(s).map((i) => i.name))];
@@ -4202,7 +4216,7 @@ function adminUserActivity(box) {
     const s = (S.uaQ || "").trim().toLowerCase();
     const lastBy = new Map(); for (const x of S.sessions) if (!lastBy.has(x.uid)) lastBy.set(x.uid, x);
     const weekAgo = Date.now() - 7 * DAY;
-    const people = S.users.filter((u) => !s || (u.name + " " + u.username).toLowerCase().includes(s))
+    const people = S.users.filter((u) => !s || hit([u.name, u.username], s))
       .sort((a, b) => ((lastBy.get(b.id) || {}).at || 0) - ((lastBy.get(a.id) || {}).at || 0) || (a.name || "").localeCompare(b.name || ""));
     if (!people.length) { list.append(h("p", { class: "note", text: "No one matches.", style: "padding:12px 14px" })); return; }
     for (const u of people) {
@@ -4242,7 +4256,7 @@ async function openUserActivity(uid) {
       return h("button", { class: "chip", type: "button", "aria-pressed": String(st.f === k), onclick: () => { st.f = k; draw(); } }, l, el("span", "n", String(n))); }));
     ranges.replaceChildren(...[["1", "Today"], ["7", "7 days"], ["30", "30 days"], ["all", "All time"]].map(([k, l]) =>
       h("button", { class: "chip", type: "button", "aria-pressed": String(st.range === k), onclick: () => { st.range = k; draw(); } }, l)));
-    const shown = events.filter((e) => e.at >= since && (st.f === "all" || actCategory(e) === st.f) && (!s || textOf(e).toLowerCase().includes(s)));
+    const shown = events.filter((e) => e.at >= since && (st.f === "all" || actCategory(e) === st.f) && (!s || hit(textOf(e), s)));
     count.textContent = `${shown.length} event${shown.length === 1 ? "" : "s"}`;
     list.replaceChildren(...shown.slice(0, 300).map((e) => {
       if (!e._session) return logRow(e);
@@ -5697,7 +5711,7 @@ function renderEmployees(view) {
     const t = (S.empQ = q.value).trim().toLowerCase();
     list.replaceChildren();
     const rows = S.employees.filter((e) => (f === "former" ? e.active === false : e.active !== false) && (!f.startsWith("div:") || empDivision(e) === f.slice(4)))
-      .filter((e) => !t || [e.name, e.phone, e.clientPhone, e.email, e.gasTag, (empCrew(e) || {}).name, empDivision(e)].join(" ").toLowerCase().includes(t));
+      .filter((e) => !t || hit([e.name, e.phone, e.clientPhone, e.email, e.gasTag, (empCrew(e) || {}).name, empDivision(e)], t));
     if (!rows.length) list.append(h("p", { class: "note", text: S.employees.length ? "Nobody matches." : "No employees yet. Add them one at a time, or add everyone who already has an app account." }));
     rows.forEach((e) => { const st = empStats(e); const c = empCrew(e);
       list.append(h("button", { class: "emp-card", type: "button", onclick: () => { S.empId = e.id; window.scrollTo(0, 0); render(); } }, avatar(e),
@@ -7173,7 +7187,7 @@ function renderResources(view) {
   const listBox = h("div", { class: "res-cards" });
   const draw = () => {
     const qq = (S.resQ || "").trim().toLowerCase();
-    const shown = all.filter((x) => (f === "all" || x.cat === f) && (!qq || [x.title, x.summary, x.body].join(" ").toLowerCase().includes(qq)));
+    const shown = all.filter((x) => (f === "all" || x.cat === f) && (!qq || hit([x.title, x.summary, x.body], qq)));
     if (!shown.length) { listBox.replaceChildren(h("p", { class: "note", text: all.length ? "Nothing matches." : isAdmin() ? "No resources yet. Tap + New resource to write the first page." : "Nothing here yet. The office is adding pages on tools, materials and procedures." })); return; }
     const out = []; let last = null;
     shown.forEach((x) => {
@@ -7418,7 +7432,7 @@ function faqDraw(cats, list, adminBar) {
     adminBar.replaceChildren(...[h("button", { class: "primary", type: "button", onclick: () => faqEdit(null) }, "+ Add a question"),
       todo.length ? h("button", { class: "secondary", type: "button", onclick: () => faqStarters(todo, cats, list, adminBar) }, `Add ${todo.length} suggested questions`) : null].filter(Boolean));
   }
-  const shown = all.filter((x) => (f === "all" || x.cat === f) && (!q || (x.q + " " + (x.a || "")).toLowerCase().includes(q)));
+  const shown = all.filter((x) => (f === "all" || x.cat === f) && (!q || hit([x.q, x.a], q)));
   if (!shown.length) { list.replaceChildren(h("p", { class: "note", text: all.length ? "No question matches." : isAdmin() ? "No questions yet. Add one, or start from the suggested questions." : "No answers yet. Ask your foreman or call the office." })); return; }
   const out = []; let last = null;
   shown.forEach((x, i) => {
@@ -7983,7 +7997,7 @@ function renderJobList(view) {
   const seg = h("div", { class: "seg" }, ...[["open", `Open (${open.length})`], ["completed", "Completed"], ["cancelled", "Cancelled"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.jbFilter = k; render(); } }, l)));
   const list = h("div", { class: "rows" });
   const draw = () => { const t = (S.jbQ = q.value).trim().toLowerCase(); list.replaceChildren();
-    const items = S.jobBook.filter((j) => f === "all" || (j.status || "open") === f).filter((j) => !t || [j.jobNumber, j.customer, j.address, j.type, j.notes, j.title, j.clientPhone, j.clientEmail, j.visitsAssignedTo, j.leadSource].join(" ").toLowerCase().includes(t))
+    const items = S.jobBook.filter((j) => f === "all" || (j.status || "open") === f).filter((j) => !t || hit([j.jobNumber, j.customer, j.address, j.type, j.notes, j.title, j.clientPhone, j.clientEmail, j.visitsAssignedTo, j.leadSource], t))
       .sort((a, b) => jbSold(b).localeCompare(jbSold(a)) || String(b.jobNumber).localeCompare(String(a.jobNumber), undefined, { numeric: true }));
     if (!items.length) list.append(h("p", { class: "note", text: S.jobBook.length ? "No jobs match." : "No jobs yet." }));
     items.slice(0, 300).forEach((j) => { const st = JB_STATUS[j.status || "open"];
@@ -8286,7 +8300,7 @@ function jvEditItems(j) {
     sumUp(); };
   const sumUp = () => { const s = items.reduce((n, x) => n + (x.total != null ? num(x.total) : 0), 0); totBox.textContent = `Line items total ${money(s)} · Job value ${money(num(j.value))}`; };
   const q = inp("search", "", { placeholder: "Search Line items to add…" }), res = h("div", { class: "rows pb-pick" });
-  q.addEventListener("input", () => { const t = normName(q.value); res.replaceChildren(...(t.length < 2 ? [] : S.pb.filter((b) => b.active !== false && normName(b.name + " " + (b.desc || "")).includes(t)).slice(0, 8).map((b) =>
+  q.addEventListener("input", () => { const t = sFold(q.value); res.replaceChildren(...(t.length < 2 ? [] : S.pb.filter((b) => b.active !== false && hit([b.name, b.desc], t)).slice(0, 8).map((b) =>
     h("button", { class: "row", type: "button", onclick: () => { items.push({ pbId: b.id, name: b.name, desc: b.desc || "", qty: 1, unit: r2(b.price), total: r2(b.price), priceFrom: "book" }); q.value = ""; res.replaceChildren(); draw(); } },
       pbPic(b), h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, b.category || "")), el("span", "tc-hrs", money(b.price) + pbPer(b)))))); });
   openSheet([h("h2", { text: `Line items · Job ${j.jobNumber}` }),
@@ -8304,8 +8318,8 @@ function adminPriceBook(view) {
   const q = inp("search", S.pbQ || "", { placeholder: "Search name or description" }), list = h("div", { class: "rows" });
   const chips = h("div", { class: "chips" }, ...[["all", "All"], ["Service", "Services"], ["Material", "Materials"], ["nopic", "No picture"], ["off", "Inactive"]].map(([k, l]) =>
     h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.pbFilter = k; render(); } }, l)));
-  const draw = () => { S.pbQ = q.value; const t = normName(q.value);
-    const rows = S.pb.filter((b) => (f === "off" ? b.active === false : b.active !== false) && (f === "all" || f === "off" || (f === "nopic" ? !b.thumb : b.category === f)) && (!t || normName(b.name + " " + (b.desc || "")).includes(t)));
+  const draw = () => { S.pbQ = q.value; const t = sFold(q.value);
+    const rows = S.pb.filter((b) => (f === "off" ? b.active === false : b.active !== false) && (f === "all" || f === "off" || (f === "nopic" ? !b.thumb : b.category === f)) && (!t || hit([b.name, b.desc], t)));
     list.replaceChildren(...rows.slice(0, 400).map((b) => { const m = pbMargin(b);
       return h("button", { class: "row pb-row", type: "button", onclick: () => pbEdit(b) }, pbPic(b),
         h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, [b.category, String(b.desc || "").split("\n")[0].slice(0, 90), used.get(b.id) ? `on ${used.get(b.id)} job${used.get(b.id) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · "))),
@@ -11239,7 +11253,7 @@ function renderCcoForm(view) {
       if (!D.lines.length) box.append(h("p", { class: "note", text: "No lines yet. Search Line items below, or add a line priced on site." })); sums(); };
     const book = ccoBook();
     const q = inp("search", "", { class: "ji-in", placeholder: book.length ? `Search ${book.length} line items…` : "No line items from the office yet" }), res = h("div", { class: "rows pb-pick" });
-    q.addEventListener("input", () => { const t = normName(q.value); res.replaceChildren(...(t.length < 2 ? [] : ccoBook().filter((b) => normName(b.name + " " + (b.desc || "")).includes(t)).slice(0, 10).map((b) =>
+    q.addEventListener("input", () => { const t = sFold(q.value); res.replaceChildren(...(t.length < 2 ? [] : ccoBook().filter((b) => hit([b.name, b.desc], t)).slice(0, 10).map((b) =>
       h("button", { class: "row", type: "button", onclick: () => { D.lines.push({ pbId: b.id, name: b.name, desc: String(b.desc || "").slice(0, 600), qty: 1, unit: r2(b.price), per: b.per || "", taxable: b.taxable !== false, total: r2(b.price), custom: false }); q.value = ""; redraw(); } },
         h("span", { class: "sds-row-main" }, el("b", null, b.name), el("small", null, [b.category, String(b.desc || "").split("\n")[0].slice(0, 80)].filter(Boolean).join(" · "))), el("span", "tc-hrs", money(b.price) + pbPer(b)))))); });
     view.append(h("section", { class: "ji-sec" }, el("h3", null, "3. Pricing"), box, tot,
@@ -11549,7 +11563,7 @@ function chatDrawList(root) {
   const box = root.querySelector(".im-list");
   if (S.chatErr && !S.chatsLoaded) return box.replaceChildren(h("p", { class: "note", text: S.chatErr }));
   if (!S.chatsLoaded) return box.replaceChildren(h("p", { class: "note", text: "Loading…" }));
-  const list = (S.chats || []).filter((c) => !q || (chatTitle(c) + " " + (c.lastText || "") + " " + chatOthers(c).map((m) => chatPerson(m).name).join(" ")).toLowerCase().includes(q));
+  const list = (S.chats || []).filter((c) => !q || hit([chatTitle(c), c.lastText, ...chatOthers(c).map((m) => chatPerson(m).name)], q));
   if (!list.length) return box.replaceChildren(h("div", { class: "im-empty" }, el("b", null, q ? "No results" : "No messages yet"),
     el("span", null, q ? "Try another name." : "Send a message or a picture to anyone on the team, or start a group."),
     q ? null : h("button", { class: "primary", type: "button", onclick: chatNewSheet }, "New message")));
@@ -11632,7 +11646,7 @@ function chatNewSheet() {
   const draw = () => {
     const ppl = chatPeople();
     chips.replaceChildren(...[...picked].map((id) => h("button", { class: "im-chip", type: "button", "aria-label": "Remove " + chatPerson(id).name, onclick: () => { picked.delete(id); draw(); } }, chatPerson(id).name, " ×")));
-    const f = ppl.filter((p) => !q || [p.name, p.crew, ROLE_LABEL[p.role]].join(" ").toLowerCase().includes(q));
+    const f = ppl.filter((p) => !q || hit([p.name, p.crew, ROLE_LABEL[p.role]], q));
     list.replaceChildren(...(f.length ? f.map((p) => h("button", { class: "im-prow" + (picked.has(p.id) ? " on" : ""), type: "button", "aria-pressed": picked.has(p.id) ? "true" : "false", onclick: () => { picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id); draw(); } },
       avatar(p, "im-av"), h("span", { class: "im-mid" }, h("span", { class: "im-name", "data-notr": "" }, p.name), el("span", "im-prev", [ROLE_LABEL[p.role] || "", p.crew].filter(Boolean).join(" · "))), el("span", "im-check", picked.has(p.id) ? "✓" : "")))
       : [h("p", { class: "note", text: ppl.length ? "Nobody by that name." : S.chatPeopleLoaded ? "Nobody to message yet. The list fills in once the office opens the app." : "Loading…" })]));

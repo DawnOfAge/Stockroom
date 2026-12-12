@@ -1,10 +1,9 @@
 {
-  "version": 177,
+  "version": 178,
   "date": "2026-12-12",
   "notes": [
-    "New: Today's action plan. A supervisor (admin or field manager) explains the day at the top of Assignments, for everyone or for one crew. Labourers and temps see it on Home.",
-    "Assignments now have an Action plan (the elevation sheet and the instructions PDF, plus the office's notes) and a Materials list worked out from the line items.",
-    "Admin Tools › Line items: say which materials one of each item uses. Crews see the materials, never prices."
+    "Search works the same everywhere, on phones and computers: it ignores capitals and accents (réparation = reparation), and finds every word you type in any order (\"henry membrane\").",
+    "Phones: search boxes no longer auto-capitalize or autocorrect, the keyboard's Search key puts the keyboard away, and the Workflow search no longer zooms the page in on iPhone. Computers: Esc clears a search."
   ],
   "releases": [
     {
