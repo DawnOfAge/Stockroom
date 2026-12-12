@@ -1,4 +1,4 @@
-// stockroom-rules v114: check this line in the Firebase console to see which version is live.
+// stockroom-rules v115: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -521,6 +521,16 @@ service cloud.firestore {
       allow delete: if isAdmin() || isFieldMgr();
     }
     // v113 (v114: + tools, ppe): the materials, tools and PPE one of a line item uses, copied from the price book WITHOUT prices so crews can read them. id = the price book id.
+    // v115: the PPE issued to each person, names only (no costs, no signatures), so a foreman can check his crew
+    // has the PPE an assignment needs. id = the person's uid. Staff apps keep it in step with ppeIssues.
+    match /wfPpeHave/{uid} {
+      allow read: if isStaff() || (inApp() && (resource.data.uid == request.auth.uid
+        || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
+      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(['uid', 'name', 'crewId', 'items', 'updatedAt'])
+        && request.resource.data.uid == uid && request.resource.data.name is string && request.resource.data.crewId is string
+        && request.resource.data.items is list && request.resource.data.items.size() <= 200 && request.resource.data.updatedAt is int;
+      allow delete: if isStaff();
+    }
     match /wfRecipes/{id} {
       allow read: if inApp();
       allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'mats', 'tools', 'ppe', 'updatedAt', 'updatedBy'])

@@ -1,10 +1,9 @@
 {
-  "version": 182,
+  "version": 183,
   "date": "2026-12-12",
   "notes": [
-    "Line items now have Tools needed and PPE required, set in Admin Tools › Line items.",
-    "Assignments show Tools and PPE next to Materials, checked against the foreman's truck: green is on the truck, red is missing. Start stays locked until everything is green.",
-    "On phones, Materials, Tools and PPE fold shut; the header is green or red so you can tell at a glance. Needs database rules v114."
+    "PPE on assignments is now checked against the PPE issued to each person on the crew (Admin › PPE), not the truck. Red rows say who it hasn't been issued to.",
+    "Start stays locked until everyone has the PPE. Needs database rules v115."
   ],
   "releases": [
     {

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 182; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 183; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -278,7 +278,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -318,7 +318,7 @@ function startData() {
   setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
   listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; recSyncSoon(); render(); });
-  listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); chatDirSoon(); render(); });
+  listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); chatDirSoon(); ppeHaveSyncSoon(); render(); });
   listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) { empCrewBackfill(); lbPublishSoon(); chatDirSoon(); } render(); });
   if (isStaff()) listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
   else startCrewJobs();
@@ -352,7 +352,7 @@ function startData() {
     listen(fb.query(col("checkouts"), fb.orderBy("at", "desc"), fb.limit(300)), (s) => { S.checkouts = docs(s); render(); });
     listen(fb.query(col("orders"), fb.orderBy("createdAt", "desc"), fb.limit(150)), (s) => { S.orders = docs(s); render(); });
     listen(fb.query(col("returns"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.returns = docs(s); render(); });
-    listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); if (S.view === "admin") render(); });
+    listen(fb.query(col("ppeIssues"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.ppe = docs(s); ppeHaveSyncSoon(); if (S.view === "admin") render(); });
     if (isAdmin()) listen(fb.query(col("reports"), fb.orderBy("at", "desc"), fb.limit(200)), (s) => { S.reports = docs(s); render(); });
     if (isAdmin()) listen(fb.query(col("sessions"), fb.orderBy("at", "desc"), fb.limit(500)), (s) => { S.sessions = docs(s); if (S.view === "admintools" && S.atTab === "activity") render(); });
   } else {
@@ -2859,7 +2859,7 @@ function openIssuePPE(preKey) {
       addLog(b, logEntry("ppe", i, -qty[i.id], { ppeId: r.id, personName: name, crewName: doc.crewName }));
     }
     commit(b, "Couldn't record the PPE.");
-    S.ppe = [Object.assign({ id: r.id }, doc)].concat(S.ppe);
+    S.ppe = [Object.assign({ id: r.id }, doc)].concat(S.ppe); ppeHaveSyncSoon();
     closeSheet(); render(); toast(`PPE recorded for ${name}`);
   };
   openSheet([h("h2", { text: "Issue PPE" }),
@@ -8374,7 +8374,7 @@ function pbEdit(b) {
     draw();
     return { list, nodes: [box, dl, h("button", { class: "secondary", type: "button", onclick: () => { list.push({ name: "", qty: 1 }); draw(); const l = box.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, addLbl)] }; };
   const toolEd = gearEd(b && b.tools, "Tool", S.tools.map((t) => t.name).concat(S.items.filter((i) => /tool/i.test(i.category || "")).map((i) => i.name)), "pb-tool-names", true, "+ Add tool");
-  const ppeEd = gearEd(b && b.ppe, "PPE", ppeItems().map((i) => i.name).concat(S.items.filter((i) => PPE_WORDS.test(i.name || "")).map((i) => i.name)), "pb-ppe-names", false, "+ Add PPE");
+  const ppeEd = gearEd(b && b.ppe, "PPE", ppeItems().map((i) => i.name), "pb-ppe-names", false, "+ Add PPE");
   const err = h("div", { class: "error", hidden: "" });
   const uses = b ? S.jobBook.filter((j) => (j.items || []).some((x) => x.pbId === b.id)).length : 0;
   openSheet([h("h2", { text: b ? "Edit line item" : "New line item" }), picBox, file,
@@ -8386,7 +8386,7 @@ function pbEdit(b) {
       return wm.length ? h("p", { class: "note", text: "Also set in Workflow › Line items (crews see both): " + wm.join(", ") }) : null; })(),
     matBox, matDl, h("button", { class: "secondary", type: "button", onclick: () => { mats.push({ name: "", per: "", unit: "" }); drawMats(); const l = matBox.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, "+ Add material"),
     el("div", "section-title", "Tools needed"), h("p", { class: "note", text: "The tools the crew needs to do this line item, and how many. Their assignment checks these against their truck." }), ...toolEd.nodes,
-    el("div", "section-title", "PPE required"), h("p", { class: "note", text: "The protective equipment needed for this line item. Their assignment checks it against their truck." }), ...ppeEd.nodes,
+    el("div", "section-title", "PPE required"), h("p", { class: "note", text: "The protective equipment needed for this line item. Their assignment checks that everyone on the crew has been issued it (Admin › PPE)." }), ...ppeEd.nodes,
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
     h("div", { class: "actions" },
@@ -12375,6 +12375,10 @@ function startAsgData() {
     (s) => { S.plans = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.plansLoaded = true; if (["asg", "home"].includes(S.view)) render(); },
     (e) => { console.warn(e); S.plansLoaded = true; S.plansErr = asgErrText(e); if (S.view === "asg") render(); }));
   S.unsubs.push(fb.onSnapshot(col("wfRecipes"), (s) => { S.recipes = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.recipesLoaded = true; recIndex = null; recSyncSoon(); if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn(e)));
+  // v183: the PPE issued to each person (names only, no costs or signatures), to check an assignment's PPE.
+  if (!isLab() && !isTemp()) { const q = isStaff() ? col("wfPpeHave") : S.me.crewId && S.me.role === "foreman" ? fb.query(col("wfPpeHave"), fb.where("crewId", "==", S.me.crewId)) : fb.query(col("wfPpeHave"), fb.where("uid", "==", S.user.uid));
+    S.unsubs.push(fb.onSnapshot(q, (s) => { S.ppeHave = new Map(s.docs.map((d) => [d.id, d.data()])); S.ppeHaveLoaded = true; ppeHaveSyncSoon(); if (S.view === "asg" && S.asgId) render(); },
+      (e) => { console.warn(e); S.ppeHaveLoaded = true; S.ppeHaveErr = true; if (S.view === "asg" && S.asgId) render(); })); }
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
@@ -12905,6 +12909,31 @@ async function recSync() {
     if (!recWarned) { recWarned = true; toast(String(e && e.code || e).includes("permission") ? "Crews can't see line item materials, tools and PPE yet: publish the database rules v114." : "Couldn't update the materials crews see. Try again in a moment.", 9000); } }
   recBusy = false;
 }
+// v183: wfPpeHave/{uid} = { uid, name, crewId, items: [PPE names issued to them] }, kept by any staff member's app
+// from the PPE records (which hold costs and signatures, so crews can't read those).
+let ppeAll = null, ppeHaveT = null, ppeHaveBusy = false;
+function ppeHaveSyncSoon() { if (!S.me || !isStaff()) return; clearTimeout(ppeHaveT); ppeHaveT = setTimeout(ppeHaveSync, 2500); }
+async function ppeHaveSync() {
+  if (!isStaff() || ppeHaveBusy || !S.ppeHaveLoaded || S.ppeHaveErr || !S.users.length) return;
+  ppeHaveBusy = true;
+  try {
+    if (!ppeAll) { const q = await fb.getDocs(col("ppeIssues")); ppeAll = new Map(q.docs.map((d) => [d.id, d.data()])); }
+    S.ppe.forEach((r) => ppeAll.set(r.id, r));
+    const by = new Map();
+    ppeAll.forEach((r) => { if (!r.personUid) return; const set = by.get(r.personUid) || new Set(); (r.lines || []).forEach((l) => { if (l.name && num(l.qty) > 0) set.add(String(l.name).slice(0, 120)); }); by.set(r.personUid, set); });
+    const b = fb.writeBatch(db); let n = 0;
+    by.forEach((set, uid) => { const u = S.users.find((x) => x.id === uid); if (!u || n >= 400) return;
+      const want = { uid, name: String(u.name || u.username || "").slice(0, 120), crewId: String(u.crewId || ""), items: [...set].sort().slice(0, 200) }, cur = S.ppeHave.get(uid);
+      if (!cur || cur.name !== want.name || cur.crewId !== want.crewId || JSON.stringify(cur.items || []) !== JSON.stringify(want.items)) { b.set(ref("wfPpeHave", uid), Object.assign(want, { updatedAt: Date.now() })); n++; } });
+    if (n) await b.commit();
+  } catch (e) { console.warn("ppe sync", e); }
+  ppeHaveBusy = false;
+}
+// Who has to have the PPE: everyone on the crew (for a crew assignment), or the person it's assigned to.
+function asgPpePeople(a) {
+  if (a.kind === "crew") return S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub");
+  const u = S.users.find((x) => x.id === a.assigneeUid); return u ? [u] : [];
+}
 // v182: the tools and the PPE a line item needs, from all its line items (the most of any one line item, not a sum).
 function asgGear(a, key) {
   const out = new Map();
@@ -12932,8 +12961,8 @@ function asgTruckFor(a) {
   return uid ? S.trucks.find((t) => t.assignedUid === uid && t.active !== false) || null : null;
 }
 function asgTruckCheck(a) {
-  const { list } = asgMaterials(a), tools = asgGear(a, "tools"), ppe = asgGear(a, "ppe");
-  if ((!list.length && !tools.length && !ppe.length) || !asgOpen(a)) return null;
+  const { list } = asgMaterials(a), tools = asgGear(a, "tools");
+  if ((!list.length && !tools.length) || !asgOpen(a)) return null;
   const truck = asgTruckFor(a);
   if (!truck) return { truck: null, loaded: true, rows: new Map(), short: 0 };
   watchTruckLines(truck.id);
@@ -12950,33 +12979,45 @@ function asgTruckCheck(a) {
     rows.set("m:" + k + "|" + String(x.unit || "").toLowerCase(), { have, unit: unit || x.unit, need, ok, onTruck: !!l });
   });
   // Tools: the truck's Tools and Hand tools pages, plus tools from the tool list that are assigned to this truck.
-  // PPE: anything on the truck. A truck line matches when it has every word of the name ("Hammer drill" matches "Hilti hammer drill #12").
+  // A truck line matches when it has every word of the name ("Hammer drill" matches "Hilti hammer drill #12").
   const regTools = S.tools.filter((t) => (t.assign || {}).type === "truck" && t.assign.truckId === truck.id && t.status !== "retired" && t.status !== "missing" && t.status !== "repair");
   const gear = (arr, key, pool) => arr.forEach((x) => {
     const m = pool.filter((y) => hit(y.name, x.name)), have = m.reduce((n, y) => n + (y.reg ? 1 : Math.max(0, num(y.qty))), 0), ok = have >= x.qty;
     if (!ok) short++; rows.set(key + ":" + normName(x.name), { have, need: x.qty, ok, onTruck: m.length > 0 }); });
   gear(tools, "t", lines.filter((l) => linePage(l) === "tools" || linePage(l) === "hand").concat(regTools.map((t) => ({ name: [t.name, t.category].filter(Boolean).join(" "), reg: true }))));
-  gear(ppe, "p", lines);
   return { truck, loaded, rows, short };
 }
-const asgMatBlocked = (a) => { const c = asgTruckCheck(a); return !!(c && c.truck && (!c.loaded || c.short)); };
+// v183: PPE is checked against what's been issued to each person on the crew (Admin › PPE), not the truck.
+function asgPpeCheck(a) {
+  const list = asgGear(a, "ppe"); if (!list.length || !asgOpen(a)) return null;
+  const people = asgPpePeople(a);
+  if (!people.length) return { people, loaded: true, rows: new Map(), short: 0 };
+  if (!S.ppeHaveLoaded) return { people, loaded: false, rows: new Map(), short: 0 };
+  const rows = new Map(); let short = 0;
+  list.forEach((x) => { const missing = people.filter((u) => !((S.ppeHave.get(u.id) || {}).items || []).some((n) => hit(n, x.name)));
+    if (missing.length) short++; rows.set("p:" + normName(x.name), { ok: !missing.length, missing: missing.map((u) => u.name || u.username || "?") }); });
+  return { people, loaded: true, rows, short };
+}
+const asgMatBlocked = (a) => { const c = asgTruckCheck(a), p = asgPpeCheck(a);
+  return !!((c && c.truck && (!c.loaded || c.short)) || (p && p.people.length && (!p.loaded || p.short))); };
 function asgMatStartNote(a) {
-  const c = asgTruckCheck(a); if (!c || !c.truck) return null;
-  if (!c.loaded) return h("p", { class: "note", text: "Checking your truck…" });
-  if (!c.short) return null;
-  return h("p", { class: "asg-mat-stop", text: `Start is locked: ${c.short === 1 ? "1 thing isn't" : c.short + " things aren't"} on ${c.truck.name || "your truck"} (in red under Materials, Tools or PPE). Load it on the truck, or ask the office to fix the truck's list.` });
+  const c = asgTruckCheck(a), p = asgPpeCheck(a), tr = c && c.truck && c.loaded ? c.short : 0, pp = p && p.loaded ? p.short : 0, n = tr + pp;
+  if ((c && c.truck && !c.loaded) || (p && p.people.length && !p.loaded)) return h("p", { class: "note", text: "Checking your truck and PPE…" });
+  if (!n) return null;
+  const hint = tr && pp ? "Load what's missing on the truck and get the missing PPE issued by the office." : tr ? "Load what's missing on the truck, or ask the office to fix the truck's list." : "Get the missing PPE issued by the office (Admin › PPE).";
+  return h("p", { class: "asg-mat-stop", text: `Start is locked: ${n === 1 ? "1 thing is" : n + " things are"} in red under Materials, Tools or PPE. ${hint}` });
 }
 // v182: Materials, Tools and PPE are folding sections, green when everything's on the truck, red when something isn't.
 // Closed on phones to start (tap to open), open on bigger screens. Remembers what you opened.
 const ASG_PHONE = window.matchMedia ? matchMedia("(max-width: 760px)") : { matches: false };
-function asgFold(key, title, n, chk, rowKeys, body) {
-  const rs = chk && chk.truck && chk.loaded ? rowKeys.map((k) => chk.rows.get(k)).filter(Boolean) : [], bad = rs.filter((r) => !r.ok).length;
+function asgFold(key, title, n, chk, rowKeys, body, okTag) {
+  const rs = chk && chk.loaded && (chk.truck || chk.people) ? rowKeys.map((k) => chk.rows.get(k)).filter(Boolean) : [], bad = rs.filter((r) => !r.ok).length;
   const st = rs.length ? (bad ? "short" : "ok") : "";
   S.asgFoldOpen = S.asgFoldOpen || {};
   const open = key in S.asgFoldOpen ? S.asgFoldOpen[key] : !ASG_PHONE.matches;
   const d = h("details", { class: "sj-card asg-fold" + (st ? " asg-fold-" + st : ""), open: open ? "" : null },
     h("summary", {}, el("h3", null, `${title}${n ? ` (${n})` : ""}`),
-      st ? el("span", "asg-fold-tag", bad ? `✗ ${bad} missing` : "✓ All on the truck") : null, el("span", "asg-fold-chev", "")), ...body);
+      st ? el("span", "asg-fold-tag", bad ? `✗ ${bad} missing` : okTag || "✓ All on the truck") : null, el("span", "asg-fold-chev", "")), ...body);
   d.addEventListener("toggle", () => { S.asgFoldOpen[key] = d.open; });
   return d;
 }
@@ -12999,10 +13040,19 @@ function asgMatSection(a) {
     list.some((x) => x.unknown) ? h("p", { class: "note", text: "? or +: a line item has no quantity, so that part isn't counted. Ask the office how much." }) : null,
     list.length && none.length ? h("p", { class: "note", text: "No materials listed for: " + none.join(", ") }) : null]);
 }
-function asgGearSection(a, key, title, emptyText) {
+function asgGearSection(a, key, title) {
   const list = asgGear(a, key); if (!list.length) return null;
-  const chk = asgTruckCheck(a), p = key === "tools" ? "t:" : "p:", tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get(p + normName(x.name)) : null;
-  return asgFold(a.id + ":" + key, title, list.length, chk, list.map((x) => p + normName(x.name)), [asgTruckNote(chk),
+  if (key === "ppe") {
+    const chk = asgPpeCheck(a), rk = (x) => "p:" + normName(x.name), tk = (x) => chk && chk.loaded ? chk.rows.get(rk(x)) : null;
+    const note = !chk ? null : !chk.people.length ? h("p", { class: "note", text: "Nobody's on this crew in the app, so the PPE isn't checked." })
+      : chk.loaded ? h("p", { class: "note", text: `Checked against the PPE issued to ${chk.people.map((u) => u.name || u.username).join(", ")}. Green: everyone has it. Red: someone doesn't.` }) : null;
+    return asgFold(a.id + ":ppe", title, list.length, chk, list.map(rk), [note,
+      h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: tkCls(r) },
+        h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")),
+          r ? el("div", "asg-mat-truck", r.ok ? "✓ Everyone has it" : `✗ Not issued to: ${r.missing.join(", ")}`) : null)); }))], "✓ Everyone has it");
+  }
+  const chk = asgTruckCheck(a), tk = (x) => chk && chk.loaded && chk.truck ? chk.rows.get("t:" + normName(x.name)) : null;
+  return asgFold(a.id + ":" + key, title, list.length, chk, list.map((x) => "t:" + normName(x.name)), [asgTruckNote(chk),
     h("div", { class: "rows asg-li" }, ...list.map((x) => { const r = tk(x); return h("div", { class: tkCls(r) },
       el("span", "asg-li-q", String(x.qty)), h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", ")), r ? tkLine(r, "") : null)); }))]);
 }
