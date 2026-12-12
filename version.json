@@ -1,9 +1,9 @@
 {
-  "version": 195,
+  "version": 196,
   "date": "2026-12-12",
   "notes": [
-    "Search now works from every screen: on a phone or tablet, pull down from the top of any page to search the whole app. It finds assignments, jobs, stockroom items, tools, trucks, trailers and machines, employees, how-to guide topics and safety data sheets. Each person only sees what they already have access to.",
-    "On a computer, use the search button at the top, or press Ctrl+K (Cmd+K on a Mac) or /."
+    "New look for search: a floating frosted-glass search bar at the top of the screen. Results are grouped, with a coloured icon for each kind (assignments, jobs, items, tools, trucks, trailers and machines, employees, guide topics, safety sheets). Tap a result to open it, or tap outside to close.",
+    "On a computer: Ctrl+K (Cmd+K on a Mac), / or the search button opens it. Use the arrow keys to move, Enter to open and Esc to close."
   ],
   "releases": [
     {

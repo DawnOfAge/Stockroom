@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 195; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 196; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9958,7 +9958,7 @@ const FS_PULL = 130;
   const hideTip = () => { if (tip) { tip.remove(); tip = null; } };
   document.addEventListener("touchstart", (e) => {
     y0 = null; dy = 0;
-    if (e.touches.length !== 1 || window.scrollY > 2 || !$("sheet").hidden || !S.user || $("app").hidden) return;   // v195: any page
+    if (e.touches.length !== 1 || window.scrollY > 2 || !$("sheet").hidden || $("gsOverlay") || !S.user || $("app").hidden) return;   // v195: any page
     if (e.target.closest("input, textarea, select, .pages")) return;
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
   }, { passive: true });
@@ -9999,31 +9999,84 @@ function gsGroups() {
   try { grp("Safety data sheets", allSheets(), (x) => [x.name, x.maker, ...(x.hazards || [])], (x) => [x.name, x.maker || ""], (x) => openSdsDetail(x)); } catch (e) { /* not loaded */ }
   return g;
 }
+/* v196: the search is a floating glass panel near the top of the screen: a big search bar, results grouped
+   with coloured icons, arrow keys and Enter on computers, tap a row on phones, tap outside or Esc to close. */
+const GS_IC = {
+  "Assignments": ["#0a84ff", '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h4"/>'],
+  "Jobs": ["#5e5ce6", '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>'],
+  "Stockroom items": ["#ff9f0a", '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>'],
+  "Tools": ["#8e8e93", '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>'],
+  "Trucks": ["#30b158", '<path d="M2 6h12v10H2zM14 10h4l3 3v3h-7z"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>'],
+  "Trailers and machines": ["#1fa9c4", '<path d="M3 7h14v9H3zM17 14h4"/><circle cx="8" cy="17.5" r="1.8"/><circle cx="13" cy="17.5" r="1.8"/>'],
+  "Employees": ["#ff375f", '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'],
+  "How-to guide": ["#bf5af2", '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>'],
+  "Safety data sheets": ["#ff453a", '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>'],
+};
+function gsIcon(title) {
+  const [c, d] = GS_IC[title] || ["#8e8e93", '<circle cx="11" cy="11" r="7"/>'];
+  const t = h("span", { class: "gs-ic", "aria-hidden": "true" }); t.style.background = c;
+  t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  return t;
+}
+const gsHover = () => window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
+function gsClose() {
+  const o = $("gsOverlay"); if (!o) return;
+  o.classList.remove("on"); o.classList.add("off"); setTimeout(() => o.remove(), 160);
+}
 function gsOpen() {
   if (!S.user || !S.me) return;
+  const was = $("gsOverlay"); if (was) { const i = was.querySelector("input"); if (i) i.focus(); return; }
+  const mag = h("span", { class: "gs-mag", "aria-hidden": "true" });
+  mag.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
   const q = h("input", { type: "search", placeholder: "Search everything", autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false", enterkeyhint: "search", "aria-label": "Search the app" });
-  const res = h("div", { class: "gs-res" });
+  const clr = h("button", { class: "gs-clr", type: "button", "aria-label": "Clear", hidden: true, onclick: () => { q.value = ""; draw(); q.focus(); } });
+  clr.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="m8.5 8.5 7 7m0-7-7 7" stroke="var(--surface)" stroke-width="2" stroke-linecap="round"/></svg>';
+  const res = h("div", { class: "gs-res", role: "listbox" });
+  const panel = h("div", { class: "gs-panel", role: "dialog", "aria-label": "Search the app" }, h("div", { class: "gs-bar" }, mag, q, clr), res);
+  const ov = h("div", { id: "gsOverlay", class: "gs-ov" }, panel);
+  ov.addEventListener("click", (e) => { if (e.target === ov) gsClose(); });
+  let rows = [], sel = 0;
+  const mark = () => rows.forEach((r, i) => { r.el.classList.toggle("sel", i === sel); if (i === sel) r.el.setAttribute("aria-selected", "true"); else r.el.removeAttribute("aria-selected"); });
+  const pick = (r) => { gsClose(); r.open(); };
   const draw = () => {
-    const t = q.value.trim();
-    if (sFold(t).length < 2) { res.replaceChildren(el("p", "note", "Type at least 2 letters. Every word has to match, in any order.")); return; }
-    const out = []; let n = 0;
+    const t = q.value.trim(); clr.hidden = !t; rows = []; sel = 0;
+    if (!t) { res.replaceChildren(); panel.classList.remove("has"); return; }
+    panel.classList.add("has");
+    if (sFold(t).length < 2) { res.replaceChildren(el("p", "gs-note", "Type at least 2 letters. Every word has to match, in any order.")); return; }
+    const out = [];
     gsGroups().forEach((gr) => {
-      const m = gr.list.filter((x) => hit(gr.fields(x).filter((v) => v != null && v !== ""), t)); if (!m.length) return; n += m.length;
-      out.push(el("div", "section-title", `${gr.title} (${m.length})`), h("div", { class: "rows" }, ...m.slice(0, 6).map((x) => { const [main, sub] = gr.row(x);
-        return h("button", { class: "row", type: "button", onclick: () => { closeSheet(); gr.open(x); } }, h("span", { class: "sds-row-main" }, el("b", null, String(main || "")), sub ? el("small", null, String(sub)) : null), el("span", "chev", "›")); })),
-        m.length > 6 ? h("p", { class: "note", text: `Showing 6 of ${m.length}. Add a word to narrow it down.` }) : null);
+      const m = gr.list.filter((x) => hit(gr.fields(x).filter((v) => v != null && v !== ""), t)); if (!m.length) return;
+      out.push(el("div", "gs-h", gr.title));
+      m.slice(0, 6).forEach((x) => {
+        const [main, sub] = gr.row(x), i = rows.length;
+        const b = h("button", { class: "gs-row", type: "button", role: "option", onclick: () => pick(rows[i]) },
+          gsIcon(gr.title), h("span", { class: "gs-tx" }, el("b", null, String(main || "")), sub ? el("small", null, String(sub)) : null));
+        b.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" && sel !== i) { sel = i; mark(); } });
+        rows.push({ el: b, open: () => gr.open(x) }); out.push(b);
+      });
+      if (m.length > 6) out.push(el("p", "gs-more", `Showing 6 of ${m.length}. Add a word to narrow it down.`));
     });
-    res.replaceChildren(...(n ? out.filter(Boolean) : [el("p", "note", `Nothing found for "${t}".`)]));
+    res.replaceChildren(...(rows.length ? out : [el("p", "gs-note", `Nothing found for "${t}".`)]));
+    res.scrollTop = 0; if (gsHover()) mark();
   };
   q.addEventListener("input", draw);
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); q.blur(); } });
-  openSheet([h("div", { class: "gs-sheet" }, h("h2", { text: "Search" }), q, res)]);
+  q.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); gsClose(); return; }
+    if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length) {
+      e.preventDefault(); sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length; mark();
+      rows[sel].el.scrollIntoView({ block: "nearest" }); return;
+    }
+    if (e.key === "Enter") { e.preventDefault(); if (gsHover() && rows[sel]) pick(rows[sel]); else q.blur(); }
+  });
+  document.body.append(ov);
+  requestAnimationFrame(() => ov.classList.add("on"));
   draw(); q.focus();
 }
 document.addEventListener("keydown", (e) => {
   if (!S.user || !$("sheet").hidden) return;
+  if (e.key === "Escape" && $("gsOverlay")) { gsClose(); return; }
   const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
-  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { e.preventDefault(); gsOpen(); }
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { e.preventDefault(); if ($("gsOverlay")) gsClose(); else gsOpen(); }
 });
 { const b = $("gsBtn"); if (b) b.onclick = () => gsOpen(); }
 function drawFleetSearch(box) {
