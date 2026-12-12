@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 176; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 177; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -270,7 +270,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -8331,27 +8331,44 @@ function pbEdit(b) {
       !thumb && b && b.jobberPhoto ? el("div", "t2", "This item has a picture in Jobber. Jobber's export doesn't include pictures, so add it here.") : null)); };
   file.addEventListener("change", async () => { const fl = file.files && file.files[0]; if (!fl) return; try { thumb = await shrinkImage(fl, 200); full = await shrinkImage(fl, 1000); drawPic(); } catch (e) { toast("Couldn't read that picture."); } });
   drawPic();
+  // v177: the materials ONE of this uses. Crews see them (no prices) as the Materials list on their assignments.
+  const mats = (b && b.mats || []).map((m) => Object.assign({}, m)), matBox = h("div", { class: "pb-mats" });
+  const matNames = [...new Set(S.items.map((i) => i.name).concat(S.pb.filter((x) => x.category === "Material").map((x) => x.name)).filter(Boolean))].sort((x, y) => x.localeCompare(y));
+  const matDl = h("datalist", { id: "pb-mat-names" }, ...matNames.slice(0, 600).map((n) => h("option", { value: n })));
+  const perLbl = () => { const k = per.value; return k && k !== "lump" ? `Per ${({ hr: "hour", each: "1" }[k] || k)}` : "Per 1"; };
+  const drawMats = () => matBox.replaceChildren(...mats.map((m, i) => h("div", { class: "pb-mat-row" },
+    h("input", { class: "li-name", list: "pb-mat-names", maxlength: "120", value: m.name || "", placeholder: "Material", "aria-label": "Material", oninput: (e) => { m.name = e.target.value; const it = S.items.find((x) => normName(x.name) === normName(m.name)); if (it && !m.unit && it.unit) { m.unit = it.unit; e.target.parentNode.querySelector(".li-unit").value = m.unit; } } }),
+    h("input", { class: "li-qty", type: "number", inputmode: "decimal", min: "0", step: "any", value: m.per ?? "", placeholder: perLbl(), "aria-label": perLbl(), oninput: (e) => { m.per = e.target.value; } }),
+    h("input", { class: "li-unit", maxlength: "20", value: m.unit || "", placeholder: "Unit", "aria-label": "Unit", oninput: (e) => { m.unit = e.target.value; } }),
+    h("button", { class: "linkish danger", type: "button", "aria-label": "Remove material", onclick: () => { mats.splice(i, 1); drawMats(); } }, "×"))));
+  per.addEventListener("change", drawMats); drawMats();
   const err = h("div", { class: "error", hidden: "" });
   const uses = b ? S.jobBook.filter((j) => (j.items || []).some((x) => x.pbId === b.id)).length : 0;
   openSheet([h("h2", { text: b ? "Edit line item" : "New line item" }), picBox, file,
     h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Price ($)", price), field("Priced per", per), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
       h("label", { class: "full" }, "Description", desc)),
+    el("div", "section-title", "Materials it uses"), h("p", { class: "note", text: "How much of each material ONE of this uses (one foot, one each, one hour…). Assignments with this line item list the materials for the crew, times the quantity. No prices." }),
+    matBox, matDl, h("button", { class: "secondary", type: "button", onclick: () => { mats.push({ name: "", per: "", unit: "" }); drawMats(); const l = matBox.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, "+ Add material"),
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
     h("div", { class: "actions" },
-      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
+      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); if ((b.mats || []).length) bt.delete(ref("wfRecipes", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const n = name.value.trim(); if (!n) { err.textContent = "Enter a name."; err.hidden = false; return; }
         if (price.value === "") { err.textContent = "Enter the unit price."; err.hidden = false; return; }
         const dupe = S.pb.find((x) => x.id !== (b && b.id) && normName(x.name) === normName(n)); if (dupe) { err.textContent = `There's already a line item called "${dupe.name}".`; err.hidden = false; return; }
+        const mt = mats.map((m) => ({ name: String(m.name || "").trim().slice(0, 120), per: Math.max(0, num(m.per)), unit: String(m.unit || "").trim().slice(0, 20) })).filter((m) => m.name);
+        if (mt.some((m) => !m.per)) { err.textContent = "Enter how much of each material it uses."; err.hidden = false; return; }
+        if (mt.length > 30) { err.textContent = "Up to 30 materials."; err.hidden = false; return; }
         const r = b ? ref("pricebook", b.id) : newRef("pricebook"), now = Date.now();
         const data = { name: n, category: cat.value, price: r2(price.value), per: per.value, cost: cost.value === "" ? null : r2(cost.value), durationMin: dur.value === "" ? null : Math.round(num(dur.value)), desc: desc.value.trim(),
-          taxable: tax.checked, active: act.checked, thumb: thumb || null, updatedAt: now, updatedBy: S.me.name };
+          taxable: tax.checked, active: act.checked, thumb: thumb || null, mats: mt, updatedAt: now, updatedBy: S.me.name };
         if (b && b.price !== data.price) data.priceHistory = (b.priceHistory || []).concat({ at: now, by: S.me.name, from: b.price, to: data.price }).slice(-30);
         const bt = fb.writeBatch(db);
         if (b) bt.update(r, data); else bt.set(r, Object.assign({ createdAt: now, source: "app", jobberPhoto: false }, data));
         if (full !== undefined) { if (full) bt.set(ref("pricebookPhotos", r.id), { photo: full, updatedAt: now }); else bt.delete(ref("pricebookPhotos", r.id)); }
+        if (mt.length) bt.set(ref("wfRecipes", r.id), { name: n, mats: mt, updatedAt: now, updatedBy: S.me.name || "" }); else if (b && (b.mats || []).length) bt.delete(ref("wfRecipes", r.id));
         await bt.commit().then(() => { closeSheet(); render(); toast(b ? "Saved" : "Added " + n); }).catch((e) => { err.textContent = errText(e); err.hidden = false; });
       } }, b ? "Save" : "Add"))]);
 }
@@ -12314,6 +12331,11 @@ const asgErrText = (e) => String(e && e.code || e).includes("permission") ? "The
 function startOwnRuns() { S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); }
 function startAsgData() {
   if (!canAsg()) return;
+  // v177: today's (and tomorrow's) action plans, and the materials each line item uses.
+  if (!isSub()) S.unsubs.push(fb.onSnapshot(fb.query(col("wfPlans"), fb.where("date", "in", [dayKey(), asgAddDay(dayKey(), 1)])),
+    (s) => { S.plans = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.plansLoaded = true; if (["asg", "home"].includes(S.view)) render(); },
+    (e) => { console.warn(e); S.plansLoaded = true; S.plansErr = asgErrText(e); if (S.view === "asg") render(); }));
+  S.unsubs.push(fb.onSnapshot(col("wfRecipes"), (s) => { S.recipes = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); recIndex = null; if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn(e)));
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
@@ -12477,6 +12499,8 @@ function asgRow(a) {
 // labourers too) or to a crew's foreman: date, job number, client and address, what to do, line items (never prices)
 // and files. Files go in wfFiles / wfFileParts like Workflow's project files and are shared through wfShares.
 const ASG_LCHUNK = 700000, ASG_FILE_MAX = 5 * 1024 * 1024;
+// v177: the Action plan's two documents. They are files like the others, marked with a tag.
+const ASG_PLAN = [["elevation", "Elevation sheet"], ["instructions", "Instructions"]];
 const asgShareKey = (a) => a.kind === "crew" ? "crew_" + a.crewId : a.assigneeUid;
 const asgFKind = (f) => /^image\//.test(f.type) ? "photo" : f.type === "application/pdf" || /\.pdf$/i.test(f.name) ? "pdf" : /sheet|excel|csv/i.test(f.type + f.name) ? "sheet" : /word|document|rtf|\.docx?$/i.test(f.type + f.name) ? "doc" : "file";
 const asgFSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
@@ -12528,7 +12552,7 @@ function asgAdminSheet(a) {
   const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
   const upd = async (d, msg) => { try { await fb.updateDoc(ref("wfAssignments", a.id), Object.assign(d, { updatedAt: Date.now(), updatedBy: S.me.name || "" })); toast(msg); closeSheet(); } catch (e) { toast(asgErrText(e)); } };
   openSheet([h("h2", { text: a.title }), h("dl", { class: "kv" }, ...[["For", a.assigneeName + (a.kind === "crew" ? " (crew)" : "")], ["When", asgDates(a)], ["Job #", a.jobNumber], ["Client", a.clientName], ["Address", a.address],
-      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Files", (a.files || []).length ? String(a.files.length) : ""], ["Job photos", (a.jobPhotos || []).length ? String(a.jobPhotos.length) : ""],
+      ["Status", (ASG_TAG[a.status] || ["", a.status])[1]], ["Started", a.startedAt ? fmtWhen(a.startedAt) : ""], ["Done", a.doneAt ? fmtWhen(a.doneAt) : ""], ["Their note", a.doneNote], ["Line items", (a.lineItems || []).length ? String(a.lineItems.length) : ""], ["Action plan", ASG_PLAN.map(([k, l]) => `${l} ${(a.files || []).some((f) => f.tag === k) ? "✓" : "–"}`).join(" · ")], ["Files", (a.files || []).filter((f) => !f.tag).length ? String((a.files || []).filter((f) => !f.tag).length) : ""], ["Job photos", (a.jobPhotos || []).length ? String(a.jobPhotos.length) : ""],
       ["Locate", (() => { const st = asgLocState(a); return st ? (st.ok ? "✓ " : "✗ ") + st.head : ""; })()],
       ["Checklists", (a.checklistIds || []).map((id) => { const c = ckById(id), run = S.ckRuns.find((r) => r.checklistId === id && r.period === asgPeriod(a) && r.status === "complete"); return `${c ? c.name : "Checklist"}: ${run ? "sent " + fmtWhen(run.completedAt) : "not sent yet"}`; }).join(" · ")]]
       .filter(([, v]) => v).flatMap(([k, v]) => [h("dt", { text: k }), h("dd", { "data-notr": k === "Status" || k === "When" ? null : "", text: v })])),
@@ -12638,6 +12662,18 @@ function openAsgForm(old, preset) {
   const client = h("input", { maxlength: "120", value: v("clientName", "") }), addr = h("input", { maxlength: "200", value: v("address", ""), placeholder: "Street, city" });
   const phone = h("input", { type: "tel", maxlength: "40", value: v("phone", ""), placeholder: "Leave blank to keep it private" });
   const instr = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What needs doing, anything they should know" }); instr.value = v("instructions", "");
+  // v177: the Action plan's elevation sheet and instructions (PDF): one each, kept apart from the other files.
+  const slot = {}; ASG_PLAN.forEach(([k]) => { slot[k] = { keep: (old ? old.files || [] : []).find((f) => f.tag === k) || null, file: null }; });
+  const slotBox = h("div", { class: "asg-plan-docs" });
+  const drawSlots = () => slotBox.replaceChildren(...ASG_PLAN.map(([k, l]) => { const s = slot[k], cur = s.file ? { id: "", _file: s.file, name: s.file.name, kind: asgFKind(s.file), type: s.file.type, size: s.file.size, tag: k } : s.keep;
+    const pk = h("input", { type: "file", hidden: "", accept: k === "instructions" ? "application/pdf,.pdf" : "application/pdf,.pdf,image/*" });
+    pk.addEventListener("change", () => { const f = pk.files && pk.files[0]; pk.value = ""; if (!f) return;
+      if (k === "instructions" && asgFKind(f) !== "pdf") { toast("The instructions need to be a PDF."); return; }
+      if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; }
+      s.file = f; drawSlots(); });
+    return h("div", { class: "asg-plan-doc" }, el("div", "asg-sub", k === "instructions" ? "Instructions (PDF)" : "Elevation sheet (PDF or photo)"),
+      cur ? h("div", { class: "sj-photos af-grid" }, asgFileTile(cur, [cur], () => { s.file = null; s.keep = null; drawSlots(); }, cur.size ? asgFSize(cur.size) : "")) : h("label", { class: "secondary file-btn" }, "+ Add", pk)); }));
+  drawSlots();
   const jobHint = h("span", { class: "hint" });
   const items = (old && old.lineItems ? old.lineItems : []).map((x) => Object.assign({}, x));
   const itemsBox = h("div", { class: "asg-li-edit" });
@@ -12664,13 +12700,13 @@ function openAsgForm(old, preset) {
   job.addEventListener("input", wfCheck); date.addEventListener("change", wfCheck); wfCheck();
   fromJob.onclick = () => { const j = findJob(); if (!j) return; items.length = 0; (j.lineItems || []).slice(0, 60).forEach((t) => items.push(asgItemFromJob(t))); drawItems(); };
   // Files: the ones already on it (old) and new ones picked now.
-  const keepFiles = (old ? old.files || [] : []).slice(), newFiles = [];
+  const keepFiles = (old ? old.files || [] : []).filter((f) => !f.tag), newFiles = [];
   const fileList = h("div", { class: "sj-photos af-grid" });
   const drawFiles = () => { const loc = newFiles.map((f) => ({ id: "", _file: f, name: f.name, kind: asgFKind(f), type: f.type, size: f.size })), all = keepFiles.concat(loc);
     fileList.replaceChildren(...keepFiles.map((f, i) => asgFileTile(f, all, () => { keepFiles.splice(i, 1); drawFiles(); }, asgFSize(f.size || 0))),
       ...loc.map((f, i) => asgFileTile(f, all, () => { newFiles.splice(i, 1); drawFiles(); }, asgFSize(f.size) + (f.kind === "photo" && f.size > 600 * 1024 ? " · will be made smaller" : "")))); };
   const pick = h("input", { type: "file", multiple: "", hidden: "", accept: "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" });
-  pick.addEventListener("change", () => { [...pick.files].forEach((f) => { if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; } if (keepFiles.length + newFiles.length >= 30) return; newFiles.push(f); }); pick.value = ""; drawFiles(); });
+  pick.addEventListener("change", () => { [...pick.files].forEach((f) => { if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; } if (keepFiles.length + newFiles.length >= 28) return; newFiles.push(f); }); pick.value = ""; drawFiles(); });
   drawFiles();
   // Checklists (v154): picked from the checklist builder; a copy goes with the assignment so anyone can fill it.
   const ckPicked = new Set(old ? old.checklistIds || [] : []);
@@ -12692,13 +12728,15 @@ function openAsgForm(old, preset) {
     save.disabled = true; err.hidden = true;
     try {
       const files = keepFiles.slice(); let n = 0;
-      for (const f of newFiles) { save.textContent = `Uploading ${++n} of ${newFiles.length}…`;
+      ASG_PLAN.forEach(([k]) => { if (!slot[k].file && slot[k].keep) files.push(slot[k].keep); });
+      const ups = newFiles.map((f) => [f, ""]).concat(ASG_PLAN.filter(([k]) => slot[k].file).map(([k]) => [slot[k].file, k]));
+      for (const [f, tag] of ups) { save.textContent = `Uploading ${++n} of ${ups.length}…`;
         const x = await asgFileData(f); if (x.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB, skipped.`, 5000); continue; }
         const k = Math.ceil(x.b64.length / ASG_LCHUNK), fr = newRef("wfFiles"), b = fb.writeBatch(db), now = Date.now();
         for (let i = 0; i < k; i++) b.set(ref("wfFileParts", `${fr.id}_${i}`), { fileId: fr.id, i, data: x.b64.slice(i * ASG_LCHUNK, (i + 1) * ASG_LCHUNK) });
         const kd = asgFKind({ type: x.type, name: x.name });
         b.set(fr, { clientId: "", jobId: "", jobNumber: job.value.trim(), name: x.name.slice(0, 200), type: x.type.slice(0, 100), kind: kd, size: x.size, chunks: k, note: "Added with an assignment", createdAt: now, createdBy: S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" });
-        await b.commit(); files.push({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }); }
+        await b.commit(); files.push(Object.assign({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }, tag ? { tag } : {})); }
       save.textContent = "Saving…";
       const ex = await asgExtrasFetch(job.value.trim(), old && old.stageId);
       const r = old ? ref("wfAssignments", old.id) : newRef("wfAssignments"), now = Date.now();
@@ -12722,13 +12760,97 @@ function openAsgForm(old, preset) {
       h("label", {}, "Date", date), h("label", {}, "Number of days", days, h("span", { class: "hint", text: "Work days from the date" })),
       h("label", { class: "full" }, "Job number", job, jobHint, dl, wfNote), h("label", { class: "full" }, "What to do", title),
       h("label", {}, "Client", client), h("label", {}, "Client's phone", phone), h("label", { class: "full" }, "Address", addr),
-      h("label", { class: "full" }, "Instructions / notes", instr)),
+      h("label", { class: "full" }, "Notes for them", instr)),
+    el("div", "section-title", "Action plan"), h("p", { class: "note", text: "The elevation sheet and the instructions. They open them from the assignment's Action plan." }), slotBox,
     el("div", "section-title", "Line items"), h("p", { class: "note", text: "What to install or do, and how much. They never see prices." }), itemsBox,
     h("div", { class: "btn-row" }, h("button", { class: "secondary", type: "button", onclick: () => { items.push({ name: "", qty: "", unit: "", note: "" }); drawItems(); const last = itemsBox.querySelector(".asg-li-row:last-child .li-name"); if (last) last.focus(); } }, "+ Add line"), fromJob),
     el("div", "section-title", "Checklists"), h("p", { class: "note", text: "Tap the ones they fill in. They can't mark it done until each one is sent." }), ckBox,
     el("div", "section-title", "Files and photos"), fileList,
     h("label", { class: "secondary file-btn" }, "+ Add files or photos", pick), h("p", { class: "note", text: "Drawings, photos, PDFs. Up to 5 MB each; photos are made smaller." }),
     err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), save)]);
+}
+// ---- Today's action plan (v177). A supervisor (admin or field manager) explains the day: one plan for everyone,
+// and/or one for a crew. It shows at the top of Assignments. Plans can be written the day before.
+const canPlan = () => !!S.me && (isAdmin() || isFieldMgr());
+const planWho = (sc) => sc === "all" ? "Everyone" : ((S.crews.find((c) => c.id === sc) || {}).name || "A crew");
+function planMine() {
+  let cid = S.me.crewId || "";
+  if (asgPv()) { const v = asgViewer(); if (!v || v.kind === "sub") return []; cid = v.kind === "crew" ? v.id : ((S.users.find((u) => u.id === v.id) || {}).crewId || ""); }
+  return S.plans.filter((p) => p.date === dayKey() && (p.scope === "all" || (cid && p.scope === cid))).sort((a, b) => (a.scope === "all" ? 0 : 1) - (b.scope === "all" ? 0 : 1));
+}
+function planCard() {
+  if (isSub()) return null;
+  const ps = planMine();
+  if (!ps.length && !canPlan()) return null;
+  return h("section", { class: "sj-card plan-card" },
+    h("div", { class: "sj-sec-h" }, el("h3", null, "Today's action plan"), el("small", "t2", fmtDay(dayKey()))),
+    ...(ps.length ? ps.map((p) => h("div", { class: "plan-item" }, ps.length > 1 || p.scope !== "all" ? el("div", "plan-for", planWho(p.scope)) : null,
+      h("p", { class: "plan-text", "data-notr": "", text: p.text }), el("small", "t2", `${p.byName || ""} · ${tcClock(p.at)}`)))
+      : [h("p", { class: "note", text: S.plansErr && canPlan() ? S.plansErr : canPlan() ? "No plan for today yet. Write one so the crews know what's going on." : "No plan for today yet." })]),
+    canPlan() ? h("button", { class: "secondary plan-btn", type: "button", onclick: planSheet }, "Write or change plans") : null);
+}
+function planSheet() {
+  const days = [[dayKey(), "Today"], [asgAddDay(dayKey(), 1), "Tomorrow"]];
+  const list = S.plans.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.scope === "all" ? -1 : b.scope === "all" ? 1 : planWho(a.scope).localeCompare(planWho(b.scope))));
+  openSheet([h("h2", { text: "Action plans" }), h("p", { class: "note", text: "Explain the day: what's going on, the order of jobs, anything to watch for. Everyone sees the plan for Everyone; a crew also sees its own." }),
+    list.length ? h("div", { class: "rows" }, ...list.map((p) => h("button", { class: "row cl-hrow", type: "button", onclick: () => planEdit(p) },
+      h("span", { class: "sds-row-main" }, el("b", null, `${(days.find((d) => d[0] === p.date) || [0, fmtDay(p.date)])[1]} · ${planWho(p.scope)}`), el("small", { "data-notr": "" }, p.text.length > 90 ? p.text.slice(0, 90) + "…" : p.text)), el("span", "chev", "›"))))
+      : h("p", { class: "note", text: "No plans for today or tomorrow yet." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => planEdit(null) }, "+ New plan"))]);
+}
+function planEdit(p) {
+  const days = [[dayKey(), "Today"], [asgAddDay(dayKey(), 1), "Tomorrow"]];
+  const day = h("select", {}, ...days.map(([k, l]) => h("option", { value: k, selected: p ? p.date === k : k === dayKey() }, `${l} · ${fmtDay(k)}`)));
+  const who = h("select", {}, h("option", { value: "all", selected: !p || p.scope === "all" }, "Everyone"), ...S.crews.filter((c) => c.active !== false).map((c) => h("option", { value: c.id, selected: p && p.scope === c.id }, c.name)));
+  const txt = h("textarea", { rows: "8", maxlength: "3000", placeholder: "e.g. Concrete truck comes to 12 Main St at 10. Crew A: dig the east wall first, then the drain tile. Rain after 3, cover the hole." }); txt.value = p ? p.text : "";
+  const key = () => `${day.value}_${who.value}`, cur = () => S.plans.find((x) => x.id === key());
+  const sync = () => { const c = cur(); if (c) txt.value = c.text; };
+  day.addEventListener("change", sync); who.addEventListener("change", sync);
+  if (!p) sync();
+  const err = h("div", { class: "error", hidden: "" });
+  const save = h("button", { class: "primary", type: "button", onclick: async () => {
+    const t = txt.value.trim(); if (!t) { err.textContent = "Write the plan, or use Delete."; err.hidden = false; return; }
+    save.disabled = true;
+    try { const b = fb.writeBatch(db); if (p && p.id !== key()) b.delete(ref("wfPlans", p.id));
+      b.set(ref("wfPlans", key()), { date: day.value, scope: who.value, text: t.slice(0, 3000), byUid: S.user.uid, byName: S.me.name || S.me.username || "", at: Date.now() });
+      await b.commit(); closeSheet(); toast("Plan saved. They see it under Assignments."); }
+    catch (e) { save.disabled = false; err.textContent = String(e && e.code || "").includes("permission") ? "Publish the database rules v113 first, then try again." : errText(e); err.hidden = false; }
+  } }, "Save");
+  openSheet([h("h2", { text: p ? "Change the plan" : "New action plan" }), h("div", { class: "fields" }, field("Day", day), field("For", who), h("label", { class: "full" }, "The plan", txt)), err,
+    h("div", { class: "actions" }, p ? h("button", { class: "linkish danger", type: "button", onclick: async () => { if (!confirm("Delete this plan?")) return; await fb.deleteDoc(ref("wfPlans", p.id)).then(() => { closeSheet(); toast("Deleted"); }).catch((e) => toast(errText(e))); } }, "Delete") : null,
+      h("button", { class: "secondary", type: "button", onclick: planSheet }, "Back"), save)]);
+}
+// ---- Materials (v177). Each line item in the price book can list the materials ONE of it uses. A copy with no prices
+// goes in wfRecipes (crews can read it); an assignment's Materials = its line items' quantities × those amounts.
+let recIndex = null;
+function recFind(name) {
+  if (!S.recipes.length || !name) return null;
+  if (!recIndex) { recIndex = new Map(); S.recipes.forEach((r) => { const k = normName(r.name); if (k && !recIndex.has(k)) recIndex.set(k, r); }); }
+  const k = normName(name); if (recIndex.has(k)) return recIndex.get(k);
+  if (k.length < 6) return null;
+  return S.recipes.find((r) => { const rk = normName(r.name); return rk.length >= 6 && (k.startsWith(rk) || rk.startsWith(k)); }) || null;
+}
+const asgQty = (n) => String(Math.round(n * 100) / 100);
+function asgMaterials(a) {
+  const out = new Map(), none = [];
+  (a.lineItems || []).forEach((li) => { const r = recFind(li.name); if (!r || !(r.mats || []).length) { none.push(li.name); return; }
+    const q = li.qty == null || li.qty === "" ? null : num(li.qty);
+    r.mats.forEach((m) => { const k = normName(m.name) + "|" + String(m.unit || "").toLowerCase(), x = out.get(k) || { name: m.name, unit: m.unit || "", qty: 0, unknown: false, from: [] };
+      if (q == null) x.unknown = true; else x.qty += q * num(m.per);
+      if (!x.from.includes(li.name)) x.from.push(li.name); out.set(k, x); }); });
+  return { list: [...out.values()].sort((x, y) => x.name.localeCompare(y.name)), none };
+}
+function asgMatSection(a) {
+  if (!(a.lineItems || []).length) return null;
+  const { list, none } = asgMaterials(a);
+  return h("section", { class: "sj-card asg-mats" }, el("h3", null, `Materials${list.length ? ` (${list.length})` : ""}`),
+    list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => h("div", { class: "row" },
+      el("span", "asg-li-q", `${x.qty ? asgQty(x.qty) : x.unknown ? "?" : "0"}${x.qty && x.unknown ? " +" : ""}${x.unit ? " " + x.unit : ""}`),
+      h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", "))))))
+      : h("p", { class: "note", text: "The office hasn't listed the materials for these line items yet." }),
+    list.length ? h("p", { class: "note", text: "Worked out from the line items. Check you have it all before you leave." }) : null,
+    list.some((x) => x.unknown) ? h("p", { class: "note", text: "? or +: a line item has no quantity, so that part isn't counted. Ask the office how much." }) : null,
+    list.length && none.length ? h("p", { class: "note", text: "No materials listed for: " + none.join(", ") }) : null);
 }
 function asgPvBar(view, pick) {
   const vs = asgViewers(), v = asgViewer();
@@ -12745,6 +12867,7 @@ function renderAsg(view) {
   stopAsgPhotos();
   $("viewTitle").textContent = "Assignments";
   if (asgPv()) asgPvBar(view, true);
+  const pc = planCard(); if (pc) view.append(pc);
   if (S.asgErr) { view.append(h("p", { class: "status", text: S.asgErr })); return; }
   if (jbGate()) { renderJbGate(view); return; }
   if (isForemanA() && !asgPv()) view.append(jbBar());
@@ -12797,15 +12920,19 @@ function renderAsgOne(view, a) {
   // Onsite Tools, filled in against this assignment (foremen)
   if (isForemanA() || (asgPv() && a.kind === "crew")) view.append(h("section", { class: "sj-card" }, el("h3", null, "Onsite Tools"), h("p", { class: "note", text: "Reports you send from here are filed on this job." }),
     h("div", { class: "asg-os" }, ...[["co", "changeorder", "Change order"], ["ir", "incident", "Incident"], ["dr", "damage", "Damage"]].map(([k, ic, l]) => h("button", { class: "secondary", type: "button", onclick: () => asgPv() ? asgPvNo() : osFormFor(a, k) }, homeIcon(ic), el("span", null, l))))));
-  // Instructions
-  view.append(h("section", { class: "sj-card" }, el("h3", null, "Instructions"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No instructions from the office." }),
+  // Action plan (v177): the elevation sheet, the instructions (PDF) and the office's notes
+  const planF = ASG_PLAN.map(([k, l]) => [l, (a.files || []).find((f) => f.tag === k)]), planAll = planF.map((x) => x[1]).filter(Boolean);
+  view.append(h("section", { class: "sj-card asg-plan" }, el("h3", null, "Action plan"),
+    h("div", { class: "asg-plan-docs" }, ...planF.map(([l, f]) => h("div", { class: "asg-plan-doc" }, el("div", "asg-sub", l), f ? h("div", { class: "sj-photos af-grid" }, asgFileTile(f, planAll)) : h("p", { class: "note", text: "Not added yet." })))),
+    el("div", "asg-sub", "Notes from the office"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No notes from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
   // Line items (v153): what to do and how much. Never prices.
   if ((a.lineItems || []).length) view.append(h("section", { class: "sj-card" }, el("h3", null, `Line items (${a.lineItems.length})`),
     h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
       h("div", { class: "grow" }, el("div", "t1", x.name), x.note ? el("div", "t2", x.note) : null))))));
+  const mats = asgMatSection(a); if (mats) view.append(mats);
   // Files
-  const fs = a.files || [], jp = a.jobPhotos || [], fall = fs.concat(jp);
+  const fs = (a.files || []).filter((f) => !f.tag), jp = a.jobPhotos || [], fall = fs.concat(jp);
   view.append(h("section", { class: "sj-card" }, el("h3", null, `Files${fall.length ? ` (${fall.length})` : ""}`),
     fs.length ? h("div", { class: "sj-photos af-grid" }, ...fs.map((f) => asgFileTile(f, fall))) : jp.length ? null : h("p", { class: "note", text: "The office hasn't shared any files for this one." }),
     jp.length ? h("div", {}, el("div", "asg-sub", `Photos of the job (${jp.length})`), h("div", { class: "sj-photos af-grid" }, ...jp.map((f) => asgFileTile(f, fall)))) : null));
@@ -13945,6 +14072,7 @@ function renderLabHome(view) {
     h("button", { class: "me-tile", type: "button", onclick: openMyPPE }, el("b", null, "My PPE"), el("span", "t2", "What you've been issued")),
     h("button", { class: "me-tile", type: "button", onclick: openMyDamage }, el("b", null, "Damage & warranty"), el("span", "t2", d.n ? `${d.n} on record` : "Nothing on record")),
     h("button", { class: "me-tile", type: "button", onclick: () => $("meBtn").onclick() }, el("b", null, "My account"), el("span", "t2", "Photo, password, sign out"))));
+  const pc = planCard(); if (pc) view.append(pc);   // v177: today's action plan, above their assignments
   view.append(asgHomeCard("Nothing assigned to you right now."));
 }
 // Home card (labourers): open assignments.
@@ -14014,6 +14142,7 @@ function renderTempHome(view) {
     h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.temp + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   view.append(tcCard());
+  const pc = planCard(); if (pc) view.append(pc);   // v177
   const sec = h("section", { class: "sj-card temp-asg" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments"),
     S.me.crewId || S.asg.length ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));
   if (!S.me.crewId && S.asgLoaded && !S.asg.length) sec.append(h("p", { class: "note", text: "You're not on a crew yet. Ask the office to put you on one, then your assignments show here." }));

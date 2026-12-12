@@ -659,6 +659,19 @@ label.file-btn { display: inline-flex; align-items: center; justify-content: cen
 .asg-util { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .asg-u { font-size: .82rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; } .asg-u.y { background: var(--ok-soft); color: var(--ok); } .asg-u.n { background: var(--out-soft); color: var(--out); }
 .asg-sub { font-weight: 700; font-size: .85rem; color: var(--muted); margin: 12px 0 2px; }
+/* v177: Today's action plan, the assignment's Action plan documents, line item materials */
+.plan-card { border-left: 4px solid var(--accent, #c97b52); }
+.plan-item { padding: 10px 0; border-top: 1px solid var(--line, rgba(0,0,0,.08)); } .plan-item:first-of-type { border-top: 0; }
+.plan-for { font-weight: 700; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.plan-text { white-space: pre-wrap; margin: 4px 0; line-height: 1.45; font-size: 1.02rem; }
+.plan-btn { margin-top: 8px; }
+.asg-plan-docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.asg-plan-doc .asg-sub { margin-top: 4px; }
+.asg-plan-doc .file-btn { display: inline-flex; margin-top: 6px; }
+.pb-mats { display: grid; gap: 8px; margin: 6px 0 8px; }
+.pb-mat-row { display: grid; grid-template-columns: 1fr 84px 76px auto; gap: 6px; align-items: center; }
+.pb-mat-row input { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); font-size: 16px; min-width: 0; }
+.pb-mat-row .linkish { font-size: 22px; padding: 0 4px; }
 .asg-wf-note.ok { color: var(--ok); } .asg-wf-note.bad { color: var(--out); }
 /* v159: Settings › Theme */
 .th-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 8px 0 4px; }

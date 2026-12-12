@@ -1,9 +1,10 @@
 {
-  "version": 176,
-  "date": "2026-12-11",
+  "version": 177,
+  "date": "2026-12-12",
   "notes": [
-    "New: the Overseer. It checks in with a crew in Messages when they aren't at today's job by 8:30, or when the truck is stopped for 5 minutes somewhere that isn't the yard or the job (it names the place when the map knows it, e.g. a fast-food restaurant).",
-    "Dispatchers and admins are in each crew's Overseer chat and see the replies. Admins can change the time and minutes on the Dispatch board (Overseer button)."
+    "New: Today's action plan. A supervisor (admin or field manager) explains the day at the top of Assignments, for everyone or for one crew. Labourers and temps see it on Home.",
+    "Assignments now have an Action plan (the elevation sheet and the instructions PDF, plus the office's notes) and a Materials list worked out from the line items.",
+    "Admin Tools › Line items: say which materials one of each item uses. Crews see the materials, never prices."
   ],
   "releases": [
     {

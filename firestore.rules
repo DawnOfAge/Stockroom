@@ -1,4 +1,4 @@
-// stockroom-rules v112: check this line in the Firebase console to see which version is live.
+// stockroom-rules v113: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -509,6 +509,24 @@ service cloud.firestore {
             && request.resource.data.status in ['started', 'done'] && (!('doneNote' in request.resource.data) || (request.resource.data.doneNote is string && request.resource.data.doneNote.size() <= 2000))
             // v95: a job loaded from Jobber is only Started from the app; End goes through the server, which adds the Jobber note.
             && (resource.data.get('source', '') != 'jobber' || (resource.data.status == 'assigned' && request.resource.data.status == 'started')));
+    }
+    // v113: Today's action plan. A supervisor (admin, field manager, restocker) writes the day's plan for everyone ('all') or one crew.
+    // Everyone on the team reads them (not subcontractors). id = <date>_<scope>.
+    match /wfPlans/{id} {
+      allow read: if self();
+      allow create, update: if (isAdmin() || isFieldMgr()) && request.resource.data.keys().hasOnly(['date', 'scope', 'text', 'byUid', 'byName', 'at'])
+        && request.resource.data.date is string && request.resource.data.scope is string && id == request.resource.data.date + '_' + request.resource.data.scope
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 3000
+        && request.resource.data.byUid == request.auth.uid && request.resource.data.byName is string && request.resource.data.at is int;
+      allow delete: if isAdmin() || isFieldMgr();
+    }
+    // v113: the materials one of a line item uses, copied from the price book WITHOUT prices so crews can read them. id = the price book id.
+    match /wfRecipes/{id} {
+      allow read: if inApp();
+      allow create, update: if isAdmin() && request.resource.data.keys().hasOnly(['name', 'mats', 'updatedAt', 'updatedBy'])
+        && request.resource.data.name is string && request.resource.data.mats is list && request.resource.data.mats.size() <= 30
+        && existsAfter(/databases/$(database)/documents/pricebook/$(id));
+      allow delete: if isAdmin();
     }
     // A file shared through an assignment: id is <uid>_<fileId> for a subcontractor, crew_<crewId>_<fileId> for a crew.
     match /wfShares/{id} {
