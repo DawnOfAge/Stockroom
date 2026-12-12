@@ -1,11 +1,10 @@
 {
-  "version": 200,
+  "version": 201,
   "date": "2026-12-12",
   "notes": [
-    "Job sheet digitizing is now off until an admin turns it on (your name › Job sheet digitizing). Each read costs about 15¢, and when it's on the app asks before every sheet. \"Just upload it\" is always free.",
-    "Every pop-up question in the app has a new look: a clean card in the middle of the screen with clear buttons (red for deletes), instead of the plain browser box. Esc or tapping outside cancels.",
-    "Drawings already digitized still show for the crew.",
-    "Office: publish database rules v122 and run setup.sh again in Cloud Shell so the server checks the switch too."
+    "New monthly check-in. On the last Friday of each month, everyone (except admins and subcontractors) gets a short survey they have to answer before using the app: how they feel about working at ProCore, what the company could do better, anything bothering them, and a 1 to 5 star rating for 13 parts of the job (pay, safety, tools, trucks, scheduling, the office, and more). The first one is Friday, December 25.",
+    "Answers are saved on each person's employee file: Admin Tools › Employees › pick someone › Records › Check-ins. Only admins can read them.",
+    "Office: publish database rules v123 so check-ins can be saved."
   ],
   "releases": [
     {

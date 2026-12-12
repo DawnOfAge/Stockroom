@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 200; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 201; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -336,6 +336,7 @@ function listen(q, fn) {
 function startData() {
   stopData();
   startChatData();
+  startSurveyData();
   if (isDispatch()) {   // dispatchers: crews, people, trucks, the schedule and where the crews are. Nothing else.
     const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
     listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); dpRefresh(); if (S.view === "home") render(); });
@@ -5997,7 +5998,7 @@ function renderEmployee(view, e) {
   // records
   const tab = S.empTab || "jobs";
   const seg = h("div", { class: "seg" });
-  [["jobs", `Jobs (${(e.jobs || []).length})`], ["off", `Time off (${(e.timeOff || []).length})`], ["bonus", `Bonuses (${(e.bonuses || []).length})`], ["bank", `Banked hours (${prH(bankBalance(e))})`]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { S.empTab = k; render(); } }, l)));
+  [["jobs", `Jobs (${(e.jobs || []).length})`], ["off", `Time off (${(e.timeOff || []).length})`], ["bonus", `Bonuses (${(e.bonuses || []).length})`], ["bank", `Banked hours (${prH(bankBalance(e))})`], ["survey", "Check-ins"]].forEach(([k, l]) => seg.append(h("button", { class: "chip", type: "button", "aria-pressed": String(tab === k), onclick: () => { if (k === "survey") svCache.clear(); S.empTab = k; render(); } }, l)));
   const rec = h("div", { class: "rows" });
   const recRow = (main, sub, right, onclick) => h("button", { class: "row cl-hrow", type: "button", onclick }, h("span", { class: "sds-row-main" }, el("b", null, main), el("small", null, sub)), right ? el("span", "emp-rv", right) : null, el("span", "chev", "›"));
   if (tab === "jobs") (e.jobs || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((j) => rec.append(recRow(j.job || "Job", [fmtDay(j.date, { month: "short", day: "numeric", year: "numeric" }), j.hours ? j.hours + " h" : "", j.hours && num(j.value) ? Math.round(1000 * num(j.hours) * num(j.rate != null ? j.rate : e.payRate) / num(j.value)) / 10 + "% labour" : ""].filter(Boolean).join(" · "), money(num(j.value)), () => openLogForm(e, "jobs", j))));
@@ -6006,16 +6007,23 @@ function renderEmployee(view, e) {
     [fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), x.status === "pending" ? "Review" : x.status === "approved" ? "Approved" : x.status === "declined" ? `Declined: ${x.declineReason || ""}` : ""].filter(Boolean).join(" · "),
     money(num(x.amount)), () => x.asgId && (S.bonus || new Map()).has(x.asgId) ? bonusReviewSheet(x.asgId) : openLogForm(e, "bonuses", x))));
   if (tab === "bank") (e.bank || []).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => rec.append(recRow((BANK_TYPES.find((t) => t[0] === x.type) || [, "Banked"])[1], [fmtDay(x.date, { month: "short", day: "numeric", year: "numeric" }), x.note].filter(Boolean).join(" · "), (x.type === "bank" ? "+" : "−") + prH(x.hours), () => openLogForm(e, "bank", x))));
+  if (tab === "survey") {
+    const list = e.userUid ? svCache.get(e.userUid) : [];
+    if (e.userUid && list === undefined) { svLoadFor(e.userUid); rec.append(el("p", "status", "Loading check-ins…")); }
+    else if (list === "err") rec.append(h("p", { class: "note", text: "Couldn't load check-ins. Publish the database rules v123, then open this again." }));
+    else (list || []).forEach((x) => { const avg = svAvg(x); rec.append(recRow(`${svMonthName(x.month)} check-in`, [`Sent ${fmtWhen(x.sentAt)}`, "Feels: " + svFeelWord(x.feel)].join(" · "), avg == null ? "" : `★ ${avg}`, () => openSurveyAnswers(e, x))); });
+  }
+  const svNote = tab !== "survey" ? null : !e.userUid ? "No app account linked, so no monthly check-ins." : Array.isArray(svCache.get(e.userUid)) && !svCache.get(e.userUid).length ? "No check-ins yet. Everyone gets one on the last Friday of each month." : null;
   const addLbl = { jobs: "+ Add completed job", off: "+ Add sick / vacation days", bonus: "+ Add bonus", bank: "+ Add banked hours" }[tab];
   const shared = e.gasTag ? S.employees.filter((x) => x.id !== e.id && x.active !== false && x.gasTag === e.gasTag) : [];
-  view.append(back, head, shared.length ? h("p", { class: "note warn-note", text: `Fuel tag ${e.gasTag} is also listed for ${shared.map((x) => x.name).join(", ")}.` }) : null, el("div", "section-title", "Stat sheet"), tiles,
+  view.append(...[back, head, shared.length ? h("p", { class: "note warn-note", text: `Fuel tag ${e.gasTag} is also listed for ${shared.map((x) => x.name).join(", ")}.` }) : null, el("div", "section-title", "Stat sheet"), tiles,
     el("div", "section-title", "Skills by type of job"), skills,
     h("div", { class: "emp-sec" }, el("div", "section-title", "Certifications"), h("button", { class: "linkish", type: "button", onclick: () => openCertForm(e, null) }, "+ Add")),
     (e.certs || []).length ? certs : h("p", { class: "note", text: "None yet. Add Working at Heights, WHMIS, First Aid, licences…" }),
     el("div", "section-title", "Contact"), kv.children.length ? kv : h("p", { class: "note", text: "No contact info yet. Tap Edit." }),
     isAdmin() ? empPermissions(e) : null,
-    el("div", "section-title", "Records"), seg, rec.children.length ? rec : h("p", { class: "note", text: "Nothing recorded yet." }),
-    h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses", bank: "bank" }[tab], null) }, addLbl));
+    el("div", "section-title", "Records"), seg, rec.children.length ? rec : h("p", { class: "note", text: svNote || "Nothing recorded yet." }),
+    addLbl ? h("button", { class: "secondary emp-add", type: "button", onclick: () => openLogForm(e, { jobs: "jobs", off: "timeOff", bonus: "bonuses", bank: "bank" }[tab], null) }, addLbl) : null].filter(Boolean));
 }
 function field(label, input, cls) { return h("label", { class: cls || "" }, label, input); }
 function inp(type, val, attrs) { const i = h("input", Object.assign({ type }, attrs || {})); if (val != null) i.value = val; return i; }
@@ -6366,6 +6374,124 @@ function openAlertForm() {
       } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
     } }, "Post alert"))]);
   setTimeout(() => title.focus(), 60);
+}
+
+/* ================================================================
+   Monthly check-in (v201). On the last Friday of each month every
+   employee (everyone but admins and subcontractors) gets a survey they
+   can't skip: how they feel about the company, what could be better,
+   what bothers them, and a 1-5 rating for each part of the job. It
+   stays up from that Friday until they send it (or the next one opens).
+   Saved to wfSurveys/{YYYY-MM}_{uid}; only admins can read other
+   people's, and it shows on their employee file (Records › Check-ins).
+   ================================================================ */
+const SV_FIRST = "2026-12";   // the first check-in is December 2026 (it opens Friday, December 25)
+const SV_FEEL = [[5, "Great"], [4, "Good"], [3, "Okay"], [2, "Not great"], [1, "Bad"]];
+const SV_ASPECTS = [
+  ["overall", "Overall, working at ProCore"], ["office", "Support from the office and management"], ["comms", "Communication (knowing what's going on)"],
+  ["team", "Your crew and teamwork"], ["pay", "Pay and benefits"], ["safety", "Safety on the job"], ["tools", "Tools and equipment"],
+  ["trucks", "Trucks and vehicles"], ["schedule", "Scheduling and hours"], ["training", "Training and learning new skills"],
+  ["recognition", "Recognition for your work"], ["balance", "Work-life balance"], ["app", "The ProCore Toolkit app"]];
+const SV_SCALE = ["", "Poor", "Fair", "Okay", "Good", "Excellent"];
+const svLastFri = (y, m) => { const d = new Date(y, m + 1, 0); while (d.getDay() !== 5) d.setDate(d.getDate() - 1); return d; };
+// The check-in that is open today: this month's from its last Friday on, otherwise last month's.
+function svPeriod(now) {
+  const t = now || new Date(), today = dayKey(t), lf = svLastFri(t.getFullYear(), t.getMonth());
+  const d = today >= dayKey(lf) ? lf : svLastFri(t.getFullYear(), t.getMonth() - 1);
+  const month = monthKey(d);
+  return month < SV_FIRST ? null : { month, opened: dayKey(d) };
+}
+const svMonthName = (m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString("en-CA", { month: "long", year: "numeric" });
+const svForMe = () => !!S.me && S.me.active !== false && !isAdmin() && !isSub();
+let svDone = new Set(), svLoaded = false;
+function startSurveyData() {
+  svDone = new Set(); svLoaded = false;
+  if (!svForMe()) return;
+  listen(fb.query(col("wfSurveys"), fb.where("uid", "==", S.user.uid)), (s) => { s.docs.forEach((d) => svDone.add(d.data().month)); svLoaded = true; svMaybeForce(); });
+  // If the rules aren't published yet the feed is refused and svLoaded stays false, so nobody is blocked.
+}
+function svPending() { if (!svForMe() || !svLoaded) return null; const p = svPeriod(); return p && !svDone.has(p.month) ? p : null; }
+function svMaybeForce() {
+  if (!S.me || $("app").hidden || $("svgate") || $("pwu")) return;
+  const p = svPending(); if (!p) return;
+  if ($("eula") || $("splash") || $("palert")) { setTimeout(svMaybeForce, 1500); return; }   // ProCore alerts come first
+  closeSheet(); showSurveyGate(p);
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(svMaybeForce, 1200); });
+setInterval(() => svMaybeForce(), 15 * 60 * 1000);   // the app left open past midnight into the last Friday
+function svStars(v, onPick, label) {
+  const row = h("div", { class: "sv-stars", role: "radiogroup", "aria-label": label });
+  const word = el("span", "sv-word", v ? SV_SCALE[v] : "Tap to rate");
+  const paint = (n) => { [...row.querySelectorAll("button")].forEach((b, i) => { b.classList.toggle("on", i < n); b.setAttribute("aria-checked", String(i + 1 === n)); }); word.textContent = n ? SV_SCALE[n] : "Tap to rate"; };
+  for (let i = 1; i <= 5; i++) row.append(h("button", { type: "button", class: "sv-star", role: "radio", "aria-label": `${i} of 5 · ${SV_SCALE[i]}`, onclick: () => { paint(i); onPick(i); } }, "★"));
+  row.append(word); paint(v || 0); return row;
+}
+function showSurveyGate(p) {
+  const ans = { feel: 0, feelText: "", better: "", bother: "", ratings: {} };
+  const box = h("div", { id: "svgate", class: "eula palert svgate", role: "dialog", "aria-modal": "true", "aria-label": "Monthly check-in" });
+  const err = h("div", { class: "error", hidden: "" });
+  const feelRow = h("div", { class: "sv-feel", role: "radiogroup", "aria-label": "How do you feel about working here?" });
+  SV_FEEL.forEach(([n, l]) => feelRow.append(h("button", { type: "button", class: "chip sv-f" + n, role: "radio", "aria-pressed": "false", onclick: (e) => { ans.feel = n; [...feelRow.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); } }, l)));
+  const ta = (k, ph) => { const t = h("textarea", { rows: "3", maxlength: "2000", placeholder: ph }); t.addEventListener("input", () => { ans[k] = t.value; }); return t; };
+  const feelT = ta("feelText", "In your own words…"), better = ta("better", "Anything at all: equipment, scheduling, how jobs run, communication…"), bother = ta("bother", "Leave it blank if nothing is bothering you.");
+  const rates = h("div", { class: "sv-rates" });
+  SV_ASPECTS.forEach(([k, l]) => rates.append(h("div", { class: "sv-rate", "data-k": k }, el("div", "sv-q", l), svStars(0, (n) => { ans.ratings[k] = n; }, l))));
+  const q = (n, t, sub) => h("div", { class: "sv-qh" }, el("span", "sv-n", String(n)), h("div", {}, el("b", null, t), sub ? el("div", "t2", sub) : null));
+  const scroll = h("div", { class: "eula-text sv-scroll" },
+    h("p", { class: "sv-intro", text: "A few minutes once a month to tell us how things are going. Be honest: it's how we make ProCore a better place to work. Your answers go on your employee file and only the office (admins) can read them." }),
+    q(1, "How do you feel about working at ProCore right now?"), feelRow, feelT,
+    q(2, "What could the company do better?"), better,
+    q(3, "Is anything bothering you at work?", "Optional"), bother,
+    q(4, "Rate each part of the job", "1 star is poor, 5 stars is excellent."), rates);
+  const send = h("button", { class: "primary", type: "button" }, "Send check-in");
+  const out = h("button", { class: "secondary", type: "button", onclick: () => { box.remove(); signOutClean(); } }, "Sign out");
+  send.onclick = () => {
+    const miss = (node, msg) => { err.textContent = msg; err.hidden = false; node.scrollIntoView({ block: "center", behavior: "smooth" }); node.classList.add("sv-miss"); setTimeout(() => node.classList.remove("sv-miss"), 1600); };
+    if (!ans.feel) return miss(feelRow, "Pick how you feel about working here (question 1).");
+    if (ans.feelText.trim().length < 2) return miss(feelT, "Write a few words about how you feel (question 1).");
+    if (ans.better.trim().length < 2) return miss(better, "Tell us one thing the company could do better (question 2). \"Nothing\" is an answer too.");
+    const gap = SV_ASPECTS.find(([k]) => !ans.ratings[k]);
+    if (gap) return miss(rates.querySelector(`[data-k="${gap[0]}"]`), `Rate "${gap[1]}" (question 4).`);
+    send.disabled = true; send.textContent = "Sending…";
+    const now = Date.now();
+    const doc = { month: p.month, opened: p.opened, uid: S.user.uid, name: S.me.name || "", role: S.me.role, crewId: S.me.crewId || "",
+      feel: ans.feel, feelText: ans.feelText.trim(), better: ans.better.trim(), bother: ans.bother.trim(),
+      ratings: SV_ASPECTS.map(([k, l]) => ({ k, label: l, v: ans.ratings[k] })), sentAt: now, serverAt: fb.serverTimestamp(), appVersion: APP_VERSION };
+    // Saves offline too (it syncs when back online); count it as sent right away.
+    fb.setDoc(ref("wfSurveys", `${p.month}_${S.user.uid}`), doc).catch((e) => toast("Your check-in didn't save. " + errText(e), 6000));
+    svDone.add(p.month); box.remove(); toast("Thanks. Your check-in was sent to the office.", 3500);
+    setTimeout(() => clMaybePrompt(), 1500);
+  };
+  box.append(h("div", { class: "eula-card pa-card sv-card" },
+    h("div", { class: "pa-head sv-head" }, svIcon(), h("div", {}, el("div", "pa-k", "Monthly check-in · " + svMonthName(p.month)), el("div", "t2", "Answer to keep using the app. About 3 minutes."))),
+    scroll, h("div", { class: "eula-foot pa-foot" }, err, h("div", { class: "actions" }, out, send))));
+  document.body.append(box);
+}
+function svIcon() {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "2"); s.setAttribute("stroke-linecap", "round"); s.setAttribute("stroke-linejoin", "round"); s.setAttribute("aria-hidden", "true");
+  s.innerHTML = '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5h6V6H9z"/><path d="m8.5 12 1.5 1.5 3-3M8.5 17h7"/>';
+  return s;
+}
+// ---- On the employee file (admins): Records › Check-ins
+const svCache = new Map();   // uid -> list (newest first), or "err"
+async function svLoadFor(uid) {
+  try { const s = await fb.getDocs(fb.query(col("wfSurveys"), fb.where("uid", "==", uid)));
+    svCache.set(uid, s.docs.map((d) => d.data()).sort((a, b) => b.month.localeCompare(a.month))); }
+  catch (e) { svCache.set(uid, "err"); }
+  if (S.view === "employees" && S.empTab === "survey") render();
+}
+const svAvg = (x) => { const v = (x.ratings || []).map((r) => num(r.v)).filter(Boolean); return v.length ? Math.round(10 * v.reduce((a, b) => a + b, 0) / v.length) / 10 : null; };
+const svFeelWord = (n) => (SV_FEEL.find((f) => f[0] === n) || [, ""])[1];
+function openSurveyAnswers(e, x) {
+  const para = (t, v) => h("div", { class: "sv-ans" }, el("div", "section-title", t), v ? h("p", { class: "co-text", text: v }) : h("p", { class: "note", text: "Nothing written." }));
+  const rows = h("div", { class: "sv-arows" }, ...(x.ratings || []).map((r) => h("div", { class: "sv-arow" }, el("span", "sv-q", r.label), h("span", { class: "sv-astars", "aria-label": `${r.v} of 5` }, "★".repeat(r.v), h("span", { class: "sv-off" }, "★".repeat(5 - r.v))), el("span", "sv-word", SV_SCALE[r.v] || ""))));
+  const avg = svAvg(x);
+  openSheet([h("h2", { text: `${svMonthName(x.month)} check-in` }), el("p", "t2", `${e.name} · sent ${fmtWhen(x.sentAt)}`),
+    h("div", { class: "summary cl-sum sv-sum" }, h("div", {}, el("div", "k", "Feels"), el("div", "v sv-fv" + x.feel, svFeelWord(x.feel))), h("div", {}, el("div", "k", "Average rating"), el("div", "v", avg == null ? "–" : avg + " / 5"))),
+    para("How they feel about working here", x.feelText), para("What the company could do better", x.better), para("What's bothering them", x.bother),
+    el("div", "section-title", "Ratings"), rows,
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Done"))]);
 }
 
 /* ================================================================

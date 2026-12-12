@@ -1,4 +1,4 @@
-// stockroom-rules v122: check this line in the Firebase console to see which version is live.
+// stockroom-rules v123: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -1008,6 +1008,23 @@ service cloud.firestore {
       allow delete: if false;
     }
     // Signed copies of alerts, one per person per alert ({alertId}_{uid}). Permanent.
+    // v201: monthly check-in ({YYYY-MM}_{uid}). Everyone on the team but admins sends their own, once.
+    // Only admins read other people's (it's on their employee file). Can't be changed or deleted.
+    match /wfSurveys/{id} {
+      allow read: if isAdmin() || (self() && resource.data.uid == request.auth.uid);
+      allow create: if self() && me().role != 'admin'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.month is string && request.resource.data.month.matches('^[0-9]{4}-[0-9]{2}$')
+        && id == request.resource.data.month + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['month', 'opened', 'uid', 'name', 'role', 'crewId', 'feel', 'feelText', 'better', 'bother', 'ratings', 'sentAt', 'serverAt', 'appVersion'])
+        && request.resource.data.feel is int && request.resource.data.feel >= 1 && request.resource.data.feel <= 5
+        && request.resource.data.feelText is string && request.resource.data.feelText.size() <= 2000
+        && request.resource.data.better is string && request.resource.data.better.size() <= 2000
+        && request.resource.data.bother is string && request.resource.data.bother.size() <= 2000
+        && request.resource.data.ratings is list && request.resource.data.ratings.size() <= 20
+        && request.resource.data.serverAt == request.time;
+      allow update, delete: if false;
+    }
     match /alertSigns/{id} {
       allow read: if isAdmin() || ((active() || isDispatch()) && resource.data.uid == request.auth.uid);
       allow create: if (active() || isDispatch()) && request.resource.data.uid == request.auth.uid
