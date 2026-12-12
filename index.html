@@ -620,16 +620,31 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .fs-pull { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; z-index: 60; display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-weight: 600; font-size: 15px; pointer-events: none; transition: background .15s, color .15s; white-space: nowrap; }
 @media (max-width: 760px) { .gs-btn { display: none; } }
 /* v196: floating glass search */
-.gs-ov { position: fixed; inset: 0; z-index: 90; background: rgba(10,14,20,.22); opacity: 0; transition: opacity .16s ease; display: flex; justify-content: center; align-items: flex-start; padding: var(--gs-top, 30vh) 14px 14px; }
-.gs-ov.on { opacity: 1; } .gs-ov.off { opacity: 0; }
-.gs-panel { --gs-glass: color-mix(in srgb, var(--surface) 88%, transparent); width: min(680px, 100%); max-height: var(--gs-max, calc(70vh - 14px)); display: flex; flex-direction: column; overflow: hidden;
-  background: var(--gs-glass); -webkit-backdrop-filter: blur(40px) saturate(180%); backdrop-filter: blur(40px) saturate(180%);
-  border: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); border-radius: 28px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 24px 70px rgba(0,0,0,.28), 0 2px 8px rgba(0,0,0,.12);
-  transform: translateY(-8px) scale(.97); transition: transform .2s cubic-bezier(.2,.9,.3,1.2), border-radius .15s; }
-.gs-ov.on .gs-panel { transform: none; } .gs-ov.off .gs-panel { transform: scale(.97); }
-:root[data-scheme="dark"] .gs-panel { box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 24px 70px rgba(0,0,0,.55); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .gs-panel { background: var(--surface); } }
+/* v198: frosted glass. Nothing above the panel may have opacity or its own backdrop-filter (either one stops the
+   blur from seeing the page), so the dim layer fades its colour and the panel fades itself. */
+.gs-ov { position: fixed; inset: 0; z-index: 90; background: rgba(10,14,20,0); transition: background .18s ease; display: flex; justify-content: center; align-items: flex-start; padding: var(--gs-top, 30vh) 14px 14px; }
+.gs-ov.on { background: rgba(10,14,20,.16); }
+/* v198: the page behind softens too, a little more once results show */
+#app { transition: filter .2s ease; } body.gs-open #app { filter: blur(3px); } body.gs-open.gs-has #app { filter: blur(8px); }
+@media (prefers-reduced-motion: reduce) { #app { transition: none; } } .gs-ov.off { background: rgba(10,14,20,0); }
+.gs-panel { --gs-tint: rgba(250,251,253,.58); --gs-edge: rgba(255,255,255,.7); --gs-hi: rgba(255,255,255,.85);
+  width: min(680px, 100%); max-height: var(--gs-max, calc(70vh - 14px)); display: flex; flex-direction: column; overflow: hidden; position: relative;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(160deg, rgba(255,255,255,.38), rgba(255,255,255,0) 55%),
+    var(--gs-tint);
+  -webkit-backdrop-filter: blur(60px) saturate(200%) brightness(1.05); backdrop-filter: blur(60px) saturate(200%) brightness(1.05);
+  border: 1px solid var(--gs-edge); border-radius: 28px;
+  box-shadow: inset 0 1px 0 var(--gs-hi), inset 0 0 0 .5px rgba(255,255,255,.25), 0 30px 80px rgba(0,0,0,.22), 0 2px 10px rgba(0,0,0,.10);
+  opacity: 0; transform: translateY(-8px) scale(.97); transition: opacity .18s ease, transform .22s cubic-bezier(.2,.9,.3,1.2), border-radius .15s; }
+.gs-ov.on .gs-panel { opacity: 1; transform: none; } .gs-ov.off .gs-panel { opacity: 0; transform: scale(.97); }
+:root[data-scheme="dark"] .gs-panel { --gs-tint: rgba(28,34,42,.6); --gs-edge: rgba(255,255,255,.14); --gs-hi: rgba(255,255,255,.12);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,0) 55%), var(--gs-tint);
+  -webkit-backdrop-filter: blur(60px) saturate(170%) brightness(.85); backdrop-filter: blur(60px) saturate(170%) brightness(.85);
+  box-shadow: inset 0 1px 0 var(--gs-hi), 0 30px 80px rgba(0,0,0,.55); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .gs-panel, :root[data-scheme="dark"] .gs-panel { background: var(--surface); } }
 .gs-panel.has { border-radius: 24px; }
 .gs-bar { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 20px; height: 62px; flex: none; }
 .gs-mag { width: 24px; height: 24px; color: var(--muted); flex: none; } .gs-mag svg { width: 100%; height: 100%; display: block; }
@@ -638,7 +653,7 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .gs-bar input::-webkit-search-cancel-button { display: none; }
 .gs-clr { width: 30px; height: 30px; padding: 5px; border: 0; background: transparent; color: color-mix(in srgb, var(--fg) 35%, transparent); cursor: pointer; flex: none; } .gs-clr svg { width: 100%; height: 100%; display: block; }
 .gs-res { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 8px; }
-.gs-panel.has .gs-res { border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); padding: 6px 8px 10px; }
+.gs-panel.has .gs-res { border-top: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); padding: 6px 8px 10px; }
 .gs-h { font-size: 12px; font-weight: 600; color: var(--muted); padding: 12px 12px 4px; }
 .gs-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--fg); padding: 7px 10px; border-radius: 12px; cursor: pointer; font: inherit; min-height: 48px; }
 .gs-row:active, .gs-row.sel { background: var(--accent); color: var(--accent-fg); }

@@ -1,8 +1,8 @@
 {
-  "version": 197,
+  "version": 198,
   "date": "2026-12-12",
   "notes": [
-    "The search bar now opens near the middle of the screen instead of at the top. On a phone it sits just above the keyboard, and results grow down from it. The glass is a little more solid so the page behind doesn't show through."
+    "Search is now frosted glass: the panel blurs whatever is behind it much more, with a soft grain and a bright glass edge. The page behind softens when search opens, and blurs more once results show. It goes back to normal when search closes. Works in light and dark."
   ],
   "releases": [
     {

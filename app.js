@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 197; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 198; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -10021,6 +10021,7 @@ function gsIcon(title) {
 const gsHover = () => window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
 function gsClose() {
   const o = $("gsOverlay"); if (!o) return;
+  document.body.classList.remove("gs-open", "gs-has");
   if (o._fit && window.visualViewport) { visualViewport.removeEventListener("resize", o._fit); visualViewport.removeEventListener("scroll", o._fit); }
   o.classList.remove("on"); o.classList.add("off"); setTimeout(() => o.remove(), 160);
 }
@@ -10041,6 +10042,7 @@ function gsOpen() {
   const pick = (r) => { gsClose(); r.open(); };
   const draw = () => {
     const t = q.value.trim(); clr.hidden = !t; rows = []; sel = 0;
+    document.body.classList.toggle("gs-has", !!t);
     if (!t) { res.replaceChildren(); panel.classList.remove("has"); return; }
     panel.classList.add("has");
     if (sFold(t).length < 2) { res.replaceChildren(el("p", "gs-note", "Type at least 2 letters. Every word has to match, in any order.")); return; }
@@ -10076,7 +10078,7 @@ function gsOpen() {
   const fit = () => { const vh = window.visualViewport ? visualViewport.height + visualViewport.offsetTop : innerHeight; ov.style.setProperty("--gs-max", Math.max(62, vh - top - 12) + "px"); };
   fit(); if (window.visualViewport) { visualViewport.addEventListener("resize", fit); visualViewport.addEventListener("scroll", fit); }
   ov._fit = fit;
-  document.body.append(ov);
+  document.body.append(ov); document.body.classList.add("gs-open");
   requestAnimationFrame(() => ov.classList.add("on"));
   draw(); q.focus();
 }
