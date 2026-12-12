@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 179; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 180; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -963,7 +963,7 @@ function openItemDetail(id) {
 }
 
 // ---------- item editor (staff) ----------
-const F = ["name", "barcode", "sku", "supplier", "category", "location", "unit", "qty", "min", "cost", "notes"];
+const F = ["name", "barcode", "sku", "supplier", "category", "location", "unit", "qty", "min", "cost", "notes", "crewUnit", "crewPer"];   // v180: crewUnit / crewPer = how crews count it (one roll = 65 ft)
 let formPhoto = null;
 function showPhoto(src) {
   formPhoto = src || null;
@@ -1030,6 +1030,10 @@ function sdsFieldHint() {
   else if (v === "none") t = "This item won't show as needing a sheet.";
   $("f-sdsHint").textContent = t;
 }
+// v180: the hint under "How many in one unit" says it in words: "One roll = 65 ft".
+function itemCrewHint() { const u = $("f-unit").value.trim() || "pcs", cu = $("f-crewUnit").value.trim(), n = $("f-crewPer").value.trim();
+  $("f-crewHint").textContent = cu ? (n ? `One ${u} = ${n} ${cu}` : `How many ${cu} in one ${u}`) : "Leave blank if crews count it in " + u; }
+["f-unit", "f-crewUnit", "f-crewPer"].forEach((id) => $(id).addEventListener("input", itemCrewHint));
 function openItemForm(it, preset) {
   S.editing = it ? it.id : null;
   showPhoto(it ? it.photo : null);
@@ -1037,6 +1041,7 @@ function openItemForm(it, preset) {
   $("itemDelBtn").hidden = !it; $("itemDelBtn").classList.remove("confirm"); $("itemDelBtn").textContent = "Delete";
   $("itemFormError").hidden = true;
   F.forEach((k) => { const v = it ? it[k] : (k === "qty" ? 0 : ""); $("f-" + k).value = v == null ? "" : v; });
+  itemCrewHint();
   $("f-ppe").checked = !!(it && it.ppe);
   fillSdsField(it);
   if (!it && S.filter.startsWith("cat:")) $("f-category").value = S.filter.slice(4);
@@ -1079,6 +1084,7 @@ $("itemForm").addEventListener("submit", (e) => {
     name, barcode: $("f-barcode").value.trim(), sku: $("f-sku").value.trim(), supplier: $("f-supplier").value.trim(),
     photo: formPhoto, ppe: $("f-ppe").checked, category: $("f-category").value.trim(), location: $("f-location").value.trim(),
     unit: $("f-unit").value.trim() || "pcs", min: optNum("min"), cost: optNum("cost"), notes: $("f-notes").value.trim(), updatedAt: Date.now(),
+    crewUnit: $("f-crewUnit").value.trim().slice(0, 20), crewPer: $("f-crewUnit").value.trim() ? optNum("crewPer") : null,
   };
   const sdsChoice = $("f-sds").value, sdsLink = $("f-sdsUrl").value.trim();
   if (sdsChoice === "link" && !/^https?:\/\/\S+$/i.test(sdsLink)) { $("itemFormError").textContent = "Paste the web address of the SDS (starting with https://), or pick another option."; $("itemFormError").hidden = false; return; }
@@ -8364,7 +8370,8 @@ function pbEdit(b) {
     h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Price ($)", price), field("Priced per", per), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
       h("label", { class: "full" }, "Description", desc)),
     el("div", "section-title", "Materials it uses"), h("p", { class: "note", text: "How much of each material ONE of this uses (one foot, one each, one hour…). Assignments with this line item list the materials for the crew, times the quantity. No prices." }),
-    (() => { const x = b && S.wfItems && S.wfItems.get(b.id), wm = ((x && x.materials) || []).map((m) => { const it = S.items.find((i) => i.id === m.itemId); return it ? `${it.name} · ${asgQty(num(m.qty))} ${it.unit || "pcs"}` : null; }).filter(Boolean);
+    (() => { const x = b && S.wfItems && S.wfItems.get(b.id), wm = ((x && x.materials) || []).map((m) => { const it = S.items.find((i) => i.id === m.itemId); if (!it) return null; const cu = String(it.crewUnit || "").trim();
+        return `${it.name} · ${asgQty(num(m.qty))} ${it.unit || "pcs"}` + (cu ? ` (crews: ${asgQty(num(m.qty) * (num(it.crewPer) || 1))} ${cu})` : " (set how crews count it on the Stockroom item)"); }).filter(Boolean);
       return wm.length ? h("p", { class: "note", text: "Also set in Workflow › Line items (crews see both): " + wm.join(", ") }) : null; })(),
     matBox, matDl, h("button", { class: "secondary", type: "button", onclick: () => { mats.push({ name: "", per: "", unit: "" }); drawMats(); const l = matBox.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, "+ Add material"),
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
@@ -12848,6 +12855,9 @@ function recFind(name) {
   return S.recipes.find((r) => { const rk = normName(r.name); return rk.length >= 6 && (k.startsWith(rk) || rk.startsWith(k)); }) || null;
 }
 const asgQty = (n) => String(Math.round(n * 100) / 100);
+// v180: crews see whole numbers, rounded up (9.6 ft → 10 ft, 0.3 of a tube → 1). A 1% allowance keeps rounding in the
+// per-unit amounts (0.0154 roll × 65 ft = 1.001 ft) from turning 10 ft into 11.
+const asgWhole = (n) => n > 0 ? Math.max(1, Math.ceil(n - Math.max(0.05, n * 0.01))) : 0;
 // v179: materials can be set in two places: Admin Tools › Line items (any name) and Workflow › Line items (Stockroom
 // items). The crews' copy (wfRecipes, no prices) holds both. Any admin's app keeps it in step.
 function recWant(b) {
@@ -12856,7 +12866,9 @@ function recWant(b) {
   (b.mats || []).forEach((m) => add({ name: String(m.name || "").slice(0, 120), per: num(m.per), unit: String(m.unit || "").slice(0, 20) }));
   const x = S.wfItems && S.wfItems.get(b.id);
   ((x && x.materials) || []).forEach((m) => { const it = S.items.find((i) => i.id === m.itemId);
-    if (it) add({ name: String(it.name || "").slice(0, 120), per: Math.round(num(m.qty) * 10000) / 10000, unit: String(it.unit || "pcs").slice(0, 20) }); });
+    // v180: in the crew's unit when the Stockroom item says how crews count it (0.0154 roll × 65 ft a roll = 1 ft)
+    const cu = it && String(it.crewUnit || "").trim(), cp = it && num(it.crewPer) > 0 ? num(it.crewPer) : (cu ? 1 : 0);
+    if (it) add({ name: String(it.name || "").slice(0, 120), per: Math.round(num(m.qty) * (cu ? cp : 1) * 10000) / 10000, unit: String(cu || it.unit || "pcs").slice(0, 20) }); });
   return out.slice(0, 30);
 }
 let recT = null, recBusy = false, recWarned = false;
@@ -12889,7 +12901,7 @@ function asgMatSection(a) {
   const { list, none } = asgMaterials(a);
   return h("section", { class: "sj-card asg-mats" }, el("h3", null, `Materials${list.length ? ` (${list.length})` : ""}`),
     list.length ? h("div", { class: "rows asg-li" }, ...list.map((x) => h("div", { class: "row" },
-      el("span", "asg-li-q", `${x.qty ? asgQty(x.qty) : x.unknown ? "?" : "0"}${x.qty && x.unknown ? " +" : ""}${x.unit ? " " + x.unit : ""}`),
+      el("span", "asg-li-q", `${x.qty ? asgWhole(x.qty) : x.unknown ? "?" : "0"}${x.qty && x.unknown ? " +" : ""}${x.unit ? " " + x.unit : ""}`),
       h("div", { class: "grow" }, el("div", "t1", x.name), el("div", "t2", "For: " + x.from.join(", "))))))
       : h("p", { class: "note", text: "The office hasn't listed the materials for these line items yet." }),
     list.length ? h("p", { class: "note", text: "Worked out from the line items. Check you have it all before you leave." }) : null,

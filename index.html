@@ -2090,6 +2090,8 @@ body.has-tabs.os-fab-on #addBtn { bottom: calc(var(--nav-h) + env(safe-area-inse
       <label>Quantity<input id="f-qty" type="number" inputmode="decimal" min="0" step="any"></label>
       <label>Reorder at<input id="f-min" type="number" inputmode="decimal" min="0" step="any"><span class="hint">Flags low stock at or below this</span></label>
       <label>Cost per unit (CAD $)<input id="f-cost" type="number" inputmode="decimal" min="0" step="0.01"></label>
+      <label>Crews count it in<input id="f-crewUnit" maxlength="20" placeholder="e.g. ft, pcs"><span class="hint">What crews see on assignments' Materials</span></label>
+      <label>How many in one unit<input id="f-crewPer" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 65"><span class="hint" id="f-crewHint">e.g. one roll = 65 ft</span></label>
       <label class="full">Notes<textarea id="f-notes" maxlength="1000"></textarea></label>
       <label class="full">Safety Data Sheet<select id="f-sds"></select><input id="f-sdsUrl" type="url" inputmode="url" maxlength="500" placeholder="https://… (manufacturer's SDS)" hidden><span class="hint" id="f-sdsHint"></span></label>
       <label class="check full"><input type="checkbox" id="f-ppe"> PPE: track who receives it</label>
