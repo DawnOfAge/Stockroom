@@ -1,4 +1,4 @@
-// stockroom-rules v116: check this line in the Firebase console to see which version is live.
+// stockroom-rules v117: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -546,6 +546,24 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lines', 'note', 'updatedAt'])
             && request.resource.data.lines is list && request.resource.data.lines.size() <= 90 && request.resource.data.note.size() <= 500);
       allow delete: if false;
+    }
+    // v117: After Action Reports, filled in when an assignment is finished. Permanent: nobody edits or deletes them.
+    // Only the person it's assigned to (or a foreman of its crew) can file one, signed, with the boxes ticked.
+    match /wfAars/{id} {
+      allow read: if isStaff() || (inApp() && (resource.data.foremanUid == request.auth.uid
+        || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
+      allow create: if inApp() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.foremanUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['asgId', 'asgTitle', 'jobNumber', 'clientName', 'address', 'crewId', 'foremanUid', 'foremanName', 'day',
+             'checklistsDone', 'happened', 'outstanding', 'equipLeft', 'equipText', 'accurate', 'signature', 'crewSigs', 'notOnSite', 'at', 'createdByUid'])
+        && request.resource.data.checklistsDone == true && request.resource.data.accurate == true
+        && request.resource.data.happened is string && request.resource.data.happened.size() > 0 && request.resource.data.happened.size() <= 3000
+        && request.resource.data.outstanding is string && request.resource.data.outstanding.size() > 0 && request.resource.data.outstanding.size() <= 3000
+        && request.resource.data.equipLeft is bool && request.resource.data.equipText is string && request.resource.data.equipText.size() <= 1000
+        && request.resource.data.signature is string && request.resource.data.signature.size() > 100 && request.resource.data.signature.size() < 150000
+        && request.resource.data.crewSigs is list && request.resource.data.crewSigs.size() <= 20 && request.resource.data.at is int
+        && (get(/databases/$(database)/documents/wfAssignments/$(request.resource.data.asgId)).data.assigneeUid == request.auth.uid
+            || (me().crewId is string && me().crewId != '' && get(/databases/$(database)/documents/wfAssignments/$(request.resource.data.asgId)).data.crewId == me().crewId));
+      allow update, delete: if false;
     }
     match /wfRecipes/{id} {
       allow read: if inApp();

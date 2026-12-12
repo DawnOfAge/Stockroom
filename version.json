@@ -1,8 +1,9 @@
 {
-  "version": 185,
+  "version": 186,
   "date": "2026-12-12",
   "notes": [
-    "Start on an assignment now stays locked while a shop tool signed out to someone on the crew is past its Return by date. Return it (there's a Return it button for your own) and Start unlocks."
+    "After Action Report: finishing an assignment (Mark done, or End on a Jobber job) now asks for a report first: checklists done, what happened, what's left, equipment left behind, an accuracy box and a signature. Each crewman on site signs too.",
+    "Reports show on the assignment under After Action Report and can't be changed later. Needs database rules v117."
   ],
   "releases": [
     {

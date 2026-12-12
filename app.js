@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 185; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 186; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -278,7 +278,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -12389,6 +12389,9 @@ function startAsgData() {
   if (!isLab() && !isTemp()) { const q = isStaff() ? col("wfPpeHave") : S.me.crewId && S.me.role === "foreman" ? fb.query(col("wfPpeHave"), fb.where("crewId", "==", S.me.crewId)) : fb.query(col("wfPpeHave"), fb.where("uid", "==", S.user.uid));
     S.unsubs.push(fb.onSnapshot(q, (s) => { S.ppeHave = new Map(s.docs.map((d) => [d.id, d.data()])); S.ppeHaveLoaded = true; ppeHaveSyncSoon(); if (S.view === "asg" && S.asgId) render(); },
       (e) => { console.warn(e); S.ppeHaveLoaded = true; S.ppeHaveErr = true; if (S.view === "asg" && S.asgId) render(); })); }
+  // v186: After Action Reports. Staff read them all; everyone else the ones they filled in.
+  if (!isLab() && !isTemp()) S.unsubs.push(fb.onSnapshot(isStaff() ? fb.query(col("wfAars"), fb.orderBy("at", "desc"), fb.limit(300)) : fb.query(col("wfAars"), fb.where("foremanUid", "==", S.user.uid)),
+    (s) => { S.aars = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn("aar", e)));
   if (!isStaff() && S.me.role === "foreman") S.unsubs.push(fb.onSnapshot(fb.query(col("wfStockReqs"), fb.where("foremanUid", "==", S.user.uid)), (s) => { S.stockReqs = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); }, () => {}));
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
@@ -12506,13 +12509,86 @@ function asgChecklists(a) {
   return (a.checklistIds || []).map((id) => { const c = ckById(id); if (!c) return null; const runs = S.ckRuns.filter((r) => r.checklistId === id && r.period === asgPeriod(a));
     return { id, name: c.name || "Checklist", done: runs.find((r) => r.status === "complete"), draft: runs.find((r) => r.status === "draft") }; }).filter(Boolean);
 }
+/* v186: After Action Report. Required when they finish an assignment (Mark done, or End on a Jobber job): checklists
+   finished to the best of their ability, what happened or what they saw, what's left, equipment left behind, an
+   accuracy box, their signature, and a signature from each crewman who was on site (on the same phone).
+   Kept in wfAars (permanent) and shown on the assignment under After Action Report. */
+const aarFor = (a) => (S.aars || []).filter((r) => r.asgId === a.id).sort((x, y) => y.at - x.at);
+function openAAR(a, after, title) {
+  const crew = a.kind === "crew" ? S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub" && u.id !== S.user.uid).sort((x, y) => (x.name || "").localeCompare(y.name || "")) : [];
+  const on = new Set(crew.map((u) => u.id));   // everyone signs unless the foreman says they weren't on site
+  const ck = h("input", { type: "checkbox" }), ok = h("input", { type: "checkbox" });
+  const happened = h("textarea", { rows: "3", maxlength: "3000", placeholder: "What happened on site, anything you saw (or \"Nothing to report\")" });
+  const left = h("textarea", { rows: "3", maxlength: "3000", placeholder: "What's left to do or still outstanding (or \"Nothing, job complete\")" });
+  let equip = null; const equipTxt = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What you left and where (e.g. 2 shoring jacks in the back yard)" }), equipBox = h("label", { class: "full", hidden: "" }, "What equipment, and where", equipTxt);
+  const eqSeg = h("div", { class: "seg-2" }, ...[[false, "No"], [true, "Yes"]].map(([v, l]) => h("button", { class: "chip", type: "button", "aria-pressed": "false", onclick: (e) => { equip = v; eqSeg.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget))); equipBox.hidden = !v; } }, l)));
+  const mySig = signaturePad(), sigs = new Map(), crewBox = h("div", {});
+  const drawCrew = () => { crewBox.replaceChildren(...crew.filter((u) => on.has(u.id)).map((u) => { if (!sigs.has(u.id)) sigs.set(u.id, signaturePad()); const sp = sigs.get(u.id);
+    return h("div", { class: "aar-sig" }, el("div", "asg-sub", u.name || u.username), el("small", "note", `${u.name || "They"}: I've read this report and it's accurate.`), sp.wrap); }));
+    requestAnimationFrame(() => sigs.forEach((sp) => sp.fit())); };
+  const who = h("div", { class: "chips" }, ...crew.map((u) => { const b = h("button", { class: "chip", type: "button", "aria-pressed": String(on.has(u.id)), onclick: () => { on.has(u.id) ? on.delete(u.id) : on.add(u.id); b.setAttribute("aria-pressed", String(on.has(u.id))); drawCrew(); } }, u.name || u.username); return b; }));
+  drawCrew();
+  const err = h("div", { class: "error", hidden: "" });
+  const send = h("button", { class: "primary", type: "button", onclick: async () => {
+    const p = [];
+    if (!ck.checked) p.push("confirm the checklists");
+    if (!happened.value.trim()) p.push("say what happened (or \"Nothing to report\")");
+    if (!left.value.trim()) p.push("say what's left (or \"Nothing\")");
+    if (equip === null) p.push("say if you left equipment behind");
+    if (equip && !equipTxt.value.trim()) p.push("list the equipment you left");
+    if (!ok.checked) p.push("tick that it's accurate");
+    if (mySig.isEmpty()) p.push("sign");
+    const unsigned = crew.filter((u) => on.has(u.id) && sigs.get(u.id).isEmpty());
+    if (unsigned.length) p.push(`have ${unsigned.map((u) => u.name).join(", ")} sign (or untick them if they weren't on site)`);
+    if (p.length) { err.textContent = `Before you send it, ${p.join(", ")}.`; err.hidden = false; err.scrollIntoView({ block: "nearest" }); return; }
+    send.disabled = true; send.textContent = "Saving…";
+    const now = Date.now();
+    const doc = { asgId: a.id, asgTitle: String(a.title || "").slice(0, 200), jobNumber: String(a.jobNumber || "").slice(0, 40), clientName: String(a.clientName || "").slice(0, 200), address: String(a.address || "").slice(0, 300),
+      crewId: String(a.crewId || ""), foremanUid: S.user.uid, foremanName: S.me.name || "", day: dayKey(),
+      checklistsDone: true, happened: happened.value.trim(), outstanding: left.value.trim(), equipLeft: !!equip, equipText: equip ? equipTxt.value.trim() : "", accurate: true,
+      signature: mySig.toDataURL(), crewSigs: crew.filter((u) => on.has(u.id)).map((u) => ({ uid: u.id, name: u.name || u.username || "", signature: sigs.get(u.id).toDataURL(), at: now })),
+      notOnSite: crew.filter((u) => !on.has(u.id)).map((u) => u.name || u.username || ""), at: now, createdByUid: S.user.uid };
+    try { const r = newRef("wfAars"); await fb.setDoc(r, doc); S.aars = [Object.assign({ id: r.id }, doc)].concat((S.aars || []).filter((x) => x.id !== r.id)); closeSheet(); toast("After Action Report saved"); if (after) await after(doc); }
+    catch (e) { send.disabled = false; send.textContent = "Sign and send"; err.textContent = errText(e); err.hidden = false; }
+  } }, "Sign and send");
+  openSheet([h("h2", { text: title || "After Action Report" }), h("p", { class: "note", text: `${a.title || "Assignment"}${a.jobNumber ? " · #" + a.jobNumber : ""}. Required before you finish. It's kept on the job.` }),
+    h("label", { class: "check aar-check" }, ck, " I've finished the checklists for this job to the best of my ability."),
+    h("div", { class: "fields" }, h("label", { class: "full" }, "Anything that happened or that you saw", happened), h("label", { class: "full" }, "What's left to do or outstanding", left)),
+    el("div", "section-title", "Did you leave any equipment behind?"), eqSeg, h("div", { class: "fields" }, equipBox),
+    h("label", { class: "check aar-check" }, ok, " Everything above is accurate."),
+    el("div", "section-title", "Your signature"), mySig.wrap,
+    crew.length ? h("div", {}, el("div", "section-title", "Crew on site"), h("p", { class: "note", text: "Each crewman on site signs below. Untick anyone who wasn't there." }), who, crewBox) : null,
+    err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), send)]);
+  requestAnimationFrame(() => mySig.fit());
+}
+function openAARView(r) {
+  const kv = (k, v) => [h("dt", { text: k }), h("dd", { text: v })];
+  openSheet([h("h2", { text: "After Action Report" }),
+    h("dl", { class: "kv" }, ...kv("Job", [r.asgTitle, r.jobNumber ? "#" + r.jobNumber : ""].filter(Boolean).join(" · ")), ...kv("Filled in", `${new Date(r.at).toLocaleString("en-CA")} by ${r.foremanName}`)),
+    el("div", "section-title", "Checklists"), el("p", null, "✓ Finished to the best of their ability"),
+    el("div", "section-title", "What happened or what they saw"), h("p", { class: "sj-scope", text: r.happened }),
+    el("div", "section-title", "What's left or outstanding"), h("p", { class: "sj-scope", text: r.outstanding }),
+    el("div", "section-title", "Equipment left behind"), h("p", { class: "sj-scope", text: r.equipLeft ? r.equipText : "None" }),
+    el("p", null, "✓ Confirmed accurate"),
+    el("div", "section-title", `Signed by ${r.foremanName}`), h("img", { class: "sig-img", src: r.signature, alt: "Signature" }),
+    ...(r.crewSigs || []).map((c) => h("div", {}, el("div", "section-title", `Crew: ${c.name}`), h("img", { class: "sig-img", src: c.signature, alt: "Signature" }))),
+    (r.notOnSite || []).length ? h("p", { class: "note", text: `Not on site: ${r.notOnSite.join(", ")}` }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", style: "flex:1", onclick: closeSheet }, "Close"))]);
+}
+function aarCard(a) {
+  const list = aarFor(a);
+  return h("section", { class: "sj-card asg-plan asg-aar" }, el("h3", null, `After Action Report${list.length > 1 ? ` (${list.length})` : ""}`),
+    list.length ? h("div", { class: "rows" }, ...list.map((r) => h("button", { class: "row", type: "button", onclick: () => openAARView(r) },
+      h("div", { class: "grow" }, el("div", "t1", `${fmtDay(r.day)} · ${r.foremanName}`), el("div", "t2", [r.equipLeft ? "Equipment left on site" : "", (r.crewSigs || []).length ? `${r.crewSigs.length} crew signed` : ""].filter(Boolean).join(" · ") || "Signed")),
+      el("span", "chev", "›"))))
+      : h("p", { class: "note", text: asgOpen(a) ? "You fill this in when you finish (Mark done). The crew on site signs it too." : "No report for this one." }));
+}
 function asgDoneSheet(a) {
   if (asgPv()) return asgPvNo();
   const left = asgChecklists(a).filter((x) => !x.done);
   if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
-  const note = h("textarea", { rows: "4", maxlength: "2000", placeholder: "Optional: anything the office should know" });
-  openSheet([h("h2", { text: "Mark this done?" }), h("p", { class: "note", text: "Post your after photos first. It goes to the office for review; they approve it or send it back with a note." }), h("div", { class: "fields" }, h("label", { class: "full" }, "Note", note)),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: async () => { closeSheet(); await asgSetStatus(a, "done", note.value.trim()); } }, "Mark done"))]);
+  // v186: the After Action Report replaces the old note; it goes to the office with the job for review.
+  openAAR(a, async () => { await asgSetStatus(a, "done", "See the After Action Report."); }, "Finish: After Action Report");
 }
 // v157: labourers and temps see only the client, the address, the day and the foreman they're with. Nothing to do on it.
 const asgSlimRole = (r) => r === "labourer" || r === "temp";
@@ -13281,6 +13357,7 @@ function renderAsgOne(view, a) {
     h("div", { class: "asg-plan-docs" }, ...planF.map(([l, f]) => h("div", { class: "asg-plan-doc" }, el("div", "asg-sub", l), f ? h("div", { class: "sj-photos af-grid" }, asgFileTile(f, planAll)) : h("p", { class: "note", text: "Not added yet." })))),
     el("div", "asg-sub", "Notes from the office"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No notes from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
+  view.append(aarCard(a));
   // Line items (v153): what to do and how much. Never prices.
   if ((a.lineItems || []).length) view.append(h("section", { class: "sj-card" }, el("h3", null, `Line items (${a.lineItems.length})`),
     h("div", { class: "rows asg-li" }, ...a.lineItems.map((x) => h("div", { class: "row" }, el("span", "asg-li-q", x.qty != null && x.qty !== "" ? `${x.qty}${x.unit ? " " + x.unit : ""}` : "—"),
@@ -13838,10 +13915,12 @@ function renderJbOne(view, a) {
   if (a.jobberUsers && a.jobberUsers.length) when.append(h("p", { class: "note", text: "Scheduled in Jobber: " + a.jobberUsers.join(", ") }));
   (carry.isConnected ? carry : view.querySelector(".jb-carry")).before(when);
 }
-function jbEndSheet(a) {
+function jbEndSheet(a, aar) {
   if (asgPv()) return asgPvNo();
   const left = asgChecklists(a).filter((x) => !x.done);
   if (left.length) { toast(`Fill in and send ${left.length === 1 ? `the ${left[0].name} checklist` : `the ${left.length} checklists`} first.`, 5000); return; }
+  // v186: today's After Action Report first (one per day), then the Jobber end-of-day form
+  if (!aar) { const today = aarFor(a).find((r) => r.day === dayKey() && r.foremanUid === S.user.uid); if (!today) { openAAR(a, (d) => jbEndSheet(a, d), "End for today: After Action Report"); return; } aar = today; }
   const crew = S.users.filter((u) => u.crewId === a.crewId && u.active !== false && u.role !== "sub").sort((x, y) => (x.role === "foreman" ? -1 : 0) - (y.role === "foreman" ? -1 : 0) || (x.name || "").localeCompare(y.name || ""));
   const punched = new Set((S.punches || []).filter((p) => p.date === a.date).map((p) => p.uid));
   const pick = new Set(crew.filter((u) => punched.has(u.id) || u.id === S.user.uid).map((u) => u.id));
@@ -13850,6 +13929,7 @@ function jbEndSheet(a) {
   const leftBox = h("label", { class: "full" }, "What's left for next time", h("textarea", { rows: "3", maxlength: "2000", placeholder: "So the crew knows where to pick up" }));
   const seg = h("div", { class: "seg jb-kind" }, ...[[false, "Continue next day"], [true, "Job finished"]].map(([v, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(final === v), onclick: (e) => { final = v; seg.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === e.currentTarget))); leftBox.hidden = final; } }, l)));
   const note = h("textarea", { rows: "3", maxlength: "2000", placeholder: "How the day went, anything the office should know" });
+  if (aar) { note.value = aar.happened.slice(0, 2000); leftBox.querySelector("textarea").value = aar.outstanding.slice(0, 2000); }
   const go_ = h("button", { class: "primary", type: "button", onclick: async () => {
     if (!pick.size) { toast("Pick who was on site."); return; }
     go_.disabled = true; go_.textContent = "Sending to Jobber…";
