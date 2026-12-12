@@ -177,4 +177,8 @@ const ANTHROPIC_KEY = defineSecret("ANTHROPIC_API_KEY");
 const receiptHandler = require("./receipts")({ db, KEY: ANTHROPIC_KEY, TZ });
 exports.receiptApi = onRequest({ secrets: [ANTHROPIC_KEY], timeoutSeconds: 120, memory: "512MiB",
   cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, (req, res) => receiptHandler(req, res, getAuth));
+// Job Work Sheets (v199): Claude turns a photo of the hand-drawn sheet into a clean drawing for the Action plan.
+const sheetHandler = require("./sheets")({ db, KEY: ANTHROPIC_KEY, TZ });
+exports.sheetApi = onRequest({ secrets: [ANTHROPIC_KEY], timeoutSeconds: 300, memory: "512MiB",
+  cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, (req, res) => sheetHandler(req, res, getAuth));
 // QuickBooks Online sync for receipts is written but turned off: see quickbooks.js and QUICKBOOKS.md.

@@ -76,7 +76,7 @@ else
 fi
 
 say "6/6  Check it works"
-firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi|jobberApi|receiptApi' || echo "Functions not listed yet; check the deploy output above."
+firebase functions:list --project "$PROJECT" | grep -E 'osgSync|osgApi|jobberApi|receiptApi|sheetApi' || echo "Functions not listed yet; check the deploy output above."
 echo "Running the first location sync now..."
 gcloud scheduler jobs run "firebase-schedule-osgSync-$REGION" --location "$REGION" --project "$PROJECT" >/dev/null 2>&1 || echo "(Couldn't start it early; it runs by itself within 5 minutes.)"
 TOKEN=$(gcloud auth print-access-token 2>/dev/null || true)

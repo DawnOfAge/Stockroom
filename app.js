@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 198; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 199; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12939,6 +12939,170 @@ function asgRow(a) {
     h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.address || a.clientName, asgJb(a) ? (a.carry && a.carry.day > 1 ? `Today · day ${a.carry.day}` : "Today") : asgDates(a)].filter(Boolean).join(" · "))),
     asgJb(a) ? el("span", "tag " + jbTag(a)[0], jbTag(a)[1]) : asgOpen(a) && a.blockedBy ? el("span", "tag", "Not ready") : asgOpen(a) && a.reviewNote ? el("span", "tag out", "Sent back") : el("span", "tag " + t[0], t[1]), el("span", "chev", "›"));
 }
+/* v199: Job Work Sheets, digitized. The office adds the photo or scan of the hand-drawn ProCore Job Work Sheet to
+   the Action plan and picks "Digitize it" (the sheet reader on the server turns the drawing into data) or "Just
+   upload it". A digitized sheet is redrawn cleanly: the outline on the grid, numbered spots (cracks, test pits,
+   posts), measurements, labels and the Issues/Solutions list. The office checks it, fixes anything, and adds the
+   photos for each numbered spot; the crew taps a spot to see them. The drawing is kept on the sheet's file entry
+   (draw) and each spot's photos are files tagged "pin". The original sheet always stays attached. */
+const SH_API = EMU ? "http://127.0.0.1:5001/demo-stockroom/northamerica-northeast1/sheetApi" : "https://northamerica-northeast1-stockroom-743b4.cloudfunctions.net/sheetApi";
+async function shRead(file) {
+  const tok = await S.user.getIdToken();
+  let res; try { res = await fetch(`${SH_API}?action=read`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" }, body: JSON.stringify({ file }) }); }
+  catch (e) { throw new Error("Couldn't reach the sheet reader. Check your connection, or upload it as it is."); }
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(d.error || `The sheet reader had a problem (${res.status}). Upload it as it is.`), { code: d.code || "" });
+  return d.draw;
+}
+const SH_COL = { pink: "#ff4fa3", green: "#4cc21a", yellow: "#e8b900", orange: "#ff8a00", blue: "#0a84ff" };
+const SH_KIND = [["crack", "Crack"], ["testPit", "Test pit"], ["dig", "Dig"], ["post", "Post"], ["window", "Window"], ["other", "Spot"]];
+const SH_TYPE = { poured: "Poured", cinderblock: "Cinderblock", rubble: "Rubble/Stone" };
+const shKindName = (k) => (SH_KIND.find((x) => x[0] === k) || SH_KIND[5])[1];
+const shPinName = (p) => p.n != null ? `${p.n} · ${p.label || shKindName(p.kind)}` : p.label || shKindName(p.kind);
+const shPinCol = (p) => SH_COL[p.colour] || (p.kind === "crack" ? "#ff3b30" : "#5e5ce6");
+const shPinPhotos = (files, p) => (files || []).filter((f) => f.tag === "pin" && f.pin === p.id);
+const shSnap = (v, cells) => { const g = v * cells, r = Math.round(g); return (Math.abs(g - r) < 0.25 ? r : Math.round(g * 2) / 2) / cells; };
+const SVGNS = "http://www.w3.org/2000/svg"; let shSeq = 0;
+function sv(tag, attrs, ...kids) { const n = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) n.setAttribute(k, v); kids.forEach((k) => k != null && n.append(k)); return n; }
+// The clean drawing. o.onPin(pin) when a spot is tapped; o.onPlace(x, y) (0..1) when the drawing is tapped; o.sel = pin id.
+function shSvg(d, o) {
+  o = o || {}; const C = 10, W = d.cols * C, H = d.rows * C, M = 16, X = (v) => +(v * W).toFixed(2), Y = (v) => +(v * H).toFixed(2), id = "sha" + (++shSeq);
+  const svg = sv("svg", { viewBox: `${-M} ${-M} ${W + 2 * M} ${H + 2 * M + 4}`, class: "sh-svg" + (o.onPlace ? " placing" : ""), role: "img", "aria-label": "Drawing of the job sheet" });
+  svg.append(sv("defs", {}, sv("marker", { id, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "5", markerHeight: "5", orient: "auto-start-reverse" }, sv("path", { d: "M0 0 10 5 0 10z", class: "sh-arrow" }))));
+  svg.append(sv("rect", { x: 0, y: 0, width: W, height: H, class: "sh-paper", rx: 1 }));
+  const g = sv("g", { class: "sh-grid" }); for (let i = 1; i < d.cols; i++) g.append(sv("line", { x1: i * C, y1: 0, x2: i * C, y2: H })); for (let i = 1; i < d.rows; i++) g.append(sv("line", { x1: 0, y1: i * C, x2: W, y2: i * C })); svg.append(g);
+  const sx = (v) => X(shSnap(v, d.cols)), sy = (v) => Y(shSnap(v, d.rows));
+  (d.lines || []).forEach((l) => svg.append(sv("line", { x1: sx(l.x1), y1: sy(l.y1), x2: sx(l.x2), y2: sy(l.y2), class: "sh-line " + (l.kind || "other") })));
+  if ((d.walls || []).length) svg.append(sv("path", { class: "sh-wall", d: d.walls.map((w) => `M${sx(w.x1)} ${sy(w.y1)}L${sx(w.x2)} ${sy(w.y2)}`).join("") }));
+  (d.dims || []).forEach((m) => { const x1 = X(m.x1), y1 = Y(m.y1), x2 = X(m.x2), y2 = Y(m.y2), len = Math.hypot(x2 - x1, y2 - y1);
+    if (len > 4) svg.append(sv("line", { x1, y1, x2, y2, class: "sh-dim", "marker-start": `url(#${id})`, "marker-end": `url(#${id})` }));
+    const vert = Math.abs(y2 - y1) > Math.abs(x2 - x1), t = sv("text", { x: (x1 + x2) / 2 + (len > 4 && vert ? 3 : 0), y: (y1 + y2) / 2 + (len > 4 && !vert ? -3 : 2), class: "sh-dimt", "text-anchor": len > 4 && vert ? "start" : "middle" }); t.textContent = m.text; svg.append(t); });
+  (d.labels || []).forEach((l) => { const t = sv("text", { x: X(l.x), y: Y(l.y), class: "sh-label", "text-anchor": "middle" }); t.textContent = l.text; svg.append(t); });
+  const fr = sv("text", { x: W / 2, y: H + 11, class: "sh-front", "text-anchor": "middle" }); fr.textContent = "FRONT"; svg.append(fr);
+  (d.pins || []).forEach((p) => { const gp = sv("g", { class: "sh-pin" + (o.sel === p.id ? " sel" : ""), transform: `translate(${X(p.x)} ${Y(p.y)})`, tabindex: o.onPin ? "0" : null, role: o.onPin ? "button" : null, "aria-label": shPinName(p) });
+    gp.append(sv("circle", { r: 13, class: "sh-hit" }), sv("circle", { r: 9.5, class: "sh-ring" }), sv("circle", { r: 6.4, fill: shPinCol(p), class: "sh-dot" }));
+    const t = sv("text", { y: 2.4, "text-anchor": "middle", class: "sh-num" }); t.textContent = p.n != null ? String(p.n) : "•"; gp.append(t);
+    if (o.onPin) { gp.addEventListener("click", (e) => { e.stopPropagation(); o.onPin(p); }); gp.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); o.onPin(p); } }); }
+    svg.append(gp); });
+  if (o.onPlace) svg.addEventListener("click", (e) => { const m = svg.getScreenCTM(); if (!m) return; const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    if (pt.x < 0 || pt.y < 0 || pt.x > W || pt.y > H) return; o.onPlace(Math.round(pt.x / W * 1000) / 1000, Math.round(pt.y / H * 1000) / 1000); });
+  return svg;
+}
+function shFacts(d) {
+  const f = [d.date ? ["Date", d.date] : null, d.height ? ["Foundation height", d.height] : null, SH_TYPE[d.type] ? ["Foundation", SH_TYPE[d.type]] : null, d.humidity ? ["Humidity", d.humidity] : null].filter(Boolean);
+  return f.length ? h("div", { class: "sh-facts" }, ...f.map(([k, v]) => h("span", { class: "sh-fact" }, el("small", null, k), el("b", null, v)))) : null;
+}
+function shIssues(d) {
+  if (!(d.issues || []).length) return null;
+  return h("ol", { class: "sh-issues" }, ...d.issues.map((s) => { const n = h("span", { class: "sh-isn" }, s.n != null ? String(s.n) : "•"); if (SH_COL[s.colour]) n.style.background = SH_COL[s.colour]; return h("li", {}, n, el("span", null, s.text)); }));
+}
+// A numbered spot: what it is, the matching Issues/Solutions line and its photos.
+function shPinSheet(files, d, p) {
+  const ph = shPinPhotos(files, p), iss = (d.issues || []).filter((s) => p.n != null && s.n === p.n);
+  const dot = h("span", { class: "sh-isn big" }, p.n != null ? String(p.n) : "•"); dot.style.background = shPinCol(p);
+  const title = p.label || shKindName(p.kind), kind = shKindName(p.kind);
+  // Photos show large; a tap opens them full screen (swipe between them).
+  const big = (f, i) => { const b = h("button", { class: "sh-big", type: "button", "aria-label": f.name, onclick: () => openGallery(ph, i, asgFileUrl) }, el("span", "af-wait", "…"));
+    asgFileUrl(f).then((u) => b.replaceChildren(h("img", { src: u, alt: "" }))).catch((e) => b.replaceChildren(el("span", "note", asgErrText(e)))); return b; };
+  openSheet([h("div", { class: "sh-pin-h" }, dot, h("div", {}, el("h2", null, title), title.toLowerCase() !== kind.toLowerCase() ? el("small", null, kind) : null)),
+    ...iss.map((s) => h("p", { class: "sj-scope", text: s.text })),
+    ph.length ? h("div", { class: "sh-pin-ph" }, ...ph.map(big)) : h("p", { class: "note", text: "No photo for this spot yet." }),
+    h("div", { class: "actions" }, h("button", { class: "primary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+// The crew's view (and the office's): the clean drawing or the original, zoom, tap a spot.
+function shCard(files, f, all) {
+  const d = f.draw; let mode = "draw", zoom = 1;
+  const stage = h("div", { class: "sh-stage" }), seg = h("div", { class: "seg sh-seg", role: "tablist" });
+  const zb = (t, lab, dz) => h("button", { class: "icon-btn sh-z", type: "button", "aria-label": lab, onclick: () => { zoom = Math.max(1, Math.min(4, zoom * dz)); draw(); } }, t);
+  const zoomBox = h("div", { class: "sh-zoom" }, zb("−", "Zoom out", 1 / 1.5), zb("+", "Zoom in", 1.5));
+  const draw = () => {
+    seg.replaceChildren(...[["draw", "Drawing"], ["orig", "Original"]].map(([k, l]) => h("button", { type: "button", role: "tab", "aria-selected": String(mode === k), class: mode === k ? "on" : "", onclick: () => { mode = k; draw(); } }, l)));
+    zoomBox.hidden = mode !== "draw";
+    if (mode === "orig") { stage.replaceChildren(h("div", { class: "sj-photos af-grid sh-orig" }, asgFileTile(f, all))); return; }
+    const s = shSvg(d, { onPin: (p) => shPinSheet(files, d, p) }); s.style.width = (zoom * 100) + "%"; stage.replaceChildren(s);
+  };
+  draw();
+  const nPins = (d.pins || []).length;
+  return h("div", { class: "sh-card" }, h("div", { class: "sh-bar" }, seg, zoomBox), shFacts(d), h("div", { class: "sh-wrap" }, stage),
+    nPins ? h("p", { class: "note sh-tip", text: "Tap a numbered spot to see its photos." }) : null,
+    (d.issues || []).length ? h("div", {}, el("div", "asg-sub", "Issues / solutions"), shIssues(d)) : null,
+    (d.notes || []).length ? h("div", {}, el("div", "asg-sub", "Notes on the sheet"), ...d.notes.map((t) => h("p", { class: "note", text: t }))) : null);
+}
+// Turn a photo upright (the reader says how far it was turned) so the original reads the right way too.
+async function shTurn(file, deg) {
+  if (!deg || asgFKind(file) !== "photo") return file;
+  try { const url = URL.createObjectURL(file), img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const sw = deg % 180 ? img.naturalHeight : img.naturalWidth, sh = deg % 180 ? img.naturalWidth : img.naturalHeight, k = Math.min(1, 2400 / Math.max(sw, sh));
+    const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k); const x = c.getContext("2d");
+    x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -img.naturalWidth * k / 2, -img.naturalHeight * k / 2, img.naturalWidth * k, img.naturalHeight * k); URL.revokeObjectURL(url);
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/jpeg", 0.86)); return blob ? new File([blob], file.name.replace(/\.[a-z0-9]+$/i, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch (e) { return file; }
+}
+// The office's part of the Elevation sheet slot: pick Digitize or Just upload, then check and fix the drawing.
+function shSlotUi(s, redraw) {
+  const box = h("div", { class: "sh-edit" });
+  const cur = s.file ? { id: "", _file: s.file, name: s.file.name, kind: asgFKind(s.file), type: s.file.type, size: s.file.size, tag: "elevation" } : s.keep;
+  const digitize = async () => {
+    s.busy = true; s.err = ""; redraw();
+    try { let file;
+      if (s.file) { const x = await asgFileData(s.file); file = `data:${x.type};base64,${x.b64}`; }
+      else { const blob = await (await fetch(await asgFileUrl(s.keep))).blob(); file = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); }); }
+      const d = await shRead(file);
+      if (s.file && d.turned) s.file = await shTurn(s.file, d.turned);
+      d.turned = 0; s.draw = d; s.ask = false; s.sel = null;
+    } catch (e) { s.err = String(e.message || e); }
+    s.busy = false; redraw();
+  };
+  if (s.busy) { box.append(h("p", { class: "sh-busy" }, h("span", { class: "spin", "aria-hidden": "true" }), el("span", null, "Reading the sheet… this takes about a minute."))); return box; }
+  if (s.ask && cur) {
+    box.append(h("div", { class: "sh-ask" }, h("p", { class: "note", text: "Digitize it: the app reads the hand drawing and redraws it cleanly, with numbered spots the crew can tap to see photos. The original stays attached." }),
+      h("div", { class: "btn-row" }, h("button", { class: "primary", type: "button", onclick: digitize }, "Digitize it"), h("button", { class: "secondary", type: "button", onclick: () => { s.ask = false; s.draw = null; redraw(); } }, "Just upload it"))));
+    return box;
+  }
+  if (s.err) box.append(h("p", { class: "err", text: s.err }));
+  if (!s.draw) { if (cur && !s.ask) box.append(h("button", { class: "linkish", type: "button", onclick: digitize }, "Digitize this sheet")); return box; }
+  const d = s.draw; d.pins = d.pins || []; d.issues = d.issues || []; d.dims = d.dims || []; d.labels = d.labels || [];
+  const hint = h("p", { class: "note sh-place-hint", hidden: !s.placing }, s.placing === "new" ? "Tap the drawing where the new spot goes." : "Tap the drawing where this spot should be.");
+  const prev = h("div", { class: "sh-wrap" });
+  const drawPrev = () => prev.replaceChildren(shSvg(d, { sel: s.sel, onPin: (p) => { s.sel = p.id; s.placing = null; redraw(); },
+    onPlace: s.placing ? (x, y) => { if (s.placing === "new") { const ids = new Set(d.pins.map((p) => p.id)); let k = d.pins.length + 1; while (ids.has("p" + k)) k++;
+      const n = Math.max(0, ...d.pins.map((p) => p.n || 0)) + 1; d.pins.push({ id: "p" + k, n, x, y, kind: "crack", label: "Crack", colour: "pink" }); s.sel = "p" + k; }
+      else { const p = d.pins.find((q) => q.id === s.placing); if (p) { p.x = x; p.y = y; } } s.placing = null; redraw(); } : null }));
+  drawPrev();
+  const inp = (val, ph, set, cls, type) => h("input", { class: cls || "", type: type || "text", value: val == null ? "" : val, placeholder: ph, "aria-label": ph, maxlength: "200", oninput: (e) => { set(e.target.value); drawPrev(); } });
+  const del = (lab, fn) => h("button", { class: "linkish danger", type: "button", "aria-label": lab, onclick: () => { fn(); redraw(); } }, "×");
+  const pinRow = (p) => {
+    s.pinPh[p.id] = s.pinPh[p.id] || [];
+    const ph = s.pinPh[p.id], pk = h("input", { type: "file", accept: "image/*", multiple: "", hidden: "" });
+    pk.addEventListener("change", () => { [...pk.files].forEach((f) => { if (ph.length < 4) ph.push({ _file: f, id: "", name: f.name, kind: "photo", type: f.type, size: f.size }); }); pk.value = ""; redraw(); });
+    const kind = h("select", { "aria-label": "What it is", onchange: (e) => { p.kind = e.target.value; drawPrev(); } }, ...SH_KIND.map(([k, l]) => h("option", { value: k, selected: p.kind === k }, l)));
+    const col = h("select", { "aria-label": "Colour", onchange: (e) => { p.colour = e.target.value; drawPrev(); } }, ...[["", "Red"], ["pink", "Pink"], ["green", "Green"], ["yellow", "Yellow"], ["orange", "Orange"], ["blue", "Blue"]].map(([k, l]) => h("option", { value: k, selected: (p.colour || "") === k }, l)));
+    const dot = h("button", { class: "sh-isn", type: "button", "aria-label": "Show on the drawing", onclick: () => { s.sel = p.id; redraw(); } }, p.n != null ? String(p.n) : "•"); dot.style.background = shPinCol(p);
+    return h("div", { class: "sh-prow" + (s.sel === p.id ? " sel" : "") }, dot,
+      inp(p.n, "No.", (v) => { const n = parseInt(v, 10); p.n = n > 0 && n < 100 ? n : null; }, "sh-n", "number"), inp(p.label, "What it says", (v) => { p.label = v.slice(0, 60); }, "sh-lab"), h("div", { class: "sh-psel" }, kind, col),
+      h("div", { class: "sh-pphs" }, ...ph.map((f, i) => asgFileTile(f, ph, () => { ph.splice(i, 1); redraw(); })), ph.length < 4 ? h("label", { class: "secondary file-btn sh-addph" }, "+ Photo", pk) : null),
+      h("div", { class: "sh-pbtns" }, h("button", { class: "linkish", type: "button", onclick: () => { s.sel = p.id; s.placing = p.id; redraw(); } }, "Move"),
+        h("button", { class: "linkish danger", type: "button", onclick: () => { d.pins.splice(d.pins.indexOf(p), 1); delete s.pinPh[p.id]; if (s.sel === p.id) s.sel = null; redraw(); } }, "Remove")));
+  };
+  box.append(...[h("div", { class: "sh-rev-h" }, el("b", null, "Check the drawing"), h("span", { class: "tag ok" }, "Digitized")),
+    h("p", { class: "note", text: "Fix anything the reader got wrong. Tap a spot to select it. Add the photos for each numbered spot; the crew taps the spot to see them." }),
+    d.unsure ? h("p", { class: "note sh-unsure", text: `The reader wasn't sure about: ${d.unsure}` }) : null,
+    hint, prev,
+    h("div", { class: "fields sh-head" }, h("label", {}, "Date", inp(d.date, "Date", (v) => { d.date = v.slice(0, 40); })), h("label", {}, "Foundation height", inp(d.height, "Foundation height", (v) => { d.height = v.slice(0, 30); }))),
+    el("div", "asg-sub", `Numbered spots (${d.pins.length})`),
+    h("div", { class: "sh-pins" }, ...d.pins.map(pinRow)),
+    h("button", { class: "secondary", type: "button", onclick: () => { s.placing = "new"; s.sel = null; redraw(); } }, "+ Add a spot"),
+    el("div", "asg-sub", "Issues / solutions"),
+    h("div", { class: "sh-list" }, ...d.issues.map((x, i) => h("div", { class: "sh-lrow" }, inp(x.n, "No.", (v) => { const n = parseInt(v, 10); x.n = n > 0 && n < 100 ? n : null; }, "sh-n", "number"), inp(x.text, "Issue or solution", (v) => { x.text = v.slice(0, 200); }, "grow"), del("Remove", () => d.issues.splice(i, 1))))),
+    h("button", { class: "linkish", type: "button", onclick: () => { d.issues.push({ n: d.issues.length + 1, text: "", colour: "" }); redraw(); } }, "+ Add a line"),
+    d.dims.length ? el("div", "asg-sub", "Measurements") : null,
+    h("div", { class: "sh-list" }, ...d.dims.map((x, i) => h("div", { class: "sh-lrow" }, inp(x.text, "Measurement", (v) => { x.text = v.slice(0, 30); }, "grow"), del("Remove", () => d.dims.splice(i, 1))))),
+    d.labels.length ? el("div", "asg-sub", "Words on the drawing") : null,
+    h("div", { class: "sh-list" }, ...d.labels.map((x, i) => h("div", { class: "sh-lrow" }, inp(x.text, "Label", (v) => { x.text = v.slice(0, 60); }, "grow"), del("Remove", () => d.labels.splice(i, 1))))),
+    h("div", { class: "btn-row sh-rev-btns" }, h("button", { class: "linkish", type: "button", onclick: digitize }, "Read it again"),
+      h("button", { class: "linkish danger", type: "button", onclick: () => { if (!confirm("Use the sheet as it is, without the drawing? The spots and their photos are removed.")) return; s.draw = null; s.pinPh = {}; redraw(); } }, "Don't use the drawing"))].filter(Boolean));
+  return box;
+}
 // ---- Add an assignment from the app (v153). The office (admins) gives work straight to one person (any role,
 // labourers too) or to a crew's foreman: date, job number, client and address, what to do, line items (never prices)
 // and files. Files go in wfFiles / wfFileParts like Workflow's project files and are shared through wfShares.
@@ -13109,15 +13273,18 @@ function openAsgForm(old, preset) {
   const instr = h("textarea", { rows: "4", maxlength: "3000", placeholder: "What needs doing, anything they should know" }); instr.value = v("instructions", "");
   // v177: the Action plan's elevation sheet and instructions (PDF): one each, kept apart from the other files.
   const slot = {}; ASG_PLAN.forEach(([k]) => { slot[k] = { keep: (old ? old.files || [] : []).find((f) => f.tag === k) || null, file: null }; });
+  { const se = slot.elevation; se.draw = se.keep && se.keep.draw ? JSON.parse(JSON.stringify(se.keep.draw)) : null; se.pinPh = {};   // v199
+    if (se.draw) (old.files || []).filter((f) => f.tag === "pin").forEach((f) => { (se.pinPh[f.pin] = se.pinPh[f.pin] || []).push(f); }); }
   const slotBox = h("div", { class: "asg-plan-docs" });
   const drawSlots = () => slotBox.replaceChildren(...ASG_PLAN.map(([k, l]) => { const s = slot[k], cur = s.file ? { id: "", _file: s.file, name: s.file.name, kind: asgFKind(s.file), type: s.file.type, size: s.file.size, tag: k } : s.keep;
     const pk = h("input", { type: "file", hidden: "", accept: k === "instructions" ? "application/pdf,.pdf" : "application/pdf,.pdf,image/*" });
     pk.addEventListener("change", () => { const f = pk.files && pk.files[0]; pk.value = ""; if (!f) return;
       if (k === "instructions" && asgFKind(f) !== "pdf") { toast("The instructions need to be a PDF."); return; }
       if (asgFKind(f) !== "photo" && f.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB.`, 5000); return; }
-      s.file = f; drawSlots(); });
-    return h("div", { class: "asg-plan-doc" }, el("div", "asg-sub", k === "instructions" ? "Instructions (PDF)" : "Elevation sheet (PDF or photo)"),
-      cur ? h("div", { class: "sj-photos af-grid" }, asgFileTile(cur, [cur], () => { s.file = null; s.keep = null; drawSlots(); }, cur.size ? asgFSize(cur.size) : "")) : h("label", { class: "secondary file-btn" }, "+ Add", pk)); }));
+      s.file = f; if (k === "elevation") { s.ask = true; s.draw = null; s.err = ""; s.pinPh = {}; } drawSlots(); });
+    const sh = k === "elevation" && cur ? shSlotUi(s, drawSlots) : null;
+    return h("div", { class: "asg-plan-doc" + (sh && (s.draw || s.ask || s.busy) ? " sh-wide" : "") }, el("div", "asg-sub", k === "instructions" ? "Instructions (PDF)" : "Elevation sheet (PDF or photo)"),
+      cur ? h("div", { class: "sj-photos af-grid" }, asgFileTile(cur, [cur], s.busy ? null : () => { s.file = null; s.keep = null; s.draw = null; s.ask = false; s.err = ""; s.pinPh = {}; drawSlots(); }, cur.size ? asgFSize(cur.size) : "")) : h("label", { class: "secondary file-btn" }, "+ Add", pk), sh); }));
   drawSlots();
   const jobHint = h("span", { class: "hint" });
   const items = (old && old.lineItems ? old.lineItems : []).map((x) => Object.assign({}, x));
@@ -13172,16 +13339,21 @@ function openAsgForm(old, preset) {
     const li = items.map((x) => ({ name: String(x.name || "").trim().slice(0, 200), qty: String(x.qty ?? "").trim() === "" ? null : Math.max(0, num(x.qty)), unit: String(x.unit || "").trim().slice(0, 20), note: String(x.note || "").trim().slice(0, 200) })).filter((x) => x.name);
     save.disabled = true; err.hidden = true;
     try {
+      if (slot.elevation.busy) { save.disabled = false; return fail("Wait for the sheet to finish reading."); }
       const files = keepFiles.slice(); let n = 0;
-      ASG_PLAN.forEach(([k]) => { if (!slot[k].file && slot[k].keep) files.push(slot[k].keep); });
-      const ups = newFiles.map((f) => [f, ""]).concat(ASG_PLAN.filter(([k]) => slot[k].file).map(([k]) => [slot[k].file, k]));
-      for (const [f, tag] of ups) { save.textContent = `Uploading ${++n} of ${ups.length}…`;
+      // v199: the digitized drawing rides on the sheet's file entry; each numbered spot's photos are files tagged "pin".
+      const se = slot.elevation, sdraw = se.draw && !se.ask && (se.file || se.keep) ? JSON.parse(JSON.stringify(se.draw)) : null, pinUps = [];
+      ASG_PLAN.forEach(([k]) => { if (!slot[k].file && slot[k].keep) { const f = Object.assign({}, slot[k].keep); if (k === "elevation") { delete f.draw; if (sdraw) f.draw = sdraw; } files.push(f); } });
+      if (sdraw) sdraw.pins.forEach((p) => (se.pinPh[p.id] || []).forEach((f) => { if (f._file) pinUps.push([f._file, "pin", { pin: p.id }]); else files.push(f); }));
+      const ups = newFiles.map((f) => [f, ""]).concat(ASG_PLAN.filter(([k]) => slot[k].file).map(([k]) => [slot[k].file, k, k === "elevation" && sdraw ? { draw: sdraw } : null]), pinUps);
+      if (files.length + ups.length > 30) { save.disabled = false; return fail(`An assignment holds up to 30 files and photos (this one has ${files.length + ups.length}). Remove a few.`); }
+      for (const [f, tag, extra] of ups) { save.textContent = `Uploading ${++n} of ${ups.length}…`;
         const x = await asgFileData(f); if (x.size > ASG_FILE_MAX) { toast(`${f.name} is over 5 MB, skipped.`, 5000); continue; }
         const k = Math.ceil(x.b64.length / ASG_LCHUNK), fr = newRef("wfFiles"), b = fb.writeBatch(db), now = Date.now();
         for (let i = 0; i < k; i++) b.set(ref("wfFileParts", `${fr.id}_${i}`), { fileId: fr.id, i, data: x.b64.slice(i * ASG_LCHUNK, (i + 1) * ASG_LCHUNK) });
         const kd = asgFKind({ type: x.type, name: x.name });
         b.set(fr, { clientId: "", jobId: "", jobNumber: job.value.trim(), name: x.name.slice(0, 200), type: x.type.slice(0, 100), kind: kd, size: x.size, chunks: k, note: "Added with an assignment", createdAt: now, createdBy: S.me.name || "", updatedAt: now, updatedBy: S.me.name || "" });
-        await b.commit(); files.push(Object.assign({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }, tag ? { tag } : {})); }
+        await b.commit(); files.push(Object.assign({ id: fr.id, name: x.name.slice(0, 200), kind: kd, type: x.type.slice(0, 100), chunks: k, size: x.size }, tag ? { tag } : {}, extra || {})); }
       save.textContent = "Saving…";
       const ex = await asgExtrasFetch(job.value.trim(), old && old.stageId);
       const r = old ? ref("wfAssignments", old.id) : newRef("wfAssignments"), now = Date.now();
@@ -13670,7 +13842,8 @@ function renderAsgOne(view, a) {
   // Action plan (v177): the elevation sheet, the instructions (PDF) and the office's notes
   const planF = ASG_PLAN.map(([k, l]) => [l, (a.files || []).find((f) => f.tag === k)]), planAll = planF.map((x) => x[1]).filter(Boolean);
   view.append(h("section", { class: "sj-card asg-plan" }, el("h3", null, "Action plan"),
-    h("div", { class: "asg-plan-docs" }, ...planF.map(([l, f]) => h("div", { class: "asg-plan-doc" }, el("div", "asg-sub", l), f ? h("div", { class: "sj-photos af-grid" }, asgFileTile(f, planAll)) : h("p", { class: "note", text: "Not added yet." })))),
+    h("div", { class: "asg-plan-docs" }, ...planF.map(([l, f]) => h("div", { class: "asg-plan-doc" + (f && f.draw ? " sh-wide" : "") }, el("div", "asg-sub", l),
+      f && f.draw ? shCard(a.files, f, planAll) : f ? h("div", { class: "sj-photos af-grid" }, asgFileTile(f, planAll)) : h("p", { class: "note", text: "Not added yet." })))),
     el("div", "asg-sub", "Notes from the office"), a.instructions ? h("p", { class: "sj-scope", text: a.instructions }) : h("p", { class: "note", text: "No notes from the office." }),
     a.doneNote ? h("p", { class: "note", text: `Your note: ${a.doneNote}` }) : null));
   view.append(aarCard(a));

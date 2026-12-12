@@ -1,8 +1,10 @@
 {
-  "version": 198,
+  "version": 199,
   "date": "2026-12-12",
   "notes": [
-    "Search is now frosted glass: the panel blurs whatever is behind it much more, with a soft grain and a bright glass edge. The page behind softens when search opens, and blurs more once results show. It goes back to normal when search closes. Works in light and dark."
+    "Elevation sheets can be digitized. When the office adds a Job Work Sheet (photo or PDF) to an assignment's Action plan, pick Digitize it or Just upload it. Digitize it reads the hand drawing and redraws it cleanly: the outline on the grid, numbered cracks, test pits and posts, measurements, labels and the Issues/Solutions list. A sideways photo is turned upright.",
+    "The office checks the drawing and fixes anything misread. They can rename spots, add or move a spot by tapping, and add photos to each numbered spot. The crew sees the clean drawing (zoom in, or switch to the original) and taps a numbered spot to see its photos.",
+    "Needs a one-time server update: run setup.sh again so the sheet reader goes live. Until then, use Just upload it."
   ],
   "releases": [
     {

@@ -619,6 +619,68 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .fleet-res > .linkish { margin-top: 12px; }
 .fs-pull { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; z-index: 60; display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-weight: 600; font-size: 15px; pointer-events: none; transition: background .15s, color .15s; white-space: nowrap; }
 @media (max-width: 760px) { .gs-btn { display: none; } }
+/* v199: digitized Job Work Sheets */
+.asg-plan-doc.sh-wide { grid-column: 1 / -1; }
+.sh-card { margin-top: 6px; }
+.sh-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sh-seg { display: inline-flex; margin: 0; padding: 3px; gap: 2px; border-radius: 10px; background: var(--sunk); }
+.sh-seg button { border: 0; background: transparent; color: var(--muted); font: 600 14px/1 var(--f-body); padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+.sh-seg button.on { background: var(--surface); color: var(--fg); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.sh-zoom { display: flex; gap: 6px; } .sh-z { font-size: 20px; width: 40px; height: 40px; }
+.sh-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.sh-fact { display: inline-flex; flex-direction: column; padding: 6px 10px; border-radius: 10px; background: var(--sunk); }
+.sh-fact small { color: var(--muted); font-size: 11px; } .sh-fact b { font-size: 14px; }
+.sh-wrap { margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.sh-stage { overflow: auto; -webkit-overflow-scrolling: touch; max-height: 75vh; }
+.sh-svg { display: block; width: 100%; height: auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.sh-svg.placing { cursor: crosshair; }
+.sh-paper { fill: var(--surface); stroke: color-mix(in srgb, var(--fg) 25%, transparent); stroke-width: .6; }
+.sh-grid line { stroke: color-mix(in srgb, var(--fg) 9%, transparent); stroke-width: .35; }
+.sh-wall { fill: none; stroke: var(--fg); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sh-line { stroke: color-mix(in srgb, var(--fg) 55%, transparent); stroke-width: 1; stroke-linecap: round; }
+.sh-line.beam { stroke: #5e5ce6; stroke-width: 2; } .sh-line.joist { stroke-width: .7; } .sh-line.driveway { stroke-dasharray: 3 2.5; stroke-width: 1.1; }
+.sh-line.wall { stroke: var(--fg); stroke-width: 1.5; }
+.sh-dim { stroke: #0a84ff; stroke-width: .8; } .sh-arrow { fill: #0a84ff; }
+.sh-dimt, .sh-label, .sh-front, .sh-num { font-family: var(--f-body); paint-order: stroke; stroke-linejoin: round; }
+.sh-dimt { font-size: 6px; font-weight: 700; fill: #0a6fd6; stroke: var(--surface); stroke-width: 2.2px; }
+.sh-label { font-size: 5.6px; font-style: italic; fill: var(--muted); stroke: var(--surface); stroke-width: 2px; }
+.sh-front { font-size: 5.4px; font-weight: 700; letter-spacing: .25em; fill: var(--muted); }
+.sh-pin { cursor: pointer; outline: none; } .sh-hit { fill: transparent; }
+.sh-ring { fill: none; stroke: transparent; stroke-width: 1.6; }
+.sh-pin.sel .sh-ring, .sh-pin:focus-visible .sh-ring { stroke: var(--accent); }
+.sh-dot { stroke: #fff; stroke-width: 1.4; filter: drop-shadow(0 .6px 1px rgba(0,0,0,.35)); transition: transform .15s; }
+.sh-pin:hover .sh-dot, .sh-pin:active .sh-dot { transform: scale(1.12); }
+.sh-num { font-size: 7px; font-weight: 800; fill: #fff; pointer-events: none; }
+.sh-tip { margin-top: 6px; }
+.sh-issues { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.sh-issues li { display: flex; gap: 10px; align-items: center; }
+.sh-isn { flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: #8e8e93; color: #fff; font-weight: 800; font-size: 13px; border: 0; }
+.sh-isn.big { min-width: 40px; height: 40px; border-radius: 20px; font-size: 18px; }
+.sh-pin-h { display: flex; gap: 12px; align-items: center; } .sh-pin-h h2 { margin: 0; } .sh-pin-h small { color: var(--muted); }
+.sh-pin-ph { margin-top: 12px; display: grid; gap: 10px; }
+.sh-big { display: block; width: 100%; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--sunk); min-height: 120px; cursor: zoom-in; }
+.sh-big img { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: #000; }
+.sh-big .af-wait { display: grid; place-items: center; height: 160px; color: var(--muted); }
+.sh-orig .af { max-width: 340px; }
+.sh-edit { margin-top: 8px; }
+.sh-ask { padding: 12px; border-radius: 14px; background: var(--accent-soft); }
+.sh-ask .note { margin-top: 0; color: var(--fg); }
+.sh-busy { display: flex; gap: 10px; align-items: center; color: var(--muted); }
+.sh-busy .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.sh-rev-h { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.sh-unsure { color: var(--low); }
+.sh-place-hint { font-weight: 600; color: var(--accent-ink); }
+.sh-head { margin-top: 10px; }
+.sh-pins { display: grid; gap: 8px; margin: 6px 0 8px; }
+.sh-prow { display: grid; grid-template-columns: auto 64px 1fr; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.sh-prow.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sh-psel { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .sh-prow .sh-pphs, .sh-prow .sh-pbtns { grid-column: 1 / -1; }
+.sh-edit input, .sh-edit select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--fg); font-size: 16px; min-width: 0; width: 100%; }
+.sh-pphs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .sh-pphs .af { width: 84px; }
+.sh-pbtns { display: flex; gap: 16px; }
+.sh-n { width: 64px; }
+.sh-list { display: grid; gap: 6px; margin: 4px 0; } .sh-lrow { display: flex; gap: 8px; align-items: center; } .sh-lrow .grow { flex: 1; min-width: 0; }
+.sh-rev-btns { margin-top: 12px; gap: 18px; }
 /* v196: floating glass search */
 /* v198: frosted glass. Nothing above the panel may have opacity or its own backdrop-filter (either one stops the
    blur from seeing the page), so the dim layer fades its colour and the panel fades itself. */
