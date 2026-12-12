@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 184; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 185; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -13009,9 +13009,27 @@ function asgPpeCheck(a) {
     if (missing.length) short++; rows.set("p:" + normName(x.name), { ok: !missing.length, missing: missing.map((u) => u.name || u.username || "?"), missingIds: missing.map((u) => u.id) }); });
   return { people, loaded: true, rows, short };
 }
+// v185: a shop tool signed out with a "Return by" date that has passed (to anyone on the crew, or the person it's
+// assigned to) locks Start until it's returned.
+function asgLateTools(a) {
+  if (!asgOpen(a)) return [];
+  const ids = new Set(asgPpePeople(a).map((u) => u.id)); if (a.assigneeUid) ids.add(a.assigneeUid); if (!asgPv() && S.user) ids.add(S.user.uid);
+  return S.tools.filter((t) => isOverdue(t) && ids.has(t.loan.uid));
+}
 const asgMatBlocked = (a) => { const c = asgTruckCheck(a), p = asgPpeCheck(a);
-  return !!((c && c.truck && (!c.loaded || c.short)) || (p && p.people.length && (!p.loaded || p.short))); };
+  return !!((c && c.truck && (!c.loaded || c.short)) || (p && p.people.length && (!p.loaded || p.short)) || asgLateTools(a).length); };
+function asgLateNote(a) {
+  const late = asgLateTools(a); if (!late.length) return null;
+  return h("div", { class: "asg-mat-stop" }, el("div", null, `Start is locked: ${late.length === 1 ? "a tool is" : late.length + " tools are"} past the Return by date. Return ${late.length === 1 ? "it" : "them"} to the shop first.`),
+    ...late.map((t) => h("div", { class: "asg-late" }, el("span", null, `${t.name}${t.toolId ? " " + t.toolId : ""} · ${t.loan.name || "?"} · was due ${fmtDate(t.loan.dueAt)}`),
+      !asgPv() && t.loan.uid === S.user.uid ? h("button", { class: "secondary", type: "button", onclick: () => openToolReturn(t) }, "Return it") : null)));
+}
 function asgMatStartNote(a) {
+  const ln = asgLateNote(a);
+  const rest = asgMatStartNote0(a);
+  return ln || rest ? h("div", {}, ln, rest) : null;
+}
+function asgMatStartNote0(a) {
   const c = asgTruckCheck(a), p = asgPpeCheck(a), tr = c && c.truck && c.loaded ? c.short : 0, pp = p && p.loaded ? p.short : 0, n = tr + pp;
   if ((c && c.truck && !c.loaded) || (p && p.people.length && !p.loaded)) return h("p", { class: "note", text: "Checking your truck and PPE…" });
   if (!n) return null;
@@ -13237,7 +13255,7 @@ function renderAsgOne(view, a) {
   if (blocked) when.append(h("div", { class: "asg-wait" }, el("b", null, "Not ready yet"), el("p", null, `Waiting on ${a.blockedBy}. You can read everything here, but don't start until the office approves that stage. Start unlocks on its own.`)));
   if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
   else if (a.status === "assigned") { const mb = !blocked && asgMatBlocked(a);
-    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked || mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Not enough materials on the truck yet."); return; } asgSetStatus(a, "started"); } }, "Start"),
+    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: blocked || mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Start is locked. See the note under Start."); return; } asgSetStatus(a, "started"); } }, "Start"),
       mb ? asgMatStartNote(a) : h("p", { class: "note", text: blocked ? "Start unlocks when the earlier stage is approved." : "Tap Start when you begin. The office sees it." })); }
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)), h("button", { class: "primary sj-checkin", type: "button", disabled: blocked ? "" : null, onclick: () => asgDoneSheet(a) }, "Mark done"));
   else if (a.status === "done") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "⧗"), el("b", null, `Sent for review ${fmtWhen(a.doneAt)}`)), h("p", { class: "note", text: "The office checks your checklists and photos, then approves it. You'll see Approved here." }),
@@ -13810,7 +13828,7 @@ function renderJbOne(view, a) {
   const when = h("section", { class: "sj-card sj-arrive" }, h("div", { class: "sj-arr-row" }, h("div", {}, el("small", null, "Today, from Jobber"), el("b", null, fmtDay(a.date)))));
   if (isTemp() && a.kind === "crew") when.append(asgTempStatus(a));
   else if (a.status === "assigned") { const mb = asgMatBlocked(a);
-    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Not enough materials on the truck yet."); return; } asgSetStatus(a, "started"); } }, "Start"),
+    when.append(h("button", { class: "primary sj-checkin", type: "button", disabled: mb ? "" : null, onclick: () => { if (asgMatBlocked(a)) { toast("Start is locked. See the note under Start."); return; } asgSetStatus(a, "started"); } }, "Start"),
       mb ? asgMatStartNote(a) : h("p", { class: "note", text: "Tap Start when you begin. The start time goes in today's report." })); }
   else if (a.status === "started") when.append(h("div", { class: "sj-in-ok" }, el("span", "sj-in-ic", "✓"), el("b", null, `Started ${fmtWhen(a.startedAt)}`)),
     h("button", { class: "primary sj-checkin", type: "button", onclick: () => jbEndSheet(a) }, "End"), h("p", { class: "note", text: "End puts today's report (times, crew, checklists, photos, notes, flagged items) on the job in Jobber as a note." }));

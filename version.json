@@ -1,9 +1,8 @@
 {
-  "version": 184,
+  "version": 185,
   "date": "2026-12-12",
   "notes": [
-    "New on the + button of an assignment: Auto stock. It sends the restocker what's missing (the red Materials, Tools and PPE).",
-    "The restocker opens it from Home: builds the stockroom checkout to the truck in one tap, sends tools from the shop or records a rental, issues the PPE, then signs it off. The assignment turns green as each part lands. Needs database rules v116."
+    "Start on an assignment now stays locked while a shop tool signed out to someone on the crew is past its Return by date. Return it (there's a Return it button for your own) and Start unlocks."
   ],
   "releases": [
     {
