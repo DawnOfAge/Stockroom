@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 194; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 195; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9958,7 +9958,7 @@ const FS_PULL = 130;
   const hideTip = () => { if (tip) { tip.remove(); tip = null; } };
   document.addEventListener("touchstart", (e) => {
     y0 = null; dy = 0;
-    if (e.touches.length !== 1 || window.scrollY > 2 || !$("sheet").hidden || !box()) return;
+    if (e.touches.length !== 1 || window.scrollY > 2 || !$("sheet").hidden || !S.user || $("app").hidden) return;   // v195: any page
     if (e.target.closest("input, textarea, select, .pages")) return;
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
   }, { passive: true });
@@ -9968,9 +9968,64 @@ const FS_PULL = 130;
     if (dy <= 0 || Math.abs(t.clientX - x0) > dy || window.scrollY > 2) { dy = 0; hideTip(); if (window.scrollY > 2) y0 = null; return; }
     if (dy > 20) showTip();
   }, { passive: true });
-  const end = () => { if (y0 != null && dy >= FS_PULL && box()) fsOpen(); y0 = null; dy = 0; hideTip(); };
+  const end = () => { if (y0 != null && dy >= FS_PULL) { if (box()) fsOpen(); else gsOpen(); } y0 = null; dy = 0; hideTip(); };
   document.addEventListener("touchend", end); document.addEventListener("touchcancel", () => { y0 = null; dy = 0; hideTip(); });
 })();
+/* v195: search the whole app. A long swipe down from the top of any screen (phones), the search button in the
+   header (computers), or / or Ctrl+K opens one box over everything this person can already see: assignments,
+   jobs, Stockroom items, tools, trucks, trailers and machines, employees, the how-to guide and safety sheets.
+   Every word must match, in any order; accents and capitals don't matter. */
+function gsGroups() {
+  const views = allowedViews(), g = [];
+  const grp = (title, list, fields, row, open) => { if (list && list.length) g.push({ title, list, fields, row, open }); };
+  grp("Assignments", S.asg || [], (a) => [a.title, a.jobNumber, a.clientName, a.address, a.jobTitle, a.assigneeName],
+    (a) => [`${a.title || "Assignment"}${a.jobNumber ? " · #" + a.jobNumber : ""}`, [a.clientName, a.address].filter(Boolean).join(" · ")], (a) => openAsg(a));
+  if (isAdmin() && views.includes("jobview")) grp("Jobs", S.jobBook || [], (j) => [j.jobNumber, j.customer, j.address, j.title, j.type, j.clientPhone, j.clientEmail],
+    (j) => [`#${j.jobNumber || "?"} · ${j.customer || ""}`, [j.title, j.address].filter(Boolean).join(" · ")], (j) => openJobView(j));
+  if (views.includes("items")) grp("Stockroom items", S.items || [], (i) => [i.name, i.sku, i.barcode, i.location, i.supplier, i.category],
+    (i) => [i.name, [i.sku, i.location].filter(Boolean).join(" · ")], (i) => openItemDetail(i.id));
+  if (views.includes("tools")) grp("Tools", S.tools || [], (t) => [t.name, t.toolId, t.serial, t.category, (t.assign || {}).name],
+    (t) => [t.name, [t.toolId, t.serial].filter(Boolean).join(" · ")], (t) => openTool(t.id));
+  if (isStaff()) {
+    grp("Trucks", S.trucks || [], (t) => [t.name, t.code, t.plate, t.vehicle, t.assignedName, t.notes],
+      (t) => [[t.name, t.code].filter(Boolean).join(" · "), [t.plate, t.assignedName].filter(Boolean).join(" · ")],
+      (t) => { if (views.includes("trucks")) { S.truckId = t.id; go("trucks"); } else { S.fleetTruck = t.id; go("mytruck"); } window.scrollTo(0, 0); });
+    grp("Trailers and machines", S.equip || [], (x) => [x.name, x.unit, x.type, x.plate, x.serial, x.vehicle, x.assignedName, x.location],
+      (x) => [[x.name, x.unit].filter(Boolean).join(" · "), [x.type, x.plate].filter(Boolean).join(" · ")], (x) => openEquip(x.id));
+  }
+  if (isAdmin() && views.includes("employees")) grp("Employees", S.employees || [], (e) => [e.name, e.phone, e.email],
+    (e) => [e.name, [e.phone, e.email].filter(Boolean).join(" · ")], (e) => { S.empId = e.id; go("employees"); window.scrollTo(0, 0); });
+  grp("How-to guide", helpTopicsForMe(), (t) => [t.title, ...t.steps], (t) => [t.title, ""], (t) => openHelp(t.id));
+  try { grp("Safety data sheets", allSheets(), (x) => [x.name, x.maker, ...(x.hazards || [])], (x) => [x.name, x.maker || ""], (x) => openSdsDetail(x)); } catch (e) { /* not loaded */ }
+  return g;
+}
+function gsOpen() {
+  if (!S.user || !S.me) return;
+  const q = h("input", { type: "search", placeholder: "Search everything", autocomplete: "off", autocorrect: "off", autocapitalize: "off", spellcheck: "false", enterkeyhint: "search", "aria-label": "Search the app" });
+  const res = h("div", { class: "gs-res" });
+  const draw = () => {
+    const t = q.value.trim();
+    if (sFold(t).length < 2) { res.replaceChildren(el("p", "note", "Type at least 2 letters. Every word has to match, in any order.")); return; }
+    const out = []; let n = 0;
+    gsGroups().forEach((gr) => {
+      const m = gr.list.filter((x) => hit(gr.fields(x).filter((v) => v != null && v !== ""), t)); if (!m.length) return; n += m.length;
+      out.push(el("div", "section-title", `${gr.title} (${m.length})`), h("div", { class: "rows" }, ...m.slice(0, 6).map((x) => { const [main, sub] = gr.row(x);
+        return h("button", { class: "row", type: "button", onclick: () => { closeSheet(); gr.open(x); } }, h("span", { class: "sds-row-main" }, el("b", null, String(main || "")), sub ? el("small", null, String(sub)) : null), el("span", "chev", "›")); })),
+        m.length > 6 ? h("p", { class: "note", text: `Showing 6 of ${m.length}. Add a word to narrow it down.` }) : null);
+    });
+    res.replaceChildren(...(n ? out.filter(Boolean) : [el("p", "note", `Nothing found for "${t}".`)]));
+  };
+  q.addEventListener("input", draw);
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); q.blur(); } });
+  openSheet([h("div", { class: "gs-sheet" }, h("h2", { text: "Search" }), q, res)]);
+  draw(); q.focus();
+}
+document.addEventListener("keydown", (e) => {
+  if (!S.user || !$("sheet").hidden) return;
+  const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+  if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { e.preventDefault(); gsOpen(); }
+});
+{ const b = $("gsBtn"); if (b) b.onclick = () => gsOpen(); }
 function drawFleetSearch(box) {
   const words = fsFold(S.fleetQ).split(/\s+/).filter(Boolean);
   const hint = (m) => m && m.length ? el("small", "fs-hit", `Matched: ${m.join(", ")}`) : null;

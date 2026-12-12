@@ -1,9 +1,9 @@
 {
-  "version": 194,
+  "version": 195,
   "date": "2026-12-12",
   "notes": [
-    "The bonus (2%) and the hours (12.5%) now use the whole job's worth: its value in the Job List plus approved change orders.",
-    "When done within the hours, checklists and the After Action Report are all green, the bonus goes on the foreman's employee file as pending and shows In review. Approve it, or decline it with a reason, from the home list, the assignment or the employee's Bonuses tab. The foreman sees Approved, or Declined and why. Pending and declined bonuses don't count in the stat sheet. Needs database rules v121."
+    "Search now works from every screen: on a phone or tablet, pull down from the top of any page to search the whole app. It finds assignments, jobs, stockroom items, tools, trucks, trailers and machines, employees, how-to guide topics and safety data sheets. Each person only sees what they already have access to.",
+    "On a computer, use the search button at the top, or press Ctrl+K (Cmd+K on a Mac) or /."
   ],
   "releases": [
     {

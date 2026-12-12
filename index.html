@@ -618,6 +618,10 @@ body.is-disp #safetyBtn, body.is-disp #scanBtn, body.is-disp nav.tabs .inner { d
 .fs-hit { color: var(--muted); font-style: italic; }
 .fleet-res > .linkish { margin-top: 12px; }
 .fs-pull { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; z-index: 60; display: flex; gap: 8px; align-items: center; padding: 10px 16px; border-radius: 999px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); box-shadow: 0 6px 20px rgba(0,0,0,.18); font-weight: 600; font-size: 15px; pointer-events: none; transition: background .15s, color .15s; white-space: nowrap; }
+@media (max-width: 760px) { .gs-btn { display: none; } }
+.gs-sheet input[type=search] { width: 100%; padding: 12px 14px; font-size: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--fg); }
+.gs-res { margin-top: 10px; min-height: 40vh; }
+.gs-res .row small.gs-k { color: var(--muted); }
 .fs-pull.ready { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .fleet-search.fs-closed { display: none; }
 .fleet-search:not(.fs-closed) input { animation: fsIn .18s ease-out; }
@@ -2082,6 +2086,7 @@ body.has-tabs.os-fab-on #addBtn { bottom: calc(var(--nav-h) + env(safe-area-inse
           <button class="icon-btn alertbtn" id="alertBtn" type="button" aria-label="ProCore alerts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg></button>
           <button class="icon-btn safety" id="safetyBtn" type="button" aria-label="Safety: SDS and PPE"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3z"/><path d="M9 12l2 2 4-4"/></svg></button>
           <button class="icon-btn" id="scanBtn" type="button" aria-label="Scan a barcode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><span class="lbl">Scan</span></button>
+          <button class="icon-btn gs-btn" id="gsBtn" type="button" aria-label="Search the app" title="Search (/ or Ctrl+K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
           <button class="icon-btn avatar" id="meBtn" type="button" aria-label="My account"></button>
         </div>
       </div>
