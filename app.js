@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 178; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 179; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -278,7 +278,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -317,7 +317,7 @@ function startData() {
   startAsgData(); startRcData(); startSiData();
   setTimeout(jbReturn, 0);
   const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
-  listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; render(); });
+  listen(col("items"), (s) => { S.items = docs(s).map(applyPending); S.loaded = true; recSyncSoon(); render(); });
   listen(col("users"), (s) => { S.users = docs(s); empCrewBackfill(); chatDirSoon(); render(); });
   listen(col("crews"), (s) => { S.crews = docs(s).sort((a, b) => (a.name || "").localeCompare(b.name || "")); if (isAdmin()) { empCrewBackfill(); lbPublishSoon(); chatDirSoon(); } render(); });
   if (isStaff()) listen(col("jobs"), (s) => { S.jobs = docs(s).sort((a, b) => num(b.createdAt) - num(a.createdAt)); render(); });
@@ -8229,8 +8229,10 @@ const PB_PERS = [["", "Not set"], ["each", "Each"], ["ft", "Foot (ft)"], ["sq ft
 const pbPer = (b) => b && b.per && !["lump"].includes(b.per) ? " / " + ({ hr: "hour" }[b.per] || b.per) : "";
 function startPriceBookData() {
   if (!isAdmin()) return;
+  // v179: Workflow › Line items' materials (Stockroom items per unit), so crews see them on assignments too.
+  listen(col("wfItems"), (s) => { S.wfItems = new Map(s.docs.map((d) => [d.id, d.data()])); recSyncSoon(); });
   listen(col("pricebook"), (s) => { S.pb = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true })); S.pbLoaded = true; pbIndex = null;
-    jbItemsBackfill(); ccoSyncSoon(); if (S.view === "jobview" || S.view === "newfeature" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
+    jbItemsBackfill(); ccoSyncSoon(); recSyncSoon(); if (S.view === "jobview" || S.view === "newfeature" || (S.view === "admintools" && S.atTab === "pricebook")) { if ($("sheet").hidden) render(); } });
 }
 let pbIndex = null;
 function pbFind(name) {
@@ -8362,11 +8364,13 @@ function pbEdit(b) {
     h("div", { class: "fields" }, h("label", { class: "full" }, "Name", name), field("Category", cat), field("Price ($)", price), field("Priced per", per), field("Unit cost ($)", cost), field("Duration (minutes)", dur),
       h("label", { class: "full" }, "Description", desc)),
     el("div", "section-title", "Materials it uses"), h("p", { class: "note", text: "How much of each material ONE of this uses (one foot, one each, one hour…). Assignments with this line item list the materials for the crew, times the quantity. No prices." }),
+    (() => { const x = b && S.wfItems && S.wfItems.get(b.id), wm = ((x && x.materials) || []).map((m) => { const it = S.items.find((i) => i.id === m.itemId); return it ? `${it.name} · ${asgQty(num(m.qty))} ${it.unit || "pcs"}` : null; }).filter(Boolean);
+      return wm.length ? h("p", { class: "note", text: "Also set in Workflow › Line items (crews see both): " + wm.join(", ") }) : null; })(),
     matBox, matDl, h("button", { class: "secondary", type: "button", onclick: () => { mats.push({ name: "", per: "", unit: "" }); drawMats(); const l = matBox.querySelector(".pb-mat-row:last-child .li-name"); if (l) l.focus(); } }, "+ Add material"),
     h("label", { class: "check" }, tax, " Taxable"), h("label", { class: "check" }, act, " Active (can be added to jobs)"),
     b ? h("p", { class: "note", text: uses ? `On ${uses} job${uses === 1 ? "" : "s"}. They keep the price they were sold at; a new price only applies when this is added to a job from now on.` : "Not on any job yet." }) : null, err,
     h("div", { class: "actions" },
-      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); if ((b.mats || []).length) bt.delete(ref("wfRecipes", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
+      b && !uses ? h("button", { class: "secondary", type: "button", onclick: async () => { if (!confirm(`Delete "${b.name}"?`)) return; const bt = fb.writeBatch(db); bt.delete(ref("pricebook", b.id)); bt.delete(ref("pricebookPhotos", b.id)); await bt.commit().catch((e) => toast(errText(e))); closeSheet(); render(); toast("Deleted"); } }, "Delete") : null,
       h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
       h("button", { class: "primary", type: "button", onclick: async () => {
         const n = name.value.trim(); if (!n) { err.textContent = "Enter a name."; err.hidden = false; return; }
@@ -8382,7 +8386,6 @@ function pbEdit(b) {
         const bt = fb.writeBatch(db);
         if (b) bt.update(r, data); else bt.set(r, Object.assign({ createdAt: now, source: "app", jobberPhoto: false }, data));
         if (full !== undefined) { if (full) bt.set(ref("pricebookPhotos", r.id), { photo: full, updatedAt: now }); else bt.delete(ref("pricebookPhotos", r.id)); }
-        if (mt.length) bt.set(ref("wfRecipes", r.id), { name: n, mats: mt, updatedAt: now, updatedBy: S.me.name || "" }); else if (b && (b.mats || []).length) bt.delete(ref("wfRecipes", r.id));
         await bt.commit().then(() => { closeSheet(); render(); toast(b ? "Saved" : "Added " + n); }).catch((e) => { err.textContent = errText(e); err.hidden = false; });
       } }, b ? "Save" : "Add"))]);
 }
@@ -12349,7 +12352,7 @@ function startAsgData() {
   if (!isSub()) S.unsubs.push(fb.onSnapshot(fb.query(col("wfPlans"), fb.where("date", "in", [dayKey(), asgAddDay(dayKey(), 1)])),
     (s) => { S.plans = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.plansLoaded = true; if (["asg", "home"].includes(S.view)) render(); },
     (e) => { console.warn(e); S.plansLoaded = true; S.plansErr = asgErrText(e); if (S.view === "asg") render(); }));
-  S.unsubs.push(fb.onSnapshot(col("wfRecipes"), (s) => { S.recipes = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); recIndex = null; if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn(e)));
+  S.unsubs.push(fb.onSnapshot(col("wfRecipes"), (s) => { S.recipes = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.recipesLoaded = true; recIndex = null; recSyncSoon(); if (S.view === "asg" && S.asgId) render(); }, (e) => console.warn(e)));
   // v157: labourers and temps also need their crew's foreman (name only), for the simple assignment view.
   if ((isLab() || isTemp()) && S.me.crewId) S.unsubs.push(fb.onSnapshot(fb.query(col("users"), fb.where("crewId", "==", S.me.crewId), fb.where("role", "==", "foreman")),
     (q) => { S.myForeman = q.docs.map((d) => d.data()).filter((u) => u.active !== false).map((u) => u.name || u.username).join(", "); if (["asg", "home"].includes(S.view)) render(); }, () => {}));
@@ -12845,6 +12848,33 @@ function recFind(name) {
   return S.recipes.find((r) => { const rk = normName(r.name); return rk.length >= 6 && (k.startsWith(rk) || rk.startsWith(k)); }) || null;
 }
 const asgQty = (n) => String(Math.round(n * 100) / 100);
+// v179: materials can be set in two places: Admin Tools › Line items (any name) and Workflow › Line items (Stockroom
+// items). The crews' copy (wfRecipes, no prices) holds both. Any admin's app keeps it in step.
+function recWant(b) {
+  const out = [], seen = new Set();
+  const add = (m) => { const k = normName(m.name) + "|" + String(m.unit || "").toLowerCase(); if (!m.name || !(m.per > 0) || seen.has(k)) return; seen.add(k); out.push(m); };
+  (b.mats || []).forEach((m) => add({ name: String(m.name || "").slice(0, 120), per: num(m.per), unit: String(m.unit || "").slice(0, 20) }));
+  const x = S.wfItems && S.wfItems.get(b.id);
+  ((x && x.materials) || []).forEach((m) => { const it = S.items.find((i) => i.id === m.itemId);
+    if (it) add({ name: String(it.name || "").slice(0, 120), per: Math.round(num(m.qty) * 10000) / 10000, unit: String(it.unit || "pcs").slice(0, 20) }); });
+  return out.slice(0, 30);
+}
+let recT = null, recBusy = false, recWarned = false;
+function recSyncSoon() { if (!S.me || !isAdmin()) return; clearTimeout(recT); recT = setTimeout(recSync, 1500); }
+async function recSync() {
+  if (!isAdmin() || recBusy || !S.pbLoaded || !S.wfItems || !S.recipesLoaded || !S.loaded) return;
+  recBusy = true;
+  try {
+    const have = new Map(S.recipes.map((r) => [r.id, r])), b = fb.writeBatch(db); let n = 0;
+    for (const p of S.pb) { if (n >= 400) break; const m = recWant(p), cur = have.get(p.id); have.delete(p.id);
+      if (!m.length) { if (cur) { b.delete(ref("wfRecipes", p.id)); n++; } continue; }
+      if (!cur || cur.name !== p.name || JSON.stringify(cur.mats) !== JSON.stringify(m)) { b.set(ref("wfRecipes", p.id), { name: p.name, mats: m, updatedAt: Date.now(), updatedBy: S.me.name || "" }); n++; } }
+    have.forEach((r, id) => { if (n < 400 && S.pb.length) { b.delete(ref("wfRecipes", id)); n++; } });
+    if (n) await b.commit();
+  } catch (e) { console.warn("materials sync", e);
+    if (!recWarned) { recWarned = true; toast(String(e && e.code || e).includes("permission") ? "Crews can't see line item materials yet: publish the database rules v113." : "Couldn't update the materials crews see. Try again in a moment.", 9000); } }
+  recBusy = false;
+}
 function asgMaterials(a) {
   const out = new Map(), none = [];
   (a.lineItems || []).forEach((li) => { const r = recFind(li.name); if (!r || !(r.mats || []).length) { none.push(li.name); return; }

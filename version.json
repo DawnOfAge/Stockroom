@@ -1,9 +1,8 @@
 {
-  "version": 178,
+  "version": 179,
   "date": "2026-12-12",
   "notes": [
-    "Search works the same everywhere, on phones and computers: it ignores capitals and accents (réparation = reparation), and finds every word you type in any order (\"henry membrane\").",
-    "Phones: search boxes no longer auto-capitalize or autocorrect, the keyboard's Search key puts the keyboard away, and the Workflow search no longer zooms the page in on iPhone. Computers: Esc clears a search."
+    "Fix: materials set in Workflow › Line items now show on the crew's assignments too, together with any set in Admin Tools › Line items."
   ],
   "releases": [
     {
