@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 203; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 204; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -1579,7 +1579,10 @@ function drawReport(out, R) {
   }
   out.append(el("div", "section-title", "By item"), table([["Item", 0], ["Checkouts", 1], ["Qty", 1], ["Value", 1]], R.byItem.map((r) => [[r.label], [String(r.checkouts), 1], [`${fmtQty(r.qty)} ${r.unit || ""}`, 1], [money(r.cost), 1]])));
 }
-const csvEsc = (v) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+// Typed text that starts like a formula (=, +, -, @) gets a leading ' so Excel or Sheets shows it instead of running it. Real numbers stay numbers.
+const csvText = (v) => { const s = v == null ? "" : String(v); return typeof v !== "number" && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s) ? "'" + s : s; };
+const csvEsc = (v) => { const s = csvText(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const htmlEsc = (v) => String(v == null ? "" : v).replace(/[<>&"]/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
 const toCsv = (rows) => rows.map((r) => r.map(csvEsc).join(",")).join("\n");
 function downloadReportCsv(R) {
   const rows = [["Stockroom report", monthLabel(R.key)], [], ["SUMMARY BY CREW"], ["Crew", "Checkouts", "Units", "Value (CAD)"]];
@@ -3054,7 +3057,7 @@ function openBugReport(id) {
   add("From", `${r.userName || "Someone"} · ${ROLE_LABEL[r.role] || r.role || ""}`); add("When", new Date(r.at).toLocaleString()); add("Screen", r.screen); add("App version", r.appVersion);
   const status = r.status || "new";
   openSheet([h("h2", { text: "Problem report" }), h("p", { class: "rp-message", text: r.message }), kv,
-    r.photo ? h("a", { href: r.photo, target: "_blank", rel: "noopener" }, h("img", { class: "rp-full", src: r.photo, alt: "Screenshot from " + (r.userName || "the user") })) : null,
+    r.photo && /^data:image\//.test(r.photo) ? h("a", { href: r.photo, target: "_blank", rel: "noopener" }, h("img", { class: "rp-full", src: r.photo, alt: "Screenshot from " + (r.userName || "the user") })) : null,
     h("details", { class: "rp-tech" }, h("summary", { text: "Technical details" }), h("p", { text: r.device || "" }), r.errors && r.errors.length ? h("pre", { text: r.errors.join("\n") }) : h("p", { text: "No app errors recorded." })),
     h("label", {}, "Note to the person", note),
     h("div", { class: "actions" },
@@ -4595,7 +4598,7 @@ function exportAgreements(list) {
 const dayKey = (d) => { const x = d || new Date(); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 const keyDate = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); };
 const addDays = (k, n) => { const d = keyDate(k); d.setDate(d.getDate() + n); return dayKey(d); };
-const fmtDay = (k, opts) => keyDate(k).toLocaleDateString("en-CA", opts || { weekday: "short", month: "short", day: "numeric" });
+const fmtDay = (k, opts) => !k || typeof k !== "string" ? "" : keyDate(k).toLocaleDateString("en-CA", opts || { weekday: "short", month: "short", day: "numeric" });
 const CL_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CK_TYPES = {
   check: { name: "Checkbox", group: "basic", ic: "☑", desc: "Tick it when it's done" },
@@ -5157,7 +5160,7 @@ function ckOpenRun(r, back) {
 function ckPrintRun(r) {
   const doc = ckRunDoc(r); doc.querySelectorAll("a").forEach((a) => a.removeAttribute("href"));
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${r.name} · ${r.userName}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEsc(r.name)} · ${htmlEsc(r.userName)}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
     body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .co-photos{grid-template-columns:repeat(4,1fr)} @page{margin:14mm}</style></head><body>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><img src="brand/procore-mark.png" width="36" height="36" alt=""><b style="font-size:1.1rem">ProCore Foundation Repair Systems</b></div>${doc.outerHTML}</body></html>`;
   const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
@@ -6933,7 +6936,7 @@ function renderAdminTools(view) {
         h("div", { class: "to-card-top" }, h("div", {}, el("b", null, r.name), el("div", "t2", `${ROLE_LABEL[r.role] || ""} · requested ${fmtWhen(r.createdAt)}`)), el("span", "tag low", "Pending")),
         h("div", { class: "to-dates" }, el("b", null, fmtDates(r.dates)), el("span", "t2", `${r.days} day${r.days === 1 ? "" : "s"}`)),
         h("p", { "data-notr": true, text: r.reason }),
-        el("div", "t2" + (over ? " warn" : ""), `${r.name.split(" ")[0]} has ${v.left} of ${VAC_PER_YEAR} days left in ${r.year}${over ? " (this is more than they have left)" : ""}.`),
+        el("div", "t2" + (over ? " warn" : ""), `${String(r.name || "They").split(" ")[0]} has ${v.left} of ${VAC_PER_YEAR} days left in ${r.year}${over ? " (this is more than they have left)" : ""}.`),
         h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: () => toDecide(r, "declined") }, "Decline"), h("button", { class: "primary", type: "button", onclick: () => toDecide(r, "approved") }, "Approve")))); });
     const yr = String(new Date().getFullYear());
     const people = S.users.filter((u) => u.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
@@ -6959,7 +6962,7 @@ async function toDecide(r, status) {
   const v = vacation(r.uid, r.year);
   openSheet([h("h2", { text: (status === "approved" ? "Approve" : "Decline") + " time off" }),
     h("p", { text: `${r.name}: ${fmtDates(r.dates)} (${r.days} day${r.days === 1 ? "" : "s"})` }),
-    status === "approved" ? h("p", { class: "note", text: `After approving, ${r.name.split(" ")[0]} will have ${Math.max(0, v.left - r.days)} of ${VAC_PER_YEAR} vacation days left in ${r.year}.` }) : null,
+    status === "approved" ? h("p", { class: "note", text: `After approving, ${String(r.name || "They").split(" ")[0]} will have ${Math.max(0, v.left - r.days)} of ${VAC_PER_YEAR} vacation days left in ${r.year}.` }) : null,
     h("label", { class: "cl-notes" }, "Note", note),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: status === "approved" ? "primary" : "danger confirm", type: "button", onclick: async (ev) => {
       if (status === "declined" && !note.value.trim()) { toast("Say why it's declined."); return; }
@@ -7084,7 +7087,7 @@ function openWriteUpDoc(w, admin) {
 function printWriteUp(w) {
   const doc = wuDocument(w);
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${wuNumber(w)} · ${w.name}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${htmlEsc(wuNumber(w))} · ${htmlEsc(w.name)}</title><base href="${location.href.replace(/[^/]*$/, "")}"><style>${css}
     body{background:#fff;color:#111;padding:24px;max-width:760px;margin:0 auto} .wd{box-shadow:none;border:0} @page{margin:16mm}</style></head><body>${doc.outerHTML}</body></html>`;
   const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.append(f);
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
@@ -8403,7 +8406,7 @@ function renderJobList(view) {
   const jcN = S.jobs.length ? jcPlan().length : 0;
   if (jcN) view.append(h("div", { class: "banner warn jb-jcbanner" }, el("span", null, `${jcN} entr${jcN === 1 ? "y" : "ies"} in Jobs / POs (the crew checkout list) need${jcN === 1 ? "s" : ""} checking against the new crew rules.`),
     h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Review")));
-  view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), q, seg, list,
+  view.append(h("div", { class: "emp-tools jb-listhead" }, h("div", { class: "cl-big" }, "Jobs"), h("button", { class: "primary", type: "button", onclick: () => openJobForm(null) }, "+ Add job")), h("div", { class: "toolbar" }, q), seg, list,
     h("div", { class: "btn-row emp-foot" }, h("button", { class: "secondary", type: "button", onclick: pickJobImport }, "Import"), h("button", { class: "secondary", type: "button", onclick: exportJobBook }, "Download (CSV)"),
       h("button", { class: "secondary", type: "button", onclick: openJobBookSettings }, `$ per day: ${money(jbPerDay(), 0)}`), h("button", { class: "secondary", type: "button", onclick: openJcCheck }, "Check crew job list"), h("button", { class: "danger", type: "button", onclick: openJbErase }, "Erase job list")));
   draw();
@@ -8848,7 +8851,7 @@ function pbImportPreview(fileName, text) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), btn)]);
 }
 function pbExport() {
-  const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const q = (v) => `"${csvText(v).replace(/"/g, '""')}"`;
   const rows = [["Name", "Description", "Category", "Unit Price", "Unit Cost", "Duration Minutes", "Taxable", "Active", "Has picture"]].concat(S.pb.map((b) => [b.name, b.desc || "", b.category || "", b.price, b.cost ?? "", b.durationMin ?? "", b.taxable !== false, b.active !== false, b.thumb ? "yes" : "no"]));
   const a = h("a", { href: URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" })), download: "line-items.csv" }); document.body.append(a); a.click(); a.remove();
 }
@@ -12358,7 +12361,7 @@ function dpRefresh() {
   if (S.locErr) msgs.push(h("p", { class: "error", text: S.locErr }));
   if (!dpYard()) msgs.push(h("p", { class: "note", text: isAdmin() ? "Pin the shop (yard) in Timesheets › Time clock settings so the board knows when a crew is in the yard." : "The office hasn't pinned the yard yet, so \"In the yard\" can't show." }));
   if (!schedCrews().length) msgs.push(h("p", { class: "note", text: "No crews yet." }));
-  list.replaceChildren(...msgs, ...rows.map(dpCard), rows.length || !all.length ? null : h("p", { class: "note", text: "No crews with this status right now." }));
+  list.replaceChildren(...msgs, ...rows.map(dpCard), ...(rows.length || !all.length ? [] : [h("p", { class: "note", text: "No crews with this status right now." })]));
   dpDrawMap(all);
 }
 function dpCard(x) {
@@ -15374,7 +15377,7 @@ async function tciPreview(fileName, text) {
   draw();
 }
 function tcExport(list, wk) {
-  const q = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+  const q = (v) => `"${csvText(v).replace(/"/g, '""')}"`;
   const rows = [["Date", "Name", "Job #", "In", "Out", "Lunch (min)", "Hours", "Where", "Late (min)", "Out time entered by employee", "Note", "Changes"]].concat(list.slice().sort((a, b) => a.date.localeCompare(b.date) || (a.name || "").localeCompare(b.name || "")).map((p) =>
     [p.date, p.name, tcJobOf(p), tcClock(p.inAt), p.outAt ? tcClock(p.outAt) : "", p.lunchMin || 0, p.outAt ? tcHrs(tcWorked(p)) : "", p.inSite ? p.inSite.label + (p.inSite.address ? " · " + p.inSite.address : "") : "", p.late ? p.lateMin : "", p.outManual ? "yes" : "", p.outNote || "", (p.edits || []).map((x) => `${x.by}: ${x.note}`).join(" | ")]));
   const blob = new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" });

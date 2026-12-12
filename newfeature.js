@@ -3638,7 +3638,7 @@ const CSS = `
 .nf-logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--fg); color: var(--bg); font-weight: 800; }
 .nf-top-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .nf-sandbox { font-size: .74rem; font-weight: 700; letter-spacing: .02em; padding: 5px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); }
-.nf-select { height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: .9rem; }
+.nf-select { height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font-size: 16px; }
 .nf-nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-bottom: -1px; } .nf-nav::-webkit-scrollbar { display: none; }
 .nf-nav-i { flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 10px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 600; font-size: .9rem; }
 .nf-nav-i:hover { color: var(--fg); } .nf-nav-i.on { color: var(--fg); border-bottom-color: var(--accent); } .nf-nav-i .nf-ic { width: 17px; height: 17px; }

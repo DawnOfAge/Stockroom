@@ -1,11 +1,12 @@
 {
-  "version": 203,
+  "version": 204,
   "date": "2026-12-12",
   "notes": [
-    "Change order requests: add as many pictures as you need. Take pictures opens the camera inside the app so you can shoot one after another, then tap Done. You can also pick pictures and videos from the phone's library.",
-    "Tap any picture to draw on it: arrows, circles, boxes, freehand and text, in six colours, with Undo.",
-    "Record video (or pick one) right in the form. Videos play inside the app, for the foreman before sending and for the office when reviewing the request.",
-    "Full-size pictures and videos are stored in Firebase Storage. Until Storage is switched on with its rules, pictures still go through as smaller copies and videos can't be sent yet."
+    "Security check-up: a checklist or write-up with code typed into its name could run on the office computer when printed. Names are now printed as plain text.",
+    "Spreadsheet downloads: notes that start with =, +, - or @ are now kept as text, so Excel or Google Sheets can't run them as formulas.",
+    "Bug reports: a screenshot link only opens if it really is a picture.",
+    "Fixed: the Dispatch board showed the word \"null\" under the crews; the Job List search box had no styling.",
+    "Small fixes: the Leaderboards month picker and the Workflow \"View as\" picker no longer make iPhones zoom in, and screens no longer stop when a record is missing a name or date."
   ],
   "releases": [
     {
