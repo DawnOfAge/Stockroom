@@ -1,5 +1,5 @@
 {
-  "version": 213,
+  "version": 214,
   "date": "2026-12-13",
-  "notes": "Job Scheduling: admins and field managers can lend someone to another crew for one day (+ Lend someone under the day); the board and the readiness lights count them with that crew. When a crew's day is changed after the cutoff (3 p.m. the day before, adjustable in Scheduler settings) or on the day itself, everyone on that crew gets an update on their main screen, and each person clears it for themselves. Needs the new rules (v127)."
+  "notes": "Job Scheduling shows the forecast on each booked day up to 16 days out (from Open-Meteo, for the job's address); rain or snow likely shows in amber with the chance, and it's part of the readiness check. Admins have Rain day under each day: tick the crews and their hand-entered work from that day moves back one working day, stepping over days that come from Jobber. The crew gets an update when it's a late change."
 }

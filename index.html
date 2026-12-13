@@ -439,6 +439,11 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v214: weather + rain day */
+.sc-wx { display: inline-flex; gap: 4px; align-items: center; font-size: .78rem; color: var(--muted); }
+.sc-wx.wet { color: var(--low); font-weight: 700; }
+.sc-day-h:has(.sc-rain-btn) { flex-wrap: wrap; gap: 0 6px; } .sc-day-h .sc-rain-btn { flex-basis: 100%; text-align: left; font-size: .75rem; padding: 2px 0 0; }
+.sc-rain { display: grid; gap: 6px; } .sc-rain .sc-warn { color: var(--low); }
 /* v213: daily roster + late-change notices */
 .sc-roster { display: grid; gap: 4px; margin-top: 2px; }
 .sc-lend { text-align: left; font: inherit; font-size: .8rem; background: var(--accent-soft); color: var(--fg); border: 1px dashed var(--accent); border-radius: 10px; padding: 5px 8px; cursor: pointer; overflow-wrap: anywhere; }

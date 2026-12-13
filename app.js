@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 213; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 214; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9589,12 +9589,13 @@ function renderSchedule(view) {
   const board = h("div", { class: "sc-board", style: `--sc-cols:${days.length}` });
   for (const k of days) {
     const card = h("section", { class: "sc-day" + (k === today ? " today" : "") + (k < today ? " past" : "") },
-      h("div", { class: "sc-day-h" }, el("b", null, fmtDay(k, { weekday: "long" })), el("span", null, fmtDay(k, { month: "short", day: "numeric" }))));
+      h("div", { class: "sc-day-h" }, el("b", null, fmtDay(k, { weekday: "long" })), el("span", null, fmtDay(k, { month: "short", day: "numeric" })),
+        isAdmin() && k >= today && crews.some((c) => schedAt(k, c.id)) ? h("button", { class: "linkish sc-rain-btn", type: "button", onclick: () => openSchedRain(k) }, "Rain day") : null));
     for (const c of crews) {
       const x = schedAt(k, c.id), pl = schedPlansOn() && schedBoss() ? schedPlanAt(k, c.id) : null;
       const moving = pl ? null : schedPlansOn() && schedBoss() && x && (S.schedPlans || []).find((p) => p.fromCrewId === c.id && (p.fromDays || []).includes(k) && p.visitId === x.jobberVisitId);
       card.append(h("button", { class: "sc-slot" + (x ? " on" : "") + (schedJb(x) ? " jb" : "") + (c.id === S.me.crewId ? " mine" : "") + (moving ? " moving" : ""), type: "button", disabled: !x && !isAdmin() ? "" : null, onclick: () => openSchedSlot(k, c) },
-        h("span", { class: "sc-crew" }, x && schedReadyOn(k) ? schedLight(x, c.id) : null, c.name), x ? h("span", { class: "sc-job" }, el("b", null, schedLabel(x)), x.address ? el("small", null, x.address) : null,
+        h("span", { class: "sc-crew" }, x && schedReadyOn(k) ? schedLight(x, c.id) : null, c.name), x ? h("span", { class: "sc-job" }, el("b", null, schedLabel(x)), x.address ? el("small", null, x.address) : null, schedWxChip(x),
           schedJb(x) ? h("span", { class: "sc-jbtag" }, el("span", "sc-jb", "Jobber"), !x.allDay && x.startAt && (schedRun(x)[0] === k) ? el("span", null, schedClock(x.startAt)) : null,
             (x.also || []).length ? el("span", "sc-also", `+${x.also.length} more`) : null) : null,
           moving ? el("span", "sc-plan", "Planned to move") : null) : el("span", "sc-empty", isAdmin() ? "+ Assign" : "—"),
@@ -9835,6 +9836,82 @@ function openSchedSlot(date, crew, preKey) {
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
 }
 
+/* v214: weather on the board and Rain day.
+   Each booked day with a map pin (the address, placed by the board) gets the forecast for that spot from Open-Meteo
+   (free, no key; up to 16 days ahead), read in one request for all the spots and kept for an hour. Only the rounded
+   pin is sent, nothing else. Rain day: an admin pushes a crew's hand-entered work back one working day from a date,
+   stepping over days that come from Jobber (those are moved in Jobber). */
+const SW_DAYS = 15, SW_EMOJI = { sun: "☀️", clouds: "☁️", fog: "🌫️", rain: "🌧️", snow: "🌨️", storm: "⛈️" };
+const schedWxCache = new Map();   // "lat,lng" -> { at, busy, days: { date: { code, hi, lo, pop, mm } } }
+const swKey = (x) => x && Number.isFinite(x.lat) && Number.isFinite(x.lng) ? `${Math.round(x.lat * 100) / 100},${Math.round(x.lng * 100) / 100}` : null;
+let swTimer = null;
+function schedWxFor(x) {
+  const key = swKey(x); if (!key || !x.date || x.date < dayKey() || x.date > addDays(dayKey(), SW_DAYS)) return null;
+  const c = schedWxCache.get(key);
+  if (!c || (!c.busy && Date.now() - c.at > 3600e3)) { if (!swTimer) swTimer = setTimeout(schedWxFetch, 50); }
+  return c && c.days ? c.days[x.date] || null : null;
+}
+async function schedWxFetch() {
+  swTimer = null;
+  const want = [...new Set((S.sched || []).filter((x) => x.date >= dayKey() && x.date <= addDays(dayKey(), SW_DAYS)).map(swKey).filter(Boolean))]
+    .filter((k) => { const c = schedWxCache.get(k); return !c || (!c.busy && Date.now() - c.at > 3600e3); }).slice(0, 50);
+  if (!want.length) return;
+  want.forEach((k) => schedWxCache.set(k, Object.assign(schedWxCache.get(k) || {}, { busy: true, at: Date.now() })));
+  try {
+    const lat = want.map((k) => k.split(",")[0]).join(","), lng = want.map((k) => k.split(",")[1]).join(",");
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum&timezone=America%2FToronto&forecast_days=16`);
+    if (!r.ok) throw new Error("weather " + r.status);
+    let body = await r.json(); if (!Array.isArray(body)) body = [body];
+    want.forEach((k, i) => { const d = (body[i] || {}).daily || {}, days = {};
+      (d.time || []).forEach((t, j) => { days[t] = { code: (d.weather_code || [])[j], hi: (d.temperature_2m_max || [])[j], lo: (d.temperature_2m_min || [])[j], pop: (d.precipitation_probability_max || [])[j], mm: (d.precipitation_sum || [])[j] }; });
+      schedWxCache.set(k, { at: Date.now(), busy: false, days }); });
+  } catch (e) { want.forEach((k) => schedWxCache.set(k, { at: Date.now() - 3000e3, busy: false, days: (schedWxCache.get(k) || {}).days || null })); }   // try again in 10 minutes
+  if (S.view === "schedule") render();
+}
+// Wet enough to matter: likely rain or snow, or a lot of it.
+const swWet = (w) => !!w && (wxKindOf(w.code) === "storm" || num(w.mm) >= 10 || (num(w.pop) >= 60 && num(w.mm) >= 2));
+const swText = (w) => [WX_TXT[w.code] || "", w.hi != null ? `${Math.round(w.hi)}° / ${Math.round(w.lo)}°` : "", w.pop != null ? `${w.pop}% chance of rain or snow` : "", num(w.mm) > 0 ? `${Math.round(num(w.mm))} mm` : ""].filter(Boolean).join(" · ");
+function schedWxChip(x) {
+  const w = schedWxFor(x); if (!w) return null;
+  return h("span", { class: "sc-wx" + (swWet(w) ? " wet" : ""), title: swText(w) }, el("span", null, SW_EMOJI[wxKindOf(w.code)] || ""),
+    el("span", null, w.hi != null ? `${Math.round(w.hi)}°` : ""), swWet(w) && w.pop != null ? el("span", null, `${w.pop}%`) : null);
+}
+// Rain day: the crews with hand-entered work that day; each ticked crew's work from that day on moves back one working day.
+function schedRainShift(crewId, k) {
+  const mine = (S.sched || []).filter((x) => x.crewId === crewId && x.date >= k && x.date <= addDays(k, 60));
+  const jb = new Set(mine.filter(schedJb).map((x) => x.date));
+  const next = (d) => { let n = addDays(d, 1); while (isWeekend(n) || jb.has(n)) n = addDays(n, 1); return n; };
+  return mine.filter((x) => !schedJb(x)).sort((a, b) => a.date.localeCompare(b.date)).map((x) => ({ x, to: next(x.date) }));
+}
+function openSchedRain(k) {
+  const crews = schedCrews().filter((c) => schedAt(k, c.id));
+  const rows = crews.map((c) => { const x = schedAt(k, c.id), w = schedWxFor(x), box = h("input", { type: "checkbox" }); box.checked = !schedJb(x); if (schedJb(x)) box.disabled = true;
+    return { c, x, box, el: h("label", { class: "sc-opt" }, box, h("span", {}, el("b", null, c.name), el("small", "t2", schedLabel(x)),
+      schedJb(x) ? el("small", "t2", "From Jobber: move it in Jobber.") : null, w ? el("small", swWet(w) ? "sc-warn" : "t2", swText(w)) : null)) }; });
+  const err = h("div", { class: "error", hidden: "" });
+  const go = async (ev) => {
+    const btn = ev.currentTarget, pick = rows.filter((r) => r.box.checked && !r.box.disabled); if (!pick.length) { closeSheet(); return; }
+    btn.disabled = true;
+    try {
+      const b = fb.writeBatch(db), now = Date.now(), told = [];
+      for (const r of pick) {
+        const moves = schedRainShift(r.c.id, k), newDays = new Set(moves.map((m) => m.to));
+        moves.forEach((m) => { if (!newDays.has(m.x.date)) b.delete(ref("schedule", m.x.id)); });
+        moves.forEach((m) => { const d = Object.assign({}, m.x); delete d.id; b.set(ref("schedule", schedId(m.to, r.c.id)), Object.assign(d, { date: m.to, updatedAt: now, updatedBy: S.me.name || "" })); });
+        told.push({ crew: r.c, days: moves.map((m) => m.x.date).concat(moves.map((m) => m.to)) });
+      }
+      await b.commit();
+      for (const t of told) await schedTellLate({ days: t.days, crewIds: [t.crew.id], detail: `${t.crew.name}: rain day ${fmtDay(k, { weekday: "short", month: "short", day: "numeric" })}. The work moves back one working day.` });
+      toast(pick.length === 1 ? `${pick[0].c.name}: moved back one day` : `${pick.length} crews moved back one day`); closeSheet();
+    } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+  };
+  openSheet([h("h2", { text: `Rain day · ${fmtDay(k, { weekday: "long", month: "short", day: "numeric" })}` }),
+    h("p", { class: "note", text: "Each ticked crew's work from this day on moves back one working day. Days from Jobber stay put; the work steps over them." }),
+    crews.length ? h("div", { class: "sc-rain" }, ...rows.map((r) => r.el)) : h("p", { class: "note", text: "No crews are booked this day." }), err,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
+      crews.length ? h("button", { class: "primary", type: "button", onclick: go }, "Move back one day") : null)]);
+}
+
 /* v213: the daily roster and late-change notices.
    Roster: the office lends one person to another crew for one day (wfRoster/{date_uid}). The board shows it under the
    day, and the readiness lights and Find a spot count that person with the crew they're lent to.
@@ -9977,6 +10054,8 @@ function schedReady(x, crewId) {
     else if (bad.length) add("Equipment", "out", "Out of service: " + bad.map((e) => e.name).join(", "));
     else if (due.length) add("Equipment", "low", "Service overdue: " + due.map((e) => e.name).join(", "));
     else add("Equipment", "ok", "Trailers and machines ready."); }
+  // v214: the forecast at the job (heavy rain or a storm is worth a look; never "not ready" on its own)
+  { const w = schedWxFor(x); if (w) add("Weather", swWet(w) ? "low" : "ok", swText(w)); }
   return { st: out.reduce((w, c) => (RD_RANK[c.st] > RD_RANK[w] ? c.st : w), "ok"), checks: out };
 }
 const schedReadyOn = (k) => isAdmin() && k >= dayKey() && k <= addDays(dayKey(), RD_DAYS);
