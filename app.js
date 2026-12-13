@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 205; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 206; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12727,6 +12727,23 @@ const COMING_SOON = [
   { key: "timesheets", name: "Timesheets", desc: "Hours by person and job" },
   { key: "documents", name: "Documents & Forms", desc: "Forms, permits and photos" },
 ];
+// v206: open assignments in the next 7 days that need digging, where the locate is missing, expired, or runs out before the last day.
+function asgLocWarn(a) {
+  if (!a || !asgOpen(a) || !a.locate || !a.locate.digs) return null;
+  if (a.date && a.date > asgAddDay(dayKey(), 7)) return null;
+  const st = asgLocState(a); if (!st) return null;
+  if (!st.ok) return st.head;
+  return st.short ? `Locate runs out ${fmtDay(st.short)}, before the last day` : null;
+}
+const asgLocWarns = () => (isAdmin() ? S.asg.map((a) => ({ a, why: asgLocWarn(a) })).filter((x) => x.why) : []);
+function openLocWarns() {
+  const list = asgLocWarns();
+  openSheet([h("h2", { text: "Locate problems" }), h("p", { class: "note", text: "Jobs in the next 7 days that need digging, where the locate is missing, expired or runs out before the work is done. Record the locate on the job in Workflow (Locates & permits) and the warning goes away on its own." }),
+    list.length ? h("div", { class: "rows" }, ...list.map(({ a, why }) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { closeSheet(); asgAdminSheet(a); } },
+      h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.assigneeName, asgDates(a)].filter(Boolean).join(" · ")), el("small", "loc-why", "✗ " + why)),
+      el("span", "chev", "›")))) : h("p", { class: "note", text: "No locate problems right now." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
 function attentionItems() {
   const a = [];
   if (isStaff()) (S.stockReqs || []).filter(srOpen).forEach((r) => a.push({ cls: "out", text: `Auto stock: ${r.truckName || "truck"} for ${r.foremanName || "a foreman"} · ${(r.lines || []).length} thing${(r.lines || []).length === 1 ? "" : "s"}${r.date ? " · " + fmtDay(r.date) : ""}`, go: () => openStockReq(r.id) }));
@@ -12759,6 +12776,8 @@ function attentionItems() {
   if (isAdmin()) { const rv = S.asg.filter((x) => x.status === "done"), st = [...new Set(rv.map((x) => x.stageId))];
     if (st.length === 1) a.push({ text: `For review: ${rv[0].title}${rv[0].jobNumber ? " · Job " + rv[0].jobNumber : ""} (${rv[0].assigneeName})`, cls: "out", go: () => { S.nfTarget = { id: rv[0].stageId, jobId: rv[0].jobId }; go("newfeature"); } });
     else if (st.length) a.push({ text: `${st.length} stages sent out are ready for review`, cls: "out", go: () => { const x = rv.sort((p, q) => num(p.doneAt) - num(q.doneAt))[0]; S.nfTarget = { id: x.stageId, jobId: x.jobId }; go("newfeature"); } }); }
+  { const lw = asgLocWarns(); if (lw.length === 1) a.push({ cls: "out", text: `Locate: ${lw[0].a.title}${lw[0].a.jobNumber ? " · Job " + lw[0].a.jobNumber : ""} · ${lw[0].why}`, go: openLocWarns });
+    else if (lw.length) a.push({ cls: "out", text: `${lw.length} upcoming jobs have a locate problem`, go: openLocWarns }); }
   if (isAdmin()) { const rv = S.ckRuns.filter(ckNeedsReview).length; if (rv) a.push({ text: `${rv} checklist${rv === 1 ? "" : "s"} with flagged answers to review`, cls: "out", go: () => go("checkadmin") }); }
   if (isStaff()) {
     const r = reorderCandidates().length; if (r) a.push({ text: `${r} item${r === 1 ? "" : "s"} to reorder`, cls: "low", go: openAdmin("orders") });
@@ -13551,7 +13570,7 @@ function asgAdminPanel() {
     mine.length ? h("div", { class: "chips" }, ...[["open", "Open"], ["review", "To review"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgAdmF = k; render(); } }, l, el("span", "n", String(sets[k].length))))) : null,
     mine.length ? (sets[f].length ? h("div", { class: "rows" }, ...sets[f].map((a) => { const t = ASG_TAG[a.status] || ["", a.status];
       return h("button", { class: "row cl-hrow", type: "button", onclick: () => asgAdminSheet(a) }, h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`),
-        el("small", null, [a.assigneeName, asgDates(a), a.address].filter(Boolean).join(" · "))), el("span", "tag " + t[0], a.status === "done" ? "To review" : t[1]), el("span", "chev", "›")); }))
+        el("small", null, [a.assigneeName, asgDates(a), a.address].filter(Boolean).join(" · "))), asgLocWarn(a) ? el("span", "tag out", "✗ Locate") : null, el("span", "tag " + t[0], a.status === "done" ? "To review" : t[1]), el("span", "chev", "›")); }))
       : h("p", { class: "note", text: "Nothing here." })) : null);
 }
 function asgAdminSheet(a) {
