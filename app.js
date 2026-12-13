@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 216; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 217; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -78,8 +78,6 @@ const uiConfirm = (text, o) => uiDialog(Object.assign({ kind: "confirm", text },
 const uiPrompt = (text, value, o) => uiDialog(Object.assign({ kind: "prompt", text, value }, o || {}));
 const uiAlert = (text, o) => uiDialog(Object.assign({ kind: "alert", text }, o || {}));
 Object.assign(window, { uiConfirm, uiPrompt, uiAlert });
-// Search match that ignores case and extra spaces ("Concrete Anchors  5/8" matches "concrete anchors 5/8").
-const squash = (v) => String(v == null ? "" : v).toLowerCase().replace(/\s+/g, " ").trim();
 // v178: every search box. Ignores case, accents (é = e) and extra spaces, and each word typed just has to be there
 // somewhere, in any order and any field: "mortier reparation" finds "Mortier à réparation rapide", "henry membrane"
 // finds a membrane from Henry.
@@ -231,10 +229,16 @@ function gateNewPassword() {
   showGate([h("h1", { text: "Choose your password" }), h("p", { class: "lead", text: `Hi ${String(S.me.name || "").split(" ")[0]}. You signed in with the password you were given. Pick your own to continue. Only you will know it.` }), form]);
   setTimeout(() => (old || a).focus(), 50);
 }
-function showGate(content) {
+// The language chips belong on the sign-in and setup screens only; every other gate screen (loading, signing in,
+// messages, new password) hides them, so opening the app doesn't flash a language picker before the home page.
+function showGate(content, withLang) {
   $("app").hidden = true; $("gate").hidden = false;
   $("gateBody").replaceChildren(...[].concat(content));
+  const lg = document.querySelector(".gate-lang"); if (lg) lg.hidden = !withLang;
+  $("gate").classList.toggle("waiting", !!(content && content.waiting));
 }
+// While the app checks who's signed in: just the logo and a small spinner, no page to read.
+const gateWait = (text) => Object.assign([h("p", { class: "gate-wait", role: "status" }, h("span", { class: "spin", "aria-hidden": "true" }), el("span", null, text))], { waiting: true });
 function gateNotConfigured() {
   showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "This app isn't connected to its database yet. Follow the setup steps to connect Firebase, then reopen the app." })]);
 }
@@ -243,7 +247,7 @@ function gateMessage(title, msg, withSignOut) {
     withSignOut ? h("button", { class: "secondary", type: "button", onclick: () => signOutClean() }, "Sign out") : null]);
 }
 async function gateSignedOut() {
-  showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "Loading…" })]);
+  showGate(gateWait("Loading…"));
   let setupDone = true;
   try {
     const snap = await Promise.race([fb.getDoc(ref("meta", "setup")), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))]);
@@ -278,7 +282,7 @@ function gateSignIn() {
       if (remember) prefs.set("username", u); else prefs.del("username");
     } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("g-submit").disabled = false; }
   });
-  showGate([h("h1", { text: "Sign in" }), h("p", { class: "lead", text: "ProCore Toolkit" }), form]);
+  showGate([h("h1", { text: "Sign in" }), h("p", { class: "lead", text: "ProCore Toolkit" }), form], true);
   setTimeout(() => (remembered ? $("g-pass") : $("g-user")).focus(), 50);
 }
 function gateFirstAdmin() {
@@ -305,7 +309,7 @@ function gateFirstAdmin() {
       prefs.set("username", username); prefs.set("remember", "1");
     } catch (ex) { err.textContent = errText(ex); err.hidden = false; $("a-submit").disabled = false; }
   });
-  showGate([h("h1", { text: "Set up ProCore Toolkit" }), h("p", { class: "lead", text: "Create the admin account. You'll add your staff and foremen after this." }), form]);
+  showGate([h("h1", { text: "Set up ProCore Toolkit" }), h("p", { class: "lead", text: "Create the admin account. You'll add your staff and foremen after this." }), form], true);
 }
 
 /* ================================================================
@@ -320,7 +324,7 @@ function onAuth(user) {
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   S.user = user; S.me = null;
   if (!user) { sessionLogged = false; splashChecked = false; homeShown = false; prefs.del("lastActive"); gateSignedOut(); return; }
-  showGate([h("h1", { text: "ProCore Toolkit" }), h("p", { class: "lead", text: "Signing in…" })]);
+  showGate(gateWait("Signing in…"));
   let gotProfile = false;
   const slow = setTimeout(() => { if (!gotProfile) gateMessage("Can't reach ProCore Toolkit", "Check your connection. The app will continue when it connects.", true); }, 12000);
   profileUnsub = fb.onSnapshot(ref("users", user.uid), { includeMetadataChanges: true }, (snap) => {
@@ -4719,7 +4723,6 @@ const ckNeedsMe = () => ckMine().filter((x) => x.st !== "complete");
 const ckOnDemand = () => (S.me ? ckActive().filter((c) => c.freq === "ondemand" && ckFor(S.me, c)) : []);
 const ckNeedsReview = (r) => r.status === "complete" && r.alert && !r.reviewedAt;
 // Kept for other parts of the app.
-const clNeedsMe = () => ckNeedsMe().length > 0;
 function clStats(u, days) { return ckStats(u, days); }
 function clPeriodDays(n) { const out = []; for (let i = n; i >= 1; i--) out.push(addDays(dayKey(), -i)); return out; }
 
@@ -9507,13 +9510,15 @@ const weekOf = (k) => addDays(k, -((keyDate(k).getDay() + 6) % 7)); // Monday
 const isWeekend = (k) => [0, 6].includes(keyDate(k).getDay());
 const schedId = (date, crewId) => `${date}_${crewId}`;
 const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
+// Optional feeds (the scheduler's extras): a refusal only logs, so the rest of the app keeps its live updates.
+const schedQuiet = (q, fn, what) => S.unsubs.push(fb.onSnapshot(q, fn, (e) => console.warn(what, e.code || e)));
+const snapDocs = (q) => q.docs.map((d) => Object.assign({ id: d.id }, d.data()));
 function startSchedData() {
   listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
     (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); schedGeoFill(); });
   // v212: the Jobber sync's status, the scheduler settings, planned moves and what needs a look. These feeds stay quiet
   // when the rules that allow them aren't published yet (the board works without them).
-  const quiet = (q, fn) => S.unsubs.push(fb.onSnapshot(q, fn, (e) => console.warn("schedule extras", e.code || e)));
-  const docs = (q) => q.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const quiet = (q, fn) => schedQuiet(q, fn, "schedule extras"), docs = snapDocs;
   const again = () => { if (S.view === "schedule") render(); };
   if (isStaff() || isDispatch()) {
     quiet(ref("wfSchedSettings", "main"), (d) => { S.schedSet = d.exists() ? d.data() : {}; again(); });
@@ -9852,13 +9857,13 @@ function schedMapPanel(days, crews) {
   const M = schedMapBox(), legend = h("div", { class: "sc-map-legend" }), wrap = h("section", { class: "sc-panel sc-mapwrap" }, M.box, legend);
   const draw = () => {
     const L = window.L; if (!L || !M.map) return;
-    const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const esc = htmlEsc;
     M.layer.clearLayers(); const pts = [], groups = new Map(); let nopin = 0;
     for (const k of days) for (const c of crews) { const x = schedAt(k, c.id); if (!x) continue;
       if (!Number.isFinite(x.lat) || !Number.isFinite(x.lng)) { nopin++; continue; }
       const g = `${c.id}|${x.lat.toFixed(4)},${x.lng.toFixed(4)}`; if (!groups.has(g)) groups.set(g, { c, x, days: [] }); groups.get(g).days.push(k); }
     const yard = dpYard();
-    if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>', "dp-yardmk", [34, 34]), keyboard: false }).bindTooltip("Shop").addTo(M.layer); pts.push([yard.lat, yard.lng]); }
+    if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, DP_YARD_SVG, "dp-yardmk", [34, 34]), keyboard: false }).bindTooltip("Shop").addTo(M.layer); pts.push([yard.lat, yard.lng]); }
     for (const { c, x, days: ds } of groups.values()) {
       const ini = esc((c.name || "?").replace(/crew/i, "").trim().slice(0, 2) || "?");
       L.marker([x.lat, x.lng], { icon: L.divIcon({ html: `<span style="--crew:${dpColor(c)}"><b>${ini}</b></span>`, className: "dp-ic dp-pin", iconSize: [30, 40], iconAnchor: [15, 38] }), keyboard: false, title: c.name })
@@ -9879,8 +9884,7 @@ function schedMapPanel(days, crews) {
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(M.map);
       M.layer = L.layerGroup().addTo(M.map);
     }
-    const lum = (() => { const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); return m ? (+m[0] * 299 + +m[1] * 587 + +m[2] * 114) / 1000 : 255; })();
-    M.box.classList.toggle("dark", lum < 100);
+    M.box.classList.toggle("dark", dpDarkBg());
     setTimeout(() => { if (M.map) { M.map.invalidateSize(); draw(); } }, 60);
   }).catch(() => { legend.replaceChildren(h("p", { class: "note", text: "The map couldn't load. The board above still works." })); });
   return wrap;
@@ -10030,8 +10034,7 @@ async function schedTellLate(o) {
 // Crew-side people: the updates meant for their crew or for them.
 function startSchedNotes() {
   if (!S.user || isStaff() || isDispatch() || isSub()) return;
-  const quiet = (q, fn) => S.unsubs.push(fb.onSnapshot(q, fn, (e) => console.warn("schedule notices", e.code || e)));
-  const docs = (q) => q.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const quiet = (q, fn) => schedQuiet(q, fn, "schedule notices"), docs = snapDocs;
   const merge = () => { S.schedNotes = [...new Map([].concat(S.snMine || [], S.snCrew || []).map((x) => [x.id, x])).values()]; noticesCheck(); if (S.view === "home") render(); };
   quiet(fb.query(col("wfSchedNotices"), fb.where("uids", "array-contains", S.user.uid)), (q) => { S.snMine = docs(q); merge(); });
   if (S.me && S.me.crewId) quiet(fb.query(col("wfSchedNotices"), fb.where("crewIds", "array-contains", S.me.crewId)), (q) => { S.snCrew = docs(q); merge(); });
@@ -10100,6 +10103,7 @@ const rdOff = (u, k) => (S.toReqs || []).filter((r) => r.uid === u.id && (r.stat
 const rdFirst = (u) => (u.name || "").split(" ")[0];
 function schedReady(x, crewId) {
   const k = x.date, out = [], add = (label, st, why) => out.push({ label, st, why });
+  const mem = rdMembers(crewId, k), t = rdTruck(crewId);
   // Locate
   if (!x.jobNumber) add("Locate", "unk", "No job number, so no locate to check.");
   else {
@@ -10123,7 +10127,7 @@ function schedReady(x, crewId) {
     else add("Materials", "unk", "No materials list for this job.");
   }
   // Crew: time off
-  { const mem = rdMembers(crewId, k), off = mem.map((u) => ({ u, r: rdOff(u, k) })).filter((y) => y.r.length);
+  { const off = mem.map((u) => ({ u, r: rdOff(u, k) })).filter((y) => y.r.length);
     const appr = off.filter((y) => y.r.some((r) => r.status === "approved")), fore = appr.find((y) => y.u.role === "foreman");
     const asked = off.filter((y) => !appr.includes(y)), names = (l) => l.map((y) => rdFirst(y.u)).join(", ");
     if (!mem.length) add("Crew", "low", "Nobody is on this crew.");
@@ -10132,16 +10136,14 @@ function schedReady(x, crewId) {
     else if (asked.length) add("Crew", "low", "Asked for the day off: " + names(asked));
     else add("Crew", "ok", "Everyone working."); }
   // Truck
-  { const t = rdTruck(crewId);
-    if (!t) add("Truck", "low", "No truck assigned to the foreman.");
+  { if (!t) add("Truck", "low", "No truck assigned to the foreman.");
     else { const r = e1Open(t), no = r.filter((f) => f.drive === "no"), care = r.filter((f) => f.drive === "care"), o = oilStatus(t);
       if (no.length) add("Truck", "out", `${t.name}: Do not drive`);
       else if (care.length) add("Truck", "low", `${t.name}: Drive with care`);
       else if (o.known && o.left <= 0) add("Truck", "low", `${t.name}: ${oilText(o)}`);
       else add("Truck", "ok", `${t.name}: no open repairs.`); } }
   // Trailers and machines with the crew
-  { const mem = rdMembers(crewId), t = rdTruck(crewId);
-    const eq = eqList().filter((e) => mem.some((u) => u.id === e.assignedUid) || (t && e.truckId === t.id));
+  { const eq = eqList().filter((e) => mem.some((u) => u.id === e.assignedUid) || (t && e.truckId === t.id));
     const bad = eq.filter((e) => eqOpen(e).some((f) => f.drive === "no")), due = eq.filter((e) => { const v = eqServiceState(e); return v && v.state === "overdue"; });
     if (!eq.length) add("Equipment", "ok", "No trailers or machines with this crew.");
     else if (bad.length) add("Equipment", "out", "Out of service: " + bad.map((e) => e.name).join(", "));
@@ -12932,8 +12934,7 @@ function renderDispatch(view) {
     const map = L.map(mapBox, { zoomControl: true, attributionControl: true, scrollWheelZoom: true }).setView([45.42, -75.69], 10);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(map);
     S.dp.map = map; S.dp.layers = L.layerGroup().addTo(map);
-    const lum = (() => { const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); return m ? (+m[0] * 299 + +m[1] * 587 + +m[2] * 114) / 1000 : 255; })();
-    mapBox.classList.toggle("dark", lum < 100);
+    mapBox.classList.toggle("dark", dpDarkBg());
     dpRefresh(); setTimeout(() => map.invalidateSize(), 200);
   }).catch(() => { mapBox.replaceChildren(h("p", { class: "note dp-nomap", text: "The map couldn't load. The crew list below still updates." })); });
 }
@@ -12977,13 +12978,16 @@ function dpCard(x) {
     job ? h("div", { class: "dp-job" }, el("b", null, schedLabel(job)), el("span", null, job.address || "No address")) : h("div", { class: "dp-job none" }, el("span", null, "No job scheduled today")),
     big, prog, h("div", { class: "dp-btns" }, msg, show, dir));
 }
+// Shared by Dispatch and the week map: the shop pin, and whether the page is dark (the map tiles are dimmed to match).
+const DP_YARD_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>';
+const dpDarkBg = () => { const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); return !!m && (+m[0] * 299 + +m[1] * 587 + +m[2] * 114) / 1000 < 100; };
 function dpIcon(L, html, cls, size) { return L.divIcon({ html, className: "dp-ic " + cls, iconSize: size, iconAnchor: [size[0] / 2, size[1] / 2] }); }
 function dpDrawMap(all) {
   const D = S.dp; if (!D || !D.map || !window.L) return;
   const L = window.L, g = D.layers, pts = []; g.clearLayers();
-  const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = htmlEsc;
   const yard = dpYard();
-  if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>', "dp-yardmk", [34, 34]), title: "Yard", keyboard: false, zIndexOffset: -100 }).bindTooltip(esc(tcSet().shopName || "Yard")).addTo(g); pts.push([yard.lat, yard.lng]); }
+  if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, DP_YARD_SVG, "dp-yardmk", [34, 34]), title: "Yard", keyboard: false, zIndexOffset: -100 }).bindTooltip(esc(tcSet().shopName || "Yard")).addTo(g); pts.push([yard.lat, yard.lng]); }
   for (const x of all) {
     if (D.filter && x.key !== D.filter) continue;
     const ini = esc((x.crew.name || "?").replace(/crew/i, "").trim().slice(0, 2) || "?");
@@ -13608,20 +13612,6 @@ function asgFileTile(f, all, onRemove, sub) {
   } else sq.append(el("span", "af-ic", "📄"), badge);
   return h("div", { class: "sj-ph af" }, sq, el("small", null, f.name), sub ? el("small", null, sub) : null,
     onRemove ? h("button", { type: "button", class: "co-x", "aria-label": "Remove " + f.name, onclick: onRemove }, "×") : null);
-}
-async function asgOpenFile(f, btn) {
-  if (btn) btn.disabled = true;
-  try {
-    const parts = await Promise.all(Array.from({ length: f.chunks }, (_, i) => fb.getDoc(ref("wfFileParts", `${f.id}_${i}`))));
-    if (parts.some((p) => !p.exists())) throw new Error("This file isn't there any more. Ask the office.");
-    const bin = atob(parts.map((p) => p.data().data).join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    const url = URL.createObjectURL(new Blob([u], { type: f.type || "application/octet-stream" }));
-    if (f.kind === "pdf") openPdf(url, f.name);
-    else if (f.kind === "photo") openSheet([h("h2", { text: f.name }), h("img", { src: url, alt: f.name, style: "display:block;max-width:100%;max-height:65vh;margin:8px auto;border-radius:10px;object-fit:contain" }),
-      h("div", { class: "actions" }, h("a", { class: "secondary", href: url, download: f.name, style: "display:inline-flex;align-items:center;justify-content:center;padding:0 16px;border-radius:12px;text-decoration:none" }, "Download"), h("button", { class: "primary", type: "button", onclick: closeSheet }, "Close"))]);
-    else { const x = h("a", { href: url, download: f.name }); document.body.append(x); x.click(); x.remove(); }
-  } catch (e) { toast(asgErrText(e)); }
-  if (btn) btn.disabled = false;
 }
 /* v193: crew bonus on an assignment. The bonus is 2% of what the assignment's line items are worth (Line items
    price × quantity) and the labour budget is 12.5% of it; the hours = that budget ÷ the crew's combined hourly pay.
@@ -14873,11 +14863,6 @@ function asgMissing(a) {
 const srOpen = (r) => r.status === "open";
 const srFor = (a) => (S.stockReqs || []).find((r) => r.asgId === a.id && srOpen(r));
 const SR_KIND = { material: "Materials", tool: "Tools", ppe: "PPE" };
-function srLineText(l) {
-  if (l.kind === "material") return `${fmtQty(l.qty)} ${l.unit}${l.crewUnit && l.crewUnit !== l.unit ? ` (${l.crewQty} ${l.crewUnit} short)` : ""}`;
-  if (l.kind === "ppe") return (l.people || []).join(", ");
-  return String(l.qty);
-}
 function openAutoStock(a) {
   const miss = asgMissing(a), c = asgTruckCheck(a), cur = srFor(a);
   if (!miss.length) { toast("Nothing's missing for this job."); return; }

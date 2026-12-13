@@ -1,5 +1,5 @@
 {
-  "version": 216,
+  "version": 217,
   "date": "2026-12-13",
-  "notes": "Job Scheduling has a week map: tap Show the week on a map to see each crew's jobs for the week as pins in the crew's colour (the same map as Dispatch), with the job, address and days when you touch a pin, and the shop. Days without an address are counted under the map. The map stays on or off on this device."
+  "notes": "Opening the app no longer flashes the language page: while it checks who's signed in you just see the logo and a small spinner, and the English / Français / Español choice only shows on the sign-in screen (it's still under your name once you're in). Some tidying behind the scenes."
 }
