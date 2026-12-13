@@ -1,5 +1,5 @@
 {
-  "version": 208,
+  "version": 209,
   "date": "2026-12-13",
-  "notes": "Today's summary: admins see every crew's day in one place (started, ended, not started, After Action Reports, equipment left on site, checklists, Stockroom checkouts), today or yesterday. No prices."
+  "notes": "Weekly summary for admins: jobs finished, hours and anyone over 44 h, materials checked out, incidents and damage, trucks and tools needing attention, and what's coming up. Last week or this week so far; ready every Monday in Needs attention."
 }

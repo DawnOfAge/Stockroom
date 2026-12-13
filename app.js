@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 208; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 209; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12778,6 +12778,7 @@ function attentionItems() {
     else if (st.length) a.push({ text: `${st.length} stages sent out are ready for review`, cls: "out", go: () => { const x = rv.sort((p, q) => num(p.doneAt) - num(q.doneAt))[0]; S.nfTarget = { id: x.stageId, jobId: x.jobId }; go("newfeature"); } }); }
   if (isAdmin()) { maRefreshSoon(); const m = S.ma, nO = m ? m.rows.filter((r) => r.order).length : 0, nL = m ? m.rows.filter((r) => r.toLoad && !r.order).length : 0;
     if (nO || nL) a.push({ cls: nO ? "out" : "low", text: `Next ${MA_DAYS} days: ${[nO ? `${nO} material${nO === 1 ? "" : "s"} to order` : "", nL ? `${nL} to load on trucks` : ""].filter(Boolean).join(" · ")}`, go: openMatsAhead }); }
+  if (isAdmin() && keyDate(dayKey()).getDay() === 1) a.push({ cls: "acc", text: "Last week's summary is ready", go: () => openWeekSum() });
   if (isAdmin()) { const ds = daySum(dayKey()), en = ds.jobs.filter((j) => j.ended).length, go_ = ds.jobs.filter((j) => j.started && !j.ended).length;
     if (en || ds.aars.length) a.push({ cls: "acc", text: `Today's summary: ${en} ended${go_ ? ` · ${go_} still going` : ""}${ds.aars.length ? ` · ${ds.aars.length} report${ds.aars.length === 1 ? "" : "s"}` : ""}`, go: () => openDaySum() }); }
   { const lw = asgLocWarns(); if (lw.length === 1) a.push({ cls: "out", text: `Locate: ${lw[0].a.title}${lw[0].a.jobNumber ? " · Job " + lw[0].a.jobNumber : ""} · ${lw[0].why}`, go: openLocWarns });
@@ -13571,7 +13572,7 @@ function asgAdminPanel() {
   return h("section", { class: "sj-card asg-admin" },
     h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments you add here"), h("button", { class: "primary", type: "button", onclick: () => openAsgForm(null) }, "+ New assignment")),
     h("p", { class: "note", text: "Give work to one person (anyone, labourers too) or to a crew. They see it on their phone under Assignments: the date, job, address, what to do, line items and files. Never prices." }),
-    h("div", { class: "actions ds-btns" }, h("button", { class: "secondary", type: "button", onclick: openMatsAhead }, `Materials for the next ${MA_DAYS} days`), h("button", { class: "secondary", type: "button", onclick: () => openDaySum() }, "Today's summary")),
+    h("div", { class: "actions ds-btns" }, h("button", { class: "secondary", type: "button", onclick: openMatsAhead }, `Materials for the next ${MA_DAYS} days`), h("button", { class: "secondary", type: "button", onclick: () => openDaySum() }, "Today's summary"), h("button", { class: "secondary", type: "button", onclick: () => openWeekSum() }, "Weekly summary")),
     mine.length ? h("div", { class: "chips" }, ...[["open", "Open"], ["review", "To review"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgAdmF = k; render(); } }, l, el("span", "n", String(sets[k].length))))) : null,
     mine.length ? (sets[f].length ? h("div", { class: "rows" }, ...sets[f].map((a) => { const t = ASG_TAG[a.status] || ["", a.status];
       return h("button", { class: "row cl-hrow", type: "button", onclick: () => asgAdminSheet(a) }, h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`),
@@ -13695,6 +13696,73 @@ function openDaySum(d) {
       el("div", "t1", [c.foremanName, c.truckName || c.crewName].filter(Boolean).join(" · ")), el("div", "t2", [fmtClock(c.at), c.jobName].filter(Boolean).join(" · ")),
       h("div", { class: "t2", "data-notr": "" , text: (c.lines || []).map((l) => `${fmtQty(l.qty)} ${l.unit || ""} ${l.name}`.replace(/\s+/g, " ")).join(", ") }))))) : h("p", { class: "note", text: "Nothing checked out." }),
     h("p", { class: "note", text: "Photos and checklist answers are on each job: tap Open." }),
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+// v209: the week in one page (admins): jobs finished, hours and overtime, materials checked out, safety and damage,
+// trucks and tools that need attention, and what's coming up. Last week, or this week so far.
+const WK_OT = 44;   // weekly hours before overtime (Ontario's usual rule)
+async function openWeekSum(ws) {
+  const thisWk = weekOf(dayKey()); ws = ws || addDays(thisWk, -7);
+  const we = addDays(ws, 6), inK = (k) => !!k && k >= ws && k <= we, inT = (t) => !!t && inK(dayKey(new Date(t)));
+  const title = ws === thisWk ? "This week so far" : `Week of ${fmtDay(ws)}`;
+  openSheet([h("h2", { text: title }), h("p", { class: "note", text: "Adding up…" })]);
+  let outs = [];
+  try { const [a, b] = [keyDate(ws), keyDate(addDays(we, 1))].map((d) => { d.setHours(0, 0, 0, 0); return d.getTime(); });
+    outs = (await fb.getDocs(fb.query(col("checkouts"), fb.where("at", ">=", a), fb.where("at", "<", b)))).docs.map((d) => d.data()); }
+  catch (e) { console.warn(e); outs = (S.checkouts || []).filter((c) => inT(c.at)); }
+  // Jobs
+  const fin = S.asg.filter((a) => (a.status === "done" || a.status === "approved") && inT(a.doneAt)).sort((x, y) => x.doneAt - y.doneAt);
+  const finJobs = fin.filter((a) => a.source !== "jobber" || a.endKind === "final"), jbDays = fin.filter((a) => a.source === "jobber" && a.endKind !== "final").length;
+  const open = S.asg.filter(asgOpen), startedOpen = open.filter((a) => a.status === "started").length;
+  const aars = (S.aars || []).filter((r) => inK(r.day)), equip = aars.filter((r) => r.equipLeft);
+  // Hours (from punches)
+  const tot = new Map(); (S.punches || []).filter((p) => inK(p.date)).forEach((p) => { const t = tot.get(p.uid) || { name: p.name || "?", min: 0, days: new Set(), late: 0 };
+    t.min += tcWorked(p) || 0; t.days.add(p.date); if (p.late) t.late++; tot.set(p.uid, t); });
+  const people = [...tot.values()].sort((x, y) => y.min - x.min), allMin = people.reduce((n, t) => n + t.min, 0), over = people.filter((t) => t.min > WK_OT * 60);
+  // Materials
+  const items = new Map(); outs.forEach((c) => (c.lines || []).forEach((l) => { const k = (l.itemId || l.name) + "|" + (l.unit || ""); const x = items.get(k) || { name: l.name, unit: l.unit || "", qty: 0 }; x.qty += num(l.qty); items.set(k, x); }));
+  const top = [...items.values()].sort((x, y) => y.qty - x.qty), value = outs.reduce((n, c) => n + num(c.totalCost), 0);
+  // Safety and problems
+  const irs = (S.incidents || []).filter((r) => inT(r.createdAt)), drs = (S.damages || []).filter((r) => inT(r.createdAt)), cos = (S.cos || []).filter((c) => inT(c.createdAt));
+  const flagged = (S.ckRuns || []).filter((r) => r.status === "complete" && r.alert && inT(r.completedAt || r.updatedAt || r.createdAt)).length;
+  // Trucks and tools (right now)
+  const svc = S.trucks.filter((t) => t.active !== false && (() => { const st = truckServiceState(t); return st && (st.state === "overdue" || st.state === "due"); })());
+  const rep = (S.e1s || []).filter((f) => f.kind === "repair" && f.status === "open").length, defects = (S.ccs || []).filter(ccNeedsFix).length;
+  const dmgTools = damagedCount(), lateTools = (S.tools || []).filter(isOverdue).length;
+  // Coming up
+  const next7 = S.asg.filter((a) => asgOpen(a) && a.date && a.date > dayKey() && a.date <= addDays(dayKey(), 7)).length, lw = asgLocWarns();
+  if (!S.ma || Date.now() - S.ma.at > 300000) { try { await maCompute(); } catch (e) { console.warn(e); } }
+  const mOrder = S.ma ? S.ma.rows.filter((r) => r.order).length : 0;
+
+  const tile = (k, v, cls) => h("div", { class: "ds-tile" + (cls ? " " + cls : "") }, el("div", "v", String(v)), el("div", "k", k));
+  const hrs = (m) => `${Math.round(m / 6) / 10} h`;
+  const line = (txt, cls) => h("div", { class: "row" + (cls ? " " + cls : "") }, h("div", { class: "grow" }, el("div", "t1", txt)));
+  const sec = (t, kids) => [el("div", "section-title", t), ...kids];
+  const none = (t) => h("p", { class: "note", text: t });
+  openSheet([h("h2", { text: title }), el("p", "t2", `${fmtDay(ws)} – ${fmtDay(we)}`),
+    h("div", { class: "seg ds-day" }, ...[[addDays(thisWk, -7), "Last week"], [thisWk, "This week so far"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(k === ws), onclick: () => openWeekSum(k) }, l))),
+    h("div", { class: "ds-tiles" }, tile("Jobs finished", finJobs.length, "ok"), tile("Hours worked", Math.round(allMin / 60)), tile(`Over ${WK_OT} h`, over.length, over.length ? "out" : ""),
+      tile("Checkouts", outs.length), tile("Incidents", irs.length, irs.length ? "out" : ""), tile("Damage reports", drs.length, drs.length ? "out" : "")),
+    ...sec("Jobs", [finJobs.length ? h("div", { class: "rows" }, ...finJobs.map((a) => h("button", { class: "row cl-hrow", type: "button", onclick: () => { closeSheet(); asgAdminSheet(a); } },
+        h("span", { class: "sds-row-main" }, el("b", null, `${a.title || "Assignment"}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("small", null, [a.assigneeName, fmtDay(dayKey(new Date(a.doneAt)))].filter(Boolean).join(" · "))), el("span", "chev", "›")))) : none("No jobs finished."),
+      el("p", "t2", [`${open.length} still open (${startedOpen} started)`, jbDays ? `${jbDays} Jobber day${jbDays === 1 ? "" : "s"} ended, job continues` : "", `${aars.length} After Action Report${aars.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ")),
+      equip.length ? h("p", { class: "ds-warn" }, `Equipment left on site: ${equip.map((r) => `${r.equipText || "yes"} (#${r.jobNumber || "?"})`).join(", ")}`) : null]),
+    ...sec("Hours", [people.length ? h("div", { class: "rows" }, ...people.map((t) => h("div", { class: "row" + (t.min > WK_OT * 60 ? " ws-over" : "") }, h("div", { class: "grow" }, el("div", "t1", t.name),
+        el("div", "t2", [`${t.days.size} day${t.days.size === 1 ? "" : "s"}`, t.late ? `${t.late} late` : "", t.min > WK_OT * 60 ? `${hrs(t.min - WK_OT * 60)} over ${WK_OT} h` : ""].filter(Boolean).join(" · "))), el("b", "ws-hrs", hrs(t.min))))) : none("No punches this week."),
+      people.length ? el("p", "t2", `Total ${hrs(allMin)}. Overtime here means over ${WK_OT} hours in the week (Ontario's usual rule); check your own agreements.`) : null]),
+    ...sec("Materials", [outs.length ? el("p", "t2", `${outs.length} checkout${outs.length === 1 ? "" : "s"} · value ${money(value)}`) : none("Nothing checked out."),
+      top.length ? h("div", { class: "rows" }, ...top.slice(0, 8).map((x) => line(`${fmtQty(x.qty)} ${x.unit} ${x.name}`.replace(/\s+/g, " ")))) : null, top.length > 8 ? el("p", "t2", `and ${top.length - 8} more`) : null]),
+    ...sec("Safety and problems", [irs.length || drs.length || cos.length || flagged ? h("div", { class: "rows" },
+        ...irs.map((r) => line(`${(IR_KIND[r.kind] || ["", "Incident"])[1]} · ${irWhere(r)} · ${r.createdByName || ""}`, "asg-mat-short")),
+        ...drs.map((r) => line(`Damage · ${coJob(r)} · ${r.createdByName || ""}`, "asg-mat-short")),
+        cos.length ? line(`${cos.length} change order request${cos.length === 1 ? "" : "s"}`) : null, flagged ? line(`${flagged} checklist${flagged === 1 ? "" : "s"} with flagged answers`) : null) : none("No incidents, damage or change orders.")]),
+    ...sec("Trucks and tools (now)", [svc.length || rep || defects || dmgTools || lateTools ? h("div", { class: "rows" },
+        svc.length ? line(`${svc.length} truck${svc.length === 1 ? " needs" : "s need"} service: ${svc.map((t) => t.name).join(", ")}`, "ma-load") : null,
+        rep ? line(`${rep} open repair${rep === 1 ? "" : "s"} (E1)`, "ma-load") : null, defects ? line(`${defects} circle check${defects === 1 ? "" : "s"} with defects`, "ma-load") : null,
+        dmgTools ? line(`${dmgTools} tool${dmgTools === 1 ? "" : "s"} damaged`, "ma-load") : null, lateTools ? line(`${lateTools} tool${lateTools === 1 ? "" : "s"} overdue`, "ma-load") : null) : none("Nothing needs attention.")]),
+    ...sec("Coming up", [h("div", { class: "rows" }, line(`${next7} job${next7 === 1 ? "" : "s"} in the next 7 days`),
+        lw.length ? h("button", { class: "row cl-hrow asg-mat-short", type: "button", onclick: openLocWarns }, h("span", { class: "sds-row-main" }, el("b", null, `${lw.length} with a locate problem`)), el("span", "chev", "›")) : null,
+        mOrder ? h("button", { class: "row cl-hrow asg-mat-short", type: "button", onclick: openMatsAhead }, h("span", { class: "sds-row-main" }, el("b", null, `${mOrder} material${mOrder === 1 ? "" : "s"} to order for the next ${MA_DAYS} days`)), el("span", "chev", "›")) : null)]),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
 }
 function asgAdminSheet(a) {
