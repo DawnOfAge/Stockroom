@@ -1,5 +1,5 @@
 {
-  "version": 217,
+  "version": 218,
   "date": "2026-12-13",
-  "notes": "Opening the app no longer flashes the language page: while it checks who's signed in you just see the logo and a small spinner, and the English / Français / Español choice only shows on the sign-in screen (it's still under your name once you're in). Some tidying behind the scenes."
+  "notes": "In an assignment, tapping the orange + now opens the Onsite Tools right above it, with the screen behind frosted over. Tap a tool to open it, or tap the + (now an ×) or anywhere else to close."
 }

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 217; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 218; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -572,27 +572,43 @@ async function go(v) {
 const osFabOk = () => !!S.me && !isSub() && !isTemp() && S.view === "asg" && !!S.asgId && S.asg.some((x) => x.id === S.asgId);
 function osFabSync() {
   const b = $("osFab"); if (!b) return; const on = osFabOk(); b.hidden = !on; document.body.classList.toggle("os-fab-on", on);
+  if (!on) osDialClose();
   const nav = document.querySelector("nav.tabs"), r = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect() : null;
   document.body.classList.toggle("has-tabs", !!(r && r.height && r.top > innerHeight / 2));
 }
 addEventListener("resize", () => { if (S.me) osFabSync(); });
+// v218: the + opens the options right above it, over a frosted screen, instead of a sheet.
+function osDialClose() {
+  const d = document.querySelector(".os-dial"); if (!d) return;
+  d.remove(); document.body.classList.remove("os-dial-on");
+  const b = $("osFab"); if (b) { b.classList.remove("open"); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-label", "Onsite Tools"); }
+  removeEventListener("keydown", osDialKey);
+}
+function osDialKey(e) { if (e.key === "Escape") { osDialClose(); $("osFab").focus(); } }
 function openOsQuick() {
+  if (document.querySelector(".os-dial")) return osDialClose();
   // On an assignment, a foreman's reports are filed on that job, like the Onsite Tools card there.
   const a = S.view === "asg" && S.asgId && (isForemanA() || isAdmin()) ? S.asg.find((x) => x.id === S.asgId && x.source !== "jobber") : null, onJob = a && !asgPv();
   const isFore = S.me && S.me.role === "foreman";
-  const item = (icon, name, desc, fn) => h("button", { class: "osq-b", type: "button", onclick: () => { closeSheet(); fn(); } }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", {}, el("b", null, name), el("small", null, desc)));
-  openSheet([h("h2", { text: "Onsite Tools" }), onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
-    h("div", { class: "osq" },
-      a && !asgPv() && asgOpen(a) && asgMissing(a).length ? item("trucks", "Auto stock", srFor(a) ? "Update what you sent the restocker" : "Send the restocker what's missing for this job", () => openAutoStock(a)) : null,
-      ccoOk() ? item("changeorder", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
-      item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
-      item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
-      item("damage", "Report damage", "Something got damaged at a job", () => onJob ? osFormFor(a, "dr") : openDamageForm()),
-      isOversee() ? item("inspect", "Jobsite inspection", jiDraft() ? "Carry on with the one in progress" : "Go through the list with the foreman", jiStart) : null,
-      isFore || isFM() ? item("e1", "E1 maintenance form", "A truck, trailer or machine needs a repair", openE1Pick) : null,
-      isFore ? item("safety", "Safety Data Sheets", "Hazards, PPE and first aid by product", openSafety) : null,
-      item("faq", "Technician FAQ", "Answers from the office", openFaq)),
-    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"), h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); go("onsite"); } }, "All Onsite Tools"))]);
+  const item = (icon, name, desc, fn) => h("button", { class: "osq-b", type: "button", onclick: () => { osDialClose(); fn(); } }, h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", {}, el("b", null, name), el("small", null, desc)));
+  const list = h("div", { class: "os-dial-list", role: "menu", "aria-label": "Onsite Tools" },
+    onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
+    a && !asgPv() && asgOpen(a) && asgMissing(a).length ? item("trucks", "Auto stock", srFor(a) ? "Update what you sent the restocker" : "Send the restocker what's missing for this job", () => openAutoStock(a)) : null,
+    ccoOk() ? item("changeorder", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
+    item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
+    item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
+    item("damage", "Report damage", "Something got damaged at a job", () => onJob ? osFormFor(a, "dr") : openDamageForm()),
+    isOversee() ? item("inspect", "Jobsite inspection", jiDraft() ? "Carry on with the one in progress" : "Go through the list with the foreman", jiStart) : null,
+    isFore || isFM() ? item("e1", "E1 maintenance form", "A truck, trailer or machine needs a repair", openE1Pick) : null,
+    isFore ? item("safety", "Safety Data Sheets", "Hazards, PPE and first aid by product", openSafety) : null,
+    item("faq", "Technician FAQ", "Answers from the office", openFaq),
+    item("onsite", "All Onsite Tools", "Everything in one place", () => go("onsite")));
+  [...list.querySelectorAll(".osq-b")].forEach((x, i, all) => { x.setAttribute("role", "menuitem"); x.style.setProperty("--i", all.length - 1 - i); });
+  const dial = h("div", { class: "os-dial", onclick: (e) => { if (e.target === dial) osDialClose(); } }, list);
+  document.body.append(dial); document.body.classList.add("os-dial-on"); list.scrollTop = list.scrollHeight;
+  const fab = $("osFab"); fab.classList.add("open"); fab.setAttribute("aria-expanded", "true"); fab.setAttribute("aria-label", "Close");
+  addEventListener("keydown", osDialKey);
+  const first = list.querySelector(".osq-b:last-of-type"); if (first) first.focus({ preventScroll: true });
 }
 $("osFab").addEventListener("click", openOsQuick);
 
