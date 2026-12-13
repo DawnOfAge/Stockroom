@@ -1,5 +1,5 @@
 {
-  "version": 218,
+  "version": 219,
   "date": "2026-12-13",
-  "notes": "In an assignment, tapping the orange + now opens the Onsite Tools right above it, with the screen behind frosted over. Tap a tool to open it, or tap the + (now an ×) or anywhere else to close."
+  "notes": "The Onsite Tools options that pop up from the orange + are now see-through: just the icons and names over the frosted screen, no white boxes."
 }
