@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 209; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 210; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -181,28 +181,55 @@ function addLog(batch, entry) { batch.set(newRef("log"), entry); }
 /* ================================================================
    Gate: setup needed / first admin / sign in / disabled
    ================================================================ */
-/* Accounts made with Employees › Create sign-ins start on this password. Whoever signs in with it must pick their own before using the app. */
+/* v210: a new account gets a random first password (genPass), shown once to the admin who made it, and mustChangePass on
+   its profile, so the person has to pick their own the first time they sign in, on any phone. Accounts made before v210
+   with Create sign-ins started on 123456 (START_PASS); signing in with it still asks for a new one. */
 const START_PASS = "123456", MUST_CHANGE_KEY = "stockroom.mustChangePass";
-function mustChangePass() { try { const u = localStorage.getItem(MUST_CHANGE_KEY); return !!u && !!S.me && cleanUsername(S.me.username || "") === u; } catch (e) { return false; } }
+const PASS_ABC = "abcdefghjkmnpqrstuvwxyz23456789";   // no 0/o, 1/l/i: easy to read out and type on a phone
+function genPass() {
+  const out = [], buf = new Uint32Array(10); crypto.getRandomValues(buf);
+  for (const n of buf) out.push(PASS_ABC[n % PASS_ABC.length]);   // 31 letters: the tiny modulo bias doesn't matter here
+  return out.slice(0, 5).join("") + "-" + out.slice(5).join("");
+}
+let signInPass = null;   // the password just typed on the sign-in screen, kept in memory only, to check the new one differs
+function mustChangePass() {
+  if (S.me && S.me.mustChangePass === true) return true;
+  try { const u = localStorage.getItem(MUST_CHANGE_KEY); return !!u && !!S.me && cleanUsername(S.me.username || "") === u; } catch (e) { return false; }
+}
 function gateNewPassword() {
   const err = h("div", { class: "error", hidden: true });
   const a = h("input", { type: "password", id: "np-1", autocomplete: "new-password" }), b = h("input", { type: "password", id: "np-2", autocomplete: "new-password" });
+  // After a while (or reopening the app) Firebase wants the old password again before it changes it.
+  const old = signInPass == null ? h("input", { type: "password", id: "np-0", autocomplete: "current-password" }) : null;
   const form = h("form", { novalidate: true },
-    h("label", {}, "New password", a, h("span", { class: "hint", text: "At least 6 characters, and not 123456." })), h("label", {}, "Type it again", b), err,
+    old ? h("label", {}, "Password you were given", old) : null,
+    h("label", {}, "New password", a, h("span", { class: "hint", text: "At least 8 characters. Not the one you were given." })), h("label", {}, "Type it again", b), err,
     h("button", { class: "primary", type: "submit", id: "np-submit" }, "Save and continue"),
     h("button", { class: "linkish", type: "button", onclick: () => signOutClean() }, "Sign out"));
   form.addEventListener("submit", async (e) => {
     e.preventDefault(); err.hidden = true;
     const fail = (t) => { err.textContent = t; err.hidden = false; $("np-submit").disabled = false; };
-    if (a.value.length < 6) return fail("Use at least 6 characters.");
-    if (a.value === START_PASS) return fail("Pick something other than the starting password.");
+    const given = old ? old.value : signInPass;
+    if (old && !old.value) return fail("Enter the password you were given.");
+    if (a.value.length < 8) return fail("Use at least 8 characters.");
+    if (a.value === START_PASS || a.value === given) return fail("Pick something other than the password you were given.");
     if (a.value !== b.value) return fail("The two passwords don't match.");
     $("np-submit").disabled = true;
-    try { await fb.updatePassword(auth.currentUser, a.value); try { localStorage.removeItem(MUST_CHANGE_KEY); } catch (x) {} toast("Password saved"); showApp(); }
-    catch (ex) { if (String(ex.code || "").includes("recent-login")) { fail("For safety, sign in again with 123456, then set your new password."); setTimeout(() => signOutClean(), 2500); } else fail(errText(ex)); }
+    try {
+      if (old) await fb.reauthenticateWithCredential(auth.currentUser, fb.EmailAuthProvider.credential(auth.currentUser.email, old.value));
+      await fb.updatePassword(auth.currentUser, a.value);
+    } catch (ex) {
+      const c = String(ex.code || "");
+      if (c.includes("recent-login")) { signInPass = null; gateNewPassword(); return; }   // ask for the given password, then try again
+      return fail(c.includes("wrong-password") || c.includes("invalid-credential") ? "That isn't the password you were given." : errText(ex));
+    }
+    signInPass = null; try { localStorage.removeItem(MUST_CHANGE_KEY); } catch (x) {}
+    // The password is changed; clearing the flag only stops this screen coming back. If it fails, it's retried next time.
+    if (S.me.mustChangePass === true) { try { await fb.updateDoc(ref("users", S.user.uid), { mustChangePass: false, passChangedAt: Date.now() }); S.me.mustChangePass = false; } catch (x) { console.warn("mustChangePass", x); S.me.mustChangePass = false; } }
+    toast("Password saved"); showApp();
   });
-  showGate([h("h1", { text: "Choose your password" }), h("p", { class: "lead", text: `Hi ${String(S.me.name || "").split(" ")[0]}. You signed in with the starting password. Pick your own to continue.` }), form]);
-  setTimeout(() => a.focus(), 50);
+  showGate([h("h1", { text: "Choose your password" }), h("p", { class: "lead", text: `Hi ${String(S.me.name || "").split(" ")[0]}. You signed in with the password you were given. Pick your own to continue. Only you will know it.` }), form]);
+  setTimeout(() => (old || a).focus(), 50);
 }
 function showGate(content) {
   $("app").hidden = true; $("gate").hidden = false;
@@ -245,6 +272,7 @@ function gateSignIn() {
       await fb.setPersistence(auth, remember ? fb.browserLocalPersistence : fb.browserSessionPersistence);
       try { sessionStorage.setItem("stockroom.justSignedIn", "1"); } catch (e) {}
       await fb.signInWithEmailAndPassword(auth, toEmail(u), p);
+      signInPass = p;
       try { if (p === START_PASS) localStorage.setItem(MUST_CHANGE_KEY, cleanUsername(u)); else localStorage.removeItem(MUST_CHANGE_KEY); } catch (e) {}
       prefs.set("remember", remember ? "1" : "0");
       if (remember) prefs.set("username", u); else prefs.del("username");
@@ -1621,6 +1649,7 @@ function adminUsers(box) {
       rows.append(h("button", { class: "row", type: "button", onclick: () => openUserForm(u) },
         h("div", { class: "grow" }, el("div", "t1", u.name + (u.id === S.user.uid ? " (you)" : "")), el("div", "t2", `@${u.username}${crew ? " · " + crew.name : ""}`)),
         emp && emp.payRate != null ? el("span", "tag acc", money(emp.payRate) + "/hr") : el("span", "tag", "No pay set"),
+        u.active && u.mustChangePass === true ? el("span", "tag low", "Hasn't signed in yet") : null,
         u.active ? null : el("span", "tag out", "Off")));
     });
     box.append(rows);
@@ -1661,7 +1690,9 @@ function openUserForm(u) {
     h("label", { class: "full" }, "Name", h("input", { id: "u-name", value: u ? u.name : "", placeholder: "First and last name" })),
     u ? h("label", { class: "full" }, "Username", h("input", { value: u.username, disabled: true }))
       : h("label", { class: "full" }, "Username", h("input", { id: "u-user", autocapitalize: "none", autocorrect: "off", spellcheck: "false", placeholder: "e.g. mike.r" }), h("span", { class: "hint", text: "They sign in with this. Letters, numbers, dots." })),
-    u ? null : h("label", { class: "full" }, "Starting password", h("input", { id: "u-pass", type: "text", autocomplete: "off", placeholder: "At least 6 characters" }), h("span", { class: "hint", text: "Give this to them. They can change it under their account." })),
+    u ? null : h("label", { class: "full" }, "First password", h("div", { class: "np-gen" }, h("input", { id: "u-pass", type: "text", autocomplete: "off", readonly: "", "data-notr": "", value: genPass() }),
+        h("button", { class: "secondary", type: "button", onclick: () => { $("u-pass").value = genPass(); } }, "New one")),
+      h("span", { class: "hint", text: "Made at random. You'll see it once more after adding them. They have to choose their own the first time they sign in." })),
     h("label", {}, "Role", h("select", { id: "u-role", disabled: self }, ...Object.entries(ROLE_LABEL).map(([k, l]) => h("option", { value: k, selected: u ? u.role === k : k === "foreman" }, l)))),
     h("label", {}, "Crew", h("select", { id: "u-crew" }, h("option", { value: "" }, "None"), ...crews.map((c) => h("option", { value: c.id, selected: u && u.crewId === c.id }, c.name)))),
     u && !self ? h("label", { class: "check full" }, h("input", { id: "u-active", type: "checkbox", checked: u.active }), "Can sign in") : null,
@@ -1688,11 +1719,11 @@ function openUserForm(u) {
     const username = cleanUsername($("u-user").value), pass = $("u-pass").value;
     if (!username) { err.textContent = "Enter a username."; err.hidden = false; return; }
     if (S.users.some((x) => x.username === username)) { err.textContent = "That username is already taken."; err.hidden = false; return; }
-    if (pass.length < 6) { err.textContent = "Use a password with at least 6 characters."; err.hidden = false; return; }
+    if (pass.length < 8) { err.textContent = "Tap New one to make a password."; err.hidden = false; return; }
     if (navigator.onLine === false) { err.textContent = "Adding people needs a connection."; err.hidden = false; return; }
     save.disabled = true; save.textContent = "Adding…";
-    try { const emp = await createPerson({ name, username, pass, role, crewId }); closeSheet();
-      toast(`Added ${name}. Username: ${username}` + (emp === "created" ? ". Employee record created" : emp === "matched" ? ". Linked to their employee record" : emp === "failed" ? ". Couldn't make their employee record: use Add from app accounts in Employees" : ""), 5000); }
+    try { const emp = await createPerson({ name, username, pass, role, crewId });
+      showNewSignIns([{ name, username, pass }], emp === "created" ? "Employee record created." : emp === "matched" ? "Linked to their employee record." : emp === "failed" ? "Couldn't make their employee record: use Add from app accounts in Employees." : ""); }
     catch (e) { err.textContent = errText(e); err.hidden = false; save.disabled = false; save.textContent = "Add person"; }
   };
   const payBox = u ? (() => { const emp = empForUser(u);
@@ -1710,10 +1741,21 @@ async function createPerson({ name, username, pass, role, crewId }) {
     const sAuth = fb.initializeAuth(sec, { persistence: fb.inMemoryPersistence });
     if (EMU) fb.connectAuthEmulator(sAuth, "http://127.0.0.1:9099", { disableWarnings: true });
     const cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(username), pass);
-    await fb.setDoc(ref("users", cred.user.uid), { name, username, role, crewId, active: true, createdAt: Date.now(), createdBy: S.user.uid });
+    await fb.setDoc(ref("users", cred.user.uid), { name, username, role, crewId, active: true, mustChangePass: true, createdAt: Date.now(), createdBy: S.user.uid });
     await fb.signOut(sAuth);
     return await linkNewPersonToEmployee(cred.user.uid, { name, role, crewId });
   } finally { fb.deleteApp(sec).catch(() => {}); }
+}
+/* v210: the new sign-ins, shown once. The passwords aren't saved anywhere: copy or share them now. */
+function showNewSignIns(list, extra) {
+  const text = list.map((x) => `${x.name}\nUsername: ${x.username}\nPassword: ${x.pass}`).join("\n\n") + "\n\nSign in to ProCore Toolkit. You'll choose your own password the first time.";
+  const copy = h("button", { class: "secondary", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; } catch (e) { toast("Couldn't copy. Write them down instead."); } } }, list.length > 1 ? "Copy all" : "Copy");
+  const share = navigator.share ? h("button", { class: "secondary", type: "button", onclick: () => navigator.share({ text }).catch(() => {}) }, "Share") : null;
+  openSheet([h("h2", { text: list.length > 1 ? `${list.length} sign-ins ready` : `${list[0].name} is added` }),
+    h("p", { class: "note", text: "Give each person their username and first password. This is the only time you'll see the password: it isn't saved anywhere. The first time they sign in, they have to choose their own." }), extra ? h("p", { class: "note", text: extra }) : null,
+    h("div", { class: "rows np-list" }, ...list.map((x) => h("div", { class: "row" }, h("span", { class: "sds-row-main" }, el("b", null, x.name),
+      h("small", { "data-notr": "" }, "@" + x.username), h("code", { class: "np-pass", "data-notr": "" }, x.pass))))),
+    h("div", { class: "actions" }, copy, share, h("button", { class: "primary", type: "button", onclick: () => { closeSheet(); render(); } }, "Done"))]);
 }
 /* Every new account (except subcontractors) gets an Employees record, linked to it. An unlinked record with the same name is
    used instead of making a second one. Never blocks the account: if this fails, the "Add from app accounts" button still works. */
@@ -5797,7 +5839,7 @@ function renderEmployees(view) {
   draw();
 }
 /* Employees › Create sign-ins: an app account for every current employee without one. Foreman, username = first name + last initial,
-   password 123456 (they must change it the first time they sign in), crew copied from the employee record, and linked both ways. */
+   a random first password, v210 (they must change it the first time they sign in), crew copied from the employee record, and linked both ways. */
 function empUsername(name, taken) {
   const parts = String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\(.*?\)/g, " ").trim().split(/\s+/).filter(Boolean);
   const base = cleanUsername((parts[0] || "user") + (parts.length > 1 ? parts[parts.length - 1][0] : "")) || "user";
@@ -5822,23 +5864,25 @@ function openCreateSignIns() {
         try {
           let cred = null;
           for (let tries = 0; tries < 5 && !cred; tries++) {
-            try { cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(x.username), START_PASS); }
+            try { cred = await fb.createUserWithEmailAndPassword(sAuth, toEmail(x.username), x.pass || (x.pass = genPass())); }
             catch (ex) { if (String(ex.code || "").includes("email-already-in-use")) { x.username = empUsername(x.e.name, taken); continue; } throw ex; }
           }
           if (!cred) throw new Error("No free username");
-          await fb.setDoc(ref("users", cred.user.uid), { name: x.e.name, username: x.username, role: "foreman", crewId: x.e.crewId || "", active: true, createdAt: Date.now(), createdBy: S.user.uid });
+          await fb.setDoc(ref("users", cred.user.uid), { name: x.e.name, username: x.username, role: "foreman", crewId: x.e.crewId || "", active: true, mustChangePass: true, createdAt: Date.now(), createdBy: S.user.uid });
           await fb.updateDoc(ref("employees", x.e.id), { userUid: cred.user.uid, updatedAt: Date.now() });
           await fb.signOut(sAuth).catch(() => {});
-          x.st.textContent = "@" + x.username; x.st.className = "tag ok"; ok++;
+          x.st.textContent = "@" + x.username; x.st.className = "tag ok"; x.done = true; ok++;
         } catch (ex) { x.st.textContent = "Failed"; x.st.className = "tag out"; bad.push(`${x.e.name}: ${errText(ex)}`); }
       }
     } finally { fb.deleteApp(sec).catch(() => {}); }
     toast(`${ok} sign-in${ok === 1 ? "" : "s"} created`, 4000);
     if (bad.length) { err.textContent = bad.join("\n"); err.hidden = false; }
-    go.textContent = "Done"; go.disabled = false; go.onclick = () => { closeSheet(); render(); };
+    const made = list.filter((x) => x.done).map((x) => ({ name: x.e.name, username: x.username, pass: x.pass }));
+    if (made.length && !bad.length) { showNewSignIns(made); return; }
+    go.textContent = made.length ? "See their passwords" : "Done"; go.disabled = false; go.onclick = () => { if (made.length) showNewSignIns(made); else { closeSheet(); render(); } };
   };
   openSheet([h("h2", { text: "Create sign-ins" }),
-    h("p", { class: "note", text: `An app account for each current employee without one: role Foreman, their crew from Employees, and the starting password ${START_PASS}. The first time they sign in, the app makes them choose their own password. Change anyone's role afterwards in App accounts.` }),
+    h("p", { class: "note", text: `An app account for each current employee without one: role Foreman, their crew from Employees, and a random first password for each (you'll see them all once, when it's done). The first time they sign in, the app makes them choose their own password. Change anyone's role afterwards in App accounts.` }),
     rows, err, h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), go)]);
 }
 function exportEmployees() {

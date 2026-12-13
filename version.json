@@ -1,5 +1,5 @@
 {
-  "version": 209,
+  "version": 210,
   "date": "2026-12-13",
-  "notes": "Weekly summary for admins: jobs finished, hours and anyone over 44 h, materials checked out, incidents and damage, trucks and tools needing attention, and what's coming up. Last week or this week so far; ready every Monday in Needs attention."
+  "notes": "New accounts get a random first password, shown once to the admin who made them. The first time the person signs in, on any phone, they have to choose their own password."
 }

@@ -1,4 +1,4 @@
-// stockroom-rules v123: check this line in the Firebase console to see which version is live.
+// stockroom-rules v124: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -63,6 +63,10 @@ service cloud.firestore {
       allow update: if self() && uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'photoAt'])
         && (request.resource.data.photo == null || (request.resource.data.photo is string && request.resource.data.photo.size() < 120000));
+      // v124: after choosing their own password, a new person clears their own "must change password" flag (and nothing else).
+      allow update: if inApp() && uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePass', 'passChangedAt'])
+        && request.resource.data.mustChangePass == false && request.resource.data.passChangedAt is int;
       // Everyone (subcontractors and temps too) can pick the app's language for their own account (v141).
       allow update: if inApp() && uid == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lang'])
