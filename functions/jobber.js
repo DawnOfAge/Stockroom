@@ -344,10 +344,10 @@ module.exports = function makeJobber({ db, TZ, getAuth, ID, SECRET }) {
     })();
     try { return await syncing; } finally { syncing = null; }
   }
-  // The 30-minute job: quietly does nothing until Jobber is connected, or when it's switched off.
+  // The 30-minute job: quietly does nothing until an admin switches it on and Jobber is connected.
   async function autoSync() {
     const st = (await db.collection("wfSchedSettings").doc("main").get()).data() || {};
-    if (st.autoSync === false) return { skipped: "off" };
+    if (st.autoSync !== true) return { skipped: "off" };   // off until an admin turns it on (Scheduler settings)
     const t = (await authRef.get()).data();
     if (!val(ID) || !val(SECRET) || !t || !t.refresh) return { skipped: "notconnected" };
     return syncSchedule("auto");

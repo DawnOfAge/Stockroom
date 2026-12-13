@@ -1,5 +1,5 @@
 {
-  "version": 211,
+  "version": 212,
   "date": "2026-12-13",
-  "notes": "Job Scheduling is ready for Jobber: once Jobber is connected, the board fills from your Jobber visits every 30 minutes, and anything that doesn't match is listed under Needs a look. A To schedule list shows open jobs that aren't on the board yet. Foremen's home page is simpler: the Stockroom, Messages, Checklists, Onsite Tools and Job Scheduling are no longer listed for them (the message button at the top stays)."
+  "notes": "Job Scheduling: each booked day in the next two weeks now shows a readiness light for admins (locate, materials, who's off, the truck, trailers and machines); tap the day to see what's missing. Jobs waiting to be scheduled have Find a spot, which lists the first free days for each crew. Reading from Jobber every 30 minutes now stays off until an admin turns it on in Scheduler settings."
 }

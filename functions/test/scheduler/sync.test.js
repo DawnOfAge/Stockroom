@@ -137,6 +137,8 @@ const resetThrottle=()=>db.doc('wfSchedSync/status').set({at:0},{merge:true});
   // ---- the 30-minute job ----
   const jb=require('../../jobber.js')({db,TZ,getAuth:()=>null,ID:{value:()=>'jb-id'},SECRET:{value:()=>'jb-secret'}});
   process.env.JOBBER_BASE; // base read at load time
+  { const cur=(await db.doc('wfSchedSettings/main').get()).data()||{}; delete cur.autoSync; await db.doc('wfSchedSettings/main').set(cur); }
+  ok((await jb.autoSync()).skipped==='off','auto sync never switched on -> skipped (off by default)');
   await db.doc('wfSchedSettings/main').set({autoSync:false},{merge:true});
   ok((await jb.autoSync()).skipped==='off','auto sync off -> skipped');
   await db.doc('wfSchedSettings/main').set({autoSync:true},{merge:true});

@@ -439,6 +439,21 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v212b: readiness lights + Find a spot */
+.sc-light { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: 0; border-radius: 50%; background: var(--ok); }
+.sc-light.low { background: transparent; border: 3px solid var(--low); box-sizing: border-box; }
+.sc-light.out { background: var(--out-fill); border-radius: 2px; }
+.sc-ready { display: grid; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.sc-ready .section-title { margin: 0; }
+.sc-rd-row { display: grid; grid-template-columns: 20px 84px 1fr; gap: 6px; align-items: baseline; font-size: .9rem; }
+.sc-rd-row > span:last-child { overflow-wrap: anywhere; color: var(--muted); }
+.sc-rd-ic { font-weight: 800; text-align: center; }
+.sc-rd-row.ok .sc-rd-ic { color: var(--ok); } .sc-rd-row.low .sc-rd-ic { color: var(--low); } .sc-rd-row.out .sc-rd-ic, .sc-rd-row.out > span:last-child { color: var(--out); }
+.sc-rd-row.unk .sc-rd-ic { color: var(--muted); }
+.sc-spots { display: grid; gap: 6px; }
+.sc-spot { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: inherit; font: inherit; cursor: pointer; }
+.sc-spot:hover { border-color: var(--accent); }
+.sc-spot-w, .sc-spot-m { display: grid; gap: 2px; min-width: 0; } .sc-spot-m { text-align: right; } .sc-spot small { color: var(--muted); } .sc-spot .sc-warn { color: var(--out); }
 /* v212: Job Scheduling from Jobber */
 .sc-jbbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
 .sc-jbbar.bad { border-color: var(--out); }

@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 211; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 212; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9551,6 +9551,7 @@ function schedDays(start, n) { const out = [start]; let k = start; while (out.le
 const fmtRange = (ks) => ks.length === 1 ? fmtDay(ks[0]) : `${fmtDay(ks[0])} – ${fmtDay(ks[ks.length - 1])}`;
 function renderSchedule(view) {
   $("viewTitle").textContent = "Job Scheduling";
+  if (isAdmin()) maRefreshSoon();   // v212: the materials part of the readiness lights
   view.replaceChildren();
   const today = dayKey(), wk = S.schedWeek || weekOf(today);
   schedLoadOld(wk);
@@ -9585,7 +9586,7 @@ function renderSchedule(view) {
       const x = schedAt(k, c.id), pl = schedPlansOn() && schedBoss() ? schedPlanAt(k, c.id) : null;
       const moving = pl ? null : schedPlansOn() && schedBoss() && x && (S.schedPlans || []).find((p) => p.fromCrewId === c.id && (p.fromDays || []).includes(k) && p.visitId === x.jobberVisitId);
       card.append(h("button", { class: "sc-slot" + (x ? " on" : "") + (schedJb(x) ? " jb" : "") + (c.id === S.me.crewId ? " mine" : "") + (moving ? " moving" : ""), type: "button", disabled: !x && !isAdmin() ? "" : null, onclick: () => openSchedSlot(k, c) },
-        el("span", "sc-crew", c.name), x ? h("span", { class: "sc-job" }, el("b", null, schedLabel(x)), x.address ? el("small", null, x.address) : null,
+        h("span", { class: "sc-crew" }, x && schedReadyOn(k) ? schedLight(x, c.id) : null, c.name), x ? h("span", { class: "sc-job" }, el("b", null, schedLabel(x)), x.address ? el("small", null, x.address) : null,
           schedJb(x) ? h("span", { class: "sc-jbtag" }, el("span", "sc-jb", "Jobber"), !x.allDay && x.startAt && (schedRun(x)[0] === k) ? el("span", null, schedClock(x.startAt)) : null,
             (x.also || []).length ? el("span", "sc-also", `+${x.also.length} more`) : null) : null,
           moving ? el("span", "sc-plan", "Planned to move") : null) : el("span", "sc-empty", isAdmin() ? "+ Assign" : "—"),
@@ -9606,7 +9607,7 @@ function schedJobberBar() {
   const st = S.schedSync, busy = S.schedSyncing;
   const line = !st ? "Not read from Jobber yet." : st.ok === false ? `Couldn't read Jobber: ${st.error || "unknown problem"}` : `From Jobber · updated ${dpAgo(st.at)}`;
   const sub = st && st.ok !== false && st.stats ? h("small", {}, el("span", null, `${st.stats.visits} visits from ${fmtDay(st.from, { month: "short", day: "numeric" })} to ${fmtDay(st.to, { month: "short", day: "numeric" })}`), " ",
-    el("span", null, S.schedSet && S.schedSet.autoSync === false ? "· automatic updates off" : "· updates every 30 min")) : st && st.ok === false && st.at ? el("small", null, `Last good read ${dpAgo(st.at)}`) : null;
+    el("span", null, S.schedSet && S.schedSet.autoSync === true ? "· updates every 30 min" : "· automatic updates off")) : st && st.ok === false && st.at ? el("small", null, `Last good read ${dpAgo(st.at)}`) : null;
   return h("section", { class: "sc-jbbar" + (st && st.ok === false ? " bad" : "") },
     h("div", { class: "sc-jbbar-t" }, el("b", null, line), sub,
       st && (st.unlinkedCrews || []).length ? el("small", "sc-warn", `Not linked to Jobber: ${st.unlinkedCrews.join(", ")} (Admin Tools › Jobber)`) : null,
@@ -9666,7 +9667,16 @@ function openSchedBacklog(o) {
   const crew = h("select", {}, ...crews.map((c) => h("option", { value: c.id }, c.name)));
   let d0 = dayKey(); while (isWeekend(d0)) d0 = addDays(d0, 1);
   const date = h("input", { type: "date", value: d0, min: dayKey() });
+  const spots = schedFindSpots(o);
+  const spotRow = (sp) => h("button", { class: "sc-spot", type: "button", onclick: () => { closeSheet(); openSchedSlot(sp.days[0], sp.crew, o.key); } },
+    h("span", { class: "sc-spot-w" }, el("b", null, sp.crew.name), el("span", null, fmtRange(sp.days))),
+    h("span", { class: "sc-spot-m" }, sp.off.length ? el("small", "sc-warn", "Off: " + [...new Set(sp.off.map((y) => (y.u.name || "").split(" ")[0] + " " + fmtDay(y.d, { weekday: "short" })))].join(", ")) : el("small", null, "Whole crew working"),
+      sp.skill && sp.skill.avg != null ? el("small", null, `${sp.skill.skill}: ${sp.skill.avg} of 5`) : null));
   openSheet([h("h2", { text: [o.jobNumber, o.customer].filter(Boolean).join(" · ") }),
+    el("div", "section-title", "Find a spot"),
+    h("p", { class: "note" }, el("span", null, o.est > 1 ? `About ${o.est} working days in a row.` : "About 1 day."), " ", el("span", null, "Earliest first. Tap one to put it on the board.")),
+    spots.length ? h("div", { class: "sc-spots" }, ...spots.map(spotRow)) : h("p", { class: "note", text: "No crew has that many free days in a row in the next few weeks." }),
+    el("div", "section-title", "Or pick it yourself"),
     h("p", { class: "note", text: "Jobber is the master schedule: book it in Jobber and it shows here within 30 minutes. To hold the spot on the board until then, put it on by hand (it shows as \"not in Jobber\")." }),
     h("label", { class: "cl-notes" }, "Crew", crew), h("label", { class: "cl-notes" }, "Start", date),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
@@ -9674,7 +9684,7 @@ function openSchedBacklog(o) {
 }
 function openSchedSettings() {
   const st = S.schedSet || {};
-  const auto = h("input", { type: "checkbox" }); auto.checked = st.autoSync !== false;
+  const auto = h("input", { type: "checkbox" }); auto.checked = st.autoSync === true;   // v212: off until an admin turns it on
   const plans = h("input", { type: "checkbox" }); plans.checked = !!st.plannedMoves;
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Scheduler settings" }),
@@ -9701,6 +9711,7 @@ function openSchedJobber(date, crew, x) {
       (x.also || []).length ? h("dt", { text: "Also that day" }) : null, (x.also || []).length ? h("dd", { text: x.also.map((a) => [a.jobNumber, a.customer].filter(Boolean).join(" · ")).join(", ") }) : null),
     x.address ? h("a", { class: "sc-addr big", href: mapsUrl(x.address), target: "_blank", rel: "noopener" }, "📍 " + x.address + " · Open in Maps") : null,
     h("p", { class: "note sc-jbnote", text: "This day comes from Jobber. Change the job, crew or days in Jobber; the board picks it up within 30 minutes." }),
+    schedReadyOn(date) ? schedReadyBox(x, crew.id) : null,
     isAdmin() ? h("label", { class: "cl-notes" }, "Note for the crew", note) : x.note ? h("div", {}, el("div", "section-title", "Note from the office"), h("p", { class: "co-text", text: x.note })) : null,
     err,
     schedPlansOn() && schedBoss() && x.jobberVisitId ? h("button", { class: "linkish sc-planbtn", type: "button", onclick: () => openSchedPlan(x, crew, run) }, "Plan a move…") : null,
@@ -9793,6 +9804,7 @@ function openSchedSlot(date, crew, preKey) {
   const remove = (ks) => async () => { const b = fb.writeBatch(db); ks.filter((k) => !jbOn(k)).forEach((k) => b.delete(ref("schedule", schedId(k, crew.id))));
     try { await b.commit(); toast(ks.length === 1 ? "Day cleared" : `${ks.length} days cleared`); closeSheet(); } catch (e) { toast(errText(e)); } };
   openSheet([h("h2", { text: `${crew.name} · ${fmtDay(date, { weekday: "long", month: "short", day: "numeric" })}` }),
+    x && schedReadyOn(date) ? schedReadyBox(x, crew.id) : null,
     h("label", { class: "cl-notes" }, "Job", sel, other),
     h("label", { class: "cl-notes" }, "Address", addr),
     h("label", { class: "cl-notes sc-nl" }, "How many days?", h("div", { class: "sc-step" },
@@ -9804,6 +9816,115 @@ function openSchedSlot(date, crew, preKey) {
     x ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove([date]) }, "Clear this day"),
       run.length > 1 ? h("button", { class: "linkish danger-link", type: "button", onclick: remove(run) }, `Clear all ${run.length} days of this job`) : null) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
+}
+
+/* v212: Readiness lights (admins). Every booked crew-day from today to 2 weeks out gets a light from five checks: the
+   locate (from Workflow), materials (the 3-day materials check), the crew (approved or asked-for time off), the crew's
+   truck (do-not-drive repairs, oil) and its trailers and machines (repairs that stop them, service overdue). Nothing
+   is stored; it's all worked out from what the app already reads. No prices. */
+const RD_DAYS = 14, RD_RANK = { unk: 0, ok: 0, low: 1, out: 2 };
+const rdLoc = new Map();   // job number -> { at, busy, locate, failed }
+function rdLocFor(jobNumber) {
+  const n = String(jobNumber || "").trim(); if (!n || !isAdmin()) return null;
+  const c = rdLoc.get(n); if (c && (c.busy || Date.now() - c.at < 600000)) return c;
+  const e = { at: Date.now(), busy: true, locate: c ? c.locate : undefined }; rdLoc.set(n, e);
+  rdLocFetch(n).then((l) => { e.locate = l || null; e.failed = false; }).catch(() => { e.failed = true; })
+    .finally(() => { e.busy = false; e.at = Date.now(); if (S.view === "schedule") render(); });
+  return e;
+}
+const rdLocFetch = async (n) => (await asgExtrasFetch(n)).locate;   // same reading as assignments
+const rdMembers = (crewId) => S.users.filter((u) => u.crewId === crewId && u.active !== false && ["foreman", "labourer", "temp"].includes(u.role));
+const rdForeman = (crewId) => { const c = S.crews.find((y) => y.id === crewId), m = rdMembers(crewId); return (c && c.foremanUid && m.find((u) => u.id === c.foremanUid)) || m.find((u) => u.role === "foreman") || null; };
+const rdTruck = (crewId) => { const f = rdForeman(crewId); return f ? S.trucks.find((t) => t.assignedUid === f.id && t.active !== false) || null : null; };
+const rdOff = (u, k) => (S.toReqs || []).filter((r) => r.uid === u.id && (r.status === "approved" || r.status === "pending") && (r.dates || []).includes(k));
+const rdFirst = (u) => (u.name || "").split(" ")[0];
+function schedReady(x, crewId) {
+  const k = x.date, out = [], add = (label, st, why) => out.push({ label, st, why });
+  // Locate
+  if (!x.jobNumber) add("Locate", "unk", "No job number, so no locate to check.");
+  else {
+    const lc = rdLocFor(x.jobNumber), L = lc && lc.locate;
+    if (!lc || (L === undefined && !lc.failed)) add("Locate", "unk", "Checking…");
+    else if (lc.failed && L === undefined) add("Locate", "unk", "Couldn't read the job in Workflow.");
+    else if (!L || !L.digs) add("Locate", "ok", "No digging stage open on this job.");
+    else { const st = asgLocState({ locate: L, date: k, days: 1 });
+      if (!st) add("Locate", "out", "No locate yet");
+      else add("Locate", st.ok ? "ok" : "out", st.head); }
+  }
+  // Materials (the 3-day check only looks that far ahead)
+  if (k > asgAddDay(dayKey(), MA_DAYS - 1)) add("Materials", "unk", "Checked 3 days ahead.");
+  else if (!S.ma) add("Materials", "unk", "Checking…");
+  else {
+    const tag = "#" + x.jobNumber, rows = x.jobNumber ? S.ma.rows.filter((r) => (r.jobs || []).includes(tag)) : [];
+    const ord = rows.filter((r) => num(r.order) > 0), load = rows.filter((r) => !(num(r.order) > 0) && num(r.toLoad) > 0);
+    if (ord.length) add("Materials", "out", "To order: " + ord.map((r) => r.name).slice(0, 4).join(", "));
+    else if (load.length) add("Materials", "low", "To load: " + load.map((r) => r.name).slice(0, 4).join(", "));
+    else if (rows.length) add("Materials", "ok", "Everything is on the truck.");
+    else add("Materials", "unk", "No materials list for this job.");
+  }
+  // Crew: time off
+  { const mem = rdMembers(crewId), off = mem.map((u) => ({ u, r: rdOff(u, k) })).filter((y) => y.r.length);
+    const appr = off.filter((y) => y.r.some((r) => r.status === "approved")), fore = appr.find((y) => y.u.role === "foreman");
+    const asked = off.filter((y) => !appr.includes(y)), names = (l) => l.map((y) => rdFirst(y.u)).join(", ");
+    if (!mem.length) add("Crew", "low", "Nobody is on this crew.");
+    else if (fore) add("Crew", "out", "Foreman off: " + names([fore]));
+    else if (appr.length) add("Crew", "low", "Off: " + names(appr));
+    else if (asked.length) add("Crew", "low", "Asked for the day off: " + names(asked));
+    else add("Crew", "ok", "Everyone working."); }
+  // Truck
+  { const t = rdTruck(crewId);
+    if (!t) add("Truck", "low", "No truck assigned to the foreman.");
+    else { const r = e1Open(t), no = r.filter((f) => f.drive === "no"), care = r.filter((f) => f.drive === "care"), o = oilStatus(t);
+      if (no.length) add("Truck", "out", `${t.name}: Do not drive`);
+      else if (care.length) add("Truck", "low", `${t.name}: Drive with care`);
+      else if (o.known && o.left <= 0) add("Truck", "low", `${t.name}: ${oilText(o)}`);
+      else add("Truck", "ok", `${t.name}: no open repairs.`); } }
+  // Trailers and machines with the crew
+  { const mem = rdMembers(crewId), t = rdTruck(crewId);
+    const eq = eqList().filter((e) => mem.some((u) => u.id === e.assignedUid) || (t && e.truckId === t.id));
+    const bad = eq.filter((e) => eqOpen(e).some((f) => f.drive === "no")), due = eq.filter((e) => { const v = eqServiceState(e); return v && v.state === "overdue"; });
+    if (!eq.length) add("Equipment", "ok", "No trailers or machines with this crew.");
+    else if (bad.length) add("Equipment", "out", "Out of service: " + bad.map((e) => e.name).join(", "));
+    else if (due.length) add("Equipment", "low", "Service overdue: " + due.map((e) => e.name).join(", "));
+    else add("Equipment", "ok", "Trailers and machines ready."); }
+  return { st: out.reduce((w, c) => (RD_RANK[c.st] > RD_RANK[w] ? c.st : w), "ok"), checks: out };
+}
+const schedReadyOn = (k) => isAdmin() && k >= dayKey() && k <= addDays(dayKey(), RD_DAYS);
+function schedReadyBox(x, crewId) {
+  const r = schedReady(x, crewId), mark = { ok: "✓", low: "!", out: "✕", unk: "–" };
+  return h("div", { class: "sc-ready" }, el("div", "section-title", "Ready?"),
+    ...r.checks.map((c) => h("div", { class: "sc-rd-row " + c.st }, el("span", "sc-rd-ic", mark[c.st]), el("b", null, c.label), el("span", null, c.why))));
+}
+function schedLight(x, crewId) {
+  const r = schedReady(x, crewId), bad = r.checks.filter((c) => c.st === "out" || c.st === "low");
+  return h("span", { class: "sc-light " + r.st, title: bad.map((c) => c.label + ": " + c.why).join("\n") || "Ready", "aria-label": r.st === "out" ? "Not ready" : r.st === "low" ? "Check" : "Ready" });
+}
+// v212: Find a spot. For a job waiting to be scheduled: the first run of free working days for each crew (the job's
+// estimated days in a row), who's off on those days, and how the crew rates on that kind of work (from Employees).
+function schedSkillFor(type, crewId) {
+  const t = String(type || "").toLowerCase().trim(); if (!t || !S.employeesLoaded) return null;
+  const words = t.split(/[^a-z]+/).filter((w) => w.length > 3);
+  const sk = hrSkills().find((n) => { const l = String(n).toLowerCase(); return l.includes(t) || t.includes(l) || words.some((w) => l.includes(w)); });
+  if (!sk) return null;
+  const vals = rdMembers(crewId).map((u) => S.employees.find((e) => e.userUid === u.id)).filter(Boolean).map((e) => num((e.skills || {})[sk])).filter((v) => v > 0);
+  return { skill: sk, avg: vals.length ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null };
+}
+function schedFindSpots(o, max) {
+  const n = Math.max(1, Math.min(30, o.est || 1)), out = [];
+  let start = addDays(dayKey(), 1); while (isWeekend(start)) start = addDays(start, 1);
+  for (const c of schedCrews()) {
+    let k = start;
+    for (let tries = 0; tries < 40; tries++) {
+      const ks = schedDays(k, n), busy = ks.find((d) => schedAt(d, c.id));
+      if (!busy) {
+        const off = ks.flatMap((d) => rdMembers(c.id).filter((u) => rdOff(u, d).some((r) => r.status === "approved")).map((u) => ({ d, u })));
+        out.push({ crew: c, days: ks, off, skill: isAdmin() ? schedSkillFor(o.type, c.id) : null }); break;
+      }
+      k = addDays(busy, 1); while (isWeekend(k)) k = addDays(k, 1);
+    }
+  }
+  // Earliest first; then fewer people off; then better at that kind of work.
+  return out.sort((a, b) => a.days[0].localeCompare(b.days[0]) || a.off.length - b.off.length || num(b.skill && b.skill.avg) - num(a.skill && a.skill.avg)).slice(0, max || 5);
 }
 
 /* ================================================================
