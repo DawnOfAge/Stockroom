@@ -1,5 +1,5 @@
 {
-  "version": 210,
+  "version": 211,
   "date": "2026-12-13",
-  "notes": "New accounts get a random first password, shown once to the admin who made them. The first time the person signs in, on any phone, they have to choose their own password."
+  "notes": "Job Scheduling is ready for Jobber: once Jobber is connected, the board fills from your Jobber visits every 30 minutes, and anything that doesn't match is listed under Needs a look. A To schedule list shows open jobs that aren't on the board yet. Foremen's home page is simpler: the Stockroom, Messages, Checklists, Onsite Tools and Job Scheduling are no longer listed for them (the message button at the top stays)."
 }

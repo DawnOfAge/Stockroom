@@ -171,6 +171,9 @@ const JOBBER_SECRET = defineSecret("JOBBER_CLIENT_SECRET");
 const jobberHandler = require("./jobber")({ db, TZ, getAuth, ID: JOBBER_ID, SECRET: JOBBER_SECRET });
 exports.jobberApi = onRequest({ secrets: [JOBBER_ID, JOBBER_SECRET], timeoutSeconds: 300, memory: "1GiB",
   cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, jobberHandler);
+// Job Scheduling (v212): every 30 minutes, Jobber visits are read into the schedule. Read-only: nothing goes to Jobber.
+exports.jobberSchedSync = onSchedule({ schedule: "every 30 minutes", timeZone: TZ, secrets: [JOBBER_ID, JOBBER_SECRET], timeoutSeconds: 300, memory: "512MiB" },
+  async () => { const r = await jobberHandler.autoSync(); if (r && r.skipped) console.log("schedule sync skipped:", r.skipped); });
 
 // Receipts: Claude reads a receipt picture; Send adds the materials to the truck and the cost to the job.
 const ANTHROPIC_KEY = defineSecret("ANTHROPIC_API_KEY");
