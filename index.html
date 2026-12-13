@@ -429,6 +429,16 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ma-order { color: var(--out); font-weight: 700; margin-top: 2px; } .ma-loadtxt { color: var(--low); font-weight: 700; margin-top: 2px; } .ma-oktxt { color: var(--ok); font-weight: 700; margin-top: 2px; }
 .ma-sum { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
 .ma-rows .row .asg-mat-truck { color: var(--fg); }
+/* v208: day summary */
+.ds-btns { justify-content: flex-start; flex-wrap: wrap; margin: 6px 0 10px; }
+.ds-day { margin: 4px 0 10px; }
+.ds-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.ds-tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.ds-tile .v { font-size: 1.4rem; font-weight: 800; } .ds-tile .k { font-size: .8rem; color: var(--muted); }
+.ds-tile.ok .v { color: var(--ok); } .ds-tile.out .v { color: var(--out); }
+.ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
+.ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
+.ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
 /* v205: demo layouts for one assignment (admin preview only) */
 .asd-pick { margin-top: 0; flex-wrap: wrap; }
 .asd-tabs { position: sticky; top: var(--hdr-h, 0px); z-index: 3; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 4px 0 12px; padding: 4px; background: var(--sunk); border: 1px solid var(--line); border-radius: 14px; }

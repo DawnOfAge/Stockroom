@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 207; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 208; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12778,6 +12778,8 @@ function attentionItems() {
     else if (st.length) a.push({ text: `${st.length} stages sent out are ready for review`, cls: "out", go: () => { const x = rv.sort((p, q) => num(p.doneAt) - num(q.doneAt))[0]; S.nfTarget = { id: x.stageId, jobId: x.jobId }; go("newfeature"); } }); }
   if (isAdmin()) { maRefreshSoon(); const m = S.ma, nO = m ? m.rows.filter((r) => r.order).length : 0, nL = m ? m.rows.filter((r) => r.toLoad && !r.order).length : 0;
     if (nO || nL) a.push({ cls: nO ? "out" : "low", text: `Next ${MA_DAYS} days: ${[nO ? `${nO} material${nO === 1 ? "" : "s"} to order` : "", nL ? `${nL} to load on trucks` : ""].filter(Boolean).join(" · ")}`, go: openMatsAhead }); }
+  if (isAdmin()) { const ds = daySum(dayKey()), en = ds.jobs.filter((j) => j.ended).length, go_ = ds.jobs.filter((j) => j.started && !j.ended).length;
+    if (en || ds.aars.length) a.push({ cls: "acc", text: `Today's summary: ${en} ended${go_ ? ` · ${go_} still going` : ""}${ds.aars.length ? ` · ${ds.aars.length} report${ds.aars.length === 1 ? "" : "s"}` : ""}`, go: () => openDaySum() }); }
   { const lw = asgLocWarns(); if (lw.length === 1) a.push({ cls: "out", text: `Locate: ${lw[0].a.title}${lw[0].a.jobNumber ? " · Job " + lw[0].a.jobNumber : ""} · ${lw[0].why}`, go: openLocWarns });
     else if (lw.length) a.push({ cls: "out", text: `${lw.length} upcoming jobs have a locate problem`, go: openLocWarns }); }
   if (isAdmin()) { const rv = S.ckRuns.filter(ckNeedsReview).length; if (rv) a.push({ text: `${rv} checklist${rv === 1 ? "" : "s"} with flagged answers to review`, cls: "out", go: () => go("checkadmin") }); }
@@ -13569,7 +13571,7 @@ function asgAdminPanel() {
   return h("section", { class: "sj-card asg-admin" },
     h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments you add here"), h("button", { class: "primary", type: "button", onclick: () => openAsgForm(null) }, "+ New assignment")),
     h("p", { class: "note", text: "Give work to one person (anyone, labourers too) or to a crew. They see it on their phone under Assignments: the date, job, address, what to do, line items and files. Never prices." }),
-    h("button", { class: "secondary", type: "button", onclick: openMatsAhead }, `Materials for the next ${MA_DAYS} days`),
+    h("div", { class: "actions ds-btns" }, h("button", { class: "secondary", type: "button", onclick: openMatsAhead }, `Materials for the next ${MA_DAYS} days`), h("button", { class: "secondary", type: "button", onclick: () => openDaySum() }, "Today's summary")),
     mine.length ? h("div", { class: "chips" }, ...[["open", "Open"], ["review", "To review"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgAdmF = k; render(); } }, l, el("span", "n", String(sets[k].length))))) : null,
     mine.length ? (sets[f].length ? h("div", { class: "rows" }, ...sets[f].map((a) => { const t = ASG_TAG[a.status] || ["", a.status];
       return h("button", { class: "row cl-hrow", type: "button", onclick: () => asgAdminSheet(a) }, h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`),
@@ -13649,6 +13651,50 @@ async function openMatsAhead() {
     m.noTruck.length ? h("p", { class: "note", text: `No truck in the app for: ${m.noTruck.map((a) => a.jobNumber ? "#" + a.jobNumber : a.title).join(", ")}. Everything for these is counted as still to load.` }) : null,
     m.noLi.length ? h("p", { class: "note", text: "Not counted, no line items: " + m.noLi.map((a) => a.jobNumber ? "#" + a.jobNumber : a.title).join(", ") }) : null,
     m.none.length ? h("p", { class: "note", text: "No materials listed for: " + m.none.join(", ") }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
+}
+// v208: the day across all crews, in one place (admins): who started and ended, the After Action Reports, checklists,
+// equipment left on site, and what was checked out of the Stockroom. No prices.
+const onDay = (t, d) => !!t && dayKey(new Date(t)) === d;
+function daySum(d) {
+  const today = dayKey(), aars = (S.aars || []).filter((r) => r.day === d);
+  const jobs = S.asg.filter((a) => onDay(a.startedAt, d) || onDay(a.doneAt, d) || aars.some((r) => r.asgId === a.id)
+    || (d === today && asgOpen(a) && (a.date || today) <= today && asgAddDay(a.date || today, Math.max(1, Number(a.days) || 1) - 1) >= today))
+    .map((a) => { const ended = onDay(a.doneAt, d) && (a.status === "done" || a.status === "approved"), started = a.status === "started" || ended || onDay(a.startedAt, d);
+      const ck = asgChecklists(a); return { a, ended, started, ck, ckDone: ck.filter((x) => x.done).length, flagged: ck.some((x) => x.done && x.done.alert), aar: aars.filter((r) => r.asgId === a.id) }; })
+    .sort((x, y) => (x.started - y.started) || (x.ended - y.ended) || (x.a.assigneeName || "").localeCompare(y.a.assigneeName || ""));
+  return { d, jobs, aars, outs: (S.checkouts || []).filter((c) => onDay(c.at, d)) };
+}
+function openDaySum(d) {
+  d = d || dayKey(); const x = daySum(d), yest = asgAddDay(dayKey(), -1);
+  const n = (f) => x.jobs.filter(f).length, equip = x.aars.filter((r) => r.equipLeft);
+  const tile = (k, v, cls) => h("div", { class: "ds-tile" + (cls ? " " + cls : "") }, el("div", "v", String(v)), el("div", "k", k));
+  const jobCard = (j) => { const a = j.a;
+    const st = j.ended ? [a.endKind === "final" ? "Job finished" : a.endKind === "day" ? "Day ended" : "Marked done", "ok", a.doneAt]
+      : j.started ? ["Still going", "acc", a.startedAt] : ["Not started", "out", null];
+    return h("section", { class: "sj-card ds-job" },
+      h("div", { class: "ds-job-h" }, h("div", {}, el("b", null, `${a.title || "Assignment"}${a.jobNumber ? " · #" + a.jobNumber : ""}`), el("div", "t2", [a.assigneeName, a.address].filter(Boolean).join(" · "))),
+        el("span", "tag " + st[1], st[0])),
+      el("div", "t2", [a.startedAt && j.started ? `Start ${fmtClock(a.startedAt)}` : "", j.ended && a.doneAt ? `End ${fmtClock(a.doneAt)}` : "",
+        j.ck.length ? `Checklists ${j.ckDone} of ${j.ck.length}` : "", j.flagged ? "⚑ Flagged answers" : ""].filter(Boolean).join(" · ")),
+      ...j.aar.map((r) => h("div", { class: "ds-aar" }, el("small", null, `After Action Report · ${r.foremanName || ""}`),
+        r.happened ? h("p", { "data-notr": "", text: r.happened }) : null,
+        r.outstanding ? h("p", {}, el("b", null, "What's left: "), h("span", { "data-notr": "", text: r.outstanding })) : null,
+        r.equipLeft ? h("p", { class: "ds-warn" }, el("b", null, "Equipment left on site: "), h("span", { "data-notr": "", text: r.equipText || "yes" })) : null,
+        (r.notOnSite || []).length ? el("p", "t2", `Not on site: ${r.notOnSite.join(", ")}`) : null)),
+      j.ended && !j.aar.length && a.source !== "jobber" ? el("p", "t2", "No After Action Report for this day.") : null,
+      h("div", { class: "ds-acts" }, a.reportKey && j.ended ? h("a", { class: "linkish", href: jbReportUrl(a.reportKey), target: "_blank", rel: "noopener" }, "Day report (PDF) ↗") : null,
+        h("button", { class: "linkish", type: "button", onclick: () => { closeSheet(); asgAdminSheet(a); } }, "Open ›"))); };
+  openSheet([h("h2", { text: d === dayKey() ? "Today's summary" : `Summary · ${fmtDay(d)}` }),
+    h("div", { class: "seg ds-day" }, ...[[dayKey(), "Today"], [yest, "Yesterday"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(k === d), onclick: () => openDaySum(k) }, l))),
+    h("div", { class: "ds-tiles" }, tile("Jobs", x.jobs.length), tile("Ended", n((j) => j.ended), "ok"), tile("Still going", n((j) => j.started && !j.ended)),
+      tile("Not started", n((j) => !j.started), n((j) => !j.started) ? "out" : ""), tile("Reports", x.aars.length), tile("Equipment left", equip.length, equip.length ? "out" : "")),
+    x.jobs.length ? h("div", {}, ...x.jobs.map(jobCard)) : h("p", { class: "note", text: "No assignment work on this day." }),
+    el("div", "section-title", `Checked out of the Stockroom (${x.outs.length})`),
+    x.outs.length ? h("div", { class: "rows" }, ...x.outs.map((c) => h("div", { class: "row" }, h("div", { class: "grow" },
+      el("div", "t1", [c.foremanName, c.truckName || c.crewName].filter(Boolean).join(" · ")), el("div", "t2", [fmtClock(c.at), c.jobName].filter(Boolean).join(" · ")),
+      h("div", { class: "t2", "data-notr": "" , text: (c.lines || []).map((l) => `${fmtQty(l.qty)} ${l.unit || ""} ${l.name}`.replace(/\s+/g, " ")).join(", ") }))))) : h("p", { class: "note", text: "Nothing checked out." }),
+    h("p", { class: "note", text: "Photos and checklist answers are on each job: tap Open." }),
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
 }
 function asgAdminSheet(a) {
