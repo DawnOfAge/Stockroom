@@ -1,5 +1,5 @@
 {
-  "version": 215,
+  "version": 216,
   "date": "2026-12-13",
-  "notes": "Job Scheduling, for admins and field managers: days that have happened now show how they went from the time clock (worked as planned with the hours, worked a different job, no punches, or worked with nothing booked). Under the board, Planned vs actual adds it up for the week and shows, per job, the days booked against the days worked. Hours only, no pay."
+  "notes": "Job Scheduling has a week map: tap Show the week on a map to see each crew's jobs for the week as pins in the crew's colour (the same map as Dispatch), with the job, address and days when you touch a pin, and the shop. Days without an address are counted under the map. The map stays on or off on this device."
 }

@@ -439,6 +439,12 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v216: week map */
+.sc-panel.sc-mapwrap { padding: 0; overflow: hidden; display: grid; gap: 0; }
+.sc-map { height: 46vh; min-height: 260px; }
+.sc-map-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 10px 12px; font-size: .85rem; }
+.sc-map-key { display: inline-flex; align-items: center; gap: 6px; } .sc-map-key i { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--crew); background: var(--surface); }
+.sc-map-btn { justify-self: start; }
 /* v215: planned vs actual */
 .sc-pva { display: block; font-size: .75rem; font-weight: 700; margin-top: 2px; }
 .sc-pva.ok { color: var(--ok); } .sc-pva.other, .sc-pva.nojob, .sc-pva.extra { color: var(--low); } .sc-pva.none { color: var(--out); }

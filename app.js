@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 215; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 216; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -346,7 +346,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.schedSet = null; S.schedSync = null; S.schedPlans = []; S.schedFlags = []; S.roster = []; S.schedNotes = []; S.snMine = []; S.snCrew = []; S.schedSyncing = false; S.schedSyncErr = null; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; S.ma = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.schedSet = null; S.schedSync = null; S.schedPlans = []; S.schedFlags = []; S.scMap = null; S.roster = []; S.schedNotes = []; S.snMine = []; S.snCrew = []; S.schedSyncing = false; S.schedSyncErr = null; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; S.ma = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -9604,6 +9604,10 @@ function renderSchedule(view) {
     const ro = schedRosterRows(k); if (ro) card.append(ro);
     board.append(card);
   }
+  // v216: the week on a map (kept on or off on this device)
+  const mapOn = prefs.get("schedMap") === "1";
+  view.append(h("button", { class: "linkish sc-sat sc-map-btn", type: "button", onclick: () => { prefs.set("schedMap", mapOn ? "0" : "1"); render(); } }, mapOn ? "Hide the map" : "Show the week on a map"));
+  if (mapOn) view.append(schedMapPanel(days, crews));
   view.append(board);
   if (!days.some((k) => keyDate(k).getDay() === 6)) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: () => { prefs.set("schedSat", "1"); render(); } }, "Show Saturday"));
   else if (showSat) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: () => { prefs.set("schedSat", "0"); render(); } }, "Hide Saturday"));
@@ -9835,6 +9839,51 @@ function openSchedSlot(date, crew, preKey) {
     x ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove([date]) }, "Clear this day"),
       run.length > 1 ? h("button", { class: "linkish danger-link", type: "button", onclick: remove(run) }, `Clear all ${run.length} days of this job`) : null) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
+}
+
+/* v216: Week map. The board's week on a map: one pin per crew per job address (the crew's colour and letters, as on
+   Dispatch), with the days in the tooltip, and the shop. Same map as Dispatch (OpenStreetMap tiles). The map is built
+   once and kept, so the board's live updates only move the pins. Days without a map pin yet are counted under it. */
+function schedMapBox() {
+  if (!S.scMap) S.scMap = { box: h("div", { class: "sc-map dp-map", role: "region", "aria-label": "Map of this week's jobs" }), map: null, layer: null, fitKey: "" };
+  return S.scMap;
+}
+function schedMapPanel(days, crews) {
+  const M = schedMapBox(), legend = h("div", { class: "sc-map-legend" }), wrap = h("section", { class: "sc-panel sc-mapwrap" }, M.box, legend);
+  const draw = () => {
+    const L = window.L; if (!L || !M.map) return;
+    const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    M.layer.clearLayers(); const pts = [], groups = new Map(); let nopin = 0;
+    for (const k of days) for (const c of crews) { const x = schedAt(k, c.id); if (!x) continue;
+      if (!Number.isFinite(x.lat) || !Number.isFinite(x.lng)) { nopin++; continue; }
+      const g = `${c.id}|${x.lat.toFixed(4)},${x.lng.toFixed(4)}`; if (!groups.has(g)) groups.set(g, { c, x, days: [] }); groups.get(g).days.push(k); }
+    const yard = dpYard();
+    if (yard) { L.marker([yard.lat, yard.lng], { icon: dpIcon(L, '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M3 11 12 4l9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>', "dp-yardmk", [34, 34]), keyboard: false }).bindTooltip("Shop").addTo(M.layer); pts.push([yard.lat, yard.lng]); }
+    for (const { c, x, days: ds } of groups.values()) {
+      const ini = esc((c.name || "?").replace(/crew/i, "").trim().slice(0, 2) || "?");
+      L.marker([x.lat, x.lng], { icon: L.divIcon({ html: `<span style="--crew:${dpColor(c)}"><b>${ini}</b></span>`, className: "dp-ic dp-pin", iconSize: [30, 40], iconAnchor: [15, 38] }), keyboard: false, title: c.name })
+        .bindTooltip(`<b>${esc(c.name)}</b>: ${esc(schedLabel(x))}<br>${esc(x.address)}<br>${esc(fmtRange(ds))}`).addTo(M.layer);
+      pts.push([x.lat, x.lng]);
+    }
+    const key = days[0] + "|" + pts.length;
+    if (pts.length && M.fitKey !== key) { M.fitKey = key; M.map.fitBounds(pts, { padding: [36, 36], maxZoom: 13 }); }
+    const used = crews.filter((c) => [...groups.values()].some((g) => g.c.id === c.id));
+    legend.replaceChildren(...used.map((c) => h("span", { class: "sc-map-key" }, h("i", { style: `--crew:${dpColor(c)}` }), el("span", null, c.name))),
+      nopin ? el("small", "t2", nopin === 1 ? "1 booked day has no map pin yet (no address, or it couldn't be found)." : `${nopin} booked days have no map pin yet (no address, or it couldn't be found).`) : null,
+      !groups.size && !nopin ? el("small", "t2", "Nothing booked this week.") : null);
+  };
+  dpLoadMap().then((L) => {
+    if (!M.box.isConnected) return;
+    if (!M.map) {
+      M.map = L.map(M.box, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView([45.42, -75.69], 10);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(M.map);
+      M.layer = L.layerGroup().addTo(M.map);
+    }
+    const lum = (() => { const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g); return m ? (+m[0] * 299 + +m[1] * 587 + +m[2] * 114) / 1000 : 255; })();
+    M.box.classList.toggle("dark", lum < 100);
+    setTimeout(() => { if (M.map) { M.map.invalidateSize(); draw(); } }, 60);
+  }).catch(() => { legend.replaceChildren(h("p", { class: "note", text: "The map couldn't load. The board above still works." })); });
+  return wrap;
 }
 
 /* v215: Planned vs actual (admins and field managers). For days that have happened, the board compares what was booked
