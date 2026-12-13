@@ -1,5 +1,5 @@
 {
-  "version": 219,
+  "version": 220,
   "date": "2026-12-13",
-  "notes": "The Onsite Tools options that pop up from the orange + are now see-through: just the icons and names over the frosted screen, no white boxes."
+  "notes": "When a pop-up or menu is open, the page behind it no longer scrolls if you swipe outside it; scrolling stays inside the pop-up. The orange + menu has cleaner icons in white circles, and Conduct change order, Request change order, Report damage and Report incident have clearer, distinct icons."
 }

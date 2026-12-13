@@ -96,6 +96,16 @@ h1 { font-size: 1.6rem; font-weight: 700; margin: 0; min-width: 0; overflow: hid
 .chip { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 13px; font-size: .9rem; color: var(--muted); }
 .chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .gate-lang { justify-content: center; margin-top: 18px; flex-wrap: wrap; gap: 6px; } .gate-lang[hidden] { display: none; }
+/* v220: while any pop-up is open the page behind it can't scroll; scrolling stays inside the pop-up */
+html:has(.scrim:not([hidden]), .pk-scrim:not([hidden]), .os-dial, .dlg-ov:not([hidden]), .pdf-viewer:not([hidden]), .gs-ov:not([hidden]), .eula:not([hidden]), .updater:not([hidden]), .cam:not([hidden]), .mk:not([hidden]), .scanner:not([hidden]), .cc-officer:not([hidden]), .ckdone:not([hidden])),
+html:has(.scrim:not([hidden]), .pk-scrim:not([hidden]), .os-dial, .dlg-ov:not([hidden]), .pdf-viewer:not([hidden]), .gs-ov:not([hidden]), .eula:not([hidden]), .updater:not([hidden]), .cam:not([hidden]), .mk:not([hidden]), .scanner:not([hidden]), .cc-officer:not([hidden]), .ckdone:not([hidden])) body { overflow: hidden; }
+html.scroll-lock, html.scroll-lock body { overflow: hidden; }
+.scrim, .pk-scrim, .os-dial, .dlg-ov, .pdf-viewer, .gs-ov, .eula, .updater, .cam, .mk, .scanner, .cc-officer, .ckdone { overscroll-behavior: contain; }
+.sheet, .pk, .os-dial-list, .scrim *, .pk-scrim *, .dlg-ov *, .pdf-viewer *, .gs-ov *, .eula * { overscroll-behavior: contain; }
+/* v220: + menu icons sit in clean white circles instead of peach squares */
+.os-dial .osq-b .sr-icon { width: 46px; height: 46px; border-radius: 50%; background: #fff; color: var(--accent-ink); box-shadow: 0 3px 10px rgba(0,0,0,.28); }
+.os-dial .osq-b .sr-icon svg { width: 24px; height: 24px; stroke-width: 2; }
+.os-dial .osq-b:active .sr-icon { transform: scale(.94); }
 /* v218: Onsite Tools + opens its options right above it, over a frosted screen */
 .os-dial { position: fixed; inset: 0; z-index: 8; background: rgba(14,16,20,.56); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); animation: osd-fade .16s ease-out; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .os-dial { background: rgba(14,16,20,.82); } }
@@ -107,7 +117,7 @@ body.has-tabs .os-dial-list { bottom: calc(var(--nav-h) + env(safe-area-inset-bo
 .os-dial .osq-b { background: transparent; border-color: transparent; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45); animation: osd-up .2s ease-out backwards; animation-delay: calc(var(--i, 0) * 22ms); }
 .os-dial .osq-b small { color: rgba(255,255,255,.86); }
 .os-dial .osq-b:hover, .os-dial .osq-b:active { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.18); }
-.os-dial .osq-b .sr-icon { box-shadow: 0 2px 8px rgba(0,0,0,.25); text-shadow: none; }
+.os-dial .osq-b .sr-icon { text-shadow: none; }
 .os-dial .osq-b:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .os-dial .osq-job { margin: 0; padding-left: 14px; background: transparent; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45); }
 body.os-dial-on .os-fab { z-index: 9; }
@@ -118,7 +128,7 @@ body.os-dial-on { overflow: hidden; }
 @keyframes osd-up { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .os-dial, .os-dial .osq-b { animation: none; } .os-fab svg { transition: none; } }
 @media print { .os-dial { display: none !important; } }
-@media (max-height: 820px) { .os-dial-list { gap: 6px; } .os-dial .osq-b { min-height: 50px; padding: 7px 12px; gap: 10px; } .os-dial .osq-b .sr-icon { transform: scale(.88); } .os-dial .osq-b small { font-size: .76rem; } }
+@media (max-height: 820px) { .os-dial-list { gap: 6px; } .os-dial .osq-b { min-height: 50px; padding: 7px 12px; gap: 10px; } .os-dial .osq-b .sr-icon { width: 42px; height: 42px; } .os-dial .osq-b small { font-size: .76rem; } }
 /* v217: the quiet start (logo and spinner) while the app checks who's signed in */
 .gate-wait { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: 0; }
 .gate-wait .spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite; flex: none; }

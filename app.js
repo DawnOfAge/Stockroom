@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 219; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 220; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -594,7 +594,7 @@ function openOsQuick() {
   const list = h("div", { class: "os-dial-list", role: "menu", "aria-label": "Onsite Tools" },
     onJob ? el("div", "osq-job", `Filed on this job: ${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`) : null,
     a && !asgPv() && asgOpen(a) && asgMissing(a).length ? item("trucks", "Auto stock", srFor(a) ? "Update what you sent the restocker" : "Send the restocker what's missing for this job", () => openAutoStock(a)) : null,
-    ccoOk() ? item("changeorder", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
+    ccoOk() ? item("cosign", "Conduct change order", ccoDraft() ? "Carry on with the one in progress" : "Price the extra work and have the client sign", () => ccoStart(a && !asgPv() ? a : null)) : null,
     item("changeorder", "Request change order", "Something on site changes the job", () => onJob ? osFormFor(a, "co") : openChangeOrderForm()),
     item("incident", "Report incident / near miss", "Someone hurt or a close call", () => onJob ? osFormFor(a, "ir") : openIncidentForm()),
     item("damage", "Report damage", "Something got damaged at a job", () => onJob ? osFormFor(a, "dr") : openDamageForm()),
@@ -602,7 +602,7 @@ function openOsQuick() {
     isFore || isFM() ? item("e1", "E1 maintenance form", "A truck, trailer or machine needs a repair", openE1Pick) : null,
     isFore ? item("safety", "Safety Data Sheets", "Hazards, PPE and first aid by product", openSafety) : null,
     item("faq", "Technician FAQ", "Answers from the office", openFaq),
-    item("onsite", "All Onsite Tools", "Everything in one place", () => go("onsite")));
+    item("alltools", "All Onsite Tools", "Everything in one place", () => go("onsite")));
   [...list.querySelectorAll(".osq-b")].forEach((x, i, all) => { x.setAttribute("role", "menuitem"); x.style.setProperty("--i", all.length - 1 - i); });
   const dial = h("div", { class: "os-dial", onclick: (e) => { if (e.target === dial) osDialClose(); } }, list);
   document.body.append(dial); document.body.classList.add("os-dial-on"); list.scrollTop = list.scrollHeight;
@@ -7749,7 +7749,7 @@ function renderOnsite(view) {
     h("span", { class: "sr-icon" }, homeIcon(icon)), h("span", { class: "sr-text" }, el("span", "sr-name", name), el("span", "sr-desc", desc)), el("span", "sr-go", cta || "Start ›"));
   const isFore = S.me && S.me.role === "foreman";
   view.append(h("div", { class: "onsite-tiles" },
-    ccoOk() ? tile("changeorder", "Conduct change order", ccoDraft() ? "You have one in progress. Tap to carry on." : "Price the extra work from Line items, show the client and have them sign it.", () => ccoStart(null)) : null,
+    ccoOk() ? tile("cosign", "Conduct change order", ccoDraft() ? "You have one in progress. Tap to carry on." : "Price the extra work from Line items, show the client and have them sign it.", () => ccoStart(null)) : null,
     tile("changeorder", "Request change order", "Found something on site that changes the job? Send it to the office with photos and measurements.", openChangeOrderForm),
     tile("incident", "Report incident / near miss", "Someone hurt, a close call, or a near miss? Report it the same day.", openIncidentForm),
     tile("damage", "Report damage", "Damaged something at a job? Take a picture, say what happened and who caused it.", openDamageForm),
@@ -13233,6 +13233,8 @@ function openMyDamage() {
    plus tools that are coming soon.
    ================================================================ */
 const HOME_ICONS = {
+  cosign: '<path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5"/><path d="M8 16.6c.9-1.6 1.7-1.6 2.2-.1s1.2 1.6 2.1.1 1.5-1.1 2.5.3"/><path d="M8 13h4"/>',
+  alltools: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>',
   dispatch: '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
   messages: '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9.4 9.4 0 0 1-3.6-.7L3 21l1.6-4.4A7.9 7.9 0 0 1 3 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/>',
   dash: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 3.5-5"/><circle cx="12" cy="18" r="1.3"/><path d="M6.3 12.3l1 .7M12 10v1.2M17.7 12.3l-1 .7"/>',
@@ -13264,9 +13266,9 @@ const HOME_ICONS = {
   prodrep: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/><circle cx="19" cy="8" r="1.2"/>',
   onsite: '<path d="M2 20h20M4 20V10l8-6 8 6v10"/><path d="M9 20v-5h6v5"/><path d="M12 4V2"/>',
   joblist: '<path d="M8 4h11v16H5V7z"/><path d="M8 4v3H5M9 11h7M9 15h5"/><path d="M3 21l4-5 3 2 4-6"/>',
-  changeorder: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h3M9 17h7"/><path d="M15.5 11.5l1.5 1.5-3 3h-1.5V14.5z"/>',
-  damage: '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M12 8l-1.5 3.5L13 13l-2 4"/>',
-  incident: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4"/><circle cx="12" cy="17" r=".6" fill="currentColor"/><path d="M7 7.5 5.5 6M17 7.5 18.5 6"/>',
+  changeorder: '<path d="M14 3H7.5A2.5 2.5 0 0 0 5 5.5v13A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V8z"/><path d="M14 3v5h5"/><path d="M12 11v6.5M8.75 14.25h6.5"/>',
+  damage: '<rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><path d="M13.2 3.5 10.6 9.2l3.4 2.9-3.1 4.1 1.3 4.3"/>',
+  incident: '<path d="M10.25 4.1 2.9 17.1A2 2 0 0 0 4.65 20.1h14.7a2 2 0 0 0 1.75-3L13.75 4.1a2 2 0 0 0-3.5 0z"/><path d="M12 9.2v4.6"/><circle cx="12" cy="16.9" r=".7" fill="currentColor"/>',
   admintools: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.5-.5-.5-2.5z"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   leaders: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
   employees: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-4 3.5-6 7-6s6.2 2 7 6"/>',
