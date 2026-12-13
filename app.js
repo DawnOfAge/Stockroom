@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 214; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 215; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9599,7 +9599,7 @@ function renderSchedule(view) {
           schedJb(x) ? h("span", { class: "sc-jbtag" }, el("span", "sc-jb", "Jobber"), !x.allDay && x.startAt && (schedRun(x)[0] === k) ? el("span", null, schedClock(x.startAt)) : null,
             (x.also || []).length ? el("span", "sc-also", `+${x.also.length} more`) : null) : null,
           moving ? el("span", "sc-plan", "Planned to move") : null) : el("span", "sc-empty", isAdmin() ? "+ Assign" : "—"),
-        pl ? el("span", "sc-plan", `Planned: ${[pl.jobNumber, pl.customer].filter(Boolean).join(" · ")}`) : null));
+        pl ? el("span", "sc-plan", `Planned: ${[pl.jobNumber, pl.customer].filter(Boolean).join(" · ")}`) : null, pvaTag(k, c.id)));
     }
     const ro = schedRosterRows(k); if (ro) card.append(ro);
     board.append(card);
@@ -9609,6 +9609,7 @@ function renderSchedule(view) {
   else if (showSat) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: () => { prefs.set("schedSat", "0"); render(); } }, "Hide Saturday"));
   if (isAdmin()) { const filled = days.filter((k) => !isWeekend(k)).reduce((n, k) => n + crews.filter((c) => schedAt(k, c.id)).length, 0), total = days.filter((k) => !isWeekend(k)).length * crews.length;
     view.append(h("p", { class: "note", text: `${filled} of ${total} crew-days filled this week. Tap a day to put a crew on a job.` })); }
+  { const pv = schedPvaPanel(days, crews); if (pv) view.append(pv); }   // v215
   if (schedBoss()) { view.append(...[schedFlagsPanel(), schedPlansPanel(), schedBacklogPanel()].filter(Boolean)); }
   if (isAdmin()) view.append(h("button", { class: "linkish sc-sat", type: "button", onclick: openSchedSettings }, "Scheduler settings"));
 }
@@ -9834,6 +9835,49 @@ function openSchedSlot(date, crew, preKey) {
     x ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove([date]) }, "Clear this day"),
       run.length > 1 ? h("button", { class: "linkish danger-link", type: "button", onclick: remove(run) }, `Clear all ${run.length} days of this job`) : null) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
+}
+
+/* v215: Planned vs actual (admins and field managers). For days that have happened, the board compares what was booked
+   with where the crew actually punched in (the time clock): worked as planned, worked a different job, no punches, or
+   worked with nothing booked. The panel under the board adds it up for the week, and per job: days booked vs days worked.
+   Hours only, no pay. */
+const pvaOn = () => isOversee() && !!S.punchLoaded;
+const pvaJob = (p) => String((p.inSite && p.inSite.jobNumber) || "").trim();
+function pvaDay(k, crewId) {
+  const x = schedAt(k, crewId), ids = new Set(rdMembers(crewId, k).map((u) => u.id));
+  const ps = (S.punches || []).filter((p) => p.date === k && (ids.has(p.uid) || (!S.users.some((u) => u.id === p.uid) && p.crewId === crewId)));
+  const jobs = [...new Set(ps.map(pvaJob).filter(Boolean))];
+  const mins = ps.reduce((n, p) => n + (p.outAt ? num(tcWorked(p)) : p.status === "open" ? Math.max(0, Math.round((Date.now() - p.inAt) / 60e3)) : 0), 0);
+  const plan = x ? String(x.jobNumber || "").trim() : "";
+  const st = !ps.length ? (x ? "none" : null) : !x ? "extra" : plan && jobs.includes(plan) ? "ok" : jobs.length ? "other" : "nojob";
+  return { x, plan, jobs, mins, people: new Set(ps.map((p) => p.uid)).size, st };
+}
+const pvaHrs = (m) => `${Math.round(m / 6) / 10} h`;
+function pvaTag(k, crewId) {
+  if (!pvaOn() || k > dayKey()) return null;
+  const d = pvaDay(k, crewId); if (!d.st || (k === dayKey() && d.st === "none")) return null;   // today: nobody punched in yet is not news
+  const txt = d.st === "ok" ? `Worked · ${pvaHrs(d.mins)}` : d.st === "other" ? `Worked ${d.jobs.join(", ")} instead` : d.st === "none" ? "No punches"
+    : d.st === "extra" ? (d.jobs.length ? `Worked ${d.jobs.join(", ")}` : `Punched in · ${pvaHrs(d.mins)}`) : "Punched in, not at a job";
+  return el("span", "sc-pva " + d.st, txt);
+}
+function schedPvaPanel(days, crews) {
+  if (!pvaOn()) return null;
+  const past = days.filter((k) => k < dayKey() && !isWeekend(k)); if (!past.length) return null;
+  const all = past.flatMap((k) => crews.map((c) => Object.assign({ k, c }, pvaDay(k, c.id)))).filter((d) => d.st);
+  if (!all.length) return null;
+  const n = (s) => all.filter((d) => d.st === s).length, booked = all.filter((d) => d.x).length;
+  const odd = all.filter((d) => d.st !== "ok");
+  const jobs = [...new Set(all.filter((d) => d.plan).map((d) => d.plan))].map((j) => {
+    const plannedDays = all.filter((d) => d.plan === j).length, worked = all.filter((d) => d.jobs.includes(j));
+    return { j, plannedDays, workedDays: worked.length, mins: worked.reduce((m, d) => m + d.mins, 0), label: schedLabel(all.find((d) => d.plan === j).x) };
+  });
+  const why = (d) => d.st === "other" ? `Booked ${d.plan || "?"}, worked ${d.jobs.join(", ")}` : d.st === "none" ? `Booked ${schedLabel(d.x)}, no punches` : d.st === "extra" ? `Nothing booked, worked ${d.jobs.join(", ") || "(no job)"}` : `Booked ${d.plan || "?"}, punched in but not at a job`;
+  return h("section", { class: "sc-panel sc-pva-panel" }, el("h3", null, "Planned vs actual"),
+    h("p", { class: "note" }, el("span", null, `${n("ok")} of ${booked} booked crew-days worked as planned`), " ", el("span", null, "(from the time clock, days before today)")),
+    odd.length ? h("div", {}, el("div", "section-title", "Didn't go as planned"),
+      ...odd.map((d) => h("div", { class: "sc-bl-row" }, el("b", null, `${d.c.name} · ${fmtDay(d.k, { weekday: "short", month: "short", day: "numeric" })}`), el("span", null, why(d))))) : null,
+    jobs.length ? h("div", {}, el("div", "section-title", "By job: days booked vs days worked"),
+      ...jobs.map((j) => h("div", { class: "sc-bl-row" }, el("b", null, j.label), el("span", null, `${j.plannedDays} booked · ${j.workedDays} worked · ${pvaHrs(j.mins)}`)))) : null);
 }
 
 /* v214: weather on the board and Rain day.
@@ -15679,7 +15723,7 @@ function startPunchData() {
   listen(isOversee() ? fb.query(col("punches"), fb.where("date", ">=", addDays(dayKey(), -120))) : fb.query(col("punches"), fb.where("uid", "==", S.user.uid)),
     (s) => { S.punches = docs(s).sort((a, b) => b.inAt - a.inAt); S.punchLoaded = true; jcTagPunches(); bonusSyncSoon();
       if (S.jc && S.jc.state === "ready") { S.jc.stale = true; if (S.view === "newfeature") nfRender(); }   // a clock-in or clock-out: job costing reloads when next shown
-      if (["home", "timesheets", "employees", "dash"].includes(S.view) && $("sheet").hidden) render();
+      if (["home", "timesheets", "employees", "dash", "schedule"].includes(S.view) && $("sheet").hidden) render();
       tcResume(); locSync(); setTimeout(tcMaybeForgot, 1500); });
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { setTimeout(tcMaybeForgot, 2000); if (S.view === "home" && S.me && $("sheet").hidden) render(); } });

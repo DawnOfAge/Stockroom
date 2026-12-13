@@ -1,5 +1,5 @@
 {
-  "version": 214,
+  "version": 215,
   "date": "2026-12-13",
-  "notes": "Job Scheduling shows the forecast on each booked day up to 16 days out (from Open-Meteo, for the job's address); rain or snow likely shows in amber with the chance, and it's part of the readiness check. Admins have Rain day under each day: tick the crews and their hand-entered work from that day moves back one working day, stepping over days that come from Jobber. The crew gets an update when it's a late change."
+  "notes": "Job Scheduling, for admins and field managers: days that have happened now show how they went from the time clock (worked as planned with the hours, worked a different job, no punches, or worked with nothing booked). Under the board, Planned vs actual adds it up for the week and shows, per job, the days booked against the days worked. Hours only, no pay."
 }

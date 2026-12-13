@@ -439,6 +439,9 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v215: planned vs actual */
+.sc-pva { display: block; font-size: .75rem; font-weight: 700; margin-top: 2px; }
+.sc-pva.ok { color: var(--ok); } .sc-pva.other, .sc-pva.nojob, .sc-pva.extra { color: var(--low); } .sc-pva.none { color: var(--out); }
 /* v214: weather + rain day */
 .sc-wx { display: inline-flex; gap: 4px; align-items: center; font-size: .78rem; color: var(--muted); }
 .sc-wx.wet { color: var(--low); font-weight: 700; }
