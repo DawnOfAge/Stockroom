@@ -1,0 +1,53 @@
+// Runs the real asgSummarySync / schedSummarySync triggers in the Functions emulator. See README.md here.
+process.env.FIRESTORE_EMULATOR_HOST=process.env.FIRESTORE_EMULATOR_HOST||'127.0.0.1:8080';
+const AUTH=process.env.AUTH_HOST||'127.0.0.1:9099';
+const rq=require('module').createRequire(require('path').resolve(__dirname,'../../index.js'));
+const {initializeApp}=rq('firebase-admin/app'),{getFirestore}=rq('firebase-admin/firestore');
+initializeApp({projectId:'demo-stockroom'}); const db=getFirestore();
+const AU=`http://${AUTH}/identitytoolkit.googleapis.com/v1/accounts:`, B=`http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-stockroom/databases/(default)/documents`;
+const R=[]; let fails=0; const ok=(n,g,w)=>{const p=JSON.stringify(g)===JSON.stringify(w); if(!p)fails++; R.push(`${p?'PASS':'FAIL'}  ${n}  (got ${JSON.stringify(g)}${p?'':', want '+JSON.stringify(w)})`);};
+const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+// waits until the summary matches (triggers are async), up to 15 s
+const waitFor=async(path,test)=>{for(let i=0;i<60;i++){const s=await db.doc(path).get(); if(test(s))return s; await sleep(250);} return await db.doc(path).get();};
+const acct=async(u)=>{let r=await(await fetch(AU+'signUp?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:u+'@crewtest.local',password:'pass123',returnSecureToken:true})})).json();
+ if(!r.idToken)r=await(await fetch(AU+'signInWithPassword?key=x',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:u+'@crewtest.local',password:'pass123',returnSecureToken:true})})).json(); return r;};
+const rget=(t,c,id)=>fetch(`${B}/${c}/${id}`,{headers:{Authorization:'Bearer '+t}}).then(r=>r.status);
+(async()=>{
+ const fa=await acct('tfa'), fb=await acct('tfb'), la=await acct('tla'), lb=await acct('tlb');
+ await db.doc('users/'+fa.localId).set({name:'Fred ForemanA',role:'foreman',crewId:'cx1',active:true});
+ await db.doc('users/'+fb.localId).set({name:'Gus ForemanB',role:'foreman',crewId:'cx2',active:true});
+ await db.doc('users/'+la.localId).set({name:'Lou LabA',role:'labourer',crewId:'cx1',active:true});
+ await db.doc('users/'+lb.localId).set({name:'Lars LabB',role:'labourer',crewId:'cx2',active:true});
+ const id='trg_'+Date.now(), sid='2026-12-15_cx1';
+ const a={kind:'crew',crewId:'cx1',assigneeUid:'',clientName:'Pat Example',address:'100 Test Ave',phone:'613-555-0100',instructions:'PRIVATE',date:'2026-12-15',days:1,status:'assigned',files:[],lineItems:[{name:'Piers',qty:2}],locate:{ticket:'T'},jobPhotos:[]};
+ await db.doc('wfAssignments/'+id).set(a);
+ let s=await waitFor('wfAsgSummary/'+id,(x)=>x.exists);
+ ok('create -> summary written by trigger', s.exists && s.data(), {clientName:'Pat Example',address:'100 Test Ave',date:'2026-12-15',foremanName:'Fred ForemanA',crewId:'cx1',assigneeUid:''});
+ ok('crew 1 labourer reads it through the rules', await rget(la.idToken,'wfAsgSummary',id), 200);
+ ok('crew 2 labourer denied', await rget(lb.idToken,'wfAsgSummary',id), 403);
+ await db.doc('wfAssignments/'+id).update({crewId:'cx2'});
+ s=await waitFor('wfAsgSummary/'+id,(x)=>x.exists&&x.get('crewId')==='cx2');
+ ok('reassign to crew 2 -> summary moved', [s.get('crewId'),s.get('foremanName')], ['cx2','Gus ForemanB']);
+ ok('former crew labourer now denied', await rget(la.idToken,'wfAsgSummary',id), 403);
+ ok('new crew labourer allowed', await rget(lb.idToken,'wfAsgSummary',id), 200);
+ await db.doc('wfAssignments/'+id).update({clientName:'Pat Example Jr'});
+ s=await waitFor('wfAsgSummary/'+id,(x)=>x.get('clientName')==='Pat Example Jr'); ok('edit -> summary updated', s.get('clientName'), 'Pat Example Jr');
+ await db.doc('wfAssignments/'+id).update({status:'cancelled'});
+ s=await waitFor('wfAsgSummary/'+id,(x)=>!x.exists); ok('cancel -> summary deleted', s.exists, false);
+ await db.doc('wfAssignments/'+id).update({status:'assigned'});
+ s=await waitFor('wfAsgSummary/'+id,(x)=>x.exists); ok('reopen -> summary back', s.exists, true);
+ await db.doc('wfAssignments/'+id).update({status:'done'});
+ s=await waitFor('wfAsgSummary/'+id,(x)=>!x.exists); ok('done -> summary deleted', s.exists, false);
+ await db.doc('wfAssignments/'+id).update({status:'started'}); await waitFor('wfAsgSummary/'+id,(x)=>x.exists);
+ await db.doc('wfAssignments/'+id).delete();
+ s=await waitFor('wfAsgSummary/'+id,(x)=>!x.exists); ok('delete -> summary deleted', s.exists, false);
+ await db.doc('wfAssignments/'+id+'s').set({...a,kind:'sub',crewId:'',assigneeUid:'someSub'}); await sleep(3000);
+ ok('subcontractor work -> no summary', (await db.doc('wfAsgSummary/'+id+'s').get()).exists, false);
+ // schedule
+ await db.doc('schedule/'+sid).set({date:'2026-12-15',crewId:'cx1',crewName:'Test Crew One',address:'100 Test Ave',note:'PRIVATE note',jobNumber:'9001',customer:'Pat Example',lat:45.4,lng:-75.7,updatedAt:1,updatedBy:'A'});
+ s=await waitFor('wfSchedCrew/'+sid,(x)=>x.exists);
+ ok('schedule day -> crew summary', s.exists && s.data(), {date:'2026-12-15',crewId:'cx1',address:'100 Test Ave',lat:45.4,lng:-75.7,jobNumber:'9001',customer:'Pat Example'});
+ await db.doc('schedule/'+sid).update({address:'101 Test Ave'}); s=await waitFor('wfSchedCrew/'+sid,(x)=>x.get('address')==='101 Test Ave'); ok('schedule edit -> updated', s.get('address'), '101 Test Ave');
+ await db.doc('schedule/'+sid).delete(); s=await waitFor('wfSchedCrew/'+sid,(x)=>!x.exists); ok('schedule delete -> removed', s.exists, false);
+ console.log(R.join('\n')); console.log(`\n${R.length-fails} passed, ${fails} failed`); process.exit(fails?1:0);
+})().catch(e=>{console.error(e);process.exit(2);});

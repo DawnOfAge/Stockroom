@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 210; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 211; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -9500,17 +9500,21 @@ const weekOf = (k) => addDays(k, -((keyDate(k).getDay() + 6) % 7)); // Monday
 const isWeekend = (k) => [0, 6].includes(keyDate(k).getDay());
 const schedId = (date, crewId) => `${date}_${crewId}`;
 const mapsUrl = (a) => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(a);
+// v125: a foreman reads only his own crew's days (all of them: one small query, no extra index); everyone else here
+// (admins, restockers, Field Managers, dispatchers) reads every crew's.
+const schedOwnCrew = () => !!S.me && S.me.role === "foreman";
 function startSchedData() {
-  listen(fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
+  if (schedOwnCrew() && !S.me.crewId) { S.sched = []; S.schedLoaded = true; return; }
+  listen(schedOwnCrew() ? fb.query(col("schedule"), fb.where("crewId", "==", S.me.crewId)) : fb.query(col("schedule"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))),
     (s) => { S.sched = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.schedLoaded = true; if (["home", "schedule"].includes(S.view)) render(); else if (S.view === "newfeature") nfRender(); schedGeoFill(); });
 }
-const schedCrews = () => S.crews.filter((c) => c.active !== false).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
+const schedCrews = () => S.crews.filter((c) => c.active !== false && (!schedOwnCrew() || c.id === S.me.crewId)).sort((a, b) => (a.name || "").localeCompare(b.name || "", undefined, { numeric: true }));
 function schedAt(date, crewId) {
   const live = S.sched.find((x) => x.date === date && x.crewId === crewId); if (live) return live;
   const old = S.schedOld[weekOf(date)]; return old ? old.find((x) => x.date === date && x.crewId === crewId) : null;
 }
 async function schedLoadOld(wk) {
-  if (wk >= addDays(dayKey(), -SCHED_BACK) || S.schedOld[wk]) return;
+  if (wk >= addDays(dayKey(), -SCHED_BACK) || S.schedOld[wk] || schedOwnCrew()) return;   // a foreman already has all his crew's days
   S.schedOld[wk] = [];
   try { const s = await fb.getDocs(fb.query(col("schedule"), fb.where("date", ">=", wk), fb.where("date", "<=", addDays(wk, 6))));
     S.schedOld[wk] = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); if (S.view === "schedule") render(); } catch (e) { delete S.schedOld[wk]; }
@@ -12972,17 +12976,24 @@ function startAsgData() {
   // v193: crew bonus (amount + hours only): admins read all, a foreman his crew's
   if (isAdmin() || (S.me.role === "foreman" && S.me.crewId)) S.unsubs.push(fb.onSnapshot(isAdmin() ? col("wfBonus") : fb.query(col("wfBonus"), fb.where("crewId", "==", S.me.crewId)),
     (q) => { S.bonus = new Map(q.docs.map((d) => [d.id, Object.assign({ id: d.id }, d.data())])); S.bonusLoaded = true; bonusSyncSoon(); if (S.view === "asg") render(); }, (e) => console.warn("wfBonus", e && e.message)));
-  // Admins read them all. Everyone else: their own (assigneeUid), plus their crew's if they're a foreman or temp on a crew.
-  const qs = isAdmin() ? [col("wfAssignments")] : [fb.query(col("wfAssignments"), fb.where("assigneeUid", "==", S.user.uid))]
-    .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || isTemp() || isLab()) ? [fb.query(col("wfAssignments"), fb.where("crewId", "==", S.me.crewId))] : []);
+  // Admins read them all. Foremen and subcontractors: their own (assigneeUid), plus their crew's if they're a foreman.
+  // v125: labourers and temps read the crew view summaries (wfAsgSummary) instead: their crew's, and work addressed to them.
+  const slim = isLab() || isTemp(), C = slim ? "wfAsgSummary" : "wfAssignments";
+  const qs = isAdmin() ? [col("wfAssignments")] : [fb.query(col(C), fb.where("assigneeUid", "==", S.user.uid))]
+    .concat(!isSub() && S.me.crewId && (S.me.role === "foreman" || slim) ? [fb.query(col(C), fb.where("crewId", "==", S.me.crewId))] : []);
   const sets = qs.map(() => null);
   qs.forEach((qy, i) => S.unsubs.push(fb.onSnapshot(qy, (s) => {
-    sets[i] = s.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    sets[i] = s.docs.map((d) => slim ? asgFromSummary(d.id, d.data()) : Object.assign({ id: d.id }, d.data()));
     if (sets.some((x) => x == null)) return;
     const m = new Map(); sets.flat().forEach((a) => m.set(a.id, a));
     S.asg = [...m.values()].filter((a) => a.status !== "cancelled")
       .sort((a, b) => asgOpen(b) - asgOpen(a) || (a.date || "9").localeCompare(b.date || "9") || num(b.createdAt) - num(a.createdAt)); S.asgLoaded = true; S.asgErr = null; bonusSyncSoon(); render(); },
     (e) => { console.warn(e); S.asgLoaded = true; S.asgErr = asgErrText(e); render(); })));
+}
+// v125: a crew view summary as an assignment the slim screens can show. Only open work has a summary.
+function asgFromSummary(id, d) {
+  return { id, _slim: true, kind: d.crewId ? "crew" : "person", crewId: d.crewId || "", assigneeUid: d.assigneeUid || "", clientName: d.clientName || "", address: d.address || "",
+    date: d.date || "", foremanName: d.foremanName || "", title: d.clientName || d.address || "Job", status: "assigned", source: "app", days: 1, files: [], lineItems: [], checklistIds: [] };
 }
 let asgPhUnsub = null;
 function stopAsgPhotos() { if (asgPhUnsub) asgPhUnsub(); asgPhUnsub = null; S.asgPhFor = null; S.asgPh = []; S.asgPhLoaded = false; }
@@ -13238,7 +13249,7 @@ function asgDriveLine(a) {
   show(saved); if (saved || asgDriveBusy.has(a.id)) return line;
   asgDriveBusy.add(a.id);
   asgDriveCalc(a.address).then((d) => { if (!d) return; asgDriveTmp.set(a.id + "|" + a.address, d); show(d);
-    fb.updateDoc(ref("wfAssignments", a.id), { drive: d }).catch(() => {}); }).finally(() => asgDriveBusy.delete(a.id));
+    if (!a._slim) fb.updateDoc(ref("wfAssignments", a.id), { drive: d }).catch(() => {}); }).finally(() => asgDriveBusy.delete(a.id));
   return line;
 }
 /* v187: start / end log for analytics. One permanent wfAsgEvents record each time an assignment is started, ended
@@ -13363,7 +13374,7 @@ function asgForeman(a) {
   const uid = asgPv() ? a.assigneeUid : S.user.uid, me = asgPv() ? S.users.find((x) => x.id === uid) || {} : S.me;
   const cid = a.kind === "crew" ? a.crewId : me.crewId, c = S.crews.find((x) => x.id === cid);
   const f = asgPv() ? S.users.filter((u) => u.role === "foreman" && u.crewId === cid && u.active !== false).map((u) => u.name || u.username).join(", ") : cid === S.me.crewId ? S.myForeman : "";
-  return { name: f || (c && c.foremanName) || "", crew: c ? c.name : "" };
+  return { name: f || a.foremanName || (c && c.foremanName) || "", crew: c ? c.name : "" };
 }
 function asgSlimRow(a) {
   const f = asgForeman(a);
@@ -15267,7 +15278,8 @@ async function tcSitesToday() {
   out.push({ kind: "shop", label: t.shopName || "Shop", address: t.shopAddress, pt: shop || null });
   const crewId = S.me.crewId;
   if (crewId) {
-    let d = null; try { const s = await fb.getDoc(ref("schedule", schedId(dayKey(), crewId))); d = s.exists() ? s.data() : null; } catch (e) { d = S.sched.find((x) => x.date === dayKey() && x.crewId === crewId) || null; }
+    // v125: labourers and temps read the crew view of the day (wfSchedCrew), not the schedule itself.
+    let d = null; try { const s = await fb.getDoc(ref(isLab() || isTemp() ? "wfSchedCrew" : "schedule", schedId(dayKey(), crewId))); d = s.exists() ? s.data() : null; } catch (e) { d = S.sched.find((x) => x.date === dayKey() && x.crewId === crewId) || null; }
     if (d && d.address) { const pt = d.lat != null ? { lat: d.lat, lng: d.lng } : await tcGeocode(d.address); out.push({ kind: "job", label: schedLabel(d), address: d.address, pt: pt || null, jobNumber: String(d.jobNumber || "") }); }
   }
   return out;

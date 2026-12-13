@@ -1,11 +1,11 @@
-// stockroom-rules v124: check this line in the Firebase console to see which version is live.
+// stockroom-rules v125: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
 // Roles: admin (everything), staff (manage items, check out for anyone, see log),
 // foreman (view items, check out for themselves, see their own checkouts),
 // labourer (their own profile records only: time off, write-ups, PPE, damage and warranty),
-// temp (temp worker: their crew's assignments, read-only, and their own punches),
+// temp (temp worker: a summary of their crew's assignments, read-only, and their own punches),
 // sub (subcontractor: only their own subJobs and subInvoices),
 // dispatch (dispatcher, v111: the Dispatch board and Messages only; no prices, pay or stock).
 // Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
@@ -32,6 +32,9 @@ service cloud.firestore {
     // and every punch, and can add or fix punches. No pay, prices or billing.
     function isFM() { return active() && me().role == 'fieldmgr'; }
     function isStaff() { return active() && me().role in ['admin', 'staff', 'fieldmgr']; }
+    // v125: labourers and temp workers only ever get the crew view summaries (wfAsgSummary, wfSchedCrew), never full
+    // assignments, schedule days, assignment photos, events, reports or shared files.
+    function isCrewView() { return inApp() && me().role in ['labourer', 'temp']; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
     function seenByRequester(field) { return self() && resource.data[field] == request.auth.uid
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requesterSeenAt']) && request.resource.data.requesterSeenAt is int; }
@@ -483,7 +486,8 @@ service cloud.firestore {
     }
     match /wfFileParts/{id} {
       // Assignees (v104) read the parts of a file the office shared with them (wfShares).
-      allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.fileId))
+      // v125: not labourers or temps, even with a share addressed to them.
+      allow read: if isAdmin() || (inApp() && !(me().role in ['labourer', 'temp']) && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.fileId))
         || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.fileId)))));
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['fileId', 'i', 'data']) && request.resource.data.fileId is string
@@ -492,14 +496,13 @@ service cloud.firestore {
     }
     // Assignments (v104): stage work the office sends to a subcontractor (assigneeUid) or a foreman's crew (crewId).
     function asgPath(id) { return /databases/$(database)/documents/wfAssignments/$(id); }
-    function isMyAsg(d) { return inApp() && ((d.assigneeUid is string && d.assigneeUid != '' && d.assigneeUid == request.auth.uid)
+    // v125: never labourers or temps, even when the work is addressed to them (they read wfAsgSummary instead).
+    function isMyAsg(d) { return inApp() && !(me().role in ['labourer', 'temp']) && ((d.assigneeUid is string && d.assigneeUid != '' && d.assigneeUid == request.auth.uid)
       || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && d.crewId == me().crewId)); }
     // v85: an assignment the office has approved is locked for the assignee; one waiting on an earlier stage (blockedBy set) can't be started or marked done.
-    // v98: a temp worker reads their crew's assignments and photos (never changes them).
-    // v107: labourers too, and both only read the assignment (the app shows them the client, address, date and foreman only).
-    function isTempOnCrew(d) { return inApp() && me().role in ['temp', 'labourer'] && me().crewId is string && me().crewId != '' && d.crewId == me().crewId; }
+    // v98/v107 let labourers and temps read their crew's full assignments; v125 takes that away (see wfAsgSummary).
     match /wfAssignments/{id} {
-      allow read: if isAdmin() || isMyAsg(resource.data) || isTempOnCrew(resource.data);
+      allow read: if isAdmin() || isMyAsg(resource.data);
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['stageId', 'jobId', 'jobNumber', 'kind', 'assigneeUid', 'crewId', 'assigneeName', 'title', 'jobTitle', 'clientName', 'address', 'phone',
           'date', 'days', 'instructions', 'files', 'checklistIds', 'checklists', 'blockedBy', 'status', 'startedAt', 'doneAt', 'doneNote', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy',
@@ -523,6 +526,22 @@ service cloud.firestore {
             && request.resource.data.drive is map && request.resource.data.drive.keys().hasOnly(['min', 'km', 'addr', 'from', 'at'])
             && request.resource.data.drive.min is int && request.resource.data.drive.addr is string && request.resource.data.drive.addr.size() <= 300
             && (resource.data.get('drive', null) == null || resource.data.drive.get('addr', '') != request.resource.data.drive.addr));
+    }
+    // v125: the crew view of an open assignment, for labourers and temps: the client, the address, the date and the
+    // foreman, plus who it's for. Written only by the server (functions/crewview.js) from wfAssignments, with a fixed
+    // field list; deleted when the work is finished, cancelled or deleted. A crew summary has assigneeUid '' and a
+    // person summary has crewId '', so someone's own assignment never shows to their crew. id = the assignment id.
+    match /wfAsgSummary/{id} {
+      allow read: if isAdmin() || (isCrewView() && (
+        (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)
+        || resource.data.assigneeUid == request.auth.uid));
+      allow write: if false;
+    }
+    // v125: the crew view of a schedule day, for labourers and temps (the time clock checks the job site): date, crew,
+    // address, map point, job number and client. Written only by the server from schedule/{id}. id = <date>_<crewId>.
+    match /wfSchedCrew/{id} {
+      allow read: if isAdmin() || (isCrewView() && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId);
+      allow write: if false;
     }
     // v113: Today's action plan. A supervisor (admin, field manager, restocker) writes the day's plan for everyone ('all') or one crew.
     // Everyone on the team reads them (not subcontractors). id = <date>_<scope>.
@@ -579,9 +598,10 @@ service cloud.firestore {
     }
     // v118: assignment start / end log (who started, ended, finished, reopened; office approve / send back). Permanent, no prices.
     match /wfAsgEvents/{id} {
+      // v125: the crew's events are for the crew's foreman, not labourers or temps.
       allow read: if isStaff() || (inApp() && (resource.data.byUid == request.auth.uid
-        || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
-      allow create: if inApp() && request.resource.data.byUid == request.auth.uid
+        || (!(me().role in ['labourer', 'temp']) && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
+      allow create: if inApp() && !(me().role in ['labourer', 'temp']) && request.resource.data.byUid == request.auth.uid
         && request.resource.data.keys().hasOnly(['asgId', 'stageId', 'jobId', 'jobNumber', 'asgTitle', 'kind', 'prevStatus', 'endKind', 'source',
              'crewId', 'assigneeUid', 'byUid', 'byName', 'people', 'notOnSite', 'at', 'day', 'serverAt'])
         && request.resource.data.kind in ['start', 'end', 'done', 'reopen', 'approved', 'sentBack', 'assigned']
@@ -596,9 +616,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /wfAars/{id} {
-      allow read: if isStaff() || (inApp() && (resource.data.foremanUid == request.auth.uid
+      // v125: not labourers or temps (the reports hold the crew's notes and signatures).
+      allow read: if isStaff() || (inApp() && !(me().role in ['labourer', 'temp']) && (resource.data.foremanUid == request.auth.uid
         || (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)));
-      allow create: if inApp() && request.resource.data.createdByUid == request.auth.uid && request.resource.data.foremanUid == request.auth.uid
+      allow create: if inApp() && !(me().role in ['labourer', 'temp']) && request.resource.data.createdByUid == request.auth.uid && request.resource.data.foremanUid == request.auth.uid
         && request.resource.data.keys().hasOnly(['asgId', 'asgTitle', 'jobNumber', 'clientName', 'address', 'crewId', 'foremanUid', 'foremanName', 'day',
              'checklistsDone', 'happened', 'outstanding', 'equipLeft', 'equipText', 'accurate', 'signature', 'crewSigs', 'notOnSite', 'at', 'createdByUid'])
         && request.resource.data.checklistsDone == true && request.resource.data.accurate == true
@@ -651,7 +672,8 @@ service cloud.firestore {
     }
     match /wfLocateFiles/{id} {
       // v106: assignees read a locate sheet the office shared with them through an assignment (wfShares), like project files.
-      allow read: if isAdmin() || (inApp() && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.docId))
+      // v125: not labourers or temps, even with a share addressed to them.
+      allow read: if isAdmin() || (inApp() && !(me().role in ['labourer', 'temp']) && (exists(/databases/$(database)/documents/wfShares/$(request.auth.uid + '_' + resource.data.docId))
         || (me().role == 'foreman' && me().crewId is string && me().crewId != '' && exists(/databases/$(database)/documents/wfShares/$('crew_' + me().crewId + '_' + resource.data.docId)))));
       allow delete: if isAdmin();
       allow create: if isAdmin() && request.resource.data.keys().hasOnly(['docId', 'i', 'data']) && request.resource.data.docId is string
@@ -922,10 +944,13 @@ service cloud.firestore {
         && request.resource.data.status in ['progress', 'fixed', 'reviewed']);
       allow delete: if false;
     }
-    // Job schedule: one job per crew per day. Everyone signed in sees it; admins plan it.
+    // Job schedule: one job per crew per day; admins plan it.
+    // v125: company-wide: admins, restockers and Field Managers (isStaff: they load trucks and supervise every crew)
+    // and dispatchers (the dispatch board). A foreman: only his own crew's days. Labourers and temps: none (they read
+    // wfSchedCrew, which has only what the time clock needs).
     match /schedule/{id} {
-      // Labourers read only their own crew's days (the time clock checks today's job address).
-      allow read: if active() || isDispatch() || (self() && resource.data.crewId == me().crewId);
+      allow read: if isStaff() || isDispatch()
+        || (active() && me().role == 'foreman' && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId);
       allow write: if isAdmin();
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.

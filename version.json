@@ -1,5 +1,5 @@
 {
-  "version": 210,
+  "version": 211,
   "date": "2026-12-13",
-  "notes": "New accounts get a random first password, shown once to the admin who made them. The first time the person signs in, on any phone, they have to choose their own password."
+  "notes": "Crew privacy: labourers and temp workers now get a short summary of their jobs (client, address, date, foreman) and of today's schedule, instead of the full job records. Foremen see only their own crew's schedule."
 }
