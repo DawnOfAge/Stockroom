@@ -185,3 +185,17 @@ const sheetHandler = require("./sheets")({ db, KEY: ANTHROPIC_KEY, TZ });
 exports.sheetApi = onRequest({ secrets: [ANTHROPIC_KEY], timeoutSeconds: 300, memory: "512MiB",
   cors: ["https://dawnofage.github.io", /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/] }, (req, res) => sheetHandler(req, res, getAuth));
 // QuickBooks Online sync for receipts is written but turned off: see quickbooks.js and QUICKBOOKS.md.
+
+// Crew view summaries (rules v129, see crewview.js): the only writer of wfAsgSummary and wfSchedCrew, the read-only
+// copies labourers and temp workers get instead of the full assignment and schedule records.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const crewview = require("./crewview");
+exports.asgSummarySync = onDocumentWritten({ document: "wfAssignments/{id}", retry: true }, async (ev) => {
+  // Reads the record as it is now (not the event's copy), so a late or retried event can't bring back old data.
+  const snap = await db.collection("wfAssignments").doc(ev.params.id).get();
+  await crewview.syncAsgSummary(db, ev.params.id, snap.exists ? snap.data() : null);
+});
+exports.schedSummarySync = onDocumentWritten({ document: "schedule/{id}", retry: true }, async (ev) => {
+  const snap = await db.collection("schedule").doc(ev.params.id).get();
+  await crewview.syncSchedSummary(db, ev.params.id, snap.exists ? snap.data() : null);
+});

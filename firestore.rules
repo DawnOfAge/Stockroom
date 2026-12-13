@@ -1,7 +1,9 @@
-// stockroom-rules v127: check this line in the Firebase console to see which version is live.
+// stockroom-rules v128: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
+// v128 is crew access step 1: it ADDS the crew view summaries (wfAsgSummary, wfSchedCrew) and keeps every older
+// access, so phones still on the old app keep working. v129 then takes the old access away.
 // Roles: admin (everything), staff (manage items, check out for anyone, see log),
 // foreman (view items, check out for themselves, see their own checkouts),
 // labourer (their own profile records only: time off, write-ups, PPE, damage and warranty),
@@ -36,6 +38,13 @@ service cloud.firestore {
     function schedPlansOn() { return exists(/databases/$(database)/documents/wfSchedSettings/main)
       && get(/databases/$(database)/documents/wfSchedSettings/main).data.get('plannedMoves', false) == true; }
     function isStaff() { return active() && me().role in ['admin', 'staff', 'fieldmgr']; }
+    // v128: labourers and temp workers only ever get the crew view summaries (wfAsgSummary, wfSchedCrew), never full
+    // assignments, schedule days, assignment photos, events, reports or shared files.
+    function isCrewView() { return inApp() && me().role in ['labourer', 'temp']; }
+    // v128: lent for the day. The office lends a person to another crew for one day (wfRoster/{date_uid}, v213);
+    // that day they see the crew they're lent to, as if it were their own. d is a record with a date and a crewId.
+    function rosterPath(date) { return /databases/$(database)/documents/wfRoster/$(date + '_' + request.auth.uid); }
+    function lentHere(d) { return d.date is string && d.crewId is string && d.crewId != '' && exists(rosterPath(d.date)) && get(rosterPath(d.date)).data.toCrewId == d.crewId; }
     // The person who sent a request marks the office's answer as seen (and nothing else).
     function seenByRequester(field) { return self() && resource.data[field] == request.auth.uid
       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requesterSeenAt']) && request.resource.data.requesterSeenAt is int; }
@@ -527,6 +536,22 @@ service cloud.firestore {
             && request.resource.data.drive is map && request.resource.data.drive.keys().hasOnly(['min', 'km', 'addr', 'from', 'at'])
             && request.resource.data.drive.min is int && request.resource.data.drive.addr is string && request.resource.data.drive.addr.size() <= 300
             && (resource.data.get('drive', null) == null || resource.data.drive.get('addr', '') != request.resource.data.drive.addr));
+    }
+    // v128: the crew view of an open assignment, for labourers and temps: the client, the address, the date and the
+    // foreman, plus who it's for. Written only by the server (functions/crewview.js) from wfAssignments, with a fixed
+    // field list; deleted when the work is finished, cancelled or deleted. A crew summary has assigneeUid '' and a
+    // person summary has crewId '', so someone's own assignment never shows to their crew. id = the assignment id.
+    match /wfAsgSummary/{id} {
+      allow read: if isAdmin() || (isCrewView() && (
+        (me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId)
+        || resource.data.assigneeUid == request.auth.uid));
+      allow write: if false;
+    }
+    // v128: the crew view of a schedule day, for labourers and temps (the time clock checks the job site): date, crew,
+    // address, map point, job number and client. Written only by the server from schedule/{id}. id = <date>_<crewId>.
+    match /wfSchedCrew/{id} {
+      allow read: if isAdmin() || (isCrewView() && ((me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId) || lentHere(resource.data)));
+      allow write: if false;
     }
     // v113: Today's action plan. A supervisor (admin, field manager, restocker) writes the day's plan for everyone ('all') or one crew.
     // Everyone on the team reads them (not subcontractors). id = <date>_<scope>.

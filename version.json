@@ -1,5 +1,5 @@
 {
-  "version": 220,
+  "version": 221,
   "date": "2026-12-13",
-  "notes": "When a pop-up or menu is open, the page behind it no longer scrolls if you swipe outside it; scrolling stays inside the pop-up. The orange + menu has cleaner icons in white circles, and Conduct change order, Request change order, Report damage and Report incident have clearer, distinct icons."
+  "notes": "Crew privacy, step 1: labourers and temp workers get a short summary of their jobs (client, address, date, foreman) and of today's job site, instead of the full job records. Foremen see only their own crew's schedule. The time clock now knows when you're lent to another crew for the day."
 }
