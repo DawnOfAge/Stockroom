@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 206; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 207; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -318,7 +318,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; S.ma = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -12776,6 +12776,8 @@ function attentionItems() {
   if (isAdmin()) { const rv = S.asg.filter((x) => x.status === "done"), st = [...new Set(rv.map((x) => x.stageId))];
     if (st.length === 1) a.push({ text: `For review: ${rv[0].title}${rv[0].jobNumber ? " · Job " + rv[0].jobNumber : ""} (${rv[0].assigneeName})`, cls: "out", go: () => { S.nfTarget = { id: rv[0].stageId, jobId: rv[0].jobId }; go("newfeature"); } });
     else if (st.length) a.push({ text: `${st.length} stages sent out are ready for review`, cls: "out", go: () => { const x = rv.sort((p, q) => num(p.doneAt) - num(q.doneAt))[0]; S.nfTarget = { id: x.stageId, jobId: x.jobId }; go("newfeature"); } }); }
+  if (isAdmin()) { maRefreshSoon(); const m = S.ma, nO = m ? m.rows.filter((r) => r.order).length : 0, nL = m ? m.rows.filter((r) => r.toLoad && !r.order).length : 0;
+    if (nO || nL) a.push({ cls: nO ? "out" : "low", text: `Next ${MA_DAYS} days: ${[nO ? `${nO} material${nO === 1 ? "" : "s"} to order` : "", nL ? `${nL} to load on trucks` : ""].filter(Boolean).join(" · ")}`, go: openMatsAhead }); }
   { const lw = asgLocWarns(); if (lw.length === 1) a.push({ cls: "out", text: `Locate: ${lw[0].a.title}${lw[0].a.jobNumber ? " · Job " + lw[0].a.jobNumber : ""} · ${lw[0].why}`, go: openLocWarns });
     else if (lw.length) a.push({ cls: "out", text: `${lw.length} upcoming jobs have a locate problem`, go: openLocWarns }); }
   if (isAdmin()) { const rv = S.ckRuns.filter(ckNeedsReview).length; if (rv) a.push({ text: `${rv} checklist${rv === 1 ? "" : "s"} with flagged answers to review`, cls: "out", go: () => go("checkadmin") }); }
@@ -13567,11 +13569,87 @@ function asgAdminPanel() {
   return h("section", { class: "sj-card asg-admin" },
     h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments you add here"), h("button", { class: "primary", type: "button", onclick: () => openAsgForm(null) }, "+ New assignment")),
     h("p", { class: "note", text: "Give work to one person (anyone, labourers too) or to a crew. They see it on their phone under Assignments: the date, job, address, what to do, line items and files. Never prices." }),
+    h("button", { class: "secondary", type: "button", onclick: openMatsAhead }, `Materials for the next ${MA_DAYS} days`),
     mine.length ? h("div", { class: "chips" }, ...[["open", "Open"], ["review", "To review"], ["all", "All"]].map(([k, l]) => h("button", { class: "chip", type: "button", "aria-pressed": String(f === k), onclick: () => { S.asgAdmF = k; render(); } }, l, el("span", "n", String(sets[k].length))))) : null,
     mine.length ? (sets[f].length ? h("div", { class: "rows" }, ...sets[f].map((a) => { const t = ASG_TAG[a.status] || ["", a.status];
       return h("button", { class: "row cl-hrow", type: "button", onclick: () => asgAdminSheet(a) }, h("span", { class: "sds-row-main" }, el("b", null, `${a.title}${a.jobNumber ? " · #" + a.jobNumber : ""}`),
         el("small", null, [a.assigneeName, asgDates(a), a.address].filter(Boolean).join(" · "))), asgLocWarn(a) ? el("span", "tag out", "✗ Locate") : null, el("span", "tag " + t[0], a.status === "done" ? "To review" : t[1]), el("span", "chev", "›")); }))
       : h("p", { class: "note", text: "Nothing here." })) : null);
+}
+// v207: materials for the next 3 days. Adds up what every open assignment's line items need, checks each job's truck,
+// then the Stockroom: what's already on the trucks, what to load from the Stockroom, and what to order. No prices.
+const MA_DAYS = 3;
+function maJobs() {
+  const today = dayKey(), end = asgAddDay(today, MA_DAYS - 1);
+  return S.asg.filter((a) => { if (!asgOpen(a)) return false; const st = a.date || today, last = asgAddDay(st, Math.max(1, Number(a.days) || 1) - 1); return st <= end && last >= today; });
+}
+function maTruckOf(a) {
+  const uid = a.kind === "crew" ? ((S.users.find((u) => u.role === "foreman" && u.crewId === a.crewId && u.active !== false) || {}).id || "") : a.assigneeUid;
+  return uid ? S.trucks.find((t) => t.assignedUid === uid && t.active !== false) || null : null;
+}
+// How much of a material (in the unit the line items use) a list of truck lines, or the Stockroom, holds.
+function maHave(x, lines) {
+  const k = normName(x.name), it = S.items.find((i) => normName(i.name) === k);
+  const conv = (qty, unit) => { if (!unit || !x.unit || unitKey(unit) === unitKey(x.unit)) return qty;
+    if (it && String(it.crewUnit || "").trim() && unitKey(it.crewUnit) === unitKey(x.unit) && unitKey(it.unit || unit) === unitKey(unit)) return Math.round(qty * (num(it.crewPer) > 0 ? num(it.crewPer) : 1) * 100) / 100;
+    return null; };
+  if (lines) { const l = (it && lines.find((y) => y.itemId === it.id || y.id === "item_" + it.id)) || lines.find((y) => normName(y.name) === k);
+    return l ? conv(Math.max(0, num(l.qty)), l.unit || (it && it.unit) || "") : 0; }
+  return it ? conv(Math.max(0, num(it.qty)), it.unit || "") : 0;
+}
+async function maCompute(key) {
+  const jobs = maJobs(), withLi = jobs.filter((a) => (a.lineItems || []).length), trucks = new Map();
+  withLi.forEach((a) => { const t = maTruckOf(a); if (t && !trucks.has(t.id)) trucks.set(t.id, t); });
+  const lines = new Map(await Promise.all([...trucks.keys()].map(async (id) => [id, (await fb.getDocs(fb.collection(db, "trucks", id, "lines"))).docs.map((d) => Object.assign({ id: d.id }, d.data()))])));
+  const mats = new Map(), none = new Set();
+  withLi.forEach((a) => { const t = maTruckOf(a), m = asgMaterials(a); m.none.forEach((n) => none.add(n));
+    m.list.forEach((x) => { const k = normName(x.name) + "|" + String(x.unit || "").toLowerCase();
+      const r = mats.get(k) || { name: x.name, unit: x.unit, unknown: false, byTruck: new Map(), jobs: [] };
+      if (x.unknown) r.unknown = true;
+      const tk = t ? t.id : "", e = r.byTruck.get(tk) || { truck: t, need: 0 }; e.need += x.qty; r.byTruck.set(tk, e);
+      r.jobs.push(a.jobNumber ? "#" + a.jobNumber : a.title); mats.set(k, r); }); });
+  const rows = [...mats.values()].map((r) => {
+    let onTrucks = 0, toLoad = 0, need = 0, odd = false; const per = [];
+    r.byTruck.forEach((e) => { const n = asgWhole(e.need) || (r.unknown ? 1 : 0); need += n;
+      const have = e.truck ? maHave(r, lines.get(e.truck.id) || []) : 0; if (have == null) odd = true;
+      const h_ = have || 0, short = Math.max(0, n - h_); onTrucks += Math.min(n, h_); toLoad += short;
+      per.push({ truck: e.truck, need: n, have: h_, short }); });
+    const stocked = S.items.some((i) => normName(i.name) === normName(r.name)), stock = maHave(r, null); if (stock == null) odd = true;
+    const order = stock == null ? null : Math.max(0, toLoad - stock);
+    return Object.assign(r, { need, onTrucks, toLoad, stock, stocked, order, odd, per, jobs: [...new Set(r.jobs)] });
+  }).sort((x, y) => ((y.order || 0) > 0) - ((x.order || 0) > 0) || (y.toLoad > 0) - (x.toLoad > 0) || x.name.localeCompare(y.name));
+  S.ma = { key: key || "", at: Date.now(), rows, jobs: jobs.length, counted: withLi.length, noLi: jobs.filter((a) => !(a.lineItems || []).length), none: [...none], noTruck: withLi.filter((a) => !maTruckOf(a)) };
+  return S.ma;
+}
+// Refreshed in the background for Needs attention, at most every 5 minutes.
+let maBusy = false;
+function maRefreshSoon() {
+  if (!isAdmin() || !S.asgLoaded || !S.recipesLoaded || !S.loaded || maBusy) return;
+  // Redo it when the jobs, trucks, people or Stockroom counts change, or every 5 minutes (truck loads).
+  const key = [dayKey(), maJobs().map((a) => a.id + ":" + num(a.updatedAt)).join(), S.trucks.map((t) => t.id + ":" + (t.assignedUid || "")).join(), S.users.length, S.items.map((i) => i.id + ":" + num(i.qty)).join(), S.recipes.length].join("|");
+  if (S.ma && S.ma.key === key && Date.now() - S.ma.at < 300000) return;
+  maBusy = true; maCompute(key).then(() => { if (S.view === "home") render(); }).catch((e) => console.warn("materials ahead", e)).finally(() => { maBusy = false; });
+}
+async function openMatsAhead() {
+  openSheet([h("h2", { text: `Materials for the next ${MA_DAYS} days` }), h("p", { class: "note", text: "Adding up…" })]);
+  let m; try { m = await maCompute(); } catch (e) { openSheet([h("h2", { text: `Materials for the next ${MA_DAYS} days` }), h("p", { class: "note", text: errText(e) })]); return; }
+  const q = (n, u) => `${asgQty(n)}${u ? " " + u : ""}`;
+  const row = (r) => { const cls = r.order ? "asg-mat-short" : r.toLoad ? "ma-load" : "asg-mat-ok";
+    return h("div", { class: "row " + cls }, el("span", "asg-li-q", q(r.need, r.unit) + (r.unknown ? " +" : "")),
+      h("div", { class: "grow" }, el("div", "t1", r.name), el("div", "t2", "For: " + r.jobs.join(", ")),
+        el("div", "asg-mat-truck", [`On the trucks: ${q(r.onTrucks, r.unit)}`, r.toLoad ? `Load: ${q(r.toLoad, r.unit)}` : "", !r.stocked ? "Not a Stockroom item" : r.stock == null ? "" : `In the Stockroom: ${q(r.stock, r.unit)}`].filter(Boolean).join(" · ")),
+        r.order ? el("div", "ma-order", `✗ Order ${q(r.order, r.unit)}`) : r.toLoad ? el("div", "ma-loadtxt", "Load it from the Stockroom") : el("div", "ma-oktxt", "✓ Already on the trucks"),
+        r.odd ? el("div", "t2", "Some counts use a different unit, so they couldn't be compared. Check this one by hand.") : null,
+        r.per.filter((p) => p.short).length ? el("div", "t2", r.per.filter((p) => p.short).map((p) => `${p.truck ? p.truck.name : "No truck"}: short ${q(p.short, r.unit)}`).join(" · ")) : null)); };
+  const nOrder = m.rows.filter((r) => r.order).length, nLoad = m.rows.filter((r) => r.toLoad && !r.order).length;
+  openSheet([h("h2", { text: `Materials for the next ${MA_DAYS} days` }),
+    h("p", { class: "note", text: `${m.counted} of ${m.jobs} open job${m.jobs === 1 ? "" : "s"} from today to ${fmtDay(asgAddDay(dayKey(), MA_DAYS - 1))} counted, from their line items. Each job is checked against its foreman's truck, then the Stockroom.` }),
+    m.rows.length ? h("div", { class: "ma-sum" }, el("span", "tag " + (nOrder ? "out" : "ok"), nOrder ? `${nOrder} to order` : "Nothing to order"), nLoad ? el("span", "tag low", `${nLoad} to load`) : null) : null,
+    m.rows.length ? h("div", { class: "rows asg-li ma-rows" }, ...m.rows.map(row)) : h("p", { class: "note", text: "No materials needed for these days." }),
+    m.noTruck.length ? h("p", { class: "note", text: `No truck in the app for: ${m.noTruck.map((a) => a.jobNumber ? "#" + a.jobNumber : a.title).join(", ")}. Everything for these is counted as still to load.` }) : null,
+    m.noLi.length ? h("p", { class: "note", text: "Not counted, no line items: " + m.noLi.map((a) => a.jobNumber ? "#" + a.jobNumber : a.title).join(", ") }) : null,
+    m.none.length ? h("p", { class: "note", text: "No materials listed for: " + m.none.join(", ") }) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Close"))]);
 }
 function asgAdminSheet(a) {
   const note = h("textarea", { rows: "2", maxlength: "1000", placeholder: "What needs fixing (they see this)" });
