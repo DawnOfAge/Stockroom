@@ -1,5 +1,5 @@
 {
-  "version": 212,
+  "version": 213,
   "date": "2026-12-13",
-  "notes": "Job Scheduling: each booked day in the next two weeks now shows a readiness light for admins (locate, materials, who's off, the truck, trailers and machines); tap the day to see what's missing. Jobs waiting to be scheduled have Find a spot, which lists the first free days for each crew. Reading from Jobber every 30 minutes now stays off until an admin turns it on in Scheduler settings."
+  "notes": "Job Scheduling: admins and field managers can lend someone to another crew for one day (+ Lend someone under the day); the board and the readiness lights count them with that crew. When a crew's day is changed after the cutoff (3 p.m. the day before, adjustable in Scheduler settings) or on the day itself, everyone on that crew gets an update on their main screen, and each person clears it for themselves. Needs the new rules (v127)."
 }

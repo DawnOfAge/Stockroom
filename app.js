@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 212; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 213; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -346,7 +346,7 @@ function onAuth(user) {
   }, (e) => { clearTimeout(slow); gateMessage("Can't load your account", errText(e), true); });
 }
 
-function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.schedSet = null; S.schedSync = null; S.schedPlans = []; S.schedFlags = []; S.schedSyncing = false; S.schedSyncErr = null; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; S.ma = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
+function stopData() { prCache.clear(); S.prDrill = null; S.unsubs.forEach((u) => u()); S.unsubs = []; S.items = []; S.users = []; S.crews = []; S.jobs = []; S.log = []; S.checkouts = []; S.trucks = []; S.equip = []; S.equipErr = ""; S.orders = []; S.returns = []; S.ppe = []; S.reports = []; S.sessions = []; S.tools = []; S.toolLoans = []; S.toolsLoaded = false; S.clConfig = undefined; S.ckDefs = []; S.ckRuns = []; S.ckLoaded = false; S.ckRunsLoaded = false; S.ckFill = null; S.ckEdit = null; S.employees = []; S.hr = null; S.jobBook = []; S.jbLoaded = false; S.jbMeta = null; S.cos = []; S.cosLoaded = false; S.incidents = []; S.irLoaded = false; S.sched = []; S.schedLoaded = false; S.schedSet = null; S.schedSync = null; S.schedPlans = []; S.schedFlags = []; S.roster = []; S.schedNotes = []; S.snMine = []; S.snCrew = []; S.schedSyncing = false; S.schedSyncErr = null; S.ccs = []; S.e1s = []; S.damages = []; S.warranties = []; S.drLoaded = false; S.wrLoaded = false; S.schedOld = {}; S.noticeKnown = null; S.toReqs = []; S.writeUps = []; S.toLoaded = false; S.lb = {}; S.lbLoaded = false; S.employeesLoaded = false; S.punches = []; S.punchLoaded = false; S.tc = null; S.tcOld = {}; S.pb = []; S.pbLoaded = false; S.alerts = []; S.alertSigns = []; S.alertsLoaded = false; S.alertSignsLoaded = false; S.subJobs = []; S.subInv = []; S.subJobsLoaded = false; S.subInvLoaded = false; S.jbRaw = {}; S.jc = null; S.asg = []; S.asgLoaded = false; S.plans = []; S.plansLoaded = false; S.recipes = []; S.recipesLoaded = false; S.stockReqs = []; S.aars = []; S.ppeHave = new Map(); S.ppeHaveLoaded = false; S.ppeHaveErr = false; ppeAll = null; S.wfItems = null; recIndex = null; S.asgErr = null; S.asgId = null; S.insp = []; S.inspLoaded = false; S.inspErr = null; S.ji = null; S.wsv = []; S.wsvLoaded = false; S.wsvErr = null; S.ws = null; S.jiForms = []; S.jiFormsLoaded = false; S.jiFormsErr = null; S.jiImp = null; S.si = []; S.siLoaded = false; S.siErr = null; S.siHasSig = null; S.siCo = "all"; S.siTab = null; S.ccoCfg = null; S.ccoList = []; S.ccoLoaded = false; S.ccoErr = null; S.ccoPrices = []; S.ccoPricesLoaded = false; S.cco = null; S.chats = []; S.chatsLoaded = false; S.chatPeople = []; S.chatPeopleLoaded = false; S.chatErr = null; S.chatId = null; S.chatDraft = null; S.chatMsgs = []; locStop(false); S.locs = []; S.locsLoaded = false; S.locErr = null; S.dp = null; S.ma = null; stopSjPhotos(); stopAsgPhotos(); stopTruckLines(); }
 let retryTimer = null, feedRetries = 0;
 function listen(q, fn) {
   S.unsubs.push(fb.onSnapshot(q, fn, (e) => {
@@ -376,11 +376,11 @@ function startData() {
   if (isSub()) { startSubData(); startAsgData(); S.unsubs.push(fb.onSnapshot(fb.query(col("checklistRuns"), fb.where("uid", "==", S.user.uid)), (s) => { S.ckRuns = s.docs.map((d) => Object.assign({ id: d.id }, d.data())); S.ckRunsLoaded = true; render(); }, (e) => console.warn(e))); return; } // subcontractors only get their own jobs, invoices and assignments
   if (isTemp()) {   // temp workers: crew names, their crew's assignments and their own punches
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startAsgData(); startPunchData(); startOwnRuns(); return;
+    startAsgData(); startPunchData(); startOwnRuns(); startSchedNotes(); return;
   }
   if (isLab()) {   // labourers: their own profile records and the crew names, nothing else
     listen(col("crews"), (s) => { S.crews = s.docs.map((d) => Object.assign({ id: d.id }, d.data())).sort((a, b) => (a.name || "").localeCompare(b.name || "")); render(); });
-    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); startAsgData(); startOwnRuns(); return;
+    startTimeOffData(); startDamageData(); startPunchData(); startRcData(); startAsgData(); startOwnRuns(); startSchedNotes(); return;
   }
   if (isAdmin()) startSubData();
   startAsgData(); startRcData(); startSiData();
@@ -404,6 +404,7 @@ function startData() {
   startDispatchData();
   startIncidentData();
   startSchedData();
+  startSchedNotes();
   startFleetData();
   startDamageData();
   startJobBookData();
@@ -8345,9 +8346,15 @@ function myNotices() {
     .forEach((r) => n.push({ col: "incidents", id: r.id, at: r.closedAt, cls: "ok", title: `Incident report followed up: ${(IR_KIND[r.kind] || ["", r.kind])[1]} · ${irWhen(r)}`, by: r.closedByName, note: r.corrective || r.closeNote, open: () => openIncident(r) }));
   S.damages.filter((x) => x.createdByUid === me && x.status === "done" && !x.requesterSeenAt && x.completedByUid !== me && recent(x.completedAt))
     .forEach((x) => n.push({ col: "damageReports", id: x.id, at: x.completedAt, cls: "ok", title: `Damage repaired: ${coJob(x)}`, by: x.completedBy, note: x.repairNote, open: () => openDamageReport(x) }));
+  (S.schedNotes || []).filter((x) => x.date >= dayKey() && x.byUid !== me && !(x.seenBy || []).includes(me))
+    .forEach((x) => n.push({ col: "wfSchedNotices", id: x.id, at: x.at, cls: "sched", ic: "!", title: x.title, by: x.byName, note: x.detail, open: () => {} }));
   return n.sort((a, b) => b.at - a.at);
 }
 function noticeSeen(x) {
+  if (x.col === "wfSchedNotices") {   // v213: each person clears a schedule change for themselves
+    const d = (S.schedNotes || []).find((r) => r.id === x.id); if (!d) return; const seen = (d.seenBy || []).filter((u) => u !== S.user.uid);
+    d.seenBy = seen.concat([S.user.uid]); fb.updateDoc(ref(x.col, x.id), { seenBy: d.seenBy }).catch(() => {}); return;
+  }
   const list = { timeOffRequests: S.toReqs, changeOrders: S.cos, incidents: S.incidents, damageReports: S.damages }[x.col]; const d = list && list.find((r) => r.id === x.id); if (d) d.requesterSeenAt = Date.now();
   fb.updateDoc(ref(x.col, x.id), { requesterSeenAt: Date.now() }).catch(() => {});
 }
@@ -8361,7 +8368,7 @@ function noticesBlock() {
   const ns = myNotices(); if (!ns.length) return null;
   const rows = ns.map((x) => h("div", { class: "notice " + x.cls },
     h("button", { class: "notice-main", type: "button", onclick: () => { noticeSeen(x); x.open(); if (S.view === "home") render(); } },
-      el("span", "notice-ic", x.cls === "ok" ? "✓" : "✕"),
+      el("span", "notice-ic", x.ic || (x.cls === "ok" ? "✓" : "✕")),
       h("span", { class: "notice-text" }, el("b", null, x.title), el("small", null, [x.by ? "By " + x.by : "", fmtWhen(x.at), x.note ? "“" + x.note + "”" : ""].filter(Boolean).join(" · ")))),
     h("button", { class: "notice-x", type: "button", "aria-label": "Dismiss", onclick: () => { noticeSeen(x); render(); } }, "×")));
   return h("div", {}, h("div", { class: "section-title notice-head" }, el("span", null, "Updates for you"),
@@ -9514,6 +9521,7 @@ function startSchedData() {
     quiet(fb.query(col("wfSchedPlans"), fb.where("done", "==", false)), (q) => { S.schedPlans = docs(q); again(); });
   }
   if (isStaff()) quiet(col("wfSchedFlags"), (q) => { S.schedFlags = docs(q); again(); });
+  quiet(fb.query(col("wfRoster"), fb.where("date", ">=", addDays(dayKey(), -SCHED_BACK))), (q) => { S.roster = docs(q); again(); });   // v213
 }
 // v212: Jobber is the master schedule. The server reads Jobber's visits into this board every 30 minutes (and when
 // someone taps Refresh); those days carry source 'jobber' and only change in Jobber. Hand entries still work for
@@ -9592,6 +9600,7 @@ function renderSchedule(view) {
           moving ? el("span", "sc-plan", "Planned to move") : null) : el("span", "sc-empty", isAdmin() ? "+ Assign" : "—"),
         pl ? el("span", "sc-plan", `Planned: ${[pl.jobNumber, pl.customer].filter(Boolean).join(" · ")}`) : null));
     }
+    const ro = schedRosterRows(k); if (ro) card.append(ro);
     board.append(card);
   }
   view.append(board);
@@ -9686,15 +9695,18 @@ function openSchedSettings() {
   const st = S.schedSet || {};
   const auto = h("input", { type: "checkbox" }); auto.checked = st.autoSync === true;   // v212: off until an admin turns it on
   const plans = h("input", { type: "checkbox" }); plans.checked = !!st.plannedMoves;
+  const cut = h("select", {}, ...[12, 13, 14, 15, 16, 17, 18, 19, 20].map((hr) => h("option", { value: String(hr), selected: hr === schedCutoff() }, schedCutoffText(hr))));
   const err = h("div", { class: "error", hidden: "" });
   openSheet([h("h2", { text: "Scheduler settings" }),
     h("label", { class: "sc-opt" }, auto, h("span", {}, el("b", null, "Read Jobber every 30 minutes"), el("small", "t2", "Off: the board only updates when someone taps Refresh from Jobber."))),
     h("label", { class: "sc-opt" }, plans, h("span", {}, el("b", null, "Planned moves"), el("small", "t2", "Plan a move on the board; it goes on a \"Change these in Jobber\" list and clears once Jobber shows it. Nothing is ever changed in Jobber by the app. Off for now."))),
+    h("label", { class: "cl-notes" }, "Late-change cutoff", cut,
+      el("small", "t2", "Changes to tomorrow's work after this time (and any change to today's) show up on the crew's main screen.")),
     err,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"),
-      h("button", { class: "primary", type: "button", onclick: async (e) => { e.currentTarget.disabled = true;
-        try { await fb.setDoc(ref("wfSchedSettings", "main"), { autoSync: auto.checked, plannedMoves: plans.checked, updatedAt: Date.now(), updatedBy: S.me.name || "" }); toast("Saved"); closeSheet(); }
-        catch (er) { err.textContent = errText(er); err.hidden = false; e.currentTarget.disabled = false; } } }, "Save"))]);
+      h("button", { class: "primary", type: "button", onclick: async (e) => { const btn = e.currentTarget; btn.disabled = true;
+        try { await fb.setDoc(ref("wfSchedSettings", "main"), { autoSync: auto.checked, plannedMoves: plans.checked, cutoff: parseInt(cut.value, 10), updatedAt: Date.now(), updatedBy: S.me.name || "" }); toast("Saved"); closeSheet(); }
+        catch (er) { err.textContent = errText(er); err.hidden = false; btn.disabled = false; } } }, "Save"))]);
 }
 // A day from Jobber: what Jobber says, the office note, and (when switched on) planning a move.
 function openSchedJobber(date, crew, x) {
@@ -9702,7 +9714,9 @@ function openSchedJobber(date, crew, x) {
   const note = h("textarea", { rows: "2", maxlength: "500", placeholder: "Note for the crew (optional): start time, what to bring…" }); note.value = x.note || "";
   const err = h("div", { class: "error", hidden: "" });
   const saveNote = async (ev) => { const b = ev.currentTarget; b.disabled = true;
-    try { await fb.updateDoc(ref("schedule", x.id), { note: note.value.trim(), noteFromWf: false, updatedAt: Date.now(), updatedBy: S.me.name || "" }); toast("Note saved"); closeSheet(); }
+    try { await fb.updateDoc(ref("schedule", x.id), { note: note.value.trim(), noteFromWf: false, updatedAt: Date.now(), updatedBy: S.me.name || "" });
+      if (note.value.trim() && note.value.trim() !== (x.note || "")) await schedTellLate({ days: [date], crewIds: [crew.id], detail: `${crew.name}: new note: ${note.value.trim()}` });
+      toast("Note saved"); closeSheet(); }
     catch (e) { err.textContent = errText(e); err.hidden = false; b.disabled = false; } };
   openSheet([h("h2", { text: schedLabel(x) }),
     h("dl", { class: "kv" }, h("dt", { text: "Crew" }), h("dd", { text: crew.name }), h("dt", { text: "Days" }), h("dd", { text: `${fmtRange(run)} (${run.length} day${run.length === 1 ? "" : "s"})` }),
@@ -9798,11 +9812,14 @@ function openSchedSlot(date, crew, preKey) {
     if (x) run.filter((k) => k >= date && !ks.includes(k) && !jbOn(k)).forEach((k) => b.delete(ref("schedule", schedId(k, crew.id))));
     const base = o ? { jobNumber: o.jobNumber, customer: o.customer, type: o.type } : { jobNumber: typed, customer: "", type: "" };
     ks.filter((k) => !jbOn(k)).forEach((k) => b.set(ref("schedule", schedId(k, crew.id)), Object.assign({ date: k, crewId: crew.id, crewName: crew.name, address: addr.value.trim(), note: note.value.trim(), updatedAt: now, updatedBy: S.me.name }, base)));
-    try { await b.commit(); toast(`${crew.name} scheduled: ${fmtRange(ks)}`); closeSheet(); }
+    try { await b.commit();
+      const told = await schedTellLate({ days: ks.concat(x ? run.filter((k) => k >= date) : []), crewIds: [crew.id], detail: `${crew.name}: ${[base.jobNumber, base.customer].filter(Boolean).join(" · ")}${addr.value.trim() ? ", " + addr.value.trim() : ""}` });
+      toast(`${crew.name} scheduled: ${fmtRange(ks)}` + (told ? ". The crew was told." : "")); closeSheet(); }
     catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
   };
   const remove = (ks) => async () => { const b = fb.writeBatch(db); ks.filter((k) => !jbOn(k)).forEach((k) => b.delete(ref("schedule", schedId(k, crew.id))));
-    try { await b.commit(); toast(ks.length === 1 ? "Day cleared" : `${ks.length} days cleared`); closeSheet(); } catch (e) { toast(errText(e)); } };
+    try { await b.commit(); await schedTellLate({ days: ks, crewIds: [crew.id], detail: `${crew.name}: day cleared` });
+      toast(ks.length === 1 ? "Day cleared" : `${ks.length} days cleared`); closeSheet(); } catch (e) { toast(errText(e)); } };
   openSheet([h("h2", { text: `${crew.name} · ${fmtDay(date, { weekday: "long", month: "short", day: "numeric" })}` }),
     x && schedReadyOn(date) ? schedReadyBox(x, crew.id) : null,
     h("label", { class: "cl-notes" }, "Job", sel, other),
@@ -9816,6 +9833,76 @@ function openSchedSlot(date, crew, preKey) {
     x ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove([date]) }, "Clear this day"),
       run.length > 1 ? h("button", { class: "linkish danger-link", type: "button", onclick: remove(run) }, `Clear all ${run.length} days of this job`) : null) : null,
     h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, x ? "Save" : "Schedule"))]);
+}
+
+/* v213: the daily roster and late-change notices.
+   Roster: the office lends one person to another crew for one day (wfRoster/{date_uid}). The board shows it under the
+   day, and the readiness lights and Find a spot count that person with the crew they're lent to.
+   Late changes: when the office changes a crew's day after the cutoff (3 p.m. the day before by default; today's work
+   always counts), the crew gets an update on their main screen (wfSchedNotices). Each person clears it for themselves. */
+const schedCutoff = () => { const c = S.schedSet && S.schedSet.cutoff; return Number.isInteger(c) && c >= 6 && c <= 22 ? c : 15; };
+const schedCutoffText = (hr) => { const d = new Date(); d.setHours(hr, 0, 0, 0); return d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }); };
+function schedLateDays(ks) {
+  const today = dayKey(); let next = addDays(today, 1); while (isWeekend(next)) next = addDays(next, 1);
+  const past = new Date().getHours() >= schedCutoff();
+  return [...new Set(ks)].filter((k) => k === today || (past && k > today && k <= next)).sort();
+}
+async function schedTellLate(o) {
+  if (!schedBoss()) return false;
+  const late = schedLateDays(o.days || []); if (!late.length) return false;
+  try {
+    await fb.addDoc(col("wfSchedNotices"), { date: late[0], crewIds: [...new Set(o.crewIds || [])].filter(Boolean).slice(0, 10), uids: [...new Set(o.uids || [])].filter(Boolean).slice(0, 20),
+      title: `Schedule change for ${fmtDay(late[0], { weekday: "short", month: "short", day: "numeric" })}`, detail: String(o.detail || "").slice(0, 500),
+      byUid: S.user.uid, byName: S.me.name || "", at: Date.now(), seenBy: [] });
+    return true;
+  } catch (e) { console.warn("late notice", e.code || e); return false; }
+}
+// Crew-side people: the updates meant for their crew or for them.
+function startSchedNotes() {
+  if (!S.user || isStaff() || isDispatch() || isSub()) return;
+  const quiet = (q, fn) => S.unsubs.push(fb.onSnapshot(q, fn, (e) => console.warn("schedule notices", e.code || e)));
+  const docs = (q) => q.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const merge = () => { S.schedNotes = [...new Map([].concat(S.snMine || [], S.snCrew || []).map((x) => [x.id, x])).values()]; noticesCheck(); if (S.view === "home") render(); };
+  quiet(fb.query(col("wfSchedNotices"), fb.where("uids", "array-contains", S.user.uid)), (q) => { S.snMine = docs(q); merge(); });
+  if (S.me && S.me.crewId) quiet(fb.query(col("wfSchedNotices"), fb.where("crewIds", "array-contains", S.me.crewId)), (q) => { S.snCrew = docs(q); merge(); });
+}
+const rosterOn = (k) => (S.roster || []).filter((r) => r.date === k);
+const rosterName = (r) => { const u = S.users.find((y) => y.id === r.uid); return (u && u.name) || r.name || "Someone"; };
+const crewName = (id) => { const c = S.crews.find((y) => y.id === id); return c ? c.name : "another crew"; };
+function schedRosterRows(k) {
+  const rs = rosterOn(k); if (!rs.length && !(schedBoss() && k >= dayKey())) return null;
+  return h("div", { class: "sc-roster" }, ...rs.map((r) => h("button", { class: "sc-lend", type: "button", disabled: schedBoss() ? null : "", onclick: () => openSchedLend(k, r) },
+      el("span", null, `${rosterName(r)} → ${crewName(r.toCrewId)}`))),
+    schedBoss() && k >= dayKey() ? h("button", { class: "linkish sc-lend-add", type: "button", onclick: () => openSchedLend(k) }, "+ Lend someone") : null);
+}
+function openSchedLend(k, r) {
+  const crews = schedCrews(), people = S.users.filter((u) => u.active !== false && u.crewId && ["foreman", "labourer", "temp"].includes(u.role))
+    .sort((a, b) => crewName(a.crewId).localeCompare(crewName(b.crewId)) || (a.name || "").localeCompare(b.name || ""));
+  const who = h("select", { disabled: r ? "" : null }, ...people.map((u) => h("option", { value: u.id, selected: r && r.uid === u.id }, `${u.name} (${crewName(u.crewId)})`)));
+  const to = h("select", {}, ...crews.map((c) => h("option", { value: c.id, selected: r && r.toCrewId === c.id }, c.name)));
+  const err = h("div", { class: "error", hidden: "" });
+  const note = (u, fromId, toId, word) => `${u.name}: ${word} ${crewName(toId)} (usually ${crewName(fromId)})`;
+  const save = async (ev) => {
+    const btn = ev.currentTarget, u = people.find((y) => y.id === who.value), c = crews.find((y) => y.id === to.value);
+    if (!u || !c) return;
+    if (c.id === u.crewId) { err.textContent = `${u.name} is already on ${c.name}.`; err.hidden = false; return; }
+    btn.disabled = true;
+    try {
+      await fb.setDoc(ref("wfRoster", `${k}_${u.id}`), { date: k, uid: u.id, name: u.name || "", fromCrewId: u.crewId, toCrewId: c.id, toCrewName: c.name, byUid: S.user.uid, byName: S.me.name || "", at: Date.now() });
+      const told = await schedTellLate({ days: [k], crewIds: [u.crewId, c.id, r && r.toCrewId], uids: [u.id], detail: note(u, u.crewId, c.id, "with") });
+      toast(told ? `${u.name} lent to ${c.name}. The crews were told.` : `${u.name} lent to ${c.name} for the day`); closeSheet();
+    } catch (e) { err.textContent = errText(e); err.hidden = false; btn.disabled = false; }
+  };
+  const remove = async () => {
+    try { await fb.deleteDoc(ref("wfRoster", r.id));
+      const u = S.users.find((y) => y.id === r.uid) || { name: r.name };
+      await schedTellLate({ days: [k], crewIds: [r.fromCrewId, r.toCrewId], uids: [r.uid], detail: `${u.name}: back with ${crewName(r.fromCrewId)}` });
+      toast("Back with their own crew"); closeSheet(); } catch (e) { toast(errText(e)); } };
+  openSheet([h("h2", { text: `Lend someone · ${fmtDay(k, { weekday: "long", month: "short", day: "numeric" })}` }),
+    h("p", { class: "note", text: "For this day only. They show up with the other crew on the board and in the readiness lights." }),
+    h("label", { class: "cl-notes" }, "Person", who), h("label", { class: "cl-notes" }, "Working with", to), err,
+    r ? h("div", { class: "sc-remove" }, h("button", { class: "linkish danger-link", type: "button", onclick: remove }, "Send back to their own crew")) : null,
+    h("div", { class: "actions" }, h("button", { class: "secondary", type: "button", onclick: closeSheet }, "Cancel"), h("button", { class: "primary", type: "button", onclick: save }, "Save"))]);
 }
 
 /* v212: Readiness lights (admins). Every booked crew-day from today to 2 weeks out gets a light from five checks: the
@@ -9833,7 +9920,10 @@ function rdLocFor(jobNumber) {
   return e;
 }
 const rdLocFetch = async (n) => (await asgExtrasFetch(n)).locate;   // same reading as assignments
-const rdMembers = (crewId) => S.users.filter((u) => u.crewId === crewId && u.active !== false && ["foreman", "labourer", "temp"].includes(u.role));
+// v213: on a given day, the crew is its own people less anyone lent out, plus anyone lent to it.
+const rdMembers = (crewId, k) => { const lent = k ? rosterOn(k) : [];
+  return S.users.filter((u) => u.active !== false && ["foreman", "labourer", "temp"].includes(u.role)
+    && ((u.crewId === crewId && !lent.some((r) => r.uid === u.id && r.toCrewId !== crewId)) || lent.some((r) => r.uid === u.id && r.toCrewId === crewId))); };
 const rdForeman = (crewId) => { const c = S.crews.find((y) => y.id === crewId), m = rdMembers(crewId); return (c && c.foremanUid && m.find((u) => u.id === c.foremanUid)) || m.find((u) => u.role === "foreman") || null; };
 const rdTruck = (crewId) => { const f = rdForeman(crewId); return f ? S.trucks.find((t) => t.assignedUid === f.id && t.active !== false) || null : null; };
 const rdOff = (u, k) => (S.toReqs || []).filter((r) => r.uid === u.id && (r.status === "approved" || r.status === "pending") && (r.dates || []).includes(k));
@@ -9863,7 +9953,7 @@ function schedReady(x, crewId) {
     else add("Materials", "unk", "No materials list for this job.");
   }
   // Crew: time off
-  { const mem = rdMembers(crewId), off = mem.map((u) => ({ u, r: rdOff(u, k) })).filter((y) => y.r.length);
+  { const mem = rdMembers(crewId, k), off = mem.map((u) => ({ u, r: rdOff(u, k) })).filter((y) => y.r.length);
     const appr = off.filter((y) => y.r.some((r) => r.status === "approved")), fore = appr.find((y) => y.u.role === "foreman");
     const asked = off.filter((y) => !appr.includes(y)), names = (l) => l.map((y) => rdFirst(y.u)).join(", ");
     if (!mem.length) add("Crew", "low", "Nobody is on this crew.");
@@ -9917,7 +10007,7 @@ function schedFindSpots(o, max) {
     for (let tries = 0; tries < 40; tries++) {
       const ks = schedDays(k, n), busy = ks.find((d) => schedAt(d, c.id));
       if (!busy) {
-        const off = ks.flatMap((d) => rdMembers(c.id).filter((u) => rdOff(u, d).some((r) => r.status === "approved")).map((u) => ({ d, u })));
+        const off = ks.flatMap((d) => rdMembers(c.id, d).filter((u) => rdOff(u, d).some((r) => r.status === "approved")).map((u) => ({ d, u })));
         out.push({ crew: c, days: ks, off, skill: isAdmin() ? schedSkillFor(o.type, c.id) : null }); break;
       }
       k = addDays(busy, 1); while (isWeekend(k)) k = addDays(k, 1);
@@ -16109,6 +16199,7 @@ function renderLabHome(view) {
     h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.labourer + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   view.append(tcCard());
+  { const nb = noticesBlock(); if (nb) view.append(nb); }   // v213: schedule changes for their crew
   const v = vacation(S.user.uid), lvl = wuCurrent(S.user.uid), d = dmgStats(S.user.uid);
   view.append(h("div", { class: "me-tiles lab-tiles" },
     h("button", { class: "me-tile", type: "button", onclick: openTimeOff }, el("b", null, "Book time off"), el("span", "t2", `${v.left} of ${VAC_PER_YEAR} days left${v.pending ? ` · ${v.pending} pending` : ""}`)),
@@ -16228,6 +16319,7 @@ function renderTempHome(view) {
     h("div", {}, el("div", "hh-greet", `${hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening"},`), el("div", "hh-name", (S.me.name || "").split(" ")[0] || S.me.name)),
     h("div", { class: "hh-meta" }, el("span", "hh-title", ROLE_LABEL.temp + (crew ? " · " + crew.name : "")), el("span", "t2", new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })))));
   view.append(tcCard());
+  { const nb = noticesBlock(); if (nb) view.append(nb); }   // v213
   const pc = planCard(); if (pc) view.append(pc);   // v177
   const sec = h("section", { class: "sj-card temp-asg" }, h("div", { class: "sj-sec-h" }, el("h3", null, "Assignments"),
     S.me.crewId || S.asg.length ? h("button", { class: "linkish", type: "button", onclick: () => openAsg(null) }, "See all ›") : null));

@@ -439,6 +439,12 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v213: daily roster + late-change notices */
+.sc-roster { display: grid; gap: 4px; margin-top: 2px; }
+.sc-lend { text-align: left; font: inherit; font-size: .8rem; background: var(--accent-soft); color: var(--fg); border: 1px dashed var(--accent); border-radius: 10px; padding: 5px 8px; cursor: pointer; overflow-wrap: anywhere; }
+.sc-lend:disabled { cursor: default; }
+.sc-lend-add { font-size: .8rem; justify-self: start; }
+.notice.sched { border-left-color: var(--low); } .notice.sched .notice-ic { background: var(--low-soft); color: var(--low); }
 /* v212b: readiness lights + Find a spot */
 .sc-light { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: 0; border-radius: 50%; background: var(--ok); }
 .sc-light.low { background: transparent; border: 3px solid var(--low); box-sizing: border-box; }

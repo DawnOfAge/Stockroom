@@ -1,4 +1,4 @@
-// stockroom-rules v126: check this line in the Firebase console to see which version is live.
+// stockroom-rules v127: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -959,8 +959,9 @@ service cloud.firestore {
     // Scheduler settings: the 30-minute Jobber sync, and planned moves (off for now).
     match /wfSchedSettings/{id} {
       allow read: if isStaff() || isDispatch();
-      allow write: if isAdmin() && id == 'main' && request.resource.data.keys().hasOnly(['autoSync', 'plannedMoves', 'updatedAt', 'updatedBy'])
-        && request.resource.data.get('autoSync', true) is bool && request.resource.data.get('plannedMoves', false) is bool;
+      allow write: if isAdmin() && id == 'main' && request.resource.data.keys().hasOnly(['autoSync', 'plannedMoves', 'cutoff', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('autoSync', true) is bool && request.resource.data.get('plannedMoves', false) is bool
+        && (request.resource.data.get('cutoff', 15) is int && request.resource.data.get('cutoff', 15) >= 6 && request.resource.data.get('cutoff', 15) <= 22);
     }
     // Planned moves ("plan here, do in Jobber"): only while switched on in the settings. The office changes the visit in
     // Jobber; the server's sync marks the plan done once Jobber shows it.
@@ -973,6 +974,34 @@ service cloud.firestore {
         && request.resource.data.fromDays is list && request.resource.data.fromDays.size() <= 60
         && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 500;
       allow update: if false;
+      allow delete: if schedBoss();
+    }
+    // v213: the daily roster. Lending one person to another crew for one day (id: date_uid). The office (admins and field
+    // managers) sets it; everyone on the crew side can see it, and the person lent always can.
+    match /wfRoster/{id} {
+      allow read: if active() || isDispatch() || (self() && resource.data.uid == request.auth.uid);
+      allow create, update: if schedBoss() && id == request.resource.data.date + '_' + request.resource.data.uid
+        && request.resource.data.keys().hasOnly(['date', 'uid', 'name', 'fromCrewId', 'toCrewId', 'toCrewName', 'byUid', 'byName', 'at'])
+        && request.resource.data.date is string && request.resource.data.date.size() == 10
+        && request.resource.data.uid is string && request.resource.data.toCrewId is string && request.resource.data.byUid == request.auth.uid;
+      allow delete: if schedBoss();
+    }
+    // v213: late-change notices. When the office changes a crew's day after the cutoff (3 p.m. the day before, by default),
+    // the crew gets an update on their main screen. Each person marks it seen for themselves only (adds their own id).
+    match /wfSchedNotices/{id} {
+      allow read: if isStaff()
+        || (self() && (request.auth.uid in resource.data.uids || me().get('crewId', '-') in resource.data.crewIds));
+      allow create: if schedBoss()
+        && request.resource.data.keys().hasOnly(['date', 'crewIds', 'uids', 'title', 'detail', 'byUid', 'byName', 'at', 'seenBy'])
+        && request.resource.data.byUid == request.auth.uid && request.resource.data.seenBy == []
+        && request.resource.data.crewIds is list && request.resource.data.crewIds.size() <= 10
+        && request.resource.data.uids is list && request.resource.data.uids.size() <= 20
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.get('detail', '') is string && request.resource.data.get('detail', '').size() <= 500;
+      allow update: if self() && (request.auth.uid in resource.data.uids || me().get('crewId', '-') in resource.data.crewIds)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenBy'])
+        && request.resource.data.seenBy.toSet().difference(resource.data.seenBy.toSet()) == [request.auth.uid].toSet()
+        && request.resource.data.seenBy.size() == resource.data.seenBy.size() + 1;
       allow delete: if schedBoss();
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
