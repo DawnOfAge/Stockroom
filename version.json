@@ -1,5 +1,5 @@
 {
-  "version": 212,
+  "version": 213,
   "date": "2026-12-13",
-  "notes": "Job Scheduling now reads Jobber: every 30 minutes (or Refresh from Jobber) the board fills from your Jobber visits, with the start time and a Jobber tag. Jobber wins over hand entries, and anything that doesn't match is listed under Needs a look. A To schedule list shows open jobs that aren't on the board yet."
+  "notes": "Foremen's home page is simpler: Assignments, My Truck and their other tools. The Stockroom, Messages, Checklists, Onsite Tools and Job Scheduling are no longer listed for them (the message button at the top stays). Job Scheduling now reads Jobber: every 30 minutes (or Refresh from Jobber) the board fills from your Jobber visits, with the start time and a Jobber tag. Jobber wins over hand entries, and anything that doesn't match is listed under Needs a look. A To schedule list shows open jobs that aren't on the board yet."
 }

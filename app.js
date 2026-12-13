@@ -18,7 +18,7 @@ const fb = Object.assign({}, fbRaw, { setDoc: pvWrap(fbRaw.setDoc), updateDoc: p
 const $ = (id) => document.getElementById(id);
 const EMU = (location.hostname === "localhost" || location.hostname === "127.0.0.1") && new URLSearchParams(location.search).has("emu");
 const USER_DOMAIN = "stockroom.local"; // usernames sign in as username@stockroom.local
-const APP_VERSION = 212; // must match version.json and sw.js VERSION when publishing an update
+const APP_VERSION = 213; // must match version.json and sw.js VERSION when publishing an update
 const APP_DATE = "Dec 2, 2026";
 const ROLE_LABEL = { admin: "Admin", staff: "Restocker", fieldmgr: "Field Manager", dispatch: "Dispatcher", foreman: "Foreman", labourer: "Labourer", temp: "Temp worker", sub: "Subcontractor" };
 
@@ -12933,8 +12933,13 @@ function toolkitSections() {
   const lbNow = S.lb[monthKey()], myLb = lbNow && S.me && S.me.crewId && (lbNow.crews || []).find((c) => c.crewId === S.me.crewId && c.rank);
   const leader = lbNow && (lbNow.crews || []).find((c) => c.rank === 1);
   if (!isFM()) cl.push({ key: "leaders", name: "Leaderboards", desc: myLb ? `Your crew is ${ordinal(myLb.rank)} this month · ${myLb.labourPct}% labour` : leader ? `${leader.name} leads this month · ${leader.labourPct}% labour` : "Crews ranked by labour %. Lowest wins.", go: () => { S.lbMonth = null; go("leaders"); }, tag: myLb && myLb.rank <= 3 ? ["acc", ["🥇 1st", "🥈 2nd", "🥉 3rd"][myLb.rank - 1]] : null });
+  // v213: foremen work from Assignments and My Truck. Their home page and sidebar leave out the Stockroom, Messages
+  // (the message button at the top stays), Checklists, Onsite Tools and Job Scheduling. Those pages still open from
+  // inside an assignment (materials checkout, its checklists, its onsite reports).
+  const FOREMAN_HIDE = ["stockroom", "messages", "checklist", "onsite", "schedule"], fore = S.me && S.me.role === "foreman";
   return [dashSection(), { key: "stockroom", name: "Stockroom", desc, go: () => go("items") }, ...cl,
-    S.me && S.me.role === "foreman" ? null : { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }].filter(Boolean);
+    fore ? null : { key: "safety", name: "Safety Data Sheets", desc: `SDS for ${SDS_LIBRARY.length} products, first aid and PPE. Works without signal.`, go: openSafety }]
+    .filter((x) => x && !(fore && FOREMAN_HIDE.includes(x.key)));
 }
 const COMING_SOON = [
   { key: "timesheets", name: "Timesheets", desc: "Hours by person and job" },
