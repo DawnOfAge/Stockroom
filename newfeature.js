@@ -2187,9 +2187,14 @@ async function bookStage(s, to) {
   const fb = C.fb, b = fb.writeBatch(C.db), j = jbById(s.jobId) || { jobNumber: s.jobNumber, type: "" }, now = Date.now(), crew = to && crewsL().find((c) => c.id === to.crewId);
   const oldKs = s.crewId ? stDays(s).map((k) => [k, s.crewId]) : [], newKs = to ? (C.schedDays ? C.schedDays(to.date, to.days) : [to.date]).map((k) => [k, to.crewId]) : [];
   const names = (ids) => ids.map((id) => (L.stages.find((x) => x.id === id) || { name: "" }).name).filter(Boolean).join(" + ");
+  // v212: a day that comes from Jobber stays (Jobber is the master schedule). A stage can sit on a Jobber day for the same
+  // job; a different job on that crew-day has to be booked in Jobber.
+  const jbDay = newKs.map(([k, c]) => schedAt(k, c)).find((x) => x && x.source === "jobber" && String(x.jobNumber) !== String(s.jobNumber));
+  if (jbDay) throw new Error(`${jbDay.crewName || "That crew"} has Jobber job ${[jbDay.jobNumber, jbDay.customer].filter(Boolean).join(" · ")} on ${jbDay.date}. Jobber is the master schedule: book it in Jobber, or pick another day or crew.`);
   oldKs.filter(([k, c]) => !newKs.some(([k2, c2]) => k2 === k && c2 === c)).forEach(([k, c]) => { const x = schedAt(k, c); if (!x || !(x.wfStageIds || []).includes(s.id)) return;
-    const rest = x.wfStageIds.filter((id) => id !== s.id); if (rest.length) b.update(fb.doc(C.db, "schedule", x.id), { wfStageIds: rest, note: x.noteFromWf ? "Stages: " + names(rest) : x.note || "", noteFromWf: !!x.noteFromWf, updatedAt: now, updatedBy: whoAmI() }); else b.delete(fb.doc(C.db, "schedule", x.id)); });
+    const rest = x.wfStageIds.filter((id) => id !== s.id); if (rest.length || x.source === "jobber") b.update(fb.doc(C.db, "schedule", x.id), { wfStageIds: rest, note: x.noteFromWf ? (rest.length ? "Stages: " + names(rest) : "") : x.note || "", noteFromWf: !!x.noteFromWf && rest.length > 0, updatedAt: now, updatedBy: whoAmI() }); else b.delete(fb.doc(C.db, "schedule", x.id)); });
   newKs.forEach(([k, c]) => { const x = schedAt(k, c), same = x && String(x.jobNumber) === String(s.jobNumber), ids = union(same ? x.wfStageIds : [], [s.id]), keepNote = same && x.note && !x.noteFromWf;
+    if (x && x.source === "jobber") { b.update(fb.doc(C.db, "schedule", x.id), { wfStageIds: ids, note: keepNote ? x.note : "Stages: " + names(ids.filter((id) => id !== s.id).concat(s.id)).replace(/^\+ /, ""), noteFromWf: !keepNote, updatedAt: now, updatedBy: whoAmI() }); return; }
     b.set(fb.doc(C.db, "schedule", `${k}_${c}`), { date: k, crewId: c, crewName: crew ? crew.name : "", address: (same && x.address) || s.address || "", note: keepNote ? x.note : "Stages: " + names(ids.filter((id) => id !== s.id).concat(s.id)).replace(/^\+ /, ""), noteFromWf: !keepNote,
       jobNumber: String(s.jobNumber), customer: s.clientName || "", type: j.type || "", wfStageIds: ids, updatedAt: now, updatedBy: whoAmI() }); });
   b.update(fb.doc(C.db, "wfStages", s.id), stamp2(to ? { date: to.date, days: to.days, crewId: to.crewId, crewName: crew ? crew.name : "" } : { date: null, days: s.days || 1, crewId: null, crewName: "" }));

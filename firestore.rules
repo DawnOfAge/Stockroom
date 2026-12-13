@@ -1,4 +1,4 @@
-// stockroom-rules v125: check this line in the Firebase console to see which version is live.
+// stockroom-rules v126: check this line in the Firebase console to see which version is live.
 rules_version = '2';
 
 // Stockroom access rules.
@@ -31,6 +31,10 @@ service cloud.firestore {
     // v88: the Field Manager role has everything a Restocker has, sees every onsite report and crew checklist (read-only)
     // and every punch, and can add or fix punches. No pay, prices or billing.
     function isFM() { return active() && me().role == 'fieldmgr'; }
+    // v126: who runs Job Scheduling day to day: admins and field managers.
+    function schedBoss() { return active() && me().role in ['admin', 'fieldmgr']; }
+    function schedPlansOn() { return exists(/databases/$(database)/documents/wfSchedSettings/main)
+      && get(/databases/$(database)/documents/wfSchedSettings/main).data.get('plannedMoves', false) == true; }
     function isStaff() { return active() && me().role in ['admin', 'staff', 'fieldmgr']; }
     // v125: labourers and temp workers only ever get the crew view summaries (wfAsgSummary, wfSchedCrew), never full
     // assignments, schedule days, assignment photos, events, reports or shared files.
@@ -951,7 +955,50 @@ service cloud.firestore {
     match /schedule/{id} {
       allow read: if isStaff() || isDispatch()
         || (active() && me().role == 'foreman' && me().crewId is string && me().crewId != '' && resource.data.crewId == me().crewId);
-      allow write: if isAdmin();
+      // v126: days that come from Jobber (source 'jobber') are written only by the server's Jobber sync. In the app an
+      // admin can still add the office note, workflow stages and the map pin to them, but can't change or remove the job.
+      allow create: if isAdmin() && request.resource.data.get('source', '') != 'jobber';
+      allow update: if isAdmin() && (resource.data.get('source', '') != 'jobber'
+        ? request.resource.data.get('source', '') != 'jobber'
+        : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'noteFromWf', 'wfStageIds', 'type', 'lat', 'lng', 'geoAddr', 'geoFail', 'updatedAt', 'updatedBy']));
+      allow delete: if isAdmin() && resource.data.get('source', '') != 'jobber';
+    }
+    // v126: Job Scheduling from Jobber (read-only copy; written only by the server's sync, see functions/schedsync.js).
+    // No prices in any of these.
+    match /wfBookings/{id} {
+      allow read: if isStaff() || isDispatch();
+      allow write: if false;
+    }
+    match /wfSchedSync/{id} {
+      allow read: if isStaff() || isDispatch();
+      allow write: if false;
+    }
+    // What needs a look (a hand entry Jobber replaced, two visits on one crew-day, a hand entry not in Jobber).
+    // The server writes them; an admin or field manager only ticks "Got it".
+    match /wfSchedFlags/{id} {
+      allow read: if isStaff();
+      allow update: if schedBoss() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dismissedAt', 'dismissedBy'])
+        && request.resource.data.dismissedAt is int && request.resource.data.dismissedBy is string;
+      allow create, delete: if false;
+    }
+    // Scheduler settings: the 30-minute Jobber sync, and planned moves (off for now).
+    match /wfSchedSettings/{id} {
+      allow read: if isStaff() || isDispatch();
+      allow write: if isAdmin() && id == 'main' && request.resource.data.keys().hasOnly(['autoSync', 'plannedMoves', 'updatedAt', 'updatedBy'])
+        && request.resource.data.get('autoSync', true) is bool && request.resource.data.get('plannedMoves', false) is bool;
+    }
+    // Planned moves ("plan here, do in Jobber"): only while switched on in the settings. The office changes the visit in
+    // Jobber; the server's sync marks the plan done once Jobber shows it.
+    match /wfSchedPlans/{id} {
+      allow read: if isStaff() || isDispatch();
+      allow create: if schedBoss() && schedPlansOn()
+        && request.resource.data.keys().hasOnly(['visitId', 'jobNumber', 'customer', 'fromCrewId', 'fromCrewName', 'fromDays', 'toCrewId', 'toCrewName', 'toStart', 'note', 'byUid', 'byName', 'at', 'done'])
+        && request.resource.data.done == false && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.visitId is string && request.resource.data.toCrewId is string && request.resource.data.toStart is string
+        && request.resource.data.fromDays is list && request.resource.data.fromDays.size() <= 60
+        && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 500;
+      allow update: if false;
+      allow delete: if schedBoss();
     }
     // Incident & near-miss reports: anyone reports (status new); admins follow up and close.
     // The reporter can only mark the office's answer as seen.

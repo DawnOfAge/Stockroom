@@ -439,6 +439,23 @@ label.row.check .t2 { color: var(--muted); font-size: .8rem; font-family: var(--
 .ds-job { display: grid; gap: 6px; } .ds-job-h { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; } .ds-job-h > div { min-width: 0; }
 .ds-aar { border-left: 3px solid var(--line); padding-left: 10px; display: grid; gap: 4px; } .ds-aar p { margin: 0; overflow-wrap: anywhere; }
 .ds-warn { color: var(--out); } .ds-acts { display: flex; gap: 16px; justify-content: flex-end; align-items: center; }
+/* v212: Job Scheduling from Jobber */
+.sc-jbbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
+.sc-jbbar.bad { border-color: var(--out); }
+.sc-jbbar-t { display: grid; gap: 2px; min-width: 0; } .sc-jbbar-t small { color: var(--muted); overflow-wrap: anywhere; } .sc-jbbar-t .sc-warn, .sc-warn { color: var(--out); }
+.sc-jbtag { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: .78rem; color: var(--muted); margin-top: 2px; }
+.sc-jb { background: var(--sunk, var(--line)); color: var(--fg); border-radius: 999px; padding: 1px 7px; font-weight: 700; font-size: .72rem; }
+.sc-also { color: var(--out); font-weight: 700; }
+.sc-plan { display: block; font-size: .76rem; font-weight: 700; color: var(--accent-ink); border-top: 1px dashed var(--accent); margin-top: 3px; padding-top: 2px; }
+.sc-slot.moving { opacity: .75; border-style: dashed; }
+.sc-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-top: 12px; display: grid; gap: 8px; }
+.sc-panel h3 { margin: 0; font-size: 1rem; }
+.sc-flag { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; border-left: 3px solid var(--low); padding: 4px 0 4px 10px; }
+.sc-flag.replaced { border-left-color: var(--out); } .sc-flag > div { min-width: 0; } .sc-flag p { margin: 2px 0 0; overflow-wrap: anywhere; } .sc-flag button { flex: none; }
+.sc-bl-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--fg); margin-top: 6px; }
+.sc-bl-row b { overflow-wrap: anywhere; } .sc-bl-row span { color: var(--muted); font-size: .85rem; } .sc-bl-row small { grid-column: 1 / -1; }
+.sc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; } .sc-opt input { width: 22px; height: 22px; flex: none; margin-top: 2px; } .sc-opt span { display: grid; gap: 2px; }
+.sc-planbtn { margin: 4px 0; } .sc-jbnote { margin: 6px 0; }
 /* v210: random first password */
 .np-gen { display: flex; gap: 8px; } .np-gen input { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
 .np-gen button { flex: none; }

@@ -11,6 +11,7 @@
 //   ?action=users     admin    -> Jobber team members, to link each crew to its Jobber people
 //   ?action=load      foreman  -> today's Jobber visits for their crew become assignments
 //   ?action=end       foreman  -> builds the day's PDF and adds a note to the Jobber job
+//   ?action=sync      admin, field manager -> reads Jobber visits into Job Scheduling (read-only; also every 30 min)
 //   ?action=report&k= anyone with the link in the Jobber note -> that day's PDF
 //
 // Multi-day jobs: the note ends with a "PROCORE-DATA:" line (day number, what's left). The next
@@ -28,6 +29,7 @@ const DATA_TAG = "PROCORE-DATA:";
 const CALLBACK = SELF_URL + "/callback";
 
 module.exports = function makeJobber({ db, TZ, getAuth, ID, SECRET }) {
+  const schedSync = require("./schedsync")({ db, TZ });
   const val = (x) => { const v = String(x.value() || "").trim(); return v && v !== "unset" ? v : ""; };
   const backTo = (r) => { const u = new URL(APP_URL); u.searchParams.set("jobber", r); return u.toString(); };
   const fail = (status, msg, code) => Object.assign(new Error(msg), { status, code: code || "" });
@@ -327,8 +329,32 @@ module.exports = function makeJobber({ db, TZ, getAuth, ID, SECRET }) {
     return [new Date(start(y, m, d)).toISOString(), new Date(start(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate())).toISOString()];
   }
 
+  // ---------- Job Scheduling sync (v212): read-only, Jobber visits -> the app's schedule (see schedsync.js) ----------
+  let syncing = null;
+  async function syncSchedule(by) {
+    if (syncing) return syncing; // one at a time per server
+    syncing = (async () => {
+      const day = today();
+      const [after] = range(new Date(Date.parse(day + "T12:00:00Z") - (schedSync.BACK + 30) * 864e5).toISOString().slice(0, 10));
+      const [, before] = range(new Date(Date.parse(day + "T12:00:00Z") + schedSync.AHEAD * 864e5).toISOString().slice(0, 10));
+      let visits;
+      try { visits = await allPages(Q_VISITS, { after, before }, (d) => d.visits); }
+      catch (e) { await schedSync.failed(by, e.message); throw e; }
+      return schedSync.run({ visits, by });
+    })();
+    try { return await syncing; } finally { syncing = null; }
+  }
+  // The 30-minute job: quietly does nothing until Jobber is connected, or when it's switched off.
+  async function autoSync() {
+    const st = (await db.collection("wfSchedSettings").doc("main").get()).data() || {};
+    if (st.autoSync === false) return { skipped: "off" };
+    const t = (await authRef.get()).data();
+    if (!val(ID) || !val(SECRET) || !t || !t.refresh) return { skipped: "notconnected" };
+    return syncSchedule("auto");
+  }
+
   // ---------- the HTTP handler ----------
-  return async function handler(req, res) {
+  const handler = async function handler(req, res) {
     const action = /\/callback\/?$/.test(req.path || "") ? "callback" : String(req.query.action || "");
     try {
       if (action === "callback") {
@@ -360,6 +386,12 @@ module.exports = function makeJobber({ db, TZ, getAuth, ID, SECRET }) {
       if (action === "status") { needAdmin(me); const t = (await authRef.get()).data(); return res.json({ connected: !!(t && t.refresh), connectedAt: t ? t.connectedAt || null : null, connectedBy: t ? t.connectedBy || "" : "", keys: !!(val(ID) && val(SECRET)) }); }
       if (action === "users") { needAdmin(me); return res.json({ users: await jobberUsers() }); }
       if (action === "load") return res.json(await load(me));
+      if (action === "sync") {
+        if (!["admin", "fieldmgr"].includes(me.role)) throw fail(403, "Only admins and field managers can refresh the schedule from Jobber.");
+        const last = (await db.collection("wfSchedSync").doc("status").get()).data();
+        if (last && last.ok && Date.now() - (last.at || 0) < 60e3) return res.json(Object.assign({ recent: true }, last));
+        return res.json(await syncSchedule(me.name || "office"));
+      }
       if (action === "end") { if (req.method !== "POST") throw fail(405, "Use POST."); return res.json(await end(me, req.body || {})); }
       throw fail(400, "Unknown action.");
     } catch (e) {
@@ -368,4 +400,6 @@ module.exports = function makeJobber({ db, TZ, getAuth, ID, SECRET }) {
       return res.status(e.status || 502).json({ error: String(e.message || "Couldn't reach Jobber."), code: e.code || "" });
     }
   };
+  handler.autoSync = autoSync;
+  return handler;
 };

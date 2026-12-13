@@ -1,5 +1,5 @@
 {
-  "version": 211,
+  "version": 212,
   "date": "2026-12-13",
-  "notes": "Crew privacy: labourers and temp workers now get a short summary of their jobs (client, address, date, foreman) and of today's schedule, instead of the full job records. Foremen see only their own crew's schedule."
+  "notes": "Job Scheduling now reads Jobber: every 30 minutes (or Refresh from Jobber) the board fills from your Jobber visits, with the start time and a Jobber tag. Jobber wins over hand entries, and anything that doesn't match is listed under Needs a look. A To schedule list shows open jobs that aren't on the board yet."
 }
